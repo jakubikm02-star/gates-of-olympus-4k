@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-01", text: "PAAS kontrolor ma cisty remaster artu (idle, beh, vyhra, vyboj, anticipacia) bez bielych dier na PC. Postava sa nemeni." },
   { day: "2026-12-01", text: "NOČNÁ SMENA je zatvorená. Dlaždica je sivá a zamknutá, režim sa nespustí. Klasický automat sa nemení." },
   { day: "2026-11-25", text: "NOČNÁ SMENA: Bloček je biely lístok, papier neprepúšťa tmavé pozadie. Klasický automat sa nemení." },
   { day: "2026-11-25", text: "NOČNÁ SMENA: plechovky sú PARKVOLT, bez cudzieho znaku. Obchod má kovové karty, vzácnosť svieti a úprava karty je v jednom okne. Klasický automat sa nemení." },
