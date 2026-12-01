@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { AlertTriangle, BarChart3, Check, ChevronRight, RotateCcw, Siren, Sparkles, Swords, Ticket } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { AlertTriangle, BarChart3, Check, ChevronRight, Lock, RotateCcw, Siren, Sparkles, Swords, Ticket } from "lucide-react";
 import type { BootSnapshot } from "@/lib/slot/preloader";
 import { formatMB, SLOW_HINT } from "@/lib/slot/preload-plan";
 import type { Standing } from "@/lib/slot/ranks";
@@ -50,7 +50,8 @@ interface Props {
   onTransfer: () => void;
 }
 
-export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, onStart, onNocna, nocnaPrice, nocnaBlock, onRank, onTransfer }: Props) {
+export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, onStart, onRank, onTransfer }: Props) {
+  const [yard, setYard] = useState(false);
   const shown = ready ? 100 : Math.max(0, Math.min(100, Math.round(pct)));
   const failed = snap?.phase === "error";
   const prog = snap?.progress;
@@ -190,20 +191,28 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
           </button>
           <button
             type="button"
-            className="bs-mode is-night"
-            disabled={!ready || booting || Boolean(nocnaBlock)}
-            onClick={onNocna}
+            className="bs-mode is-night is-locked"
+            onClick={() => setYard(true)}
             aria-describedby="ns-entry"
           >
-            <img src="/nocna/tiles/tile-nocna-smena.webp" alt="Nočná smena" />
-            <small className="bs-mode-tag">{nocnaBlock ?? `VSTUP ${nocnaPrice.toLocaleString("sk-SK")}`}</small>
+            <img src="/nocna/tiles/tile-nocna-smena.webp" alt="" />
+            <span className="bs-lock">
+              <Lock size={22} strokeWidth={1.6} aria-hidden="true" />
+              <b>UNDER CONSTRUCTION</b>
+            </span>
           </button>
         </div>
-        <p id="ns-entry" className="bs-fine">
-          {nocnaBlock
-            ? `${nocnaBlock}. Nočná smena berie ${nocnaPrice.toLocaleString("sk-SK")} z kreditu automatu.`
-            : `Nočná smena berie ${nocnaPrice.toLocaleString("sk-SK")} z kreditu automatu. Nič sa nevracia.`}
-        </p>
+        <p id="ns-entry" className="bs-fine">Nočná smena je zatvorená.</p>
+        {yard ? (
+          <div className="ns-yard" role="dialog" aria-modal="true" aria-label="Under construction">
+            <div>
+              <Lock size={26} strokeWidth={1.6} aria-hidden="true" />
+              <b>UNDER CONSTRUCTION</b>
+              <span>Nočná smena je zatvorená.</span>
+              <button type="button" onClick={() => setYard(false)}>SPÄŤ</button>
+            </div>
+          </div>
+        ) : null}
 
         <BootPullCard />
 

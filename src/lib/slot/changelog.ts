@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-01", text: "NOČNÁ SMENA je zatvorená. Dlaždica je sivá a zamknutá, režim sa nespustí. Klasický automat sa nemení." },
   { day: "2026-11-25", text: "NOČNÁ SMENA: Bloček je biely lístok, papier neprepúšťa tmavé pozadie. Klasický automat sa nemení." },
   { day: "2026-11-25", text: "NOČNÁ SMENA: plechovky sú PARKVOLT, bez cudzieho znaku. Obchod má kovové karty, vzácnosť svieti a úprava karty je v jednom okne. Klasický automat sa nemení." },
   { day: "2026-11-25", text: "NOČNÁ SMENA: nepriateľov valec má vlastný pás medzi postavou a jeho životom. Obchod ukáže cenu, vzácnosť a jednu vetu, skrytý výber, premiešanie, vyradenie a zlepšenie. Výboj je meter. Obraz zľaví po krokoch, keď nestíha. Klasický automat sa nemení." },
