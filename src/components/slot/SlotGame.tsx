@@ -35,7 +35,6 @@ import { PickBonus } from "./PickBonus";
 import { CountUp } from "./CountUp";
 import { RankBadge } from "./RankBadge";
 import { BootScreen } from "./BootScreen";
-import { NocnaSmena } from "./nocna/NocnaSmena";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { AddToHome } from "./AddToHome";
 import { registerInstallSw } from "@/lib/slot/a2hs-client";
@@ -227,7 +226,6 @@ export function SlotGame() {
   const [autoMenu, setAutoMenu] = useState(false);
   const [gate, setGate] = useState<"menu" | "klasicky" | "nocna">("menu");
   const gateRef = useRef(gate);
-  const [paid, setPaid] = useState(0);
   useEffect(() => {
     if (!autoMenu) return;
     const onKey = (e: KeyboardEvent) => {
@@ -312,16 +310,22 @@ export function SlotGame() {
       {g.strike ? <HandBolt key={`${g.strike.r}-${g.strike.c}`} strike={g.strike} /> : null}
 
       {g.started && gate === "nocna" ? (
-        <NocnaSmena
-          entry={paid}
-          record={g.nocna}
-          onRecord={(run) => g.noteNocna(run.stats)}
-          onExit={() => {
-            gateRef.current = "menu";
-            setGate("menu");
-            g.returnToBoot();
-          }}
-        />
+        <div className="ns-yard" role="dialog" aria-modal="true" aria-label="Under construction">
+          <div>
+            <b>UNDER CONSTRUCTION</b>
+            <span>Nočná smena je zatvorená.</span>
+            <button
+              type="button"
+              onClick={() => {
+                gateRef.current = "menu";
+                setGate("menu");
+                g.returnToBoot();
+              }}
+            >
+              SPÄŤ
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {!g.started && (
@@ -340,14 +344,7 @@ export function SlotGame() {
             void g.start();
           }}
           onNocna={() => {
-            if (gateRef.current !== "menu") return;
-            const price = entryPrice(g.balance);
-            if (!g.saveReady || entryBlock(g.balance) || !g.spendCredit(price)) return;
-            gateRef.current = "nocna";
-            g.lockNocna(true);
-            setPaid(price);
-            setGate("nocna");
-            void g.start();
+            /* Nočná smena je zatvorená. Kredit sa nestrháva a hra sa nespustí. */
           }}
           nocnaPrice={entryPrice(g.balance)}
           nocnaBlock={!g.saveReady ? "NAČÍTAVAM ÚČET" : entryBlock(g.balance)}
