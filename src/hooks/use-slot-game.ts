@@ -3383,9 +3383,10 @@ export function useSlotGame() {
           for (const fr of clean.frames) {
             setPhase(fr.kind === "clean" ? "pop" : "win");
             setWinMask(fr.mask);
-            if (fr.kind === "cluster") {
+            if (fr.winX > 0) {
               cleanX += fr.winX;
-              setTopLine(`ČISTIČ TUMBLE +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
+              setTopLine(`${fr.kind === "clean" ? "ČISTIČ · FULL SCREEN" : "ČISTIČ TUMBLE"} +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
+              setSpinWin(+((sequenceX + cleanX) * currentBet).toFixed(2));
               sfx.playCoin();
             }
             sfx.playPop();

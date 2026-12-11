@@ -6,13 +6,14 @@ import { describe, it } from "node:test";
 import { sanitizePlayerSave } from "./player-save.ts";
 import { readFileSync } from "node:fs";
 import { createRng, evaluate, listOrbs, resolvePaidSpin } from "./engine.ts";
-import type { Cell } from "./symbols.ts";
+import { PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
 import {
   CARRY_CAP,
   COLORS,
   COMBO_GAP,
   LOCK_MAX,
   applySpectrum,
+  blastPayX,
   cleanTumble,
   drainCashback,
   topPaySymbols,
@@ -343,6 +344,24 @@ describe("board chemistry", () => {
   });
 });
 
+describe("good / bad faces are 50 / 50", () => {
+  it("the tune and every face roll sit at one half; realised split over 40 000 rolls is within 3 pp", () => {
+    assert.ok(SPECTRUM_TUNE.p.every((p) => p === 0.5));
+    assert.equal(SPECTRUM_TUNE.reactP, 0.5);
+    assert.equal(SPECTRUM_TUNE.holeP, 0.5);
+    const rng = createRng(4242);
+    let good = 0;
+    const N = 40_000;
+    for (let i = 0; i < N; i++) {
+      const s = fresh();
+      s.sinceCombo = 0;
+      const fx = applySpectrum(s, spin({ colors: [i % 7], orbs: [{ uid: 7, mult: 5 }] }), rng, ctx, undefined, flat);
+      if (fx.cans[0]?.good) good += 1;
+    }
+    assert.ok(Math.abs(good / N - 0.5) < 0.03, `good ${good / N}`);
+  });
+});
+
 describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
   /** rj45 ×7, router ×6, the rest fewer; a can, a scatter, a 1-FTTB ticket and a pinned rj45 that must stay. */
   function crowd(): SpecCell[][] {
@@ -407,14 +426,40 @@ describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
     assert.ok(res);
     const clusters = res.frames.filter((f) => f.kind === "cluster");
     assert.ok(clusters.length >= 1, "a cascade ran");
-    close(res.winX, clusters.reduce((s, f) => s + f.winX, 0));
-    assert.ok(res.winX > 0);
+    const blast = res.frames[0];
+    assert.equal(blast.kind, "clean");
+    assert.ok(blast.winX > 0, "the blast itself pays");
+    close(res.winX, blast.winX + clusters.reduce((s, f) => s + f.winX, 0));
     for (const f of clusters) {
       const ev = evaluate(f.before as Cell[][]);
       close(f.winX, ev.winX - (ev.wins.find((w) => w.payId === "scatter")?.payX ?? 0));
     }
     // The final board has no unpaid cluster left.
     assert.equal(evaluate(res.board).wins.filter((w) => w.payId !== "scatter").length, 0);
+  });
+
+  it("the full-screen blast pays every popped symbol: 8+ by the paytable tier, 1–7 pro rata of the 8-cell pay", () => {
+    const g = crowd();
+    const mask = g.map((row) => row.map((c) => c.kind === "pay" && !(c as SpecCell & { pin?: boolean }).pin));
+    // crowd(): rj45 ×7 (+1 pinned, not popped), router ×8, hap ×3, roof ×3, arris ×2, case ×3, dacia ×2, meter ×2, pdf ×2 … count live.
+    const counts = new Map<string, number>();
+    g.forEach((row, r) => row.forEach((c, k) => mask[r][k] && counts.set(c.payId as string, (counts.get(c.payId as string) ?? 0) + 1)));
+    let want = 0;
+    for (const [id, n] of counts) {
+      const sym = PAY_SYMBOLS.find((p) => p.id === id);
+      assert.ok(sym);
+      want += n >= 8 ? payForCount(sym.pays, n) : (n / 8) * sym.pays[0];
+    }
+    close(blastPayX(g, mask), want);
+    assert.ok(want > 0);
+    // 12 cells of one symbol: the 12+ tier.
+    const row12: SpecCell[][] = [Array.from({ length: 12 }, (_, i) => ({ kind: "pay", payId: "rj45", uid: i + 1 }))];
+    close(blastPayX(row12, row12.map((r) => r.map(() => true))), 2);
+    const row3: SpecCell[][] = [Array.from({ length: 3 }, (_, i) => ({ kind: "pay", payId: "rj45", uid: i + 1 }))];
+    close(blastPayX(row3, row3.map((r) => r.map(() => true))), (3 / 8) * 0.25);
+    // Cans / scatters in the mask pay nothing.
+    close(blastPayX([[{ kind: "scatter", uid: 1 }]], [[true]]), 0);
+    assert.equal(cleanTumble(crowd(), () => 0.37)?.frames[0].winX, want);
   });
 
   it("an empty board of pay symbols does nothing", () => {

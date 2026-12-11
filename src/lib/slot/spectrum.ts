@@ -23,7 +23,7 @@
  */
 
 import { cloneGrid, createRng, evaluate, tumble, withoutScatterPay } from "./engine.ts";
-import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, type Cell } from "./symbols.ts";
+import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
 import { TICKET_ODDS } from "./jackpot.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
@@ -102,9 +102,9 @@ export const COMBO_GAP = 4;
 export const NEUTRAL_P = 0.3;
 export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
 export const WILD_P = 0.1;
-export const REACT_P = 0.22;
+export const REACT_P = 0.5;
 export const HOLE_N = 2;
-export const HOLE_P = 0.78;
+export const HOLE_P = 0.5;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
 export const CARRY_CAP = 50;
 /** SIGNÁL ZÁMOK: longest lock, in spins (the losing streak before decides). */
@@ -124,8 +124,8 @@ export interface SpectrumLock {
  * hard both ways but the base-game return stays close to the classic slot.
  */
 export const SPECTRUM_TUNE: SpectrumTune = {
-  // Good faces are rarer than bad ones but hit harder (×2, carried boosts, extra falls).
-  p: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
+  // Good and bad faces are 50 / 50 (Martin 2026-12-12); rollFace also keeps a bad streak on one colour short.
+  p: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
   comboP: 1,
   calmW: 0.4,
   normalW: 0.45,
@@ -188,7 +188,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
   2: "UPOMIENKA je hlásenie (+35 ZÁSAH). Dobrá: keď ZÁSAH naskočí, padá v ňom toľko plechoviek ako v 4KA TV. Zlá: výhra ×0,65.",
   3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
-  4: "ČAKAČKA (ČISTIČ): odpáli FULL SCREEN (všetky symboly na ploche) a spustí reálny extra tumble (nové symboly padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
+  4: "ČAKAČKA (ČISTIČ): odpáli FULL SCREEN: všetky symboly na ploche sa hneď vyplatia a potom padnú nové (nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
   7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
@@ -804,13 +804,13 @@ export interface CleanFrame {
   mask: boolean[][];
   before: Cell[][];
   after: Cell[][];
-  /** Tumble win of this frame in bet multiples (0 for the clean pop itself). */
+  /** Win of this frame in bet multiples: the blast payout for the clean pop, the cluster pay for a cascade. */
   winX: number;
 }
 
 export interface SpectrumClean {
   frames: CleanFrame[];
-  /** Tumble win from the cascades the clean started (bet multiples, before the cans multiply it). */
+  /** Blast payout + cascade wins of the clean (bet multiples, before the cans multiply it). */
   winX: number;
   board: Cell[][];
 }
@@ -835,9 +835,30 @@ export function topPaySymbols(grid: readonly (readonly SpecCell[])[], n = 2): st
 }
 
 /**
+ * What the full-screen blast pays for the pay symbols it pops (bet multiples). Per symbol kind with `n` cells:
+ * 8+ pays the paytable tier exactly like a cluster (8–9 / 10–11 / 12+), 1–7 pays n/8 of the 8-cell pay.
+ */
+export function blastPayX(grid: readonly (readonly SpecCell[])[], mask: readonly (readonly boolean[])[]): number {
+  const counts = new Map<string, number>();
+  grid.forEach((row, r) =>
+    row.forEach((cell, c) => {
+      const x = cell as unknown as Cell;
+      if (mask[r]?.[c] && x.kind === "pay" && x.payId) counts.set(x.payId, (counts.get(x.payId) ?? 0) + 1);
+    }),
+  );
+  let total = 0;
+  for (const [id, n] of counts) {
+    const sym = PAY_SYMBOLS.find((p) => p.id === id);
+    if (!sym) continue;
+    total += n >= 8 ? payForCount(sym.pays, n) : (n / 8) * sym.pays[0];
+  }
+  return Math.round(total * 1e6) / 1e6;
+}
+
+/**
  * ČISTIČ: a REAL extra tumble, FULL SCREEN. Every pay symbol on the board pops (cans, scatters, 1-FTTB tickets,
- * ZÁSAH sticky / evidence cells stay), gravity drops what is left, a fresh refill falls into every cleared cell,
- * and any new 8+ cluster pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
+ * ZÁSAH sticky / evidence cells stay) and PAYS OUT right there (blastPayX), gravity drops what is left, a fresh
+ * refill falls into every cleared cell, and any new 8+ cluster pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
  */
 export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => number, steps = 1): SpectrumClean | null {
   let b: Cell[][] = cloneGrid(grid as unknown as Cell[][]).map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
@@ -848,8 +869,10 @@ export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => n
     if (!ids.length) break;
     const mask = b.map((row) => row.map((cell) => poppable(cell) && cell.kind === "pay" && !!cell.payId));
     if (!mask.some((row) => row.some(Boolean))) break;
+    const blast = blastPayX(b, mask);
+    winX += blast;
     let after = tumble(b, mask, rng, false);
-    frames.push({ kind: "clean", ids, mask, before: b, after, winX: 0 });
+    frames.push({ kind: "clean", ids, mask, before: b, after, winX: blast });
     b = after;
     for (let k = 0; k < 48; k++) {
       const ev = withoutScatterPay(evaluate(b));
