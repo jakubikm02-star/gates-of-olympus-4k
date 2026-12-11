@@ -11633,8 +11633,7 @@ html:-webkit-full-screen {
   animation: spec-ring 520ms ease-out 200ms both;
 }
 
-.cell.is-mult.is-spec .cell-img,
-.cell.is-mult.is-spec .can-val {
+.cell.is-mult.is-spec .cell-img {
   position: relative;
   z-index: 1;
 }
