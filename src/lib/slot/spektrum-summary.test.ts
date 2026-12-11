@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { before, describe, it } from "node:test";
 import { spectrumHud, emptySpectrum } from "./spectrum.ts";
-import { COLOR_SHORT, spektrumSummary, spinsSk } from "./spektrum-summary.ts";
+import { COLOR_SHORT, spektrumSummary, spinsSk, timerChips } from "./spektrum-summary.ts";
 
 before(() => {
   globalThis.fetch = (async (input: unknown) => {
@@ -59,5 +59,37 @@ describe("Dnes v automate", () => {
     const pop = /\.spk-pop\s*\{([^}]*)\}/.exec(css)![1]!;
     assert.match(pop, /position:\s*fixed/);
     assert.ok(Number(/z-index:\s*(\d+)/.exec(pop)![1]) < 500, "below the ribbon toast");
+  });
+
+  it("every countdown is named: chips say what counts and how many spins; flags have no number", () => {
+    const h = hud({ fttb: 10, sinceCombo: 1, lock: { val: 5, spins: 4, r: 0, c: 0, color: 3 }, mirror: 2, yellowArm: 1, bonusBlock: 1 });
+    const chips = timerChips(h);
+    assert.deepEqual(chips.map((c) => c.key), ["lock", "fttb", "pause", "mirror", "yellow", "block"]);
+    assert.deepEqual(chips.slice(0, 3).map((c) => [c.label, c.spins]), [["Zámok ×5", 4], ["1-FTTB ×2 šanca", 10], ["Pauza kombá", 3]]);
+    for (const c of chips) assert.ok(c.label.length > 3 && c.hint.length > 10, c.key);
+    assert.ok(chips.slice(3).every((c) => c.spins === null));
+    assert.match(chips[2]!.hint, /ešte 3 spiny/);
+    assert.deepEqual(timerChips(hud({ sinceCombo: 50 })), []);
+  });
+
+  it("the popover explains the pause, the lamp numbers and keeps the last combo", () => {
+    const s = spektrumSummary(hud({ sinceCombo: 2, lit: [3, 0, 0, 0, 0, 0, 0] }), { name: "SKRAT! ČIERNA DIERA", text: "Násobiče zhltnuté, spin platí bez násobiča", good: false });
+    const pz = s.lines.find((l) => l.key === "pz");
+    assert.ok(pz);
+    assert.match(pz!.text, /ešte 2 spiny/);
+    assert.match(s.legend, /koľko spinov farba ešte svieti/);
+    assert.equal(s.last?.name, "SKRAT! ČIERNA DIERA");
+    for (const l of s.lines) assert.ok(`${l.lead} ${l.text}`.length <= 110, l.text);
+    assert.equal(spektrumSummary(hud()).last, null);
+  });
+
+  it("the banner shows the explanation and stays long enough to read; reduced motion keeps it readable", () => {
+    const grid = readFileSync(new URL("../../components/slot/Grid.tsx", import.meta.url), "utf8");
+    assert.match(grid, /spec-banner-sub/);
+    const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    assert.match(css, /\.spec-banner\.has-sub \{ animation: spec-banner-hold 3\.6s/);
+    assert.match(css, /@keyframes spec-banner-fade/);
+    const carton = readFileSync(new URL("../../components/slot/SpektrumCarton.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(carton, /<b className="spec-fttb">\{hud\.fttb\}/, "no naked 1-FTTB number on the ring");
   });
 });

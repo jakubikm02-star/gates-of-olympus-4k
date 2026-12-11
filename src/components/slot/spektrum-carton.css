@@ -247,3 +247,48 @@
   box-shadow: 0 0 0 1px #3a2205, 0 0 6px rgb(255 205 70 / 0.7);
   pointer-events: none;
 }
+
+/* Named countdowns under the carton: every timer says what it counts. Tap opens "Dnes v automate". */
+.spk-timers {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: min(210px, calc(100vw - 16px));
+}
+.spk-timer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 0;
+  padding: 2px 6px 2px 5px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: rgb(8 10 14 / 0.92);
+  color: #eef3f7;
+  font-family: var(--font-display, inherit);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.spk-timer b { color: #ffd88a; font-weight: 900; }
+.spk-timer.is-lock { border-left-color: #3dde6a; }
+.spk-timer.is-fttb { border-left-color: #ff8a1e; }
+.spk-timer.is-pause { border-left-color: #8aa0b3; }
+.spk-timer.is-flag { border-left-color: #d24dff; }
+
+.spk-last { margin: 8px 0 0; padding: 6px 8px; border-radius: 7px; background: rgb(255 255 255 / 0.05); border-left: 3px solid #9b5cff; display: grid; gap: 2px; }
+.spk-last.is-good { border-left-color: #3dde6a; }
+.spk-last.is-bad { border-left-color: #ff4a5e; }
+.spk-last strong { color: #fff6e8; font-size: 11px; letter-spacing: 0.02em; }
+.spk-last span { font-size: 11px; color: #c9d6e0; line-height: 1.35; }
+.spec-fttb-glow { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 6px 1px #ff8a1e; pointer-events: none; }

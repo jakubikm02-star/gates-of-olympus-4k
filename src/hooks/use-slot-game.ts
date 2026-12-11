@@ -95,6 +95,7 @@ import { suchoActive, suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/sl
 import { applyRankDelta, applyWeeklyDecay, bannerFromX, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, rpFromDead, rpFromSpin, settleBuyRank, standing, RELOAD_STABILIZE, WEEK_MS, type RankBreakdown, type RankFlash } from "@/lib/slot/ranks";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
+import type { LastCombo } from "@/lib/slot/spektrum-summary";
 import { emptyPlayerSave, readLocalSave, writeLocalSave, type PlayerSave } from "@/lib/slot/player-save";
 import { foldNocna, type NocnaRecord } from "@/lib/revier/entry";
 import type { Stats } from "@/lib/revier/types";
@@ -590,6 +591,8 @@ export function useSlotGame() {
   // CHÉMIA PLECHOVIEK: paint plan of the running Spektrum spin (cans take their colour on the drop).
   const [specPaint, setSpecPaint] = useState<PaintPlan | null>(null);
   const [specTip, setSpecTip] = useState<string | null>(null);
+  /** Last combo in plain Slovak: stays in the "Dnes v automate" popover after the banner is gone. */
+  const [specLast, setSpecLast] = useState<LastCombo | null>(null);
   const [specFlash, setSpecFlash] = useState<"white" | "black" | null>(null);
   const [specRev, setSpecRev] = useState(0);
   const klientiRef = useRef(0);
@@ -3345,6 +3348,7 @@ export function useSlotGame() {
           spectrumRef.current.pending = +((spectrumRef.current.pending + specFx.ulicaX * currentBet).toFixed(2));
         }
         setSpecMark(spectrumMark(specFx));
+        if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });
         // SOLIDARITA bad: 4KA TV cannot start from this spin.
         if (specFx.blockBonus && pendingFs && !fsNow) {
           pendingFs = false;
@@ -3371,7 +3375,8 @@ export function useSlotGame() {
         if (specFx.touched && specFx.cans.length + specFx.carryUsed > 0) {
           const combo = specFx.combo;
           sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
-          await wait(combo ? (turboRef.current ? 360 : dur(980)) : turboRef.current ? 220 : dur(560), abort.current);
+          // A combo banner carries a one-line explanation: keep it up long enough to read.
+          await wait(combo ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
         }
         // ČISTIČ / ŽIVÁ VODA: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
         // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
@@ -5370,6 +5375,7 @@ export function useSlotGame() {
     rankId,
     specHud,
     specMark,
+    specLast,
     specPaint,
     specLock: specHud.on ? specHud.lock : null,
     specTip,

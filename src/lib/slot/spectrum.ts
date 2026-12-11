@@ -569,6 +569,8 @@ export interface SpectrumFx {
   extraSteps: number;
   /** The real extra tumble on the board (pop frames for the animation, final board, win it paid). */
   clean: SpectrumClean | null;
+  /** Plain-Slovak one-liner of what the combo did (exact mechanics), "" without a combo. */
+  explain: string;
   /** Positive, negative or mixed overall impact versus the classic pay of this spin. */
   tone: "good" | "bad" | "wild" | "none";
   /** SOLIDARITA bad (or its shield): 4KA TV must not trigger on this spin. */
@@ -605,6 +607,8 @@ export interface SpectrumHud {
   yellowArm: boolean;
   yellowChase: boolean;
   bonusBlock: boolean;
+  /** Spins left of the pause between two cross-spin combos (0 = ready). */
+  comboWait: number;
 }
 
 function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
@@ -633,6 +637,7 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     mirror: state.mirror,
     extraSteps: 0,
     clean: null,
+    explain: "",
     tone: "none",
     blockBonus: false,
     yellowArm: false,
@@ -1380,6 +1385,7 @@ export function applySpectrum(
   fx.drain = bag.drain;
   fx.extraSteps = clean ? bag.steps : 0;
   fx.clean = clean;
+  fx.explain = combo ? explainCombo(combo, { amp, holeFttb, synergia: combo.name.endsWith("SYNERGIA"), steps: bag.steps }) : "";
   fx.pity = bag.pity;
   fx.heat = bag.heat;
   fx.cashbackDelta = bag.cashDelta;
@@ -1405,6 +1411,36 @@ export function applySpectrum(
   return finishFx(fx, state);
 }
 
+/** Plain Slovak, one line, exactly what the combo changed in the maths (mirrors applySpectrum; shown on the banner and in "Dnes v automate"). */
+export function explainCombo(
+  combo: SpectrumCombo,
+  o: { amp?: number; holeFttb?: boolean; synergia?: boolean; steps?: number } = {},
+): string {
+  const from = combo.ring ? "Farba z minulých spinov: " : "";
+  switch (combo.kind) {
+    case "hole":
+      return `${from}Násobiče zhltnuté, spin platí bez násobiča · uložený prenos a zámok zmazané${o.holeFttb ? " · 1-FTTB má 10 spinov dvojnásobnú šancu" : ""}`;
+    case "clash":
+      return `${from}Protiklady sa zrazili: všetky násobiče ×${trim(k(2, o.amp ?? 1))} · plus dobrá strana oboch farieb`;
+    case "triad":
+      return `${combo.ring ? "Dnešné tri farby sa zišli" : "Tri farby naraz"}: každá plechovka ×2 · plus extra tumble`;
+    case "reaction":
+      return combo.ring
+        ? `Reaguje so svietiacou farbou z minulého spinu: dobrá strana · výhra ×${o.synergia ? "1,15" : "1,3"}`
+        : `Dve farby reagujú: dobrá strana oboch · výhra ×${o.synergia ? "1,15" : "1,3"}`;
+    case "backfire":
+      return combo.ring
+        ? "Reaguje so svietiacou farbou z minulého spinu: zlá strana, bez bonusu"
+        : "Dve farby sa pohádali: zlá strana oboch farieb, bez bonusu";
+    case "fusion":
+      return combo.good
+        ? "Rovnaká farba viackrát: jedna dobrá strana pre celú skupinu · skupina ×1,35"
+        : "Rovnaká farba viackrát: jedna zlá strana pre celú skupinu";
+    default:
+      return "";
+  }
+}
+
 function trim(n: number): string {
   const t = Math.round(n * 100) / 100;
   if (Number.isInteger(t)) return String(t);
@@ -1428,6 +1464,8 @@ export interface SpectrumMark {
   boost: { r: number; c: number }[];
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
   blockBonus: boolean;
+  /** Combo one-liner for the banner ("" when there is no combo). */
+  explain: string;
 }
 
 /** What the board draws after the settle step. White and black cover every can. */
@@ -1435,7 +1473,7 @@ export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
   const cans: SpectrumMark["cans"] = {};
   for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
-  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus };
+  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus, explain: fx.explain };
   if (fx.color <= 6) {
     const c = COLORS[fx.color];
     return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };
@@ -1470,6 +1508,7 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     yellowArm: state.yellowArm === 1,
     yellowChase: state.yellowChase === 1,
     bonusBlock: state.bonusBlock === 1,
+    comboWait: Math.max(0, Math.min(COMBO_GAP, COMBO_GAP - (state.sinceCombo ?? COMBO_GAP))),
   };
 }
 

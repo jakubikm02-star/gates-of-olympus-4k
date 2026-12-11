@@ -964,8 +964,9 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
       ) : null}
       {mark.sweep ? <span className="spec-sweep" /> : null}
       {showBanner ? (
-        <div className="spec-banner" role="status">
+        <div className={`spec-banner${mark.explain ? " has-sub" : ""}`} role="status">
           <b>{mark.label}</b>
+          {mark.explain ? <small className="spec-banner-sub">{mark.explain}</small> : null}
         </div>
       ) : null}
     </div>

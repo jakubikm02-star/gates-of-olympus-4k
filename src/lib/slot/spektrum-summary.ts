@@ -62,14 +62,77 @@ export interface SummaryLine {
   text: string;
 }
 
+/** What the last combo did, kept for the popover after the banner is gone. */
+export interface LastCombo {
+  name: string;
+  text: string;
+  good: boolean;
+}
+
 export interface SpektrumSummary {
   title: string;
   lines: SummaryLine[];
   kicker: string;
   foot: string;
+  /** What the countdowns on the carton count (always shown). */
+  legend: string;
+  last: LastCombo | null;
 }
 
-export function spektrumSummary(hud: SpectrumHud): SpektrumSummary {
+export interface TimerChip {
+  key: string;
+  /** What is counting, plain Slovak, short enough for a chip. */
+  label: string;
+  /** Spins left; null = a flag without a countdown. */
+  spins: number | null;
+  tone: "lock" | "fttb" | "pause" | "flag";
+  /** Full sentence for the popover / title. */
+  hint: string;
+}
+
+/** Every active timer / waiting effect of the carton, named. The chips under the carton and the popover read this. */
+export function timerChips(hud: SpectrumHud): TimerChip[] {
+  const out: TimerChip[] = [];
+  if (hud.lock && hud.lock.spins > 0) {
+    out.push({
+      key: "lock",
+      label: `Zámok ×${fmtX(hud.lock.val)}`,
+      spins: hud.lock.spins,
+      tone: "lock",
+      hint: `Zámok plechovky ×${fmtX(hud.lock.val)}: ešte ${spinsSk(hud.lock.spins)} sa pripočíta ku každej výhre.`,
+    });
+  }
+  if (hud.fttb > 0) {
+    out.push({
+      key: "fttb",
+      label: "1-FTTB ×2 šanca",
+      spins: hud.fttb,
+      tone: "fttb",
+      hint: `1-FTTB: dvojnásobná šanca na lístok ešte ${spinsSk(hud.fttb)}.`,
+    });
+  }
+  if (hud.comboWait > 0) {
+    out.push({
+      key: "pause",
+      label: "Pauza kombá",
+      spins: hud.comboWait,
+      tone: "pause",
+      hint: `Pauza kombá: ešte ${spinsSk(hud.comboWait)} sa nespustí kombo zo svietiacej farby z minulého spinu. Kombo z farieb na jednej ploche ide vždy.`,
+    });
+  }
+  if ((hud.mirror ?? 0) > 0) {
+    out.push({ key: "mirror", label: `Zrkadlo +${fmtX(hud.mirror)}`, spins: null, tone: "flag", hint: "ZRKADLO čaká na najbližšiu výhru." });
+  }
+  if (hud.yellowArm) {
+    out.push({ key: "yellow", label: "ZÁSAH: 4KA TV plechovky", spins: null, tone: "flag", hint: "Najbližší ZÁSAH bude mať plechovky ako 4KA TV." });
+  }
+  if (hud.bonusBlock) {
+    out.push({ key: "block", label: "Blok bonusu", spins: null, tone: "flag", hint: "Najbližší spin nespustí 4KA TV." });
+  }
+  return out;
+}
+
+export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null): SpektrumSummary {
   const lines: SummaryLine[] = [];
   for (const r of hud.roles) {
     const c = COLORS[r.id];
@@ -87,6 +150,9 @@ export function spektrumSummary(hud: SpectrumHud): SpektrumSummary {
   const wi = Math.min(2, Math.max(0, hud.weather | 0));
   lines.push({ key: "w", lead: `Počasie ${hud.weatherLabel || "Bežný"}:`, text: `${WEATHER_DOES[wi]}.` });
   if (hud.fttb > 0) lines.push({ key: "f", lead: "1-FTTB", text: `dvojnásobná šanca ešte ${spinsSk(hud.fttb)}.` });
+  if (hud.comboWait > 0) {
+    lines.push({ key: "pz", lead: "Pauza kombá", text: `ešte ${spinsSk(hud.comboWait)}: svietiaca farba z minulého spinu zatiaľ nespustí kombo.` });
+  }
   if (hud.cashback > 0) {
     lines.push({ key: "cb", lead: `Cashback ${cashbackLabel(hud.cashback)}`, text: "čaká na najbližší Cashback bonus (KONTROLA, Ž-BOX alebo KOLESO)." });
   }
@@ -101,5 +167,7 @@ export function spektrumSummary(hud: SpectrumHud): SpektrumSummary {
     kicker: "Čo ti automat dnes namiešal",
     lines,
     foot: "Len v základnej hre. 2 farby = REAKCIA, rovnaké = FÚZIA, opačné = SKRAT, 3 farby = ŽIVÁ VODA.",
+    legend: "Číslo „sp“ pod plechovkou = koľko spinov farba ešte svieti. Kým svieti, môže sa spojiť s ďalšou farbou.",
+    last,
   };
 }

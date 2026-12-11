@@ -16,6 +16,8 @@ import {
   blastPayX,
   cleanTumble,
   drainCashback,
+  explainCombo,
+  spectrumHud,
   topPaySymbols,
   emptySpectrum,
   hash32,
@@ -466,6 +468,58 @@ describe("ČISTIČ: real extra tumble (2 most common symbols, paid out)", () => 
     const a = resolvePaidSpin(createRng(77), { ante: false, globalMult: 0 });
     const b = resolvePaidSpin(createRng(77), { ante: false, globalMult: 0 });
     assert.equal(a.paidX, b.paidX);
+  });
+});
+
+describe("combo explanations (plain Slovak, exact mechanics)", () => {
+  it("ČIERNA DIERA: multipliers devoured, spin pays ×1 raw, stored boosts wiped, 1-FTTB 10 spins (once a day)", () => {
+    const s = fresh();
+    s.lock = { val: 4, spins: 3, r: 0, c: 0, color: 3 };
+    const hole = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
+    assert.equal(hole.combo?.kind, "hole");
+    assert.match(hole.explain, /^Násobiče zhltnuté, spin platí bez násobiča/);
+    assert.match(hole.explain, /uložený prenos a zámok zmazané/);
+    assert.match(hole.explain, /1-FTTB má 10 spinov dvojnásobnú šancu/);
+    assert.equal(s.fttb, 10);
+    close(hole.paidX, 10);
+    const again = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
+    assert.doesNotMatch(again.explain, /1-FTTB/, "the 1-FTTB bonus is once a day, so it is not promised twice");
+    assert.equal(spectrumMark(hole)?.explain, hole.explain);
+  });
+
+  it("every combo has a one-liner that matches what applySpectrum did", () => {
+    const clash = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceHole: false }, flat);
+    assert.equal(clash.combo?.kind, "clash");
+    assert.match(clash.explain, /Protiklady sa zrazili: všetky násobiče ×2 · plus dobrá strana oboch farieb/);
+    const react = applySpectrum(fresh(), two(0, 1), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.match(react.explain, /Dve farby reagujú: dobrá strana oboch · výhra ×1,3/);
+    const back = applySpectrum(fresh(), two(0, 1), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.match(back.explain, /Dve farby sa pohádali: zlá strana oboch farieb/);
+    const fus = applySpectrum(fresh(), two(0, 0), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.match(fus.explain, /Rovnaká farba viackrát: jedna dobrá strana pre celú skupinu · skupina ×1,35/);
+    const tri = applySpectrum(
+      fresh(),
+      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90 }),
+      scripted([0.5]),
+      ctx,
+      undefined,
+      flat,
+    );
+    assert.match(tri.explain, /Tri farby naraz: každá plechovka ×2 · plus extra tumble/);
+    assert.equal(applySpectrum(fresh(), spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "good" }, flat).explain, "");
+    assert.match(explainCombo({ kind: "reaction", name: "REAKCIA · SYNERGIA", good: true, uids: [], colors: [], ring: false }, { synergia: true }), /×1,15/);
+  });
+
+  it("HUD exposes the combo pause: counts down from COMBO_GAP after a combo and is 0 when ready", () => {
+    const s = fresh();
+    s.sinceCombo = COMBO_GAP;
+    assert.equal(spectrumHud(s, true).comboWait, 0);
+    applySpectrum(s, two(0, 1), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.equal(spectrumHud(s, true).comboWait, COMBO_GAP);
+    s.sinceCombo = COMBO_GAP - 1;
+    assert.equal(spectrumHud(s, true).comboWait, 1);
+    s.sinceCombo = 99;
+    assert.equal(spectrumHud(s, true).comboWait, 0);
   });
 });
 

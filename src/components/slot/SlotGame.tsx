@@ -370,7 +370,7 @@ export function SlotGame() {
                 g.setPaytableOpen(true);
               }}
             />
-            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} where="head" />
+            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" />
           </div>
           <div className="head-center">
             <div className="logo-plate compact">
@@ -849,7 +849,7 @@ export function SlotGame() {
               EXEKÚCIA
             </button>
           )}
-          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} where="side" />
+          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="side" />
         </div>
       </div>
 

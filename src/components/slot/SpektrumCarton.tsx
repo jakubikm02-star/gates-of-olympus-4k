@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { COLORS, type SpectrumHud, type SpectrumMark } from "@/lib/slot/spectrum";
 import { SPEK_RING, SPEK_WEATHER, spekCanSrc } from "@/lib/slot/spektrum-art";
-import { COLOR_SHORT, spektrumSummary } from "@/lib/slot/spektrum-summary";
+import { COLOR_SHORT, spektrumSummary, timerChips, type LastCombo } from "@/lib/slot/spektrum-summary";
 import { cashbackLabel } from "@/lib/slot/cashback";
 
 /** VERNOSŤ: its can wears the stored Cashback multiplier. */
@@ -21,7 +21,7 @@ function Ring({ hud }: { hud: SpectrumHud }) {
         ) : null;
       })}
       <img src={SPEK_RING.center} alt="" decoding="async" loading="lazy" draggable={false} />
-      {hud.fttb > 0 ? <b className="spec-fttb">{hud.fttb}</b> : null}
+      {hud.fttb > 0 ? <b className="spec-fttb-glow" /> : null}
       <img className="spk-weather" src={SPEK_WEATHER[hud.weather] ?? SPEK_WEATHER[1]} alt="" width={13} height={13} decoding="async" loading="lazy" draggable={false} />
     </span>
   );
@@ -38,11 +38,14 @@ export function SpektrumCarton({
   hud,
   mark,
   tip,
+  last = null,
   where,
 }: {
   hud: SpectrumHud;
   mark: SpectrumMark | null;
   tip: string | null;
+  /** Plain-Slovak summary of the last combo, kept in the popover. */
+  last?: LastCombo | null;
   /** "head": portrait, under the rank chips. "side": landscape, under QUICK / TURBO / TIKETY / VERSUS. CSS shows one. */
   where: "head" | "side";
 }) {
@@ -95,7 +98,8 @@ export function SpektrumCarton({
   }, [hud.on]);
 
   if (!hud.on) return null;
-  const sum = open ? spektrumSummary(hud) : null;
+  const sum = open ? spektrumSummary(hud, last) : null;
+  const chips = timerChips(hud);
   return (
     <div className={`spk-wrap is-${where}`}>
       <button
@@ -122,7 +126,9 @@ export function SpektrumCarton({
                     </span>
                   ) : null}
                   <span className="spk-label">{COLOR_SHORT[r.id] ?? r.name}</span>
-                  <span className="spk-left">{left > 0 ? `${left} sp` : "–"}</span>
+                  <span className="spk-left" title={left > 0 ? `${COLOR_SHORT[r.id] ?? r.name}: svieti ešte ${left} spinov` : "Farba teraz nesvieti"}>
+                    {left > 0 ? `${left} sp` : "–"}
+                  </span>
                 </span>
               );
             })}
@@ -133,12 +139,14 @@ export function SpektrumCarton({
           </span>
         </span>
       </button>
-      {hud.mirror > 0 || (hud.lock && hud.lock.spins > 0) || hud.yellowArm || hud.bonusBlock ? (
-        <span className="spk-carry" title="Čo čaká na ďalšie spiny">
-          {hud.lock && hud.lock.spins > 0 ? <i className="is-hold">🔒 ×{Math.round(hud.lock.val * 10) / 10} · {hud.lock.spins}</i> : null}
-          {hud.mirror > 0 ? <i className="is-mirror">ZRKADLO +{Math.round(hud.mirror * 10) / 10}</i> : null}
-          {hud.yellowArm ? <i className="is-yellow">4KA TV PLECHOVKY</i> : null}
-          {hud.bonusBlock ? <i className="is-block">BLOK BONUSU</i> : null}
+      {chips.length ? (
+        <span className="spk-timers" role="list" aria-label="Aktívne odpočty a čakajúce efekty">
+          {chips.map((c) => (
+            <button key={c.key} type="button" role="listitem" className={`spk-timer is-${c.tone}`} title={c.hint} onClick={() => setOpen(true)}>
+              <span>{c.label}</span>
+              {c.spins != null ? <b>ešte {c.spins} sp</b> : null}
+            </button>
+          ))}
         </span>
       ) : null}
       {mark?.label ? (
@@ -167,6 +175,13 @@ export function SpektrumCarton({
                   </li>
                 ))}
               </ul>
+              {sum.last ? (
+                <section className={`spk-last ${sum.last.good ? "is-good" : "is-bad"}`}>
+                  <strong>Posledné kombo: {sum.last.name}</strong>
+                  <span>{sum.last.text}</span>
+                </section>
+              ) : null}
+              <p>{sum.legend}</p>
               <p>{sum.foot}</p>
             </div>,
             document.body,
