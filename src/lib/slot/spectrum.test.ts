@@ -7,6 +7,7 @@ import { sanitizePlayerSave } from "./player-save.ts";
 import { readFileSync } from "node:fs";
 import { createRng, evaluate, listOrbs, resolvePaidSpin } from "./engine.ts";
 import { PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
+import { TICKET_ODDS } from "./jackpot.ts";
 import {
   CARRY_CAP,
   COLORS,
@@ -21,6 +22,9 @@ import {
   topPaySymbols,
   emptySpectrum,
   hash32,
+  rollHoleEcho,
+  holeEchoPay,
+  HOLE_ECHO_TIERS,
   paintCan,
   paintPlan,
   rollDay,
@@ -313,7 +317,7 @@ describe("board chemistry", () => {
     assert.equal(s.fttb, 10);
     assert.equal(s.carry, 0);
     assert.equal(s.lock, null);
-    // 1-FTTB doubling only once a day.
+    // 2–4 FTTB doubling only once a day.
     s.fttb = 0;
     applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
     assert.equal(s.fttb, 0);
@@ -472,18 +476,19 @@ describe("ČISTIČ: real extra tumble (2 most common symbols, paid out)", () => 
 });
 
 describe("combo explanations (plain Slovak, exact mechanics)", () => {
-  it("ČIERNA DIERA: multipliers devoured, spin pays ×1 raw, stored boosts wiped, 1-FTTB 10 spins (once a day)", () => {
+  it("ČIERNA DIERA: multipliers devoured, spin pays ×1 raw, stored boosts wiped, 2–4 FTTB 10 spins (once a day)", () => {
     const s = fresh();
     s.lock = { val: 4, spins: 3, r: 0, c: 0, color: 3 };
     const hole = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
     assert.equal(hole.combo?.kind, "hole");
     assert.match(hole.explain, /^Násobiče zhltnuté, spin platí bez násobiča/);
     assert.match(hole.explain, /uložený prenos a zámok zmazané/);
-    assert.match(hole.explain, /1-FTTB má 10 spinov dvojnásobnú šancu/);
+    assert.match(hole.explain, /2-FTTB, 3-FTTB a 4-FTTB majú 10 spinov dvojnásobnú šancu/);
+    assert.doesNotMatch(hole.explain, /1-FTTB/);
     assert.equal(s.fttb, 10);
     close(hole.paidX, 10);
     const again = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
-    assert.doesNotMatch(again.explain, /1-FTTB/, "the 1-FTTB bonus is once a day, so it is not promised twice");
+    assert.doesNotMatch(again.explain, /FTTB/, "the 2–4 FTTB bonus is once a day, so it is not promised twice");
     assert.equal(spectrumMark(hole)?.explain, hole.explain);
   });
 
@@ -600,5 +605,45 @@ describe("classic slot invariance and saves", () => {
     syncSpectrumDay(s2, "p", "2099-01-02");
     assert.equal(s2.neutralsDay, 0);
     assert.equal(s2.black, 0);
+  });
+});
+
+describe("ČIERNA DIERA: 10-spin boost doubles 2-FTTB, 3-FTTB and 4-FTTB, not 1-FTTB", () => {
+  it("the second roll adds exactly one more chance of the same size to 2/3/4-FTTB and never returns 1-FTTB", () => {
+    const N = 2_000_000;
+    const rng = createRng(hash32("hole-echo-test"));
+    const hits: Record<string, number> = { ulica: 0, okres: 0, kraj: 0, stat: 0 };
+    for (let i = 0; i < N; i++) {
+      const t = rollHoleEcho(rng);
+      if (t) hits[t]! += 1;
+    }
+    assert.equal(hits.ulica, 0, "1-FTTB is not boosted");
+    for (const tier of ["okres", "kraj", "stat"] as const) {
+      const p = hits[tier]! / N;
+      assert.ok(Math.abs(p / TICKET_ODDS[tier] - 1) < 0.12, tier + " extra chance " + p + " vs " + TICKET_ODDS[tier]);
+    }
+    assert.deepEqual([...HOLE_ECHO_TIERS], ["okres", "kraj", "stat"]);
+  });
+
+  it("boundaries: below the 2-FTTB odds → 2-FTTB, then 3-FTTB, then 4-FTTB, above the sum → nothing", () => {
+    const o = TICKET_ODDS.okres, k = TICKET_ODDS.kraj, st = TICKET_ODDS.stat;
+    assert.equal(rollHoleEcho(() => 0), "okres");
+    assert.equal(rollHoleEcho(() => o - 1e-12), "okres");
+    assert.equal(rollHoleEcho(() => o), "kraj");
+    assert.equal(rollHoleEcho(() => o + k), "stat");
+    assert.equal(rollHoleEcho(() => o + k + st), null);
+    assert.equal(rollHoleEcho(() => 0.5), null);
+    assert.equal(holeEchoPay("okres"), 4_000);
+    assert.equal(holeEchoPay("kraj"), 28_000);
+    assert.equal(holeEchoPay("stat"), 120_000);
+  });
+
+  it("old saves keep their running counter (fttb, or fttb1 as a fallback) and broken values fall back to 0", () => {
+    assert.equal(sanitizeSpectrum({ fttb: 7 }).fttb, 7);
+    assert.equal(sanitizeSpectrum({ fttb1: 4 }).fttb, 4);
+    assert.equal(sanitizeSpectrum({ fttb: 3, fttb1: 9 }).fttb, 3);
+    assert.equal(sanitizeSpectrum({ fttb: "x" }).fttb, 0);
+    assert.equal(sanitizeSpectrum({ fttb: 40 }).fttb, 10);
+    assert.equal(sanitizeSpectrum({}).fttb, 0);
   });
 });

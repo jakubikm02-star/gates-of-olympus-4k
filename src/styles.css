@@ -7516,7 +7516,7 @@ html:-webkit-full-screen {
 .stage.has-lcd .win-stack {
   position: relative;
   z-index: 8;
-  background: #07090d;
+  background: transparent;
   border-radius: 8px;
 }
 
@@ -8639,7 +8639,8 @@ html:-webkit-full-screen {
   padding: 0 8px;
   order: 0;
   z-index: 9;
-  background: #07090d;
+  /* No opaque plate: GOOD LUCK / VÝHRA sit straight on the stage background. */
+  background: transparent;
 }
 
 .stage.shell-mw .win-line,
