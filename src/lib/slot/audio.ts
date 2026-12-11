@@ -2079,6 +2079,54 @@ export function playCanLightning(key: string): boolean {
   return true;
 }
 
+/**
+ * CHÉMIA PLECHOVIEK: coloured can landing. A heavy metallic thump (sub drop + tin ping), a little
+ * brighter for every extra coloured can. Synth on the can bus, so the master volume and mute apply.
+ */
+export function playSpekLand(n = 1): void {
+  withCue("can", () => {
+    const k = Math.min(4, Math.max(1, n));
+    tone("sine", 150, 0.22, 0.16, 46);
+    noise("brown", 0.12, 0.08, 60, 900);
+    tone("triangle", 1180 + k * 120, 0.09, 0.035, 900, undefined, k % 2 ? 0.2 : -0.2);
+  });
+}
+
+/** Combo stinger: zap for a good reaction / fusion, crackle-boom for SKRAT, falling drone for ČIERNA DIERA. */
+export function playSpekCombo(kind: string): void {
+  withCue("can", () => {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === "hole") {
+      tone("sawtooth", 220, 0.9, 0.09, 38, t);
+      tone("sine", 70, 1.0, 0.18, 28, t);
+      noise("brown", 0.7, 0.1, 40, 500, t);
+      return;
+    }
+    if (kind === "clash") {
+      noise("white", 0.18, 0.14, 1800, 9000, t);
+      tone("square", 95, 0.45, 0.12, 40, t + 0.04);
+      noise("brown", 0.5, 0.14, 40, 700, t + 0.06);
+      tone("sawtooth", 1400, 0.25, 0.05, 3200, t + 0.02);
+      return;
+    }
+    if (kind === "triad") {
+      [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, 0.5, 0.06, f * 1.01, t + i * 0.06));
+      noise("white", 0.35, 0.05, 3000, 12000, t);
+      return;
+    }
+    if (kind === "backfire" || kind === "bad") {
+      tone("sawtooth", 330, 0.32, 0.08, 120, t);
+      noise("white", 0.12, 0.06, 900, 4000, t);
+      return;
+    }
+    // good, fusion, reaction: rising electric zap.
+    tone("sawtooth", 420, 0.22, 0.06, 1600, t);
+    tone("triangle", 880, 0.3, 0.05, 1760, t + 0.05);
+    noise("white", 0.1, 0.05, 2500, 10000, t);
+  });
+}
+
 export function playMult(): void {
   withCue("can", () => {
     if (!playBuf("can", { gain: 1, rate: 0.98 + Math.random() * 0.05 })) {

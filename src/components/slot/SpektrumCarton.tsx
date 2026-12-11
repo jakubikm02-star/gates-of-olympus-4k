@@ -133,6 +133,12 @@ export function SpektrumCarton({
           </span>
         </span>
       </button>
+      {hud.carry > 0 || hud.mirror > 0 ? (
+        <span className="spk-carry" title="Prenos na ďalšiu výhru">
+          {hud.carry > 0 ? <i className="is-hold">DRŽÁK +{Math.round(hud.carry * 10) / 10}</i> : null}
+          {hud.mirror > 0 ? <i className="is-mirror">ZRKADLO +{Math.round(hud.mirror * 10) / 10}</i> : null}
+        </span>
+      ) : null}
       {mark?.label ? (
         <span className="spk-now" style={{ ["--spk-hex" as string]: mark.hex }}>
           {mark.label}

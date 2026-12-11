@@ -7,7 +7,7 @@ import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter
 import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
-import type { SpectrumMark } from "@/lib/slot/spectrum";
+import { COLORS, paintCan, type PaintPlan, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
 
@@ -57,11 +57,24 @@ interface Props {
   onReelSettled?: (c: number) => void;
   /** PARKVOLT SPEKTRUM tint for the can that just resolved. Does not change cell size. */
   specMark?: SpectrumMark | null;
+  /** CHÉMIA PLECHOVIEK: paint plan of the running Spektrum spin. Cans show their colour the moment they land. */
+  specPaint?: PaintPlan | null;
 }
 
 /** Reel strips and the board read the swapped symbol from here, so every CellView agrees. */
 const FsSymContext = createContext<FsSymId | null>(null);
 const SpecMarkContext = createContext<SpectrumMark | null>(null);
+const SpecPaintContext = createContext<PaintPlan | null>(null);
+
+/** Colour + face of one can: the settled mark wins, else the live paint (colour only). */
+function canSpec(cell: Cell, mark: SpectrumMark | null, paint: PaintPlan | null): { color: number; good: boolean | null; label: string } | null {
+  if (cell.kind !== "mult" || cell.gone) return null;
+  const hit = mark?.cans?.[cell.uid];
+  if (hit) return hit;
+  if (!paint) return null;
+  const color = paintCan(paint, cell.uid);
+  return color == null ? null : { color, good: null, label: "" };
+}
 
 /**
  * Memoized: the board re-renders on every hook state change (column stops, pots, toasts), often while
@@ -102,9 +115,17 @@ const CellView = memo(function CellView({
 }) {
   const fsSym = useContext(FsSymContext);
   const spec = useContext(SpecMarkContext);
-  const specOn = Boolean(spec && cell.kind === "mult" && !cell.gone && (spec.uid == null || spec.uid === cell.uid));
+  const paint = useContext(SpecPaintContext);
+  const own = canSpec(cell, spec, paint);
+  // White / black (ŽIVÁ VODA, ČIERNA DIERA) cover every can on the board.
+  const boardWide = Boolean(spec && cell.kind === "mult" && !cell.gone && spec.color >= 7);
+  const specOn = Boolean(own) || boardWide;
+  const specColor = boardWide && spec ? spec.color : (own?.color ?? -1);
+  const specHex = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hex : spec?.hex ?? "#fff";
+  const specHue = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hue : 0;
+  const specLabel = own && own.good != null ? own.label : "";
   // Colour can art replaces the CSS tint. Same <img> box, so the cell size cannot change.
-  const specArt = specOn && spec ? spekCanSrc(spec.color) : null;
+  const specArt = specOn ? spekCanSrc(specColor) : null;
   const fsCell = isFsCell(cell, fsSym);
   const ticketId = cell.ticket ?? "stat";
   const ticketCustom = cell.kind === "park" && ticketLabel(ticketId) !== TICKETS[ticketId].name;
@@ -112,8 +133,8 @@ const CellView = memo(function CellView({
     ["--r"]: String(r),
     ["--c"]: String(c),
     ...(tumbleFall ? { ["--fall"]: String(tumbleFall) } : {}),
-    ...(specOn && spec
-      ? { ["--spec-hue"]: `${spec.hue}deg`, ["--spec-hex"]: spec.hex }
+    ...(specOn
+      ? { ["--spec-hue"]: `${specHue}deg`, ["--spec-hex"]: specHex }
       : {}),
   } as CSSProperties;
   return (
@@ -127,9 +148,11 @@ const CellView = memo(function CellView({
         cell.evidence && !cell.gone && !fsCell ? "is-evidence" : "",
         cell.kind === "park" ? `is-park is-ticket-${cell.ticket ?? "stat"}` : "",
         cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
-        specOn && spec?.color === 7 ? "is-spec is-white" : "",
-        specOn && spec?.color === 8 ? "is-spec is-black" : "",
-        specOn && spec && spec.color < 7 ? "is-spec" : "",
+        specOn && specColor === 7 ? "is-spec is-white" : "",
+        specOn && specColor === 8 ? "is-spec is-black" : "",
+        specOn && specColor >= 0 && specColor < 7 ? `is-spec spec-c${specColor}` : "",
+        own?.good === true ? "is-spec-good" : "",
+        own?.good === false ? "is-spec-bad" : "",
         specArt ? "has-spec-art" : "",
         ticketLock && cell.kind !== "park" ? "is-dim" : "",
         ticketLock && cell.kind === "park" ? "is-lock" : "",
@@ -171,7 +194,8 @@ const CellView = memo(function CellView({
       )}
       {!cell.gone && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
       {!cell.gone && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
-      {specOn && spec ? <span className="spec-tag">{spec.label}</span> : null}
+      {specOn ? <span className="spec-aura" aria-hidden="true" /> : null}
+      {specLabel ? <span className={`spec-tag${own?.good === false ? " is-bad" : " is-good"}`}>{specLabel}</span> : null}
       {!cell.gone && win && <span className="win-fx" aria-hidden="true" />}
       {!cell.gone && cell.evidence && (
         <span className="ev-tag" aria-label="EVIDENCE · nevypláca">
@@ -326,6 +350,7 @@ export function SlotGrid({
   frame = null,
   onReelSettled,
   specMark = null,
+  specPaint = null,
 }: Props) {
   const [, names] = useState(0);
   useEffect(() => subscribeTicketNames(() => names((n) => n + 1)), []);
@@ -631,6 +656,7 @@ export function SlotGrid({
   return (
     <FsSymContext.Provider value={fsSym}>
     <SpecMarkContext.Provider value={specMark}>
+    <SpecPaintContext.Provider value={specPaint}>
     <div
       className={`reel-frame${fsSym ? " has-fs-sym" : ""}${aimOn && chaseTarget ? " is-aiming" : ""}`}
       aria-label="Herné pole 6×5"
@@ -740,6 +766,7 @@ export function SlotGrid({
             </div>
           );
         })}
+        {specMark && !cascading ? <SpecChemistry mark={specMark} grid={grid} /> : null}
         {clusterPay && (
           <div className="cluster-pay" style={{ left: `${clusterPay.x}%`, top: `${clusterPay.y}%` }}>
             {clusterPay.amount}
@@ -785,6 +812,7 @@ export function SlotGrid({
         ) : null}
       </div>
     </div>
+    </SpecPaintContext.Provider>
     </SpecMarkContext.Provider>
     </FsSymContext.Provider>
   );
@@ -861,5 +889,60 @@ function HackFrame({
       {showResult && w.result === "fs" ? <span className="hw-fs-ring" /> : null}
       {showResult ? <b className="hw-tag">{w.result === "hit" ? "HACK" : w.result === "fs" ? "FS" : "MIMO"}</b> : null}
     </i>
+  );
+}
+
+/**
+ * CHÉMIA PLECHOVIEK overlay: energy beams between the reacting cans (SVG strokes in the two colours),
+ * a sweep for an extra fall, and the combo banner. Transform / opacity / stroke-dashoffset only.
+ */
+function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
+  const combo = mark.combo;
+  const pts: { x: number; y: number; hex: string }[] = [];
+  if (combo && combo.uids.length > 1) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = grid[r]?.[c];
+        if (!cell || cell.kind !== "mult" || !combo.uids.includes(cell.uid)) continue;
+        const col = mark.cans?.[cell.uid]?.color ?? combo.colors[0] ?? 0;
+        pts.push({ x: c + 0.5, y: r + 0.5, hex: COLORS[col]?.hex ?? "#fff" });
+      }
+    }
+  }
+  const tone = combo ? (combo.kind === "hole" ? "void" : combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
+  const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0;
+  return (
+    <div className={`spec-chem is-${tone}`} aria-hidden={!showBanner}>
+      {pts.length > 1 ? (
+        <svg className="spec-links" viewBox={`0 0 ${COLS} ${ROWS}`} preserveAspectRatio="none">
+          {pts.slice(1).map((p, i) => {
+            const a = pts[i];
+            const id = `spl-${i}`;
+            return (
+              <g key={id}>
+                <defs>
+                  <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={p.x} y2={p.y}>
+                    <stop offset="0" stopColor={a.hex} />
+                    <stop offset="1" stopColor={p.hex} />
+                  </linearGradient>
+                </defs>
+                <line className="spl-glow" x1={a.x} y1={a.y} x2={p.x} y2={p.y} stroke={`url(#${id})`} />
+                <polyline
+                  className="spl-arc"
+                  points={`${a.x},${a.y} ${(a.x * 2 + p.x) / 3 + 0.12},${(a.y * 2 + p.y) / 3 - 0.14} ${(a.x + p.x * 2) / 3 - 0.12},${(a.y + p.y * 2) / 3 + 0.14} ${p.x},${p.y}`}
+                  stroke={`url(#${id})`}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      ) : null}
+      {mark.sweep ? <span className="spec-sweep" /> : null}
+      {showBanner ? (
+        <div className="spec-banner" role="status">
+          <b>{mark.label}</b>
+        </div>
+      ) : null}
+    </div>
   );
 }

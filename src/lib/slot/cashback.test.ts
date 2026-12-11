@@ -53,7 +53,8 @@ describe("cashback store (VERNOSŤ)", () => {
     const fx = face(s, "good");
     assert.equal(s.cashback, 0.5);
     assert.equal(fx.cashbackDelta, 0.5);
-    assert.equal(fx.label, "CASHBACK +0,5×");
+    assert.equal(fx.label, "VERNOSŤ · ZRKADLO");
+    assert.ok(s.mirror > 0, "ZRKADLO stores a carried boost");
     assert.equal(fx.streak, 0, "the good side no longer touches the win streak");
     face(s, "good");
     assert.equal(s.cashback, 1);
@@ -65,7 +66,6 @@ describe("cashback store (VERNOSŤ)", () => {
     assert.equal(s.cashback, CASHBACK_CAP);
     const fx = face(s, "good");
     assert.equal(fx.cashbackDelta, 0);
-    assert.equal(fx.label, "CASHBACK MAX ×3");
     assert.equal(addCashback(2).next, 2);
     assert.equal(cashbackLabel(2), "×3");
   });
@@ -77,19 +77,20 @@ describe("cashback store (VERNOSŤ)", () => {
     const fx = face(s, "bad");
     assert.equal(s.cashback, 0.5);
     assert.equal(fx.cashbackDelta, -0.5);
-    assert.equal(fx.label, "CASHBACK −0,5×");
+    assert.equal(fx.label, "VERNOSŤ · ROZCHOD");
     assert.equal(fx.streak, 0, "with something stored the streak stays");
     face(s, "bad");
     assert.equal(s.cashback, 0);
     assert.deepEqual(cutCashback(0.5), { next: 0, delta: -0.5, streakReset: false });
   });
 
-  it("with nothing stored the bad side falls back to the streak reset (SÉRIA 0)", () => {
+  it("with nothing stored the bad side no longer touches the streak (ROZCHOD: win ×0,8)", () => {
     const s = fresh();
     const fx = face(s, "bad");
     assert.equal(s.cashback, 0);
-    assert.equal(fx.streak, -1);
-    assert.equal(fx.label, "SÉRIA 0");
+    assert.equal(fx.streak, 0);
+    assert.equal(fx.rp, 0);
+    assert.ok(Math.abs(fx.paidX - 40) < 1e-9);
     assert.equal(cutCashback(0).streakReset, true);
   });
 

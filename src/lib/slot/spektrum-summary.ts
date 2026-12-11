@@ -8,13 +8,13 @@ import { cashbackLabel } from "./cashback.ts";
 
 /** What each colour does to the slot, without its name. Same facts as COLOR_TIP in spectrum.ts. */
 export const COLOR_DOES: Readonly<Record<number, string>> = {
-  0: "plechovku zdvojnásobí, alebo ju zamietne",
-  1: "pridá krok tiketu, alebo 10 % výhry odloží do 1-FTTB",
-  2: "dobije HLÁSENIE (ZÁSAH), alebo zníži výhru spinu",
-  3: "podrží plechovku cez tumble, bez tumble prepadne",
-  4: "posunie BONUS bar, alebo zníži plechovku",
-  5: "pridá alebo uberie 4 RP",
-  6: "pridá +0,5× do Cashback bonusu (max ×3), alebo 0,5× uberie",
+  0: "plechovka ×2, alebo 0× a súčet −25 %",
+  1: "ostatné plechovky +35 %, alebo 25 % do 1-FTTB",
+  2: "ZÁSAH +35 a výhra ×1,35, alebo výhra ×0,65",
+  3: "plechovka na ďalšiu výhru, alebo praskne",
+  4: "extra pád a +12 baru, alebo súčet −30 %",
+  5: "ostatným +35 % najvyššej, alebo súčet −35 %",
+  6: "zrkadlo na ďalšiu výhru, alebo výhra ×0,8",
 };
 
 /** Label printed on the carton under each can. Full names are in the popover. */
@@ -39,6 +39,11 @@ const WEATHER_DOES = [
   "farby hýbu výhrou normálne",
   "farby občas hýbu výhrou silnejšie, do plusu aj do mínusu",
 ];
+
+function fmtX(n: number): string {
+  const t = Math.round(n * 10) / 10;
+  return Number.isInteger(t) ? String(t) : t.toFixed(1).replace(".", ",");
+}
 
 /** 1 spin, 2–4 spiny, 5+ spinov. */
 export function spinsSk(n: number): string {
@@ -85,11 +90,13 @@ export function spektrumSummary(hud: SpectrumHud): SpektrumSummary {
   if (hud.cashback > 0) {
     lines.push({ key: "cb", lead: `Cashback ${cashbackLabel(hud.cashback)}`, text: "čaká na najbližší Cashback bonus (KONTROLA, Ž-BOX alebo KOLESO)." });
   }
+  const store = (hud.carry ?? 0) + (hud.mirror ?? 0);
+  if (store > 0) lines.push({ key: "k", lead: `Prenos +${fmtX(store)}`, text: "DRŽÁK / ZRKADLO čaká na najbližšiu výhru." });
   if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na 1-FTTB.` });
   return {
     title: "DNES V AUTOMATE",
     kicker: "Čo ti automat dnes namiešal",
     lines,
-    foot: "Platí do polnoci, len v základnej hre. Svietiace farby robia páry, opačná farba ich zhasne.",
+    foot: "Len v základnej hre. 2 farby = REAKCIA, rovnaké = FÚZIA, opačné = SKRAT, 3 farby = ŽIVÁ VODA.",
   };
 }

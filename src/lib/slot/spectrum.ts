@@ -1,17 +1,25 @@
 /**
- * PARKVOLT SPEKTRUM — variant B2 „Nálada dňa“ (navrh v3, kap. B, fázy P4 a P5).
+ * PARKVOLT SPEKTRUM — CHÉMIA PLECHOVIEK (remake 2026-12-11).
  *
  * A modifier over the existing multiplier cans. No new symbol. Active only from rank
  * NEKONEČNO, and only on a base spin (off in ZÁSAH, 4KA TV, bonus buy and VERSUS).
+ * With the layer off the classic slot is untouched: nothing here runs.
  *
- * The day is a deterministic grammar from hash(playerId + Bratislava date). Credit
- * effects are a mean-preserving spread; pairs, triads and ŽIVÁ VODA are positive and
- * are paid for by p_c below 0.5, the combination gate and the weather weights
- * (SPECTRUM_TUNE). Acceptance: scripts/feature-sim/spectrum-sim.ts.
+ * Every can gets its own colour the moment it lands (paintCan: deterministic from
+ * player + Bratislava day + spin counter + can uid, so the board shows the colour on the
+ * drop and the settle step reads the very same colour). On a winning spin the colours
+ * resolve:
+ *  - one colour per can, each with a strong good face and a strong bad face (7 mechanics
+ *    that touch the cans, the orb sum, the spin win, extra cascade steps, ZÁSAH heat,
+ *    the KONTROLA bar, a carried boost onto the next win or the 1-FTTB pot),
+ *  - board chemistry when 2+ coloured cans land together: FÚZIA (same colour),
+ *    REAKCIA / SPÄTNÝ ÚDER (two colours), SKRAT (opposites: SKRATOVÝ VÝBUCH or ČIERNA DIERA),
+ *    ŽIVÁ VODA (3+ colours),
+ *  - cross-spin chemistry from the 12-spin ring lamps (short cooldown).
+ * No colour or combo touches RP. Acceptance: scripts/feature-sim/spektrum-chemia-sim.ts.
  *
- * 1-FTTB stays client-side. Orange parks 10 % of the spin win on the save (`pending`)
- * until a real 1-FTTB claim or the local ČIERNA DIERA echo. The shared pool is not
- * touched; sql/not-applied/20261023_jackpot_spectrum.sql is the server shape, not applied.
+ * 1-FTTB stays client-side. Orange EXEKÚCIA parks a share of the spin win on the save
+ * (`pending`) until a real 1-FTTB claim or the local ČIERNA DIERA echo.
  */
 
 import { createRng } from "./engine.ts";
@@ -51,66 +59,75 @@ export function spectrumActive(opts: {
   return opts.rankId === "nekonecno" && !opts.free && !opts.chase && !opts.buy && !opts.duel;
 }
 
+
 /** Personal echo paid when the doubled 1-FTTB chance hits before the server pool can. Seed of 1-FTTB. */
 export const ULICA_ECHO = 500;
 
 export interface SpectrumTune {
-  /** P(good) for the seven colours. Index matches COLORS. */
+  /** P(good face) for the seven colours. Index matches COLORS. */
   p: readonly number[];
-  /** Extra gate once a pair or triad is legally ready. */
+  /** Extra gate for a cross-spin (ring) combination once the cooldown is over. */
   comboP: number;
   calmW: number;
   normalW: number;
   stormW: number;
-  /** P(ŽIVÁ VODA | triad), before the once-per-day cap. */
+  /** P(ŽIVÁ VODA | day's three colours lit inside the window), once per day. */
   whiteP: number;
-  /**
-   * Rolling window, in spins, for the day's three colours.
-   * ŽIVÁ VODA may fire when all three have landed inside this window,
-   * not only when three lamps are lit at once. Omit to use TRIAD_WINDOW.
-   * The 12-spin ring lamps are unchanged.
-   */
+  /** Rolling window, in spins, for the day's three colours (ring ŽIVÁ VODA). */
   triadSpan?: number;
-  /**
-   * ČIERNA DIERA: the day's `holeN`-th NEUTRALIZOVANÉ always collapses into it; an earlier one
-   * does with chance `holeP`. Still at most once per day. Omit to use HOLE_N / HOLE_P.
-   */
+  /** Kept for old tune objects. ČIERNA DIERA now comes from SKRAT (see holeP). */
   holeN?: number;
+  /** P(ČIERNA DIERA | SKRAT) on a normal day. Calm −0,1, storm +0,1. */
   holeP?: number;
-  /** Scales credit deltas (1 = the sizes in the spec). */
+  /** Global strength of every effect (1 = full size). Weather scales it. */
   amp: number;
+  /** P(a landed can stays plain). */
+  neutralP?: number;
+  /** Mood / support / opponent weights for a coloured can. */
+  roleW?: readonly [number, number, number];
+  /** P(a coloured can is one of the four colours outside today's three). */
+  wildP?: number;
+  /** Spins between two cross-spin combinations. */
+  comboGap?: number;
+  /** P(two colours REAGUJÚ well) — else SPÄTNÝ ÚDER. */
+  reactP?: number;
 }
 
-/**
- * Tuned on the CRN session sim (NEKONEČNO, with and without ante, 20 M).
- * p_c pays for the extras: ŽIVÁ VODA adds credits, ČIERNA DIERA swallows the spin's multiplier.
- * amp scales every credit delta (1 would be the sizes in the spec).
- * Every legal lamp overlap is a combination, still at most one per 20 spins.
- * ŽIVÁ VODA also opens when the day's three colours have each landed inside
- * TRIAD_WINDOW spins (a cancel still counts). The 12-spin lamps stay as they
- * are, and white is still at most once per day. An active NEKONEČNO day
- * (~1 000 spins) sees it about 1–2 times a week.
- */
+/** Day's three colours each landed inside this many spins: ring ŽIVÁ VODA may open (once a day). */
 export const TRIAD_WINDOW = 28;
+/** Ring lamp length, in spins. */
+export const LIT_SPINS = 12;
+/** Cross-spin combination cooldown (was 20). */
+export const COMBO_GAP = 4;
+export const NEUTRAL_P = 0.3;
+export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
+export const WILD_P = 0.1;
+export const REACT_P = 0.4;
+export const HOLE_N = 2;
+export const HOLE_P = 0.55;
+/** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
+export const CARRY_CAP = 50;
 
 /**
- * ČIERNA DIERA (2026-10-28). The old rule (3× NEUTRALIZOVANÉ inside 50 spins) fired about once
- * in 30 years of play. NEUTRALIZOVANÉ lands ~0.45× per active day, so: the day's 2nd one is always
- * a black hole, the 1st one is with chance HOLE_P. At ~1 000 spins/day that is about 1–2× a week.
+ * Tuned with scripts/feature-sim/spektrum-chemia-sim.ts (CRN, NEKONEČNO) so the layer swings
+ * hard both ways but the base-game return stays close to the classic slot.
  */
-export const HOLE_N = 2;
-export const HOLE_P = 0.4;
-
 export const SPECTRUM_TUNE: SpectrumTune = {
-  // 2026-10-28: +0.08 on the credit colours (orange capped at 0.60) pays for ČIERNA DIERA at ~1.3×/week.
-  p: [0.41, 0.6, 0.55, 0.39, 0.47, 0.5, 0.5],
+  // Good faces are rarer than bad ones but hit harder (×2, carried boosts, extra falls).
+  p: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
   comboP: 1,
-  calmW: 0.5,
-  normalW: 0.4,
-  stormW: 0.1,
+  calmW: 0.4,
+  normalW: 0.45,
+  stormW: 0.15,
   whiteP: 1,
   triadSpan: TRIAD_WINDOW,
-  amp: 0.58,
+  holeP: HOLE_P,
+  amp: 1,
+  neutralP: NEUTRAL_P,
+  roleW: ROLE_W,
+  wildP: WILD_P,
+  comboGap: COMBO_GAP,
+  reactP: REACT_P,
 };
 
 export interface SpectrumColor {
@@ -143,17 +160,28 @@ export const ROLE_OPPONENT = "PROTIVNÍK";
 
 const WEATHER_NAME = ["Pokojný deň", "Bežný", "Búrka"] as const;
 
-/** One sentence, the first time that colour pays. No outside names. */
+/** Good / bad face names, short enough for the can tag. */
+export const FACE_NAME: Readonly<Record<number, { good: string; bad: string }>> = {
+  0: { good: "OVERCHARGE", bad: "ZAMIETNUTÉ" },
+  1: { good: "UPGRADE VLNA", bad: "EXEKÚCIA" },
+  2: { good: "VÝBOJ", bad: "POKUTA" },
+  3: { good: "DRŽÁK", bad: "STRATA SIGNÁLU" },
+  4: { good: "ČISTIČ", bad: "ZÁSEK" },
+  5: { good: "REŤAZOVKA", bad: "STIAHNUTIE" },
+  6: { good: "ZRKADLO", bad: "ROZCHOD" },
+};
+
+/** One sentence, the first time that colour (or combo) lands. No outside names, no RP. */
 export const COLOR_TIP: Readonly<Record<number, string>> = {
-  0: "REKLAMÁCIA buď zdvojnásobí túto plechovku, alebo ju zamietne.",
-  1: "PRÍPLATOK pridá krok tiketu, alebo 10 % výhry odvedie do 1-FTTB.",
-  2: "UPOMIENKA dobije hlásenie ZÁSAHU, alebo zníži výhru spinu.",
-  3: "SIGNÁL podrží plechovku cez tumble. Bez tumble prepadne.",
-  4: "ČAKAČKA posunie bar kontroly, alebo zníži túto plechovku.",
-  5: "SOLIDARITA pridá alebo uberie 4 RP.",
-  6: "VERNOSŤ pridá +0,5× do Cashback bonusu (max ×3), alebo 0,5× uberie.",
-  7: "ŽIVÁ VODA zdvojnásobí plechovky na obrazovke a pridá tumble.",
-  8: "ČIERNA DIERA zhltne násobič, dobije bar a na 10 spinov zdvojnásobí šancu na 1-FTTB.",
+  0: "REKLAMÁCIA: OVERCHARGE ×2 a iskra +25 % do ostatných plechoviek, alebo ZAMIETNUTÉ: plechovka 0× a súčet −25 %.",
+  1: "PRÍPLATOK: UPGRADE VLNA +50 % všetkým ostatným plechovkám, alebo EXEKÚCIA: 25 % výhry ide do 1-FTTB.",
+  2: "UPOMIENKA: VÝBOJ ZÁSAHU +35 hlásenia a výhra ×1,35, alebo POKUTA: výhra ×0,65.",
+  3: "SIGNÁL: DRŽÁK prenesie plechovku na ďalšiu výhru, alebo STRATA SIGNÁLU: plechovka praskne a súčet −40 %.",
+  4: "ČAKAČKA: ČISTIČ pridá extra pád (krok výhry) a +12 baru, alebo ZÁSEK: plechovka ×0,5 a súčet −30 %.",
+  5: "SOLIDARITA: REŤAZOVKA rozdá 50 % najvyššej plechovky ostatným, alebo STIAHNUTIE: súčet −35 %.",
+  6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
+  7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
+  8: "ČIERNA DIERA: skrat opačných farieb zhltne násobiče, dobije bar a na 10 spinov zdvojnásobí šancu na 1-FTTB.",
 };
 
 export interface SpectrumState {
@@ -168,10 +196,7 @@ export interface SpectrumState {
   seen: number[];
   /** Spins left on each of the 7 ring slots. */
   lit: number[];
-  /**
-   * Spins since each colour last landed. 999 = not in this day.
-   * Longer than the lamp: ŽIVÁ VODA reads this window, the HUD still uses `lit`.
-   */
+  /** Spins since each colour last landed. 999 = not in this day. */
   ringAge: number[];
   sinceCombo: number;
   badId: number;
@@ -179,9 +204,9 @@ export interface SpectrumState {
   debt: number;
   white: number;
   black: number;
-  /** Ages of recent NEUTRALIZOVANÉ, in spins. */
+  /** Ages of recent SKRAT clashes, in spins. */
   neutrals: number[];
-  /** NEUTRALIZOVANÉ so far today (ČIERNA DIERA rule). Older saves omit it: 0. */
+  /** SKRAT clashes so far today. Older saves omit it: 0. */
   neutralsDay: number;
   /** Spins left of the doubled 1-FTTB chance. */
   fttb: number;
@@ -189,10 +214,14 @@ export interface SpectrumState {
   triad: number[];
   /** Eligible spins, so the side seed never repeats after a reload. */
   n: number;
-  /** Credits parked for 1-FTTB (orange surcharge). Not in the shared pool. */
+  /** Credits parked for 1-FTTB (orange EXEKÚCIA). Not in the shared pool. */
   pending: number;
   /** VERNOSŤ: multiplier bonus stored for the next Cashback bonus (lib/slot/cashback), 0 … 2. Not reset by day. */
   cashback: number;
+  /** SIGNÁL DRŽÁK: orb-sum carried onto the next winning Spektrum spin. Older saves: 0. */
+  carry: number;
+  /** VERNOSŤ ZRKADLO: orb-sum mirrored onto the next winning Spektrum spin. Older saves: 0. */
+  mirror: number;
 }
 
 export function emptySpectrum(): SpectrumState {
@@ -207,7 +236,7 @@ export function emptySpectrum(): SpectrumState {
     seen: [],
     lit: [0, 0, 0, 0, 0, 0, 0],
     ringAge: [999, 999, 999, 999, 999, 999, 999],
-    sinceCombo: 20,
+    sinceCombo: COMBO_GAP,
     badId: -1,
     badN: 0,
     debt: 0,
@@ -221,6 +250,8 @@ export function emptySpectrum(): SpectrumState {
     n: 0,
     pending: 0,
     cashback: 0,
+    carry: 0,
+    mirror: 0,
   };
 }
 
@@ -228,6 +259,12 @@ function clampInt(v: unknown, min: number, max: number, fallback: number): numbe
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.floor(n)));
+}
+
+function clampNum(v: unknown, min: number, max: number): number {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, Math.round(n * 100) / 100));
 }
 
 function idList(raw: unknown, max: number, hi: number): number[] {
@@ -240,7 +277,7 @@ function idList(raw: unknown, max: number, hi: number): number[] {
   return out;
 }
 
-/** Old saves have no `spectrum`. Anything broken falls back to a fresh day. */
+/** Old saves have no `spectrum` (or no carry / mirror). Anything broken falls back to a fresh day. */
 export function sanitizeSpectrum(raw: unknown): SpectrumState {
   const e = emptySpectrum();
   if (!raw || typeof raw !== "object") return e;
@@ -253,14 +290,15 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.prevMoods = idList(r.prevMoods, 3, 6);
   e.prevStorms = idList(r.prevStorms, 3, 1);
   e.seen = idList(r.seen, 12, 8);
-  const lit = idList(r.lit, 7, 12);
+  const lit = idList(r.lit, 7, LIT_SPINS);
   for (let i = 0; i < 7; i++) e.lit[i] = lit[i] ?? 0;
   const ages = Array.isArray(r.ringAge) ? r.ringAge : [];
   for (let i = 0; i < 7; i++) {
     const n = ages[i];
     e.ringAge[i] = typeof n === "number" && n >= 0 && n <= 999 ? Math.floor(n) : 999;
   }
-  e.sinceCombo = clampInt(r.sinceCombo, 0, 10_000, 20);
+  // Old saves carry the 20-spin gate: the shorter cooldown simply applies from the next spin.
+  e.sinceCombo = clampInt(r.sinceCombo, 0, 10_000, COMBO_GAP);
   e.badId = clampInt(r.badId, -1, 6, -1);
   e.badN = clampInt(r.badN, 0, 8, 0);
   e.debt = clampInt(r.debt, 0, 100, 0);
@@ -275,6 +313,8 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   const pending = typeof r.pending === "number" ? r.pending : Number(r.pending);
   e.pending = Number.isFinite(pending) ? Math.min(1_000_000, Math.max(0, Math.round(pending * 100) / 100)) : 0;
   e.cashback = sanitizeCashback(r.cashback);
+  e.carry = clampNum(r.carry, 0, CARRY_CAP);
+  e.mirror = clampNum(r.mirror, 0, CARRY_CAP);
   return e;
 }
 
@@ -303,6 +343,10 @@ function neighbors(id: number): number[] {
   const opp = COLORS[id].opposite;
   const raw = [(id + 6) % 7, (id + 1) % 7];
   return raw.filter((n) => n !== opp);
+}
+
+export function isOpposite(a: number, b: number): boolean {
+  return a >= 0 && a <= 6 && COLORS[a].opposite === b;
 }
 
 export interface DayPlan {
@@ -335,7 +379,7 @@ export function rollDay(
 ): DayPlan {
   const rng = createRng(hash32(`${playerId}|${day}|den`));
   const weights = COLORS.map((c) => (prevMoods.includes(c.id) ? 0.5 : 1));
-  let total = weights.reduce((s, w) => s + w, 0);
+  const total = weights.reduce((s, w) => s + w, 0);
   let r = rng() * total;
   let mood = 0;
   for (let i = 0; i < weights.length; i++) {
@@ -356,6 +400,46 @@ export function rollDay(
   return { mood, support, opponent, weather };
 }
 
+/* ------------------------------------------------------------------ painting */
+
+/** Seed of one spin's paint. Fixed for the whole spin (state.n ticks only after it settles). */
+export function paintSeed(playerId: string, day: string, n: number): string {
+  return `${playerId || "hrac"}|${day || "1970-01-01"}|${n}`;
+}
+
+export interface PaintPlan {
+  seed: string;
+  mood: number;
+  support: number;
+  opponent: number;
+}
+
+/** Snapshot the hook keeps for the whole spin, so every drop paints the same as the settle step. */
+export function paintPlan(state: SpectrumState, playerId: string, day: string): PaintPlan {
+  return { seed: paintSeed(playerId, day, state.n), mood: state.mood, support: state.support, opponent: state.opponent };
+}
+
+/** Colour of one landed can (0–6), or null for a plain can. Pure and deterministic. */
+export function paintCan(plan: PaintPlan, uid: number, tune: SpectrumTune = SPECTRUM_TUNE): number | null {
+  const r = createRng(hash32(`${plan.seed}|can|${uid}`));
+  const neutral = tune.neutralP ?? NEUTRAL_P;
+  if (r() < neutral) return null;
+  const trio = [plan.mood, plan.support, plan.opponent];
+  const wild = tune.wildP ?? WILD_P;
+  if (r() < wild) {
+    const others = [0, 1, 2, 3, 4, 5, 6].filter((id) => !trio.includes(id));
+    if (others.length) return others[Math.floor(r() * others.length)] ?? others[0];
+  }
+  const w = tune.roleW ?? ROLE_W;
+  const total = w[0] + w[1] + w[2] || 1;
+  const x = r() * total;
+  if (x < w[0]) return plan.mood;
+  if (x < w[0] + w[1]) return plan.support;
+  return plan.opponent;
+}
+
+/* ------------------------------------------------------------------ settle */
+
 export interface SpectrumInput {
   sequenceX: number;
   orbSum: number;
@@ -363,13 +447,44 @@ export interface SpectrumInput {
   orbs: readonly { uid: number; mult: number }[];
   hitMax: boolean;
   basePaidX: number;
+  /** Colours the board showed, aligned with `orbs` (null = plain). Omit to paint from the state. */
+  colors?: readonly (number | null)[];
 }
 
 export interface SpectrumHooks {
+  /** Every can on the board takes this colour (tests, debug). */
   forceColor?: number;
   forceFace?: "good" | "bad";
+  /** Kept for old callers: with forceColor every can is coloured anyway. */
   forceColored?: boolean;
   forceWhite?: boolean;
+  /** SKRAT outcome. */
+  forceHole?: boolean;
+}
+
+export type ComboKind = "fusion" | "reaction" | "backfire" | "clash" | "hole" | "triad";
+
+export interface SpectrumCombo {
+  kind: ComboKind;
+  /** Banner text, e.g. "FÚZIA · REKLAMÁCIA ×1,5". */
+  name: string;
+  good: boolean;
+  /** Cans linked on the board (beam overlay), in board order. */
+  uids: number[];
+  colors: number[];
+  /** True when the combo came from the ring lamps (an earlier spin), not only this board. */
+  ring: boolean;
+}
+
+export interface SpectrumCan {
+  uid: number;
+  color: number;
+  /** null = landed on a dead spin (colour only, no effect). */
+  good: boolean | null;
+  label: string;
+  /** Printed value before / after the chemistry. */
+  mult: number;
+  val: number;
 }
 
 export interface SpectrumFx {
@@ -379,23 +494,37 @@ export interface SpectrumFx {
   touched: boolean;
   label: string;
   tip: string | null;
-  /** 0–6 colour, 7 white, 8 black, null = no tint. */
+  /** 0–6 colour, 7 white, 8 black, null = no tint. Main colour of the spin. */
   color: number | null;
-  /** Can to tint. null = every can on the board (white / black). */
+  /** Main can, or null when the effect covers the board. */
   uid: number | null;
   pity: number;
   heat: number;
+  /** Always 0: no colour or combo touches RP (Martin, 11. 12. 2026). Kept for the hook shape. */
   rp: number;
+  /** Always 0 since the remake. */
   ticket: number;
   streak: -1 | 0 | 1;
   /** VERNOSŤ: change of the stored Cashback multiplier this spin (+0,5 / −0,5 / 0). */
   cashbackDelta: number;
   /** Stored Cashback multiplier after this spin. */
   cashback: number;
-  /** Fraction of the pre-cut win parked for 1-FTTB, in bet-multiples. */
+  /** Share of the win parked for 1-FTTB, in bet-multiples. */
   ulicaX: number;
-  event: "none" | "tint" | "pair" | "cancel" | "white" | "black" | "triad";
+  event: "none" | "tint" | "pair" | "cancel" | "white" | "black" | "triad" | "fusion" | "reaction" | "clash" | "carry";
   fttb: number;
+  /** Every coloured can on the board with its own face. */
+  cans: SpectrumCan[];
+  combo: SpectrumCombo | null;
+  /** Orb-sum used this spin from the carried boosts (DRŽÁK + ZRKADLO). */
+  carryUsed: number;
+  /** Carried boosts waiting for the next win, after this spin. */
+  carry: number;
+  mirror: number;
+  /** Extra cascade steps paid (ČISTIČ / ŽIVÁ VODA). */
+  extraSteps: number;
+  /** Positive, negative or mixed overall impact versus the classic pay of this spin. */
+  tone: "good" | "bad" | "wild" | "none";
 }
 
 export interface SpectrumHud {
@@ -408,6 +537,10 @@ export interface SpectrumHud {
   pending: number;
   /** Stored Cashback multiplier (VERNOSŤ), 0 … 2. */
   cashback: number;
+  /** SIGNÁL DRŽÁK waiting for the next win (orb-sum). */
+  carry: number;
+  /** VERNOSŤ ZRKADLO waiting for the next win (orb-sum). */
+  mirror: number;
 }
 
 function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
@@ -429,6 +562,13 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     ulicaX: 0,
     event: "none",
     fttb: state.fttb,
+    cans: [],
+    combo: null,
+    carryUsed: 0,
+    carry: state.carry,
+    mirror: state.mirror,
+    extraSteps: 0,
+    tone: "none",
   };
 }
 
@@ -446,98 +586,175 @@ function spanOf(tune: SpectrumTune): number {
 
 function markRing(state: SpectrumState, color: number): void {
   if (!state.ringAge) state.ringAge = [999, 999, 999, 999, 999, 999, 999];
-  if (color >= 0 && color <= 6) state.ringAge[color] = 0;
+  if (color >= 0 && color <= 6) {
+    state.ringAge[color] = 0;
+    state.lit[color] = LIT_SPINS;
+  }
 }
 
-/** Day's three colours have each landed inside the window. Lamps may already be out. */
+/** Day's three colours have each landed inside the window. */
 function dayWindowOpen(state: SpectrumState, span: number): boolean {
   const ages = state.ringAge;
   if (!ages) return false;
-  const ids = [state.mood, state.support, state.opponent];
-  for (const id of ids) {
+  for (const id of [state.mood, state.support, state.opponent]) {
     if (!(ages[id] <= span)) return false;
   }
   return true;
 }
 
-function weatherMul(state: SpectrumState, tune: SpectrumTune): { w: number; amplified: boolean } {
+/** Strength of the day: calm 0,8, normal 1, storm 1,25 (× tune.amp). */
+export function weatherAmp(weather: number, tune: SpectrumTune = SPECTRUM_TUNE): number {
   const amp = tune.amp > 0 ? tune.amp : 1;
-  if (state.weather === 0) return { w: 0.5 * amp, amplified: false };
-  if (state.weather === 2 && state.sinceStorm >= 30) return { w: 1.5 * amp, amplified: true };
-  return { w: amp, amplified: false };
+  return (weather === 0 ? 0.8 : weather === 2 ? 1.25 : 1) * amp;
+}
+
+function holeChance(weather: number, tune: SpectrumTune): number {
+  const p = tune.holeP ?? HOLE_P;
+  return Math.min(1, Math.max(0, p + (weather === 0 ? -0.1 : weather === 2 ? 0.1 : 0)));
 }
 
 interface Bag {
-  seq: number;
-  sum: number;
-  can: number;
+  cans: SpectrumCan[];
+  /** Plain (uncoloured) cans: chemistry still moves them. */
+  plain: { uid: number; val: number }[];
+  sumMul: number;
   winMul: number;
   take: number;
   pity: number;
   heat: number;
-  rp: number;
-  ticket: number;
-  streak: -1 | 0 | 1;
-  /** VERNOSŤ intent: +1 store, −1 cut (settled against the state in settleCashback). */
+  carryOut: number;
+  mirrorOut: number;
+  clearStore: boolean;
+  steps: number;
   cash: -1 | 0 | 1;
-  /** What settleCashback actually changed. */
   cashDelta: number;
-  wiped: boolean;
-  black: boolean;
-  white: boolean;
-  tumbles: number;
+  hole: boolean;
 }
 
-function chance(rng: () => number, w: number): boolean {
-  return rng() < Math.min(1, Math.max(0, w));
+/** Scale an effect factor around 1 by the day's strength: k(2, 1.25) = 2.25. */
+function k(f: number, a: number): number {
+  return Math.max(0, 1 + (f - 1) * a);
 }
 
-function applyGood(id: number, w: number, bag: Bag, rng: () => number): void {
-  if (id === 0) {
-    bag.sum += bag.can * w;
-    bag.can += bag.can * w;
-  } else if (id === 1) {
-    if (chance(rng, w)) bag.ticket = Math.min(2, bag.ticket + 1);
-  } else if (id === 2) {
-    bag.heat += Math.max(0, Math.round(25 * w));
-  } else if (id === 3) {
-    bag.sum += bag.can * w;
-    bag.can += bag.can * w;
-  } else if (id === 4) {
-    bag.pity += Math.max(0, Math.round(6 * w));
-  } else if (id === 5) {
-    bag.rp += Math.round(4 * w);
-  } else if (id === 6) {
-    if (chance(rng, w)) bag.cash = 1;
-  }
+function others(bag: Bag, uid: number): { val: number }[] {
+  return [...bag.cans.filter((c) => c.uid !== uid), ...bag.plain];
 }
 
-function applyBad(id: number, w: number, bag: Bag, rng: () => number): void {
-  if (id === 0 || (id === 3 && bag.tumbles === 0)) {
-    const cut = bag.can * w;
-    bag.sum -= cut;
-    bag.can = Math.max(0, bag.can - cut);
-    if (bag.sum <= 1e-9) {
-      bag.sum = 0;
-      bag.wiped = true;
+function topVal(bag: Bag): number {
+  let m = 0;
+  for (const c of bag.cans) m = Math.max(m, c.val);
+  for (const c of bag.plain) m = Math.max(m, c.val);
+  return m;
+}
+
+/** One colour face on one can. `a` = strength (weather × combo boost). */
+function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: number): string {
+  const rest = others(bag, can.uid);
+  if (good) {
+    if (color === 0) {
+      can.val *= k(2, a);
+      for (const o of rest) o.val *= k(1.15, a);
+      return `×${trim(k(2, a))} OVERCHARGE`;
     }
-  } else if (id === 1) {
-    bag.take = Math.min(0.5, bag.take + 0.1 * w);
-  } else if (id === 2) {
-    bag.winMul *= Math.max(0, 1 - 0.2 * w);
-  } else if (id === 4) {
-    const cut = bag.can * 0.5 * w;
-    bag.sum -= cut;
-    bag.can = Math.max(0, bag.can - cut);
-    if (bag.sum < 0) bag.sum = 0;
-  } else if (id === 5) {
-    bag.rp -= Math.round(4 * w);
-  } else if (id === 6) {
-    if (chance(rng, w)) bag.cash = -1;
+    if (color === 1) {
+      if (rest.length === 0) can.val *= k(1.35, a);
+      else for (const o of rest) o.val *= k(1.35, a);
+      return "UPGRADE VLNA";
+    }
+    if (color === 2) {
+      bag.heat += Math.round(35 * a);
+      bag.winMul *= k(1.35, a);
+      return `VÝBOJ ×${trim(k(1.35, a))}`;
+    }
+    if (color === 3) {
+      bag.carryOut += can.val * 0.6 * Math.min(1, a);
+      return "DRŽÁK";
+    }
+    if (color === 4) {
+      bag.steps += 1;
+      bag.pity += Math.round(12 * a);
+      return "ČISTIČ +PÁD";
+    }
+    if (color === 5) {
+      const top = topVal(bag);
+      if (rest.length === 0) can.val *= k(1.35, a);
+      else for (const o of rest) o.val += top * 0.35 * a;
+      return "REŤAZOVKA";
+    }
+    bag.mirrorOut += Math.min(CARRY_CAP, can.val * 0.35 * a);
+    bag.cash = 1;
+    return "ZRKADLO";
   }
+  if (color === 0) {
+    can.val = 0;
+    bag.sumMul *= k(0.75, a);
+    return "ZAMIETNUTÉ 0×";
+  }
+  if (color === 1) {
+    bag.take = Math.min(0.5, bag.take + 0.25 * a);
+    return "EXEKÚCIA";
+  }
+  if (color === 2) {
+    bag.winMul *= k(0.65, a);
+    return `POKUTA ×${trim(k(0.65, a))}`;
+  }
+  if (color === 3) {
+    can.val = 0;
+    bag.sumMul *= k(0.6, a);
+    return "PRASKLA";
+  }
+  if (color === 4) {
+    can.val *= 0.5;
+    bag.sumMul *= k(0.7, a);
+    return "ZÁSEK";
+  }
+  if (color === 5) {
+    bag.sumMul *= k(0.65, a);
+    return "STIAHNUTIE";
+  }
+  bag.clearStore = true;
+  bag.cash = -1;
+  bag.winMul *= k(0.8, a);
+  return "ROZCHOD";
 }
 
-/** VERNOSŤ against the save: +0,5 (cap 2), −0,5 (floor 0), or the old streak reset when nothing is stored. */
+/** Single-face roll with the old fairness caps (no 3rd identical bad face in a row). */
+function rollFace(state: SpectrumState, color: number, rng: () => number, tune: SpectrumTune, hooks?: SpectrumHooks): boolean {
+  let good = rng() < (tune.p[color] ?? 0.5);
+  if (hooks?.forceFace === "good") return true;
+  if (hooks?.forceFace === "bad") good = false;
+  const capped = !good && state.badId === color && state.badN >= 2;
+  if (capped) {
+    good = true;
+    state.debt += 1;
+  } else if (good && state.debt > 0) {
+    good = false;
+    state.debt -= 1;
+  }
+  if (good) {
+    state.badId = -1;
+    state.badN = 0;
+  } else {
+    state.badId = color;
+    state.badN += 1;
+  }
+  return good;
+}
+
+const PAIR_NAME: Readonly<Record<string, string>> = {
+  "0-1": "PREŤAŽENIE",
+  "0-4": "ČISTÝ ÚDER",
+  "2-4": "ELEKTRICKÝ ZÁSAH",
+  "5-6": "REŤAZOVÉ ZRKADLO",
+  "3-4": "ZELENÁ VLNA",
+  "1-2": "ZLATÁ HORÚČKA",
+};
+
+export function pairName(a: number, b: number): string {
+  const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+  return PAIR_NAME[key] ?? "SYNERGIA";
+}
+
 function settleCashback(state: SpectrumState, bag: Bag): void {
   if (bag.cash > 0) {
     const r = addCashback(state.cashback);
@@ -547,37 +764,7 @@ function settleCashback(state: SpectrumState, bag: Bag): void {
     const r = cutCashback(state.cashback);
     state.cashback = r.next;
     bag.cashDelta = r.delta;
-    if (r.streakReset) bag.streak = -1;
   }
-}
-
-function finishPaid(bag: Bag, input: SpectrumInput, tune: SpectrumTune): { paid: number; ulicaX: number; applied: number } {
-  let paid: number;
-  let applied = bag.sum;
-  if (bag.black) {
-    paid = bag.seq;
-    applied = 1;
-  } else if (bag.white) {
-    const amp = tune.amp > 0 ? tune.amp : 1;
-    const step = bag.seq / (bag.tumbles + 1);
-    applied = bag.sum * (1 + amp);
-    paid = (bag.seq + step * amp) * applied;
-  } else if (bag.wiped && bag.sum <= 0) {
-    paid = 0;
-    applied = 0;
-  } else if (bag.sum > 0) {
-    paid = bag.seq * bag.sum;
-  } else {
-    paid = bag.seq;
-    applied = 1;
-  }
-  paid *= bag.winMul;
-  const ulicaX = paid * bag.take;
-  paid -= ulicaX;
-  if (input.hitMax) return { paid: input.basePaidX, ulicaX: 0, applied: input.orbSum };
-  if (!(input.basePaidX >= MAX_WIN_X) && paid >= MAX_WIN_X) paid = MAX_WIN_X - 1e-4;
-  if (paid < 0) paid = 0;
-  return { paid, ulicaX, applied };
 }
 
 function tick(state: SpectrumState, amplified: boolean): void {
@@ -617,14 +804,17 @@ function ensureDay(state: SpectrumState, playerId: string, day: string, tune: Sp
   state.weather = plan.weather;
 }
 
-function labelOf(name: string, rest: string): string {
-  const text = `${name} ${rest}`.trim();
-  return text.length > 22 ? text.slice(0, 22) : text;
+function finishFx(fx: SpectrumFx, state: SpectrumState): SpectrumFx {
+  fx.fttb = state.fttb;
+  fx.carry = state.carry;
+  fx.mirror = state.mirror;
+  fx.cashback = state.cashback;
+  return fx;
 }
 
 /**
- * One eligible base spin. Mutates `state`. Dead spins and capped spins still tick the ring.
- * `rng` is the side stream — it must not be the engine stream (CRN).
+ * One eligible base spin. Mutates `state`. Dead spins and capped spins still tick the ring
+ * (and their coloured cans still light the lamps). `rng` is the side stream — never the engine stream.
  */
 export function applySpectrum(
   state: SpectrumState,
@@ -635,233 +825,271 @@ export function applySpectrum(
   tune: SpectrumTune = SPECTRUM_TUNE,
 ): SpectrumFx {
   ensureDay(state, ctx.playerId, ctx.day, tune);
+  if (typeof state.carry !== "number" || !Number.isFinite(state.carry)) state.carry = 0;
+  if (typeof state.mirror !== "number" || !Number.isFinite(state.mirror)) state.mirror = 0;
   const fx = blankFx(input.basePaidX, state);
-
-  const armed = state.triad.length > 0;
-  let forced = hooks?.forceColor;
-  let forcedGood = hooks?.forceFace === "good";
-  if (armed && forced == null) {
-    forced = state.triad[Math.floor(rng() * state.triad.length)] ?? state.triad[0];
-    forcedGood = true;
-    state.triad = [];
-  }
-
-  const noWin = !(input.sequenceX > 0) || input.hitMax;
-  if (noWin) {
-    tick(state, false);
-    fx.fttb = state.fttb;
-    fx.paidX = input.basePaidX;
-    return fx;
-  }
+  const plan = paintPlan(state, ctx.playerId, ctx.day);
 
   let orbs = input.orbs;
-  let sum0 = input.orbSum;
-  if (!(sum0 > 0) && forced != null) {
+  let colors: (number | null)[] = orbs.map((o, i) => {
+    if (hooks?.forceColor != null) return hooks.forceColor;
+    const given = input.colors?.[i];
+    if (given !== undefined) return given != null && given >= 0 && given <= 6 ? given : null;
+    return paintCan(plan, o.uid, tune);
+  });
+  // Forced colour on a win without cans (tests / old callers): one virtual can.
+  const win = input.sequenceX > 0 && !input.hitMax;
+  if (win && orbs.length === 0 && hooks?.forceColor != null) {
     const mult = pickOrb(rng);
     orbs = [{ uid: -1, mult }];
-    sum0 = mult;
+    colors = [hooks.forceColor];
   }
-  if (!(sum0 > 0) || orbs.length === 0) {
+
+  const prevLit = state.lit.slice();
+  const painted: SpectrumCan[] = [];
+  orbs.forEach((o, i) => {
+    const color = colors[i];
+    if (color == null) return;
+    painted.push({ uid: o.uid, color, good: null, label: COLORS[color].name, mult: o.mult, val: o.mult });
+  });
+  const distinct = [...new Set(painted.map((c) => c.color))];
+  for (const id of distinct) markRing(state, id);
+
+  const store = state.carry + state.mirror;
+  if (!win || (painted.length === 0 && store <= 0)) {
     tick(state, false);
-    fx.fttb = state.fttb;
-    return fx;
-  }
-
-  let color = forced ?? -1;
-  if (color < 0) {
-    const roll = rng();
-    const neutral = hooks?.forceColored ? -1 : 0.5;
-    if (roll < neutral) {
-      tick(state, false);
-      fx.fttb = state.fttb;
-      return fx;
+    fx.cans = painted;
+    fx.paidX = input.basePaidX;
+    if (painted.length) {
+      fx.color = painted[0].color;
+      fx.uid = painted[0].uid;
+      fx.event = "tint";
     }
-    if (roll < 0.75) color = state.mood;
-    else if (roll < 0.9) color = state.support;
-    else color = state.opponent;
-  }
-  if (color < 0 || color > 6) color = state.mood;
-  markRing(state, color);
-
-  const orb = orbs[Math.floor(rng() * orbs.length)] ?? orbs[0];
-  const opp = COLORS[color].opposite;
-
-  if (opp >= 0 && state.lit[opp] > 0 && !forcedGood) {
-    state.lit[opp] = 0;
-    state.lit[color] = 0;
-    state.neutrals = [...state.neutrals, 0].slice(-8);
-    state.neutralsDay = (state.neutralsDay ?? 0) + 1;
-    const holeN = tune.holeN ?? HOLE_N;
-    const holeP = tune.holeP ?? HOLE_P;
-    // Side stream only; the roll is skipped once today's hole is used or the count already decides.
-    const hole = state.black === 0 && (state.neutralsDay >= holeN || rng() < holeP);
-    if (hole) state.black = 1;
-    const bag: Bag = {
-      seq: input.sequenceX,
-      sum: sum0,
-      can: orb.mult,
-      winMul: 1,
-      take: 0,
-      pity: 0,
-      heat: 0,
-      rp: 0,
-      ticket: 0,
-      streak: 0,
-      cash: 0,
-      cashDelta: 0,
-      wiped: false,
-      black: hole,
-      white: false,
-      tumbles: input.tumbles,
-    };
-    if (hole) {
-      bag.pity += 10;
-      bag.black = true;
-    }
-    const fin = hole ? finishPaid(bag, input, tune) : { paid: input.basePaidX, ulicaX: 0, applied: sum0 };
-    tick(state, false);
-    if (hole) state.fttb = 10;
-    fx.paidX = fin.paid;
-    fx.appliedSum = fin.applied;
-    fx.touched = hole;
-    fx.pity = bag.pity;
-    fx.label = hole ? "ČIERNA DIERA" : "NEUTRALIZOVANÉ";
-    fx.tip = tipFor(state, hole ? BLACK_ID : color);
-    fx.color = hole ? BLACK_ID : color;
-    fx.uid = hole ? null : orb.uid;
-    fx.event = hole ? "black" : "cancel";
-    fx.fttb = state.fttb;
-    return fx;
+    return finishFx(fx, state);
   }
 
-  state.lit[color] = 12;
-  const litIds: number[] = [];
-  for (let i = 0; i < 7; i++) if (state.lit[i] > 0) litIds.push(i);
-  const comboReady = state.sinceCombo >= 20 && rng() < Math.min(1, Math.max(0, tune.comboP));
-  const adjacent = litIds.filter((id) => id !== color && (Math.abs(id - color) === 1 || Math.abs(id - color) === 6));
-  const litTriad = litIds.length >= 3 && comboReady;
-  const windowTriad = dayWindowOpen(state, spanOf(tune)) && comboReady;
-  const pair = !litTriad && adjacent.length > 0 && comboReady;
-
-  const { w: w0, amplified } = weatherMul(state, tune);
+  const amp = weatherAmp(state.weather, tune);
+  const amplified = state.weather === 2;
   const bag: Bag = {
-    seq: input.sequenceX,
-    sum: sum0,
-    can: orb.mult,
+    cans: painted,
+    plain: orbs.filter((_, i) => colors[i] == null).map((o) => ({ uid: o.uid, val: o.mult })),
+    sumMul: 1,
     winMul: 1,
     take: 0,
     pity: 0,
     heat: 0,
-    rp: 0,
-    ticket: 0,
-    streak: 0,
+    carryOut: 0,
+    mirrorOut: 0,
+    clearStore: false,
+    steps: 0,
     cash: 0,
     cashDelta: 0,
-    wiped: false,
-    black: false,
-    white: false,
-    tumbles: input.tumbles,
+    hole: false,
   };
 
-  let event: SpectrumFx["event"] = "tint";
-  let label = "";
-  let show = color;
+  const gap = tune.comboGap ?? COMBO_GAP;
+  const ringReady = state.sinceCombo >= gap && rng() < Math.min(1, Math.max(0, tune.comboP));
+  const counts = new Map<number, number>();
+  for (const c of painted) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
 
-  if ((litTriad || windowTriad) && state.white === 0 && (hooks?.forceWhite || rng() < tune.whiteP)) {
-    bag.white = true;
-    bag.sum = sum0;
-    state.white = 1;
-    state.sinceCombo = -1;
-    event = "white";
-    show = WHITE_ID;
-    label = "ŽIVÁ VODA";
-  } else if (pair) {
-    const half = w0 * 0.5;
-    applyGood(color, half, bag, rng);
-    applyGood(adjacent[0], half, bag, rng);
-    settleCashback(state, bag);
-    state.sinceCombo = -1;
-    event = "pair";
-    label = labelOf(COLORS[color].name, "PÁR");
-  } else {
-    let good = rng() < (tune.p[color] ?? 0.5);
-    if (forcedGood || hooks?.forceFace === "good") good = true;
-    if (hooks?.forceFace === "bad") good = false;
-    const capped = !good && state.badId === color && state.badN >= 2;
-    if (capped) {
-      good = true;
-      state.debt += 1;
-    } else if (good && state.debt > 0 && !forcedGood) {
-      good = false;
-      state.debt -= 1;
-    }
-    if (good) {
-      state.badId = -1;
-      state.badN = 0;
-      applyGood(color, w0, bag, rng);
+  let combo: SpectrumCombo | null = null;
+  let holeFttb = false;
+  const allUids = painted.map((c) => c.uid);
+  const boardClash = distinct.find((id) => distinct.includes(COLORS[id].opposite));
+  const ringClash = ringReady ? distinct.find((id) => COLORS[id].opposite >= 0 && prevLit[COLORS[id].opposite] > 0 && !distinct.includes(COLORS[id].opposite)) : undefined;
+  const litNow = state.lit.filter((n) => n > 0).length;
+  const ringTriad = ringReady && state.white === 0 && (litNow >= 3 || dayWindowOpen(state, spanOf(tune))) && (hooks?.forceWhite || rng() < tune.whiteP);
+  const ringAdj = ringReady
+    ? distinct.length === 1
+      ? neighbors(distinct[0]).find((n) => prevLit[n] > 0)
+      : undefined
+    : undefined;
+
+  if (painted.length && (boardClash != null || ringClash != null)) {
+    // SKRAT: opposite colours collide. Huge either way.
+    const a = boardClash ?? (ringClash as number);
+    const b = COLORS[a].opposite;
+    const hole = hooks?.forceHole ?? rng() < holeChance(state.weather, tune);
+    state.lit[a] = 0;
+    state.lit[b] = 0;
+    state.neutrals = [...state.neutrals, 0].slice(-8);
+    state.neutralsDay = (state.neutralsDay ?? 0) + 1;
+    const linked = painted.filter((c) => c.color === a || c.color === b).map((c) => c.uid);
+    if (hole) {
+      bag.hole = true;
+      for (const c of painted) {
+        c.val = 0;
+        c.good = false;
+        c.label = "ZHLTNUTÁ";
+      }
+      for (const p of bag.plain) p.val = 0;
+      bag.clearStore = true;
+      bag.pity += 15;
+      if (state.black === 0) {
+        state.black = 1;
+        holeFttb = true;
+      }
+      combo = { kind: "hole", name: "SKRAT! ČIERNA DIERA", good: false, uids: linked, colors: [a, b], ring: boardClash == null };
     } else {
-      state.badId = color;
-      state.badN += 1;
-      applyBad(color, w0, bag, rng);
+      for (const c of painted) {
+        c.good = true;
+        c.label = "VÝBUCH";
+      }
+      bag.sumMul *= k(2, amp);
+      combo = { kind: "clash", name: `SKRATOVÝ VÝBUCH ×${trim(k(2, amp))}`, good: true, uids: linked, colors: [a, b], ring: boardClash == null };
     }
-    settleCashback(state, bag);
-    if (litTriad) {
-      state.triad = litIds.slice(0, 3);
-      state.sinceCombo = -1;
-      event = "triad";
+    state.sinceCombo = -1;
+  } else if (painted.length && (distinct.length >= 3 || ringTriad)) {
+    // ŽIVÁ VODA: three colours. Every can doubles, plus an extra fall, no bad faces.
+    for (const c of painted) {
+      c.val *= 2;
+      c.good = true;
+      c.label = "×2 ŽIVÁ";
     }
-    label = good ? goodLabel(color, bag, w0) : badLabel(color, bag, w0);
+    for (const p of bag.plain) p.val *= 2;
+    bag.steps += 1;
+    if (distinct.length < 3) state.white = 1;
+    state.sinceCombo = -1;
+    combo = { kind: "triad", name: "ŽIVÁ VODA ×2", good: true, uids: allUids, colors: distinct.slice(), ring: distinct.length < 3 };
+  } else if (distinct.length === 2) {
+    // REAKCIA: two non-opposite colours on one board.
+    const [x, y] = distinct;
+    const good = hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P);
+    const name = pairName(x, y);
+    for (const id of [x, y]) {
+      const lead = painted.filter((c) => c.color === id).sort((p, q) => q.val - p.val)[0];
+      lead.good = good;
+      lead.label = applyFace(id, good, lead, bag, good ? amp * 1.2 : amp);
+      for (const c of painted) if (c.color === id && c !== lead) {
+        c.good = good;
+        c.label = lead.label;
+      }
+    }
+    if (good) bag.winMul *= name === "SYNERGIA" ? 1.15 : 1.3;
+    state.sinceCombo = -1;
+    combo = good
+      ? { kind: "reaction", name: `REAKCIA · ${name}`, good: true, uids: allUids, colors: [x, y], ring: false }
+      : { kind: "backfire", name: `SPÄTNÝ ÚDER · ${name}`, good: false, uids: allUids, colors: [x, y], ring: false };
+  } else if (distinct.length === 1 && (counts.get(distinct[0]) ?? 0) >= 2) {
+    // FÚZIA: same colour twice or more. One face for the whole group, ×1,5 on the fused cans.
+    const id = distinct[0];
+    const good = rollFace(state, id, rng, tune, hooks);
+    const group = painted.filter((c) => c.color === id);
+    const lead = group.slice().sort((p, q) => q.val - p.val)[0];
+    if (good) for (const c of group) c.val *= 1.35;
+    const label = applyFace(id, good, lead, bag, amp * 1.2);
+    for (const c of group) {
+      c.good = good;
+      c.label = label;
+    }
+    state.sinceCombo = -1;
+    combo = {
+      kind: "fusion",
+      name: good ? `FÚZIA · ${COLORS[id].name} ×1,35` : `FÚZIA · ${FACE_NAME[id].bad}`,
+      good,
+      uids: group.map((c) => c.uid),
+      colors: [id],
+      ring: false,
+    };
+  } else if (painted.length === 1 && ringAdj != null) {
+    // Ring REAKCIA: this can reacts with a lit neighbour colour from an earlier spin.
+    const can = painted[0];
+    const good = hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P);
+    can.good = good;
+    can.label = applyFace(can.color, good, can, bag, good ? amp * 1.2 : amp);
+    const name = pairName(can.color, ringAdj);
+    if (good) bag.winMul *= name === "SYNERGIA" ? 1.15 : 1.3;
+    state.sinceCombo = -1;
+    combo = good
+      ? { kind: "reaction", name: `REAKCIA · ${name}`, good: true, uids: [can.uid], colors: [can.color, ringAdj], ring: true }
+      : { kind: "backfire", name: `SPÄTNÝ ÚDER · ${name}`, good: false, uids: [can.uid], colors: [can.color, ringAdj], ring: true };
+  } else {
+    for (const can of painted) {
+      const good = rollFace(state, can.color, rng, tune, hooks);
+      can.good = good;
+      can.label = applyFace(can.color, good, can, bag, amp);
+    }
   }
 
-  const fin = finishPaid(bag, input, tune);
+  // Carried boosts from earlier spins land now (ROZCHOD / ČIERNA DIERA wipe them first).
+  const carryUsed = bag.clearStore ? 0 : store;
+  let sum = carryUsed;
+  for (const c of bag.cans) sum += c.val;
+  for (const p of bag.plain) sum += p.val;
+  sum *= bag.sumMul;
+  const seq = input.sequenceX;
+  const stepX = seq / (Math.max(0, input.tumbles) + 1);
+  const seqEff = seq + stepX * bag.steps;
+  let paid: number;
+  let applied: number;
+  if (bag.hole) {
+    // Multipliers devoured: the tumbles pay raw.
+    applied = 1;
+    paid = seqEff;
+  } else if (orbs.length === 0 && sum <= 0) {
+    applied = 1;
+    paid = seqEff;
+  } else {
+    applied = Math.max(0, sum);
+    paid = seqEff * applied;
+  }
+  paid *= bag.winMul;
+  const ulicaX = paid * bag.take;
+  paid -= ulicaX;
+  if (!(input.basePaidX >= MAX_WIN_X) && paid >= MAX_WIN_X) paid = MAX_WIN_X - 1e-4;
+  if (paid < 0) paid = 0;
+
+  // Store: the win consumed the old boosts; new ones wait for the next win.
+  state.carry = Math.min(CARRY_CAP, Math.round(bag.carryOut * 100) / 100);
+  state.mirror = Math.min(CARRY_CAP, Math.round(bag.mirrorOut * 100) / 100);
+  settleCashback(state, bag);
   tick(state, amplified);
-  fx.paidX = fin.paid;
-  fx.appliedSum = fin.applied;
+  if (holeFttb) state.fttb = 10;
+
+  const main = combo
+    ? combo.kind === "hole"
+      ? BLACK_ID
+      : combo.kind === "triad"
+        ? WHITE_ID
+        : combo.colors[0]
+    : painted[0]?.color ?? null;
+  fx.paidX = paid;
+  fx.appliedSum = applied;
   fx.touched = true;
-  fx.label = label;
-  fx.tip = tipFor(state, show);
-  fx.color = show;
-  fx.uid = bag.white ? null : orb.uid;
+  fx.cans = painted;
+  fx.combo = combo;
+  fx.carryUsed = Math.round(carryUsed * 100) / 100;
+  fx.extraSteps = bag.steps;
   fx.pity = bag.pity;
   fx.heat = bag.heat;
-  fx.rp = bag.rp;
-  fx.ticket = bag.ticket;
-  fx.streak = bag.streak;
   fx.cashbackDelta = bag.cashDelta;
-  fx.cashback = state.cashback;
-  fx.ulicaX = fin.ulicaX;
-  fx.event = event;
-  fx.fttb = state.fttb;
-  return fx;
-}
-
-function goodLabel(id: number, bag: Bag, w: number): string {
-  const name = COLORS[id].name;
-  if (id === 0) return labelOf(name, `×${trim(1 + w)}`);
-  if (id === 1) return bag.ticket > 0 ? "KROK +1" : labelOf(name, "TIKET");
-  if (id === 2) return labelOf("HLÁSENIE", `+${bag.heat}`);
-  if (id === 3) return "DRŽÍ SA";
-  if (id === 4) return labelOf("BAR", `+${bag.pity}`);
-  if (id === 5) return `+${Math.abs(bag.rp)} RP`;
-  if (bag.cash > 0) return bag.cashDelta > 0 ? "CASHBACK +0,5×" : "CASHBACK MAX ×3";
-  return labelOf(name, "CASHBACK");
-}
-
-function badLabel(id: number, bag: Bag, w: number): string {
-  const name = COLORS[id].name;
-  if (id === 0) return "ZAMIETNUTÉ";
-  if (id === 1) return "DO 1-FTTB";
-  if (id === 2) return labelOf("VÝHRA", `×${trim(Math.max(0, 1 - 0.2 * w))}`);
-  if (id === 3) return bag.tumbles === 0 ? "BEZ TUMBLE" : name;
-  if (id === 4) return labelOf(name, `×${trim(Math.max(0, 1 - 0.5 * w))}`);
-  if (id === 5) return `−${Math.abs(bag.rp)} RP`;
-  if (bag.cashDelta < 0) return "CASHBACK −0,5×";
-  return "SÉRIA 0";
+  fx.ulicaX = ulicaX;
+  fx.color = main;
+  fx.uid = combo && combo.uids.length !== 1 ? null : (painted[0]?.uid ?? null);
+  if (combo) {
+    fx.event =
+      combo.kind === "hole" ? "black" : combo.kind === "triad" ? "white" : combo.kind === "clash" ? "clash" : combo.kind === "fusion" ? "fusion" : "reaction";
+    fx.label = combo.name;
+  } else if (painted.length) {
+    fx.event = "tint";
+    fx.label = painted.length === 1 ? `${COLORS[painted[0].color].name} · ${painted[0].label}` : painted.map((c) => c.label).join(" · ");
+  } else {
+    fx.event = "carry";
+    fx.label = `PRENOS +${trim(carryUsed)}`;
+  }
+  if (carryUsed > 0 && combo == null && painted.length) fx.label = `${fx.label} · PRENOS +${trim(carryUsed)}`;
+  fx.tip = main != null ? tipFor(state, main) : null;
+  const base = input.basePaidX;
+  fx.tone = paid > base * 1.02 ? "good" : paid < base * 0.98 ? "bad" : "wild";
+  return finishFx(fx, state);
 }
 
 function trim(n: number): string {
-  const t = Math.round(n * 10) / 10;
-  return Number.isInteger(t) ? String(t) : t.toFixed(1).replace(".", ",");
+  const t = Math.round(n * 100) / 100;
+  if (Number.isInteger(t)) return String(t);
+  const one = Math.round(n * 10) / 10;
+  const s = Math.abs(t - one) < 1e-9 ? one.toFixed(1) : t.toFixed(2);
+  return s.replace(".", ",");
 }
 
 export interface SpectrumMark {
@@ -870,17 +1098,26 @@ export interface SpectrumMark {
   label: string;
   hex: string;
   hue: number;
+  /** Per-can colour, face and tag (uid → can). */
+  cans: Record<number, { color: number; good: boolean | null; label: string }>;
+  combo: SpectrumCombo | null;
+  tone: SpectrumFx["tone"];
+  /** ČISTIČ / ŽIVÁ VODA extra fall happened: the board shows a sweep. */
+  sweep: boolean;
 }
 
-/** Tint + short label for the can that just resolved. White and black cover every can. */
+/** What the board draws after the settle step. White and black cover every can. */
 export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
+  const cans: SpectrumMark["cans"] = {};
+  for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
+  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0 };
   if (fx.color <= 6) {
     const c = COLORS[fx.color];
-    return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue };
+    return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };
   }
-  if (fx.color === WHITE_ID) return { uid: null, color: WHITE_ID, label: fx.label, hex: "#f4f8ff", hue: 0 };
-  return { uid: null, color: BLACK_ID, label: fx.label, hex: "#140810", hue: 0 };
+  if (fx.color === WHITE_ID) return { uid: null, color: WHITE_ID, label: fx.label, hex: "#f4f8ff", hue: 0, ...base };
+  return { uid: null, color: BLACK_ID, label: fx.label, hex: "#140810", hue: 0, ...base };
 }
 
 export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
@@ -903,6 +1140,8 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     fttb: state.fttb,
     pending: state.pending,
     cashback: state.cashback,
+    carry: state.carry ?? 0,
+    mirror: state.mirror ?? 0,
   };
 }
 

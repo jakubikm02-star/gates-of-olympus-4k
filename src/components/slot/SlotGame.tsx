@@ -590,6 +590,7 @@ export function SlotGame() {
               fsSym={g.chase?.fsSym ?? null}
               frame={<MachineFrame id={g.rank.id} division={g.rank.division} />}
               specMark={g.specMark}
+              specPaint={g.specPaint}
             />
             {g.flies.map((f) => (
               <span

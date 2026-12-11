@@ -66,6 +66,9 @@ import { braDay, msToReset, serverNow, syncServerClock } from "@/lib/slot/server
 import {
   applySpectrum,
   emptySpectrum,
+  paintCan,
+  paintPlan,
+  type PaintPlan,
   hash32,
   rollUlicaEcho,
   spectrumEnabled,
@@ -114,7 +117,15 @@ import { pickHow, SHARE_HOW } from "@/lib/slot/win-label";
 import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type SeqTally, type WinRecipe } from "@/lib/slot/win-recipe";
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
-import { canBoltKey } from "@/lib/slot/can-sfx";
+import { canBoltKey, canLandDelay } from "@/lib/slot/can-sfx";
+
+function reducedMotion(): boolean {
+  try {
+    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
 import { ReelScatterTracker, SETTLE_TIMEOUT_MS, cascadeCue, thirdScatterCue, type LandCue } from "@/lib/slot/scatter-sfx";
 import { antiAfterSpin, antiCue, antiLevel, antiStreak, type AntiCue } from "@/lib/slot/anticipation";
 import { ZASAH, advanceChase, applyMod, applySticky, markEvidence, fsSpinX, fsZasahArmed, roundModScope, fsSymName, modMul, rollFsSymbol, rollTarget, rollWindows, stepMod, windowCount, type ChaseMod, type ModScope, type ChaseModKind, type ChaseOutcome, type ChaseState, type FsSymId, type HackWindow } from "@/lib/slot/zasah";
@@ -569,6 +580,8 @@ export function useSlotGame() {
   const spectrumRef = useRef(emptySpectrum());
   const [specHud, setSpecHud] = useState<SpectrumHud>(() => spectrumHud(emptySpectrum(), false));
   const [specMark, setSpecMark] = useState<SpectrumMark | null>(null);
+  // CHÉMIA PLECHOVIEK: paint plan of the running Spektrum spin (cans take their colour on the drop).
+  const [specPaint, setSpecPaint] = useState<PaintPlan | null>(null);
   const [specTip, setSpecTip] = useState<string | null>(null);
   const [specFlash, setSpecFlash] = useState<"white" | "black" | null>(null);
   const [specRev, setSpecRev] = useState(0);
@@ -2921,6 +2934,24 @@ export function useSlotGame() {
       setSpecMark(null);
       setSpecTip(null);
       setSpecFlash(null);
+      let spinPaint: PaintPlan | null = null;
+      if (specLive) {
+        const pday = braDay(serverNow());
+        syncSpectrumDay(spectrumRef.current, playerIdRef.current || "hrac", pday);
+        spinPaint = paintPlan(spectrumRef.current, playerIdRef.current || "hrac", pday);
+      }
+      setSpecPaint(spinPaint);
+      const paintedOf = (cells: { r: number; c: number }[], g: Cell[][]): number[] => {
+        if (!spinPaint) return [];
+        const out: number[] = [];
+        for (const d of cells) {
+          const cell = g[d.r]?.[d.c];
+          if (!cell || cell.kind !== "mult") continue;
+          const col = paintCan(spinPaint, cell.uid);
+          if (col != null) out.push(col);
+        }
+        return out;
+      };
       setStrike(null);
       setFlies([]);
       setWinTier(0);
@@ -3087,6 +3118,8 @@ export function useSlotGame() {
         const dropped = zeusDrop(board, rng, landN, isFree || inFsRef.current);
         board = dropped.grid;
         setGrid(cloneGrid(board));
+        const landCols = paintedOf(dropped.drops, board);
+        if (landCols.length) window.setTimeout(() => sfx.playSpekLand(landCols.length), canLandDelay(reducedMotion()));
         await wait(dur(480), abort.current);
         setThrowBolt(false);
       }
@@ -3227,6 +3260,8 @@ export function useSlotGame() {
           playCanCue("tumble");
           const dropped = zeusDrop(board, rng, moreN, isFree || inFsRef.current);
           board = dropped.grid;
+          const tumbleCols = paintedOf(dropped.drops, board);
+          if (tumbleCols.length) window.setTimeout(() => sfx.playSpekLand(tumbleCols.length), canLandDelay(reducedMotion()));
         }
         setPhase("tumble");
         sfx.playTumble(tumbleN);
@@ -3284,6 +3319,7 @@ export function useSlotGame() {
             orbs: boardOrbs.map((o) => ({ uid: o.uid, mult: o.mult })),
             hitMax: basePaidX >= MAX_WIN_X,
             basePaidX,
+            colors: spinPaint ? boardOrbs.map((o) => paintCan(spinPaint!, o.uid)) : undefined,
           },
           side,
           { day, playerId: playerIdRef.current || "hrac" },
@@ -3300,6 +3336,12 @@ export function useSlotGame() {
         if (specFx.event === "white" || specFx.event === "black") setSpecFlash(specFx.event);
         setSpecHud(spectrumHud(spectrumRef.current, true));
         setSpecRev(spectrumRef.current.n);
+        // Chemistry beat: tags, beams and the combo banner land before the multiplier count.
+        if (specFx.touched && specFx.cans.length + specFx.carryUsed > 0) {
+          const combo = specFx.combo;
+          sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
+          await wait(combo ? (turboRef.current ? 360 : dur(980)) : turboRef.current ? 220 : dur(560), abort.current);
+        }
       }
 
       // KONTROLA is off in a duel (both modes): no pity gain, no trigger; the saved meter stays as it was.
@@ -5263,6 +5305,7 @@ export function useSlotGame() {
     rankId,
     specHud,
     specMark,
+    specPaint,
     specTip,
     specFlash,
     buyX,
