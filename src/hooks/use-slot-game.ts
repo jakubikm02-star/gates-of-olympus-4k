@@ -3373,11 +3373,11 @@ export function useSlotGame() {
           sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
           await wait(combo ? (turboRef.current ? 360 : dur(980)) : turboRef.current ? 220 : dur(560), abort.current);
         }
-        // ČISTIČ / ŽIVÁ VODA: a real extra tumble. Every pay symbol on the board lights up and pops, the board drops,
+        // ČISTIČ / ŽIVÁ VODA: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
         // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
         const clean = specFx.clean;
         if (clean) {
-          setTopLine("ČISTIČ · FULL SCREEN");
+          setTopLine("ČISTIČ · EXTRA TUMBLE");
           setMessage("EXTRA TUMBLE");
           let cleanX = 0;
           for (const fr of clean.frames) {
@@ -3385,7 +3385,7 @@ export function useSlotGame() {
             setWinMask(fr.mask);
             if (fr.winX > 0) {
               cleanX += fr.winX;
-              setTopLine(`${fr.kind === "clean" ? "ČISTIČ · FULL SCREEN" : "ČISTIČ TUMBLE"} +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
+              setTopLine(`${fr.kind === "clean" ? "ČISTIČ · EXTRA TUMBLE" : "ČISTIČ TUMBLE"} +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
               setSpinWin(+((sequenceX + cleanX) * currentBet).toFixed(2));
               sfx.playCoin();
             }

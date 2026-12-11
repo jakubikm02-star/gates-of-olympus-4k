@@ -352,7 +352,7 @@ describe("good / bad face odds (original tune)", () => {
   });
 });
 
-describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
+describe("ČISTIČ: real extra tumble (2 most common symbols, paid out)", () => {
   /** rj45 ×7, router ×6, the rest fewer; a can, a scatter, a 1-FTTB ticket and a pinned rj45 that must stay. */
   function crowd(): SpecCell[][] {
     const rows = [
@@ -378,35 +378,39 @@ describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
     assert.deepEqual(topPaySymbols([[{ kind: "scatter", uid: 2 }]]), []);
   });
 
-  it("pops EVERY pay symbol on the board (full screen); cans, scatters, tickets and pinned cells stay", () => {
+  it("pops every cell of the 2 most common symbols and pays them; the other symbols, cans, scatters, tickets and pinned cells stay and drop", () => {
     const g = crowd();
     const res = cleanTumble(g, () => 0.37);
     assert.ok(res);
     const first = res.frames[0];
     assert.equal(first.kind, "clean");
-    assert.equal(first.ids.length, 9, "every pay symbol kind on the board");
+    assert.deepEqual(first.ids, ["rj45", "router"]);
     let popped = 0;
     for (let r = 0; r < 5; r++) {
       for (let c = 0; c < 6; c++) {
         const cell = g[r][c] as SpecCell & { pin?: boolean };
-        const want = cell.kind === "pay" && !cell.pin;
+        const want = cell.kind === "pay" && !cell.pin && (cell.payId === "rj45" || cell.payId === "router");
         assert.equal(first.mask[r][c], want, `${r},${c}`);
         if (want) popped += 1;
       }
     }
-    assert.equal(popped, 30 - 4, "everything but can, scatter, ticket and the pinned cell");
+    assert.equal(popped, 7 + 7 - 1, "rj45 ×7 + router ×7 (one rj45 pinned)");
+    assert.ok(first.winX > 0, "the popped symbols pay right away");
     const after = first.after.flat();
     assert.equal(after.length, 30, "board refilled, no holes");
     assert.equal(after.find((c) => c.uid === 900)?.mult, 7, "the can survives with its value");
     assert.ok(after.some((c) => c.uid === 901), "scatter stays");
     assert.ok(after.some((c) => c.uid === 902), "ticket stays");
     assert.equal(first.after[4][0].uid, 903, "pinned cell holds its spot");
-    // Every old pay cell is gone: the refill is completely fresh.
-    const oldPay = new Set(g.flat().filter((c) => c.kind === "pay" && c.uid !== 903).map((c) => c.uid));
-    assert.ok(after.every((c) => !oldPay.has(c.uid)), "no old pay symbol survived");
-    assert.equal(after.filter((c) => c.kind === "pay").length, 30 - 3, "26 fresh pay cells + the pinned one");
-    assert.equal(first.after[3][5].uid, 900, "column 5: the can fell onto the scatter that stays");
-    assert.equal(first.after[4][5].uid, 901);
+    // The other pay symbols stayed on the board (same uids), only rj45 / router went.
+    const uidsAfter = new Set(after.map((c) => c.uid));
+    g.forEach((row, r) =>
+      row.forEach((c, k) => {
+        if (c.kind === "pay" && !first.mask[r][k]) assert.ok(uidsAfter.has(c.uid), `kept ${c.uid}`);
+        if (first.mask[r][k]) assert.ok(!uidsAfter.has(c.uid), `popped ${c.uid}`);
+      }),
+    );
+    assert.equal(first.after[0][5].uid, 900, "column 5 had nothing to pop");
   });
 
   it("new symbols drop in and every new 8+ cluster pays and cascades like a normal tumble", () => {
@@ -428,12 +432,14 @@ describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
     assert.equal(evaluate(res.board).wins.filter((w) => w.payId !== "scatter").length, 0);
   });
 
-  it("the full-screen blast pays every popped symbol: 8+ by the paytable tier, 1–7 pro rata of the 8-cell pay", () => {
+  it("the pop pays only the 2 chosen symbols: 8+ by the paytable tier, 1–7 pro rata of the 8-cell pay", () => {
     const g = crowd();
-    const mask = g.map((row) => row.map((c) => c.kind === "pay" && !(c as SpecCell & { pin?: boolean }).pin));
-    // crowd(): rj45 ×7 (+1 pinned, not popped), router ×8, hap ×3, roof ×3, arris ×2, case ×3, dacia ×2, meter ×2, pdf ×2 … count live.
+    const res = cleanTumble(g, () => 0.37);
+    assert.ok(res);
+    const mask = res.frames[0].mask;
     const counts = new Map<string, number>();
     g.forEach((row, r) => row.forEach((c, k) => mask[r][k] && counts.set(c.payId as string, (counts.get(c.payId as string) ?? 0) + 1)));
+    assert.deepEqual([...counts.keys()].sort(), ["rj45", "router"]);
     let want = 0;
     for (const [id, n] of counts) {
       const sym = PAY_SYMBOLS.find((p) => p.id === id);
@@ -441,15 +447,13 @@ describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
       want += n >= 8 ? payForCount(sym.pays, n) : (n / 8) * sym.pays[0];
     }
     close(blastPayX(g, mask), want);
-    assert.ok(want > 0);
-    // 12 cells of one symbol: the 12+ tier.
+    close(res.frames[0].winX, want);
+    // Other symbols on the same board, if masked alone, would pay, but are not part of this pop.
     const row12: SpecCell[][] = [Array.from({ length: 12 }, (_, i) => ({ kind: "pay", payId: "rj45", uid: i + 1 }))];
     close(blastPayX(row12, row12.map((r) => r.map(() => true))), 2);
     const row3: SpecCell[][] = [Array.from({ length: 3 }, (_, i) => ({ kind: "pay", payId: "rj45", uid: i + 1 }))];
     close(blastPayX(row3, row3.map((r) => r.map(() => true))), (3 / 8) * 0.25);
-    // Cans / scatters in the mask pay nothing.
     close(blastPayX([[{ kind: "scatter", uid: 1 }]], [[true]]), 0);
-    assert.equal(cleanTumble(crowd(), () => 0.37)?.frames[0].winX, want);
   });
 
   it("an empty board of pay symbols does nothing", () => {
