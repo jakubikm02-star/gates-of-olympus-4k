@@ -27,6 +27,7 @@
  */
 
 import { VIZ } from "./bed-viz.ts";
+import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
 import { CUE_WAIT_MS, cueRoute } from "./cue-ready.ts";
 import { CAN_DROP_WINDOW_MS, CAN_STRIKE_GAP_MS, createSfxGate } from "./can-sfx.ts";
@@ -206,8 +207,11 @@ const FILES: Record<string, string> = {
   zbox_scan4: "/sfx/pack/zbox_scan4.mp3?v=scan1",
   zbox_open: "/sfx/pack/zbox_open.mp3?v=pack1",
   zbox_miss: "",
-  taxDebuff: "",
-  taxBuff: "",
+  /** DAŇOVÝ ÚRAD (−23 %) and BEZ DANE (+23 %): two recordings per slot, one picked at random (lib/slot/tax-cue). */
+  taxDebuff: "/sfx/pack/taxDebuff.mp3?v=tax1",
+  taxDebuff2: "/sfx/pack/taxDebuff2.mp3?v=tax1",
+  taxBuff: "/sfx/pack/taxBuff.mp3?v=tax1",
+  taxBuff2: "/sfx/pack/taxBuff2.mp3?v=tax1",
   zbox_slam: "/sfx/land2.mp3?v=keys1",
   zbox_full: "/sfx/pack/zbox_full.mp3?v=pack1",
   /** KOLESO NEŠŤASTIA. Effects: synth when empty (pointer tick, tile ding, buzzer), existing files otherwise. */
@@ -1665,7 +1669,7 @@ function playBlob(
 
 function playBuf(
   name: string,
-  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number } = {},
+  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void } = {},
 ): { stop: () => void; gain: GainNode } | null {
   const b = bufs[name];
   if (!ctx || !sfx) return null;
@@ -1693,6 +1697,7 @@ function playBuf(
   // Visualizer reads the voice gain, i.e. before the per-sound and master volume.
   const tapped = VIZ_KEYS.has(name) && tapNode(g);
   releaseOnEnd(src, p, g, fader);
+  if (opts.onEnded) src.addEventListener("ended", opts.onEnded, { once: true });
   src.start(t);
   // Cut at Max. dĺžka, or fade into the natural end when only Fade out is set (cue-fade endPlan).
   const plan = endPlan(b.duration, rate, fade, !!opts.loop);
@@ -2131,14 +2136,24 @@ export function playSpekCombo(kind: string): void {
 
 /**
  * Tax period sound slots: Daňový debuff (−23 %) when DAŇOVÝ ÚRAD takes from a win, Bez dane buff (+23 %)
- * when BEZ DANE adds to it. Own upload only; an empty slot stays silent (no synth, nothing preloaded).
+ * when BEZ DANE adds to it. Two recordings per slot, one random pick per trigger; while a slot is still
+ * playing it never starts again (no overlay). Volume / mute / uploads act through each recording's own cue
+ * (withCue → cueBus). An empty slot stays silent (no synth).
  */
-export function playTaxMod(key: string): void {
-  if (key !== "taxDebuff" && key !== "taxBuff") return;
+const taxPlayer = createTaxPlayer({
+  start: (key, done) => {
+    let ms: number | null = null;
+    withCue(key, () => {
+      if (playOwn(key, { gain: 0.9, onEnded: done })) ms = (bufs[key]?.duration ?? 0) * 1000;
+    });
+    return ms;
+  },
+});
+
+export function playTaxMod(slot: string): void {
+  if (slot !== TAX_DEBUFF_CUE && slot !== TAX_BUFF_CUE) return;
   wake();
-  withCue(key, () => {
-    playOwn(key, { gain: 0.9 });
-  });
+  taxPlayer.play(slot);
 }
 
 export function playMult(): void {
@@ -2360,7 +2375,7 @@ function ownCue(key: string): boolean {
 
 function playOwn(
   key: string,
-  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number } = {},
+  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void } = {},
 ): boolean {
   if (!ownCue(key)) return false;
   return Boolean(playBuf(key, opts));

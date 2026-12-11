@@ -9,3 +9,75 @@ export function taxCueFor(delta: number): typeof TAX_DEBUFF_CUE | typeof TAX_BUF
   if (!Number.isFinite(delta) || Math.abs(delta) < 0.01) return null;
   return delta < 0 ? TAX_DEBUFF_CUE : TAX_BUFF_CUE;
 }
+
+export type TaxSlot = typeof TAX_DEBUFF_CUE | typeof TAX_BUFF_CUE;
+
+/** Each slot has two recordings (public/sfx/pack): one is picked at random every time the slot fires. */
+export const TAX_VARIANTS: Readonly<Record<TaxSlot, readonly [string, string]>> = {
+  taxDebuff: ["taxDebuff", "taxDebuff2"],
+  taxBuff: ["taxBuff", "taxBuff2"],
+};
+
+/** 50 / 50 pick between the slot's two files. `rng` is injectable for tests. */
+export function pickTaxVariant(slot: TaxSlot, rng: () => number = Math.random): string {
+  const v = TAX_VARIANTS[slot];
+  return v[rng() < 0.5 ? 0 : 1];
+}
+
+export interface TaxPlayerDeps {
+  /** Starts the file; `done` must run when it ends. Returns its length in ms, or null when nothing started (no sound loaded). */
+  start: (key: string, done: () => void) => number | null;
+  rng?: () => number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (id: unknown) => void;
+  /** Slack added to the file length before the safety cleanup frees the slot. */
+  slackMs?: number;
+}
+
+/**
+ * Strict per-slot guard: while one recording of a slot is playing, the same slot never starts again
+ * (neither variant, no overlay). The slot is freed by the `ended` callback, and by a safety timer
+ * (length + slack) in case the end event never arrives. Debuff and buff are independent slots.
+ */
+export function createTaxPlayer(deps: TaxPlayerDeps) {
+  const rng = deps.rng ?? Math.random;
+  const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
+  const slack = deps.slackMs ?? 1500;
+  const busy = new Set<TaxSlot>();
+  const timers = new Map<TaxSlot, unknown>();
+
+  const release = (slot: TaxSlot, token: number, tokens: Map<TaxSlot, number>) => {
+    if (tokens.get(slot) !== token) return;
+    busy.delete(slot);
+    if (timers.has(slot)) clearTimer(timers.get(slot));
+    timers.delete(slot);
+  };
+  const tokens = new Map<TaxSlot, number>();
+
+  return {
+    isBusy: (slot: TaxSlot): boolean => busy.has(slot),
+    /** true when a recording started; false when the slot is still playing or has no sound loaded. */
+    play(slot: TaxSlot): boolean {
+      if (busy.has(slot)) return false;
+      const first = pickTaxVariant(slot, rng);
+      const v = TAX_VARIANTS[slot];
+      const order = [first, first === v[0] ? v[1] : v[0]];
+      for (const key of order) {
+        const token = (tokens.get(slot) ?? 0) + 1;
+        tokens.set(slot, token);
+        busy.add(slot);
+        const ms = deps.start(key, () => release(slot, token, tokens));
+        if (ms == null) {
+          busy.delete(slot);
+          continue;
+        }
+        if (busy.has(slot)) {
+          timers.set(slot, setTimer(() => release(slot, token, tokens), Math.max(0, ms) + slack));
+        }
+        return true;
+      }
+      return false;
+    },
+  };
+}
