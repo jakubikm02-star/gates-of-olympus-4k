@@ -19,8 +19,8 @@ import { takeCashback } from "../../src/lib/slot/cashback.ts";
 import { playZbox, zboxVipOf } from "../../src/lib/slot/zbox.ts";
 import { kolesoVipOf, playKoleso } from "../../src/lib/slot/koleso.ts";
 import { RANK_PERKS, RANKS, bannerFromX, fsSpinsOf, rpFromDead, rpFromSpin } from "../../src/lib/slot/ranks.ts";
-import { SPECTRUM_TUNE, ULICA_ECHO, applySpectrum, emptySpectrum, hash32 } from "../../src/lib/slot/spectrum.ts";
-import { TICKET_ODDS } from "../../src/lib/slot/jackpot.ts";
+import { SPECTRUM_TUNE, applySpectrum, emptySpectrum, hash32 } from "../../src/lib/slot/spectrum.ts";
+import { TICKET_ODDS, TIER_BY_ID } from "../../src/lib/slot/jackpot.ts";
 
 const rankId = process.argv[2] ?? "nekonecno";
 const ante = process.argv[3] === "1";
@@ -42,9 +42,10 @@ const tune = {
   ...(process.env.SPEK_P ? { p: process.env.SPEK_P.split(",").map(Number) } : {}),
 };
 // 1-FTTB, outside the acceptance RTP. Valued analytically (no draws), so the CRN streams stay paired.
-// echo: the local 2nd ulica roll during ČIERNA DIERA's 10 spins pays ULICA_ECHO credits (+ pending).
-// orange: PRÍPLATOK parks 10 % of the win; it comes back with the next real 1-FTTB or an echo.
+// echo: the local 2nd roll during ČIERNA DIERA's 10 spins hits 2/3/4-FTTB and pays that tier's seed (personal echo).
+// orange: PRÍPLATOK parks 10 % of the win; it comes back with the next real 1-FTTB only.
 const P_ULICA = TICKET_ODDS.ulica;
+const HOLE_ECHO_EV = (['okres', 'kraj', 'stat'] as const).reduce((a, t) => a + TICKET_ODDS[t] * TIER_BY_ID[t].seed, 0);
 let echoHits = 0;
 let echoCredits = 0;
 let pendingX = 0;
@@ -203,9 +204,8 @@ for (let i = 0; i < n; i++) {
     // Real server 1-FTTB (any paid spin) returns the parked orange credits.
     let back = P_ULICA;
     if (!chasing && spec.fttb > 0) {
-      echoHits += P_ULICA;
-      echoCredits += P_ULICA * ULICA_ECHO;
-      back += P_ULICA;
+      echoHits += TICKET_ODDS.okres + TICKET_ODDS.kraj + TICKET_ODDS.stat;
+      echoCredits += HOLE_ECHO_EV;
     }
     const ret = pendingX * Math.min(1, back);
     returnedX += ret;

@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-12", text: "ČIERNA DIERA (raz denne) teraz na 10 spinov zdvojnásobí šancu na 2-FTTB, 3-FTTB a 4-FTTB. 1-FTTB ostáva bez zmeny, na bežnej šanci. Baner ČIERNEJ DIERY, odpočet pod kartónom (2–4 FTTB ×2 šanca) aj „Dnes v automate“ to hovoria jasne. Ak ti ČIERNA DIERA bežala, zvyšné spiny pokračujú s novým pravidlom." },
   { day: "2026-12-12", text: "SPEKTRUM je zrozumiteľnejší: každé kombo (ČIERNA DIERA, SKRATOVÝ VÝBUCH, ŽIVÁ VODA, REAKCIA, SPÄTNÝ ÚDER, FÚZIA) ukáže okrem názvu aj jednu vetu, čo presne urobilo (napr. „Násobiče zhltnuté, spin platí bez násobiča“), a baner ostane viac než 3 sekundy. Posledné kombo nájdeš aj v „Dnes v automate“. Odpočty pod kartónom majú názvy: Zámok, 1-FTTB ×2 šanca, Pauza kombá (ešte N spinov); holé číslo na kruhu zmizlo a číslo „sp“ pod plechovkou má vysvetlenie." },
   { day: "2026-12-12", text: "Čierny pás pod nápisom GOOD LUCK je preč. GOOD LUCK, VÝHRA aj riadok s výplatou tumblu sedia priamo na pozadí hry, text má výraznejší tieň a ostáva čitateľný na výšku, na šírku aj na Folde. Valce ani tlačidlá sa pri výhre neposunú." },
   { day: "2026-12-12", text: "ČISTIČ (modrá ČAKAČKA) a extra pád ŽIVEJ VODY odpália 2 symboly, ktorých je na ploche najviac. Tie sa hneď vyplatia (8+ podľa tabuľky, menej pomerne). Potom príde skutočný tumble: ostatné symboly spadnú, nové dopadnú a každý nový zhluk 8+ normálne vyplatí a pokračuje v tumbli (plechovky ho násobia). Plechovky, scattery, lístky 1-FTTB a zamknuté políčka ostávajú." },

@@ -65,7 +65,7 @@ describe("Dnes v automate", () => {
     const h = hud({ fttb: 10, sinceCombo: 1, lock: { val: 5, spins: 4, r: 0, c: 0, color: 3 }, mirror: 2, yellowArm: 1, bonusBlock: 1 });
     const chips = timerChips(h);
     assert.deepEqual(chips.map((c) => c.key), ["lock", "fttb", "pause", "mirror", "yellow", "block"]);
-    assert.deepEqual(chips.slice(0, 3).map((c) => [c.label, c.spins]), [["Zámok ×5", 4], ["1-FTTB ×2 šanca", 10], ["Pauza kombá", 3]]);
+    assert.deepEqual(chips.slice(0, 3).map((c) => [c.label, c.spins]), [["Zámok ×5", 4], ["2–4 FTTB ×2 šanca", 10], ["Pauza kombá", 3]]);
     for (const c of chips) assert.ok(c.label.length > 3 && c.hint.length > 10, c.key);
     assert.ok(chips.slice(3).every((c) => c.spins === null));
     assert.match(chips[2]!.hint, /ešte 3 spiny/);
@@ -91,5 +91,20 @@ describe("Dnes v automate", () => {
     assert.match(css, /@keyframes spec-banner-fade/);
     const carton = readFileSync(new URL("../../components/slot/SpektrumCarton.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(carton, /<b className="spec-fttb">\{hud\.fttb\}/, "no naked 1-FTTB number on the ring");
+  });
+});
+
+describe("ČIERNA DIERA boost labels say 2–4 FTTB, not 1-FTTB", () => {
+  it("chip and popover name 2-FTTB, 3-FTTB and 4-FTTB", () => {
+    const h = hud({ fttb: 6 });
+    const chip = timerChips(h).find((c) => c.key === "fttb");
+    assert.ok(chip);
+    assert.equal(chip!.label, "2–4 FTTB ×2 šanca");
+    assert.match(chip!.hint, /2-FTTB, 3-FTTB a 4-FTTB/);
+    assert.match(chip!.hint, /1-FTTB ostáva bez zmeny/);
+    const line = spektrumSummary(h).lines.find((l) => l.key === "f");
+    assert.ok(line);
+    assert.equal(line!.lead, "2–4 FTTB");
+    assert.match(line!.text, /2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca ešte 6 spinov/);
   });
 });

@@ -19,12 +19,13 @@
  * No colour or combo touches RP. Acceptance: scripts/feature-sim/spektrum-chemia-sim.ts.
  *
  * 1-FTTB stays client-side. Orange EXEKÚCIA parks a share of the spin win on the save
- * (`pending`) until a real 1-FTTB claim or the local ČIERNA DIERA echo.
+ * (`pending`) until a real 1-FTTB claim.
+ * The local ČIERNA DIERA echo (10 spins) is a second ticket roll for 2-FTTB, 3-FTTB and 4-FTTB; 1-FTTB stays normal.
  */
 
 import { cloneGrid, createRng, evaluate, tumble, withoutScatterPay } from "./engine.ts";
 import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
-import { TICKET_ODDS } from "./jackpot.ts";
+import { TICKET_ODDS, TIER_BY_ID, type TierId } from "./jackpot.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
 /** Kill switch. Default on. Off with ?spektrum=0 or localStorage park-flag-spektrum=0. */
@@ -60,8 +61,13 @@ export function spectrumActive(opts: {
 }
 
 
-/** Personal echo paid when the doubled 1-FTTB chance hits before the server pool can. Seed of 1-FTTB. */
-export const ULICA_ECHO = 500;
+/** Tiers whose ticket chance ČIERNA DIERA doubles for 10 spins: 2-FTTB, 3-FTTB, 4-FTTB. 1-FTTB (ulica) is not boosted. */
+export const HOLE_ECHO_TIERS: readonly TierId[] = ["okres", "kraj", "stat"];
+
+/** Personal echo paid when the doubled 2/3/4-FTTB chance hits before the server pool can: that tier's seed. */
+export function holeEchoPay(tier: TierId): number {
+  return TIER_BY_ID[tier].seed;
+}
 
 export interface SpectrumTune {
   /** P(good face) for the seven colours. Index matches COLORS. */
@@ -192,7 +198,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
   7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
-  8: "ČIERNA DIERA: skrat opačných farieb zhltne násobiče, dobije bar a na 10 spinov zdvojnásobí šancu na 1-FTTB.",
+  8: "ČIERNA DIERA: skrat opačných farieb zhltne násobiče, dobije bar a na 10 spinov zdvojnásobí šancu na 2-FTTB, 3-FTTB a 4-FTTB (1-FTTB ostáva bez zmeny).",
 };
 
 export interface SpectrumState {
@@ -219,7 +225,7 @@ export interface SpectrumState {
   neutrals: number[];
   /** SKRAT clashes so far today. Older saves omit it: 0. */
   neutralsDay: number;
-  /** Spins left of the doubled 1-FTTB chance. */
+  /** Spins left of the doubled 2-FTTB / 3-FTTB / 4-FTTB chance after ČIERNA DIERA (1-FTTB not boosted). Name kept for old saves. */
   fttb: number;
   sinceStorm: number;
   triad: number[];
@@ -332,7 +338,8 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.black = clampInt(r.black, 0, 1, 0);
   e.neutrals = idList(r.neutrals, 8, 50);
   e.neutralsDay = clampInt(r.neutralsDay, 0, 99, 0);
-  e.fttb = clampInt(r.fttb, 0, 10, 0);
+  // Older saves store the same 10-spin counter under fttb (it used to double 1-FTTB); fttb1 is read as a fallback.
+  e.fttb = clampInt(r.fttb ?? r.fttb1, 0, 10, 0);
   e.sinceStorm = clampInt(r.sinceStorm, 0, 10_000, 30);
   e.triad = idList(r.triad, 3, 6);
   e.n = clampInt(r.n, 0, 2_000_000_000, 0);
@@ -1419,7 +1426,7 @@ export function explainCombo(
   const from = combo.ring ? "Farba z minulých spinov: " : "";
   switch (combo.kind) {
     case "hole":
-      return `${from}Násobiče zhltnuté, spin platí bez násobiča · uložený prenos a zámok zmazané${o.holeFttb ? " · 1-FTTB má 10 spinov dvojnásobnú šancu" : ""}`;
+      return `${from}Násobiče zhltnuté, spin platí bez násobiča · uložený prenos a zámok zmazané${o.holeFttb ? " · 2-FTTB, 3-FTTB a 4-FTTB majú 10 spinov dvojnásobnú šancu" : ""}`;
     case "clash":
       return `${from}Protiklady sa zrazili: všetky násobiče ×${trim(k(2, o.amp ?? 1))} · plus dobrá strana oboch farieb`;
     case "triad":
@@ -1512,9 +1519,19 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
   };
 }
 
-/** Second independent 1-FTTB roll. The server still rolls once; this is the other half of „2×“. */
-export function rollUlicaEcho(rng: () => number): boolean {
-  return rng() < TICKET_ODDS.ulica;
+/**
+ * Second independent ticket roll while ČIERNA DIERA's 10 spins run. The server still rolls once;
+ * this adds one more chance of the same size for 2-FTTB, 3-FTTB and 4-FTTB (one draw, tier picked by its odds),
+ * so each of them is 2×. 1-FTTB is never returned: it stays at its normal 1× chance.
+ */
+export function rollHoleEcho(rng: () => number): TierId | null {
+  const r = rng();
+  let acc = 0;
+  for (const id of HOLE_ECHO_TIERS) {
+    acc += TICKET_ODDS[id];
+    if (r < acc) return id;
+  }
+  return null;
 }
 
 /** Move parked orange credits out of the save. Caller adds them to the payout. */

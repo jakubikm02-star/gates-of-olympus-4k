@@ -105,10 +105,10 @@ export function timerChips(hud: SpectrumHud): TimerChip[] {
   if (hud.fttb > 0) {
     out.push({
       key: "fttb",
-      label: "1-FTTB ×2 šanca",
+      label: "2–4 FTTB ×2 šanca",
       spins: hud.fttb,
       tone: "fttb",
-      hint: `1-FTTB: dvojnásobná šanca na lístok ešte ${spinsSk(hud.fttb)}.`,
+      hint: `2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca na lístok ešte ${spinsSk(hud.fttb)}. 1-FTTB ostáva bez zmeny.`,
     });
   }
   if (hud.comboWait > 0) {
@@ -149,7 +149,7 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
   }
   const wi = Math.min(2, Math.max(0, hud.weather | 0));
   lines.push({ key: "w", lead: `Počasie ${hud.weatherLabel || "Bežný"}:`, text: `${WEATHER_DOES[wi]}.` });
-  if (hud.fttb > 0) lines.push({ key: "f", lead: "1-FTTB", text: `dvojnásobná šanca ešte ${spinsSk(hud.fttb)}.` });
+  if (hud.fttb > 0) lines.push({ key: "f", lead: "2–4 FTTB", text: `2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca ešte ${spinsSk(hud.fttb)}. 1-FTTB bez zmeny.` });
   if (hud.comboWait > 0) {
     lines.push({ key: "pz", lead: "Pauza kombá", text: `ešte ${spinsSk(hud.comboWait)}: svietiaca farba z minulého spinu zatiaľ nespustí kombo.` });
   }

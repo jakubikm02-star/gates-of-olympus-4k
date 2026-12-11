@@ -70,13 +70,13 @@ import {
   paintPlan,
   type PaintPlan,
   hash32,
-  rollUlicaEcho,
+  rollHoleEcho,
   spectrumEnabled,
   spectrumHud,
   spectrumMark,
   syncSpectrumDay,
   takeUlicaPending,
-  ULICA_ECHO,
+  holeEchoPay,
   type SpectrumFx,
   type SpectrumHud,
   type SpectrumMark,
@@ -3034,12 +3034,13 @@ export function useSlotGame() {
       if (specLive && spectrumRef.current.fttb > 0 && !spunTicket) {
         const echoDay = braDay(serverNow());
         const echoRng = createRng(hash32(`${playerIdRef.current}|${spectrumRef.current.n}|${echoDay}|echo`));
-        if (rollUlicaEcho(echoRng)) {
-          const parked = takeUlicaPending(spectrumRef.current);
-          const pay = +(ULICA_ECHO + parked).toFixed(2);
+        // ČIERNA DIERA: 2× chance for 2-FTTB, 3-FTTB and 4-FTTB only. 1-FTTB stays normal; orange pending waits for a real 1-FTTB.
+        const echoTier = rollHoleEcho(echoRng);
+        if (echoTier) {
+          const pay = +holeEchoPay(echoTier).toFixed(2);
           balanceRef.current = +(balanceRef.current + pay).toFixed(2);
           setBalance(balanceRef.current);
-          setTopLine("1-FTTB · OZVENA");
+          setTopLine(TIER_BY_ID[echoTier].name + " · OZVENA");
           setSpecRev((n) => n + 1);
         }
       }

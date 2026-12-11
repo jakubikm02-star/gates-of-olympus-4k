@@ -9,7 +9,7 @@ import { cashbackLabel } from "@/lib/slot/cashback";
 const VERNOST_ID = 6;
 import "./spektrum-carton.css";
 
-/** The spiked colour ring: base, lit segments (opacity = spins left), centre gem, 1-FTTB spins. */
+/** The spiked colour ring: base, lit segments (opacity = spins left), centre gem, glow while the ČIERNA DIERA 2–4 FTTB boost runs. */
 function Ring({ hud }: { hud: SpectrumHud }) {
   return (
     <span className="spec-ring spk-ring" aria-hidden="true">
