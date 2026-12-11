@@ -188,7 +188,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
   2: "UPOMIENKA je hlásenie (+35 ZÁSAH). Dobrá: keď ZÁSAH naskočí, padá v ňom toľko plechoviek ako v 4KA TV. Zlá: výhra ×0,65.",
   3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
-  4: "ČAKAČKA (ČISTIČ): odpáli 2 najpočetnejšie symboly na ploche a spustí reálny extra tumble (nové symboly padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
+  4: "ČAKAČKA (ČISTIČ): odpáli FULL SCREEN (všetky symboly na ploche) a spustí reálny extra tumble (nové symboly padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
   7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
@@ -565,7 +565,7 @@ export interface SpectrumFx {
   /** Carried boosts waiting for the next win, after this spin. */
   carry: number;
   mirror: number;
-  /** Real extra tumbles run (ČISTIČ / ŽIVÁ VODA): each blows up the 2 most common symbols and refills. */
+  /** Real extra tumbles run (ČISTIČ / ŽIVÁ VODA): each blows up every pay symbol on the board and refills. */
   extraSteps: number;
   /** The real extra tumble on the board (pop frames for the animation, final board, win it paid). */
   clean: SpectrumClean | null;
@@ -798,7 +798,7 @@ function morphRing(can: SpectrumCan, bag: Bag): void {
 }
 
 export interface CleanFrame {
-  /** "clean" = ČISTIČ blew up the 2 most common symbols; "cluster" = a new 8+ cluster from the refill popped. */
+  /** "clean" = ČISTIČ blew up every pay symbol on the board; "cluster" = a new 8+ cluster from the refill popped. */
   kind: "clean" | "cluster";
   ids: string[];
   mask: boolean[][];
@@ -835,22 +835,18 @@ export function topPaySymbols(grid: readonly (readonly SpecCell[])[], n = 2): st
 }
 
 /**
- * ČISTIČ: a REAL extra tumble. Every cell of the 2 most common pay symbols pops (cans, scatters, 1-FTTB tickets,
- * ZÁSAH sticky / evidence cells stay), gravity drops what is left, new symbols fall in, and any new 8+ cluster
- * pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
+ * ČISTIČ: a REAL extra tumble, FULL SCREEN. Every pay symbol on the board pops (cans, scatters, 1-FTTB tickets,
+ * ZÁSAH sticky / evidence cells stay), gravity drops what is left, a fresh refill falls into every cleared cell,
+ * and any new 8+ cluster pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
  */
 export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => number, steps = 1): SpectrumClean | null {
   let b: Cell[][] = cloneGrid(grid as unknown as Cell[][]).map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
   const frames: CleanFrame[] = [];
   let winX = 0;
   for (let s = 0; s < steps; s++) {
-    const ids = topPaySymbols(b);
+    const ids = topPaySymbols(b, PAY_SYMBOLS.length);
     if (!ids.length) break;
-    // A cluster already standing on the board (SOLIDARITA morph, paid by its face) pops together with the clean.
-    const pre = withoutScatterPay(evaluate(b));
-    const mask = b.map((row, r) =>
-      row.map((cell, c) => poppable(cell) && ((cell.kind === "pay" && !!cell.payId && ids.includes(cell.payId)) || pre.winMask[r][c])),
-    );
+    const mask = b.map((row) => row.map((cell) => poppable(cell) && cell.kind === "pay" && !!cell.payId));
     if (!mask.some((row) => row.some(Boolean))) break;
     let after = tumble(b, mask, rng, false);
     frames.push({ kind: "clean", ids, mask, before: b, after, winX: 0 });
@@ -899,7 +895,7 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
     if (color === 4) {
       bag.steps += 1;
       bag.pity += Math.round(12 * a);
-      return "ČISTIČ · ODPÁL 2 SYMBOLY";
+      return "ČISTIČ · FULL SCREEN";
     }
     if (color === 5) {
       const top = topVal(bag);

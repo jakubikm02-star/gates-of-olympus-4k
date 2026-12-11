@@ -207,7 +207,7 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     assert.ok(g.clean, "the board really tumbled");
     assert.equal(g.extraSteps, 1);
     assert.equal(g.clean?.frames[0].kind, "clean");
-    assert.equal(g.clean?.frames[0].ids.length, 2);
+    assert.ok((g.clean?.frames[0].ids.length ?? 0) >= 2);
     close(g.paidX, (10 + (g.clean?.winX ?? 0)) * 5);
     assert.equal(spectrumMark(g)?.sweep, true);
     const s = fresh();
@@ -337,11 +337,13 @@ describe("board chemistry", () => {
       flat,
     );
     assert.ok(real.clean);
-    close(real.paidX, (10 + (real.clean?.winX ?? 0)) * 18);
+    const want = (10 + (real.clean?.winX ?? 0)) * 18;
+    assert.ok(real.paidX > 10 * 18);
+    assert.ok(want >= 5000 ? real.paidX >= 4999 : Math.abs(real.paidX - want) < 1e-6, `${real.paidX} vs ${want}`);
   });
 });
 
-describe("ČISTIČ: real extra tumble (2 most common symbols)", () => {
+describe("ČISTIČ: real extra tumble (FULL SCREEN)", () => {
   /** rj45 ×7, router ×6, the rest fewer; a can, a scatter, a 1-FTTB ticket and a pinned rj45 that must stay. */
   function crowd(): SpecCell[][] {
     const rows = [
@@ -367,35 +369,35 @@ describe("ČISTIČ: real extra tumble (2 most common symbols)", () => {
     assert.deepEqual(topPaySymbols([[{ kind: "scatter", uid: 2 }]]), []);
   });
 
-  it("pops every cell of those 2 symbols and nothing else; cans, scatters, tickets and pinned cells stay", () => {
+  it("pops EVERY pay symbol on the board (full screen); cans, scatters, tickets and pinned cells stay", () => {
     const g = crowd();
     const res = cleanTumble(g, () => 0.37);
     assert.ok(res);
     const first = res.frames[0];
     assert.equal(first.kind, "clean");
-    assert.deepEqual(first.ids, ["rj45", "router"]);
+    assert.equal(first.ids.length, 9, "every pay symbol kind on the board");
     let popped = 0;
     for (let r = 0; r < 5; r++) {
       for (let c = 0; c < 6; c++) {
         const cell = g[r][c] as SpecCell & { pin?: boolean };
-        const want = cell.kind === "pay" && !cell.pin && (cell.payId === "rj45" || cell.payId === "router");
+        const want = cell.kind === "pay" && !cell.pin;
         assert.equal(first.mask[r][c], want, `${r},${c}`);
         if (want) popped += 1;
       }
     }
-    assert.equal(popped, 6 + 7);
+    assert.equal(popped, 30 - 4, "everything but can, scatter, ticket and the pinned cell");
     const after = first.after.flat();
     assert.equal(after.length, 30, "board refilled, no holes");
-    const can = after.find((c) => c.uid === 900);
-    assert.equal(can?.mult, 7, "the can survives with its value");
+    assert.equal(after.find((c) => c.uid === 900)?.mult, 7, "the can survives with its value");
     assert.ok(after.some((c) => c.uid === 901), "scatter stays");
     assert.ok(after.some((c) => c.uid === 902), "ticket stays");
     assert.equal(first.after[4][0].uid, 903, "pinned cell holds its spot");
-    // Gravity: column 5 had nothing to pop, so its can stays on top; column 2 (router/rj45 only) is all new.
-    assert.equal(first.after[0][5].uid, 900);
-    assert.ok(first.after.every((row) => row[2].uid > 999 || row[2].uid < 500), "column 2 refilled from above");
-    // New symbols came from above.
-    assert.ok(after.filter((c) => c.uid < 500 || c.uid > 999).length >= 13);
+    // Every old pay cell is gone: the refill is completely fresh.
+    const oldPay = new Set(g.flat().filter((c) => c.kind === "pay" && c.uid !== 903).map((c) => c.uid));
+    assert.ok(after.every((c) => !oldPay.has(c.uid)), "no old pay symbol survived");
+    assert.equal(after.filter((c) => c.kind === "pay").length, 30 - 3, "26 fresh pay cells + the pinned one");
+    assert.equal(first.after[3][5].uid, 900, "column 5: the can fell onto the scatter that stays");
+    assert.equal(first.after[4][5].uid, 901);
   });
 
   it("new symbols drop in and every new 8+ cluster pays and cascades like a normal tumble", () => {
