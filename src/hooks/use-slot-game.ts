@@ -118,6 +118,13 @@ import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
 import { canBoltKey, canLandDelay } from "@/lib/slot/can-sfx";
+import { taxCueFor } from "@/lib/slot/tax-cue";
+
+/** DAŇOVÝ ÚRAD / BEZ DANE changed a win: its own sound slot (silent until Martin uploads one). */
+function playTaxCue(delta: number): void {
+  const cue = taxCueFor(delta);
+  if (cue) sfx.playTaxMod(cue);
+}
 
 function reducedMotion(): boolean {
   try {
@@ -1861,6 +1868,11 @@ export function useSlotGame() {
     heatRef.current = 0;
     setHeat(0);
     const next: ChaseState = { spin: 0, target: null, hits: 0, strikes: 0, fsSym: rollFsSymbol(Math.random) };
+    // UPOMIENKA good (Spektrum): this ZÁSAH drops cans at the 4KA TV rate. Kept in the Spektrum save.
+    const sp = spectrumRef.current;
+    sp.yellowChase = sp.yellowArm === 1 ? 1 : 0;
+    sp.yellowArm = 0;
+    setSpecHud(spectrumHud(sp, spectrumOnRef.current && standing(rankRef.current.rp).id === "nekonecno"));
     chaseRef.current = next;
     setChase(next);
     setHackWindows([]);
@@ -2453,6 +2465,7 @@ export function useSlotGame() {
         await wait(520);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: pickDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cash, delta: pickDelta });
+        playTaxCue(pickDelta);
         sfx.playMult();
         await wait(260);
       }
@@ -3106,7 +3119,9 @@ export function useSlotGame() {
       const wantId = jobRef.current?.payId;
       const shownCount = wantId ? (shownBy[wantId] ?? 0) : 0;
       const canSpin = ++canSpinSeq;
-      const landDrop = zeusDropCount(rng, isFree || inFsRef.current, false);
+      // UPOMIENKA 4KA TV PLECHOVKY: a ZÁSAH armed by a good yellow can drops cans at the free-spin rate.
+      const yellowDrops = Boolean(chasing && spectrumOnRef.current && spectrumRef.current.yellowChase === 1);
+      const landDrop = zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, false);
       const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
       const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
       const landN = landDrop > 0 ? landDrop + bonusCan : 0;
@@ -3251,7 +3266,7 @@ export function useSlotGame() {
         await wait(dur(50), abort.current);
         const scattersBefore = countScatters(board);
         board = tumble(board, tumbleMask, rng, fillAnte, fsNow);
-        const more = zeusDropCount(rng, isFree || inFsRef.current, true);
+        const more = zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, true);
         const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
         const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
         const moreN = more > 0 ? more + bonusCan : 0;
@@ -3320,6 +3335,8 @@ export function useSlotGame() {
             hitMax: basePaidX >= MAX_WIN_X,
             basePaidX,
             colors: spinPaint ? boardOrbs.map((o) => paintCan(spinPaint!, o.uid)) : undefined,
+            grid: board,
+            fsTrigger: pendingFs && !fsNow,
           },
           side,
           { day, playerId: playerIdRef.current || "hrac" },
@@ -3328,6 +3345,20 @@ export function useSlotGame() {
           spectrumRef.current.pending = +((spectrumRef.current.pending + specFx.ulicaX * currentBet).toFixed(2));
         }
         setSpecMark(spectrumMark(specFx));
+        // SOLIDARITA bad: 4KA TV cannot start from this spin.
+        if (specFx.blockBonus && pendingFs && !fsNow) {
+          pendingFs = false;
+          setTopLine("BONUS ZABLOKOVANÝ");
+          setMessage("BLOK BONUSU");
+        }
+        // SOLIDARITA good: the ring around the can snaps into one symbol (already paid in specFx.paidX).
+        const morph = specFx.morph;
+        if (morph) {
+          const swap = (g: Cell[][]) =>
+            g.map((row, r) => row.map((cell, c) => (morph.cells.some((m) => m.r === r && m.c === c) ? { ...cell, payId: morph.payId as Cell["payId"] } : cell)));
+          board = swap(board);
+          setGrid((g) => swap(g));
+        }
         if (specFx.tip) {
           const tip = specFx.tip;
           setSpecTip(tip);
@@ -3553,6 +3584,7 @@ export function useSlotGame() {
         await wait(dur(520), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
+        playTaxCue(taxDelta);
         sfx.playMult();
         await wait(dur(260), abort.current);
       } else if (isFree && cash0 > 0 && Math.abs(taxDelta) >= 0.01) {
@@ -3561,6 +3593,7 @@ export function useSlotGame() {
         await wait(dur(240), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
+        playTaxCue(taxDelta);
         sfx.playMult();
       }
       if (suchoShown) {
@@ -5306,6 +5339,7 @@ export function useSlotGame() {
     specHud,
     specMark,
     specPaint,
+    specLock: specHud.on ? specHud.lock : null,
     specTip,
     specFlash,
     buyX,

@@ -133,10 +133,12 @@ export function SpektrumCarton({
           </span>
         </span>
       </button>
-      {hud.carry > 0 || hud.mirror > 0 ? (
-        <span className="spk-carry" title="Prenos na ďalšiu výhru">
-          {hud.carry > 0 ? <i className="is-hold">DRŽÁK +{Math.round(hud.carry * 10) / 10}</i> : null}
+      {hud.mirror > 0 || (hud.lock && hud.lock.spins > 0) || hud.yellowArm || hud.bonusBlock ? (
+        <span className="spk-carry" title="Čo čaká na ďalšie spiny">
+          {hud.lock && hud.lock.spins > 0 ? <i className="is-hold">🔒 ×{Math.round(hud.lock.val * 10) / 10} · {hud.lock.spins}</i> : null}
           {hud.mirror > 0 ? <i className="is-mirror">ZRKADLO +{Math.round(hud.mirror * 10) / 10}</i> : null}
+          {hud.yellowArm ? <i className="is-yellow">4KA TV PLECHOVKY</i> : null}
+          {hud.bonusBlock ? <i className="is-block">BLOK BONUSU</i> : null}
         </span>
       ) : null}
       {mark?.label ? (

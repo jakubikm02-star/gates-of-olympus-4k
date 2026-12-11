@@ -7,7 +7,7 @@ import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter
 import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
-import { COLORS, paintCan, type PaintPlan, type SpectrumMark } from "@/lib/slot/spectrum";
+import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
 
@@ -59,6 +59,10 @@ interface Props {
   specMark?: SpectrumMark | null;
   /** CHÉMIA PLECHOVIEK: paint plan of the running Spektrum spin. Cans show their colour the moment they land. */
   specPaint?: PaintPlan | null;
+  /** SIGNÁL ZÁMOK: pinned can with its spins left. */
+  specLock?: SpectrumLock | null;
+  /** UPOMIENKA: this ZÁSAH drops cans at the 4KA TV rate. */
+  yellowChase?: boolean;
 }
 
 /** Reel strips and the board read the swapped symbol from here, so every CellView agrees. */
@@ -124,6 +128,9 @@ const CellView = memo(function CellView({
   const specHex = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hex : spec?.hex ?? "#fff";
   const specHue = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hue : 0;
   const specLabel = own && own.good != null ? own.label : "";
+  const boosted = Boolean(spec?.boost?.some((b) => b.r === r && b.c === c)) && !cell.gone;
+  const morphed = Boolean(spec?.morph?.cells.some((m) => m.r === r && m.c === c)) && !cell.gone;
+  const crushed = own?.good === false && own.color === 0;
   // Colour can art replaces the CSS tint. Same <img> box, so the cell size cannot change.
   const specArt = specOn ? spekCanSrc(specColor) : null;
   const fsCell = isFsCell(cell, fsSym);
@@ -153,6 +160,9 @@ const CellView = memo(function CellView({
         specOn && specColor >= 0 && specColor < 7 ? `is-spec spec-c${specColor}` : "",
         own?.good === true ? "is-spec-good" : "",
         own?.good === false ? "is-spec-bad" : "",
+        crushed ? "is-spec-crush" : "",
+        boosted ? "is-spec-boost" : "",
+        morphed ? "is-spec-morph" : "",
         specArt ? "has-spec-art" : "",
         ticketLock && cell.kind !== "park" ? "is-dim" : "",
         ticketLock && cell.kind === "park" ? "is-lock" : "",
@@ -195,6 +205,8 @@ const CellView = memo(function CellView({
       {!cell.gone && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
       {!cell.gone && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
       {specOn ? <span className="spec-aura" aria-hidden="true" /> : null}
+      {boosted ? <span className="spec-boost" aria-hidden="true">+25 %</span> : null}
+      {morphed ? <span className="spec-morph" aria-hidden="true" /> : null}
       {specLabel ? <span className={`spec-tag${own?.good === false ? " is-bad" : " is-good"}`}>{specLabel}</span> : null}
       {!cell.gone && win && <span className="win-fx" aria-hidden="true" />}
       {!cell.gone && cell.evidence && (
@@ -351,6 +363,8 @@ export function SlotGrid({
   onReelSettled,
   specMark = null,
   specPaint = null,
+  specLock = null,
+  yellowChase = false,
 }: Props) {
   const [, names] = useState(0);
   useEffect(() => subscribeTicketNames(() => names((n) => n + 1)), []);
@@ -767,6 +781,17 @@ export function SlotGrid({
           );
         })}
         {specMark && !cascading ? <SpecChemistry mark={specMark} grid={grid} /> : null}
+        {specLock && specLock.spins > 0 ? (
+          <span
+            className="spec-lock"
+            style={{ ["--x" as string]: String(specLock.c), ["--y" as string]: String(specLock.r), ["--spec-hex" as string]: COLORS[specLock.color]?.hex ?? "#3dde6a" } as CSSProperties}
+            aria-label={`Zámok: plechovka ×${specLock.val}, ešte ${specLock.spins} spinov`}
+          >
+            <b>×{Math.round(specLock.val * 10) / 10}</b>
+            <i>🔒 {specLock.spins}</i>
+          </span>
+        ) : null}
+        {yellowChase ? <span className="spec-yellow-chase">4KA TV PLECHOVKY</span> : null}
         {clusterPay && (
           <div className="cluster-pay" style={{ left: `${clusterPay.x}%`, top: `${clusterPay.y}%` }}>
             {clusterPay.amount}

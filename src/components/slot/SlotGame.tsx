@@ -591,6 +591,8 @@ export function SlotGame() {
               frame={<MachineFrame id={g.rank.id} division={g.rank.division} />}
               specMark={g.specMark}
               specPaint={g.specPaint}
+              specLock={g.specLock}
+              yellowChase={Boolean(g.chase && g.specHud.on && g.specHud.yellowChase)}
             />
             {g.flies.map((f) => (
               <span

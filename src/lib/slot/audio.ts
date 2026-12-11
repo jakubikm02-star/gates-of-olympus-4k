@@ -206,6 +206,8 @@ const FILES: Record<string, string> = {
   zbox_scan4: "/sfx/pack/zbox_scan4.mp3?v=scan1",
   zbox_open: "/sfx/pack/zbox_open.mp3?v=pack1",
   zbox_miss: "",
+  taxDebuff: "",
+  taxBuff: "",
   zbox_slam: "/sfx/land2.mp3?v=keys1",
   zbox_full: "/sfx/pack/zbox_full.mp3?v=pack1",
   /** KOLESO NEŠŤASTIA. Effects: synth when empty (pointer tick, tile ding, buzzer), existing files otherwise. */
@@ -2124,6 +2126,18 @@ export function playSpekCombo(kind: string): void {
     tone("sawtooth", 420, 0.22, 0.06, 1600, t);
     tone("triangle", 880, 0.3, 0.05, 1760, t + 0.05);
     noise("white", 0.1, 0.05, 2500, 10000, t);
+  });
+}
+
+/**
+ * Tax period sound slots: Daňový debuff (−23 %) when DAŇOVÝ ÚRAD takes from a win, Bez dane buff (+23 %)
+ * when BEZ DANE adds to it. Own upload only; an empty slot stays silent (no synth, nothing preloaded).
+ */
+export function playTaxMod(key: string): void {
+  if (key !== "taxDebuff" && key !== "taxBuff") return;
+  wake();
+  withCue(key, () => {
+    playOwn(key, { gain: 0.9 });
   });
 }
 

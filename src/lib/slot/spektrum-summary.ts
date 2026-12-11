@@ -8,12 +8,12 @@ import { cashbackLabel } from "./cashback.ts";
 
 /** What each colour does to the slot, without its name. Same facts as COLOR_TIP in spectrum.ts. */
 export const COLOR_DOES: Readonly<Record<number, string>> = {
-  0: "plechovka ×2, alebo 0× a súčet −25 %",
-  1: "ostatné plechovky +35 %, alebo 25 % do 1-FTTB",
-  2: "ZÁSAH +35 a výhra ×1,35, alebo výhra ×0,65",
-  3: "plechovka na ďalšiu výhru, alebo praskne",
-  4: "extra pád a +12 baru, alebo súčet −30 %",
-  5: "ostatným +35 % najvyššej, alebo súčet −35 %",
+  0: "×2 a okolie +25 %, alebo sa pokrčí na 0×",
+  1: "ostatné +35 %, alebo celá výhra do 1-FTTB",
+  2: "hlásenie; dobrá: ZÁSAH s plechovkami 4KA TV",
+  3: "zámok na spiny prehry, alebo tumble −30 %",
+  4: "extra pád, alebo Cashback bar −násobič %",
+  5: "okolie na 1 symbol, alebo blok bonusu",
   6: "zrkadlo na ďalšiu výhru, alebo výhra ×0,8",
 };
 
@@ -90,8 +90,11 @@ export function spektrumSummary(hud: SpectrumHud): SpektrumSummary {
   if (hud.cashback > 0) {
     lines.push({ key: "cb", lead: `Cashback ${cashbackLabel(hud.cashback)}`, text: "čaká na najbližší Cashback bonus (KONTROLA, Ž-BOX alebo KOLESO)." });
   }
+  if (hud.lock && hud.lock.spins > 0) lines.push({ key: "l", lead: `Zámok ×${fmtX(hud.lock.val)}`, text: `drží ešte ${spinsSk(hud.lock.spins)}, pripočíta sa ku každej výhre.` });
+  if (hud.yellowArm) lines.push({ key: "y", lead: "4KA TV plechovky", text: "najbližší ZÁSAH bude mať plechovky ako bonus." });
+  if (hud.bonusBlock) lines.push({ key: "b", lead: "Blok bonusu", text: "najbližší spin nespustí 4KA TV." });
   const store = (hud.carry ?? 0) + (hud.mirror ?? 0);
-  if (store > 0) lines.push({ key: "k", lead: `Prenos +${fmtX(store)}`, text: "DRŽÁK / ZRKADLO čaká na najbližšiu výhru." });
+  if (store > 0) lines.push({ key: "k", lead: `Prenos +${fmtX(store)}`, text: "ZRKADLO čaká na najbližšiu výhru." });
   if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na 1-FTTB.` });
   return {
     title: "DNES V AUTOMATE",

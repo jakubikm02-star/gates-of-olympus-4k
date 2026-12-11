@@ -113,6 +113,8 @@ const SOUND_CUES: { id: string; name: string; loop?: boolean; when?: string; hea
   { id: "zbox_scan4", name: "Ž-BOX sken 4", when: "Čo robí: ozvena na konci každej vlny. Posledná schránka vo vlne vždy dohrá týmto slotom, po svojom skene alebo zásahu. Nie je v náhodnom poradí skenov 1–3. Odporúčanie: krátka ozvena toho istého výstrelu, do 0,8 s. Kým nenahráš vlastný, hrá sa ozvena z hry." },
   { id: "zbox_open", name: "Ž-BOX otvorenie", when: "Čo robí: dvierka sa otvoria, vyskočí balík a cvakne zelený zámok. Odporúčanie: cvak zámku + krátke ťuknutie, 0,3–0,8 s. Kým nenahráš vlastný, hrá sa Zber." },
   { id: "zbox_miss", name: "Ž-BOX nedoručené", when: "Čo robí: pokus bez balíka, NEDORUČENÉ (zhasne jedno doručovacie okno). Odporúčanie: suchý bzučiak „mimo prevádzky“, do 0,6 s. Kým nenahráš vlastný, hrá sa syntetický bzučiak." },
+  { id: "taxDebuff", name: "Daňový debuff (−23 %)", when: "Čo robí: beží DAŇOVÝ ÚRAD a daň −23 % práve odsekla časť výhry (spin, tumble, bonus). Kým nenahráš vlastný, je ticho." },
+  { id: "taxBuff", name: "Bez dane buff (+23 %)", when: "Čo robí: beží BEZ DANE a k výhre sa práve pripísalo +23 % (spin, tumble, bonus). Kým nenahráš vlastný, je ticho." },
   { id: "zbox_slam", name: "Ž-BOX zatvorenie", when: "Čo robí: na konci sa dvierka zabuchnú rad po rade (Ž-BOX SA ZATVÁRA), raz na rad. Odporúčanie: tupé buchnutie plechových dvierok, do 0,4 s. Kým nenahráš vlastný, hrá sa Dopad 2." },
   { id: "zbox_full", name: "Ž-BOX všetko doručené", when: "Čo robí: plná stena, VŠETKO DORUČENÉ ×2. Odporúčanie: krátka fanfára, 2–4 s. Kým nenahráš vlastný, hrá sa Úspešný tiket a harfa. Plechovka na streche používa Hrom a Plechovku." },
   { id: "kn-head", name: "KOLESO NEŠŤASTIA", head: true },

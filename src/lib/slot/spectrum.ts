@@ -22,10 +22,10 @@
  * (`pending`) until a real 1-FTTB claim or the local ČIERNA DIERA echo.
  */
 
-import { createRng } from "./engine.ts";
-import { MAX_WIN_X, ORB_TABLE } from "./symbols.ts";
+import { createRng, evaluate, withoutScatterPay } from "./engine.ts";
+import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, type Cell } from "./symbols.ts";
 import { TICKET_ODDS } from "./jackpot.ts";
-import { addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
+import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
 /** Kill switch. Default on. Off with ?spektrum=0 or localStorage park-flag-spektrum=0. */
 export const SPECTRUM_FLAG_DEFAULT = true;
@@ -102,11 +102,22 @@ export const COMBO_GAP = 4;
 export const NEUTRAL_P = 0.3;
 export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
 export const WILD_P = 0.1;
-export const REACT_P = 0.4;
+export const REACT_P = 0.22;
 export const HOLE_N = 2;
-export const HOLE_P = 0.55;
+export const HOLE_P = 0.78;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
 export const CARRY_CAP = 50;
+/** SIGNÁL ZÁMOK: longest lock, in spins (the losing streak before decides). */
+export const LOCK_MAX = 15;
+
+export interface SpectrumLock {
+  /** Can value added to every win while the lock holds. */
+  val: number;
+  spins: number;
+  r: number;
+  c: number;
+  color: number;
+}
 
 /**
  * Tuned with scripts/feature-sim/spektrum-chemia-sim.ts (CRN, NEKONEČNO) so the layer swings
@@ -114,7 +125,7 @@ export const CARRY_CAP = 50;
  */
 export const SPECTRUM_TUNE: SpectrumTune = {
   // Good faces are rarer than bad ones but hit harder (×2, carried boosts, extra falls).
-  p: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
+  p: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
   comboP: 1,
   calmW: 0.4,
   normalW: 0.45,
@@ -162,23 +173,23 @@ const WEATHER_NAME = ["Pokojný deň", "Bežný", "Búrka"] as const;
 
 /** Good / bad face names, short enough for the can tag. */
 export const FACE_NAME: Readonly<Record<number, { good: string; bad: string }>> = {
-  0: { good: "OVERCHARGE", bad: "ZAMIETNUTÉ" },
+  0: { good: "OVERCHARGE", bad: "POKRČENÁ" },
   1: { good: "UPGRADE VLNA", bad: "EXEKÚCIA" },
-  2: { good: "VÝBOJ", bad: "POKUTA" },
-  3: { good: "DRŽÁK", bad: "STRATA SIGNÁLU" },
-  4: { good: "ČISTIČ", bad: "ZÁSEK" },
-  5: { good: "REŤAZOVKA", bad: "STIAHNUTIE" },
+  2: { good: "4KA TV PLECHOVKY", bad: "HLÁSENIE" },
+  3: { good: "ZÁMOK", bad: "TUMBLE −30 %" },
+  4: { good: "ČISTIČ", bad: "CASHBACK BAR" },
+  5: { good: "REŤAZOVKA", bad: "BLOK BONUSU" },
   6: { good: "ZRKADLO", bad: "ROZCHOD" },
 };
 
 /** One sentence, the first time that colour (or combo) lands. No outside names, no RP. */
 export const COLOR_TIP: Readonly<Record<number, string>> = {
-  0: "REKLAMÁCIA: OVERCHARGE ×2 a iskra +25 % do ostatných plechoviek, alebo ZAMIETNUTÉ: plechovka 0× a súčet −25 %.",
-  1: "PRÍPLATOK: UPGRADE VLNA +50 % všetkým ostatným plechovkám, alebo EXEKÚCIA: 25 % výhry ide do 1-FTTB.",
-  2: "UPOMIENKA: VÝBOJ ZÁSAHU +35 hlásenia a výhra ×1,35, alebo POKUTA: výhra ×0,65.",
-  3: "SIGNÁL: DRŽÁK prenesie plechovku na ďalšiu výhru, alebo STRATA SIGNÁLU: plechovka praskne a súčet −40 %.",
-  4: "ČAKAČKA: ČISTIČ pridá extra pád (krok výhry) a +12 baru, alebo ZÁSEK: plechovka ×0,5 a súčet −30 %.",
-  5: "SOLIDARITA: REŤAZOVKA rozdá 50 % najvyššej plechovky ostatným, alebo STIAHNUTIE: súčet −35 %.",
+  0: "REKLAMÁCIA: plechovka ×2 a všetko okolo nej +25 %, alebo sa pokrčí na 0× (len ona).",
+  1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
+  2: "UPOMIENKA je hlásenie (+35 ZÁSAH). Dobrá: keď ZÁSAH naskočí, padá v ňom toľko plechoviek ako v 4KA TV. Zlá: výhra ×0,65.",
+  3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
+  4: "ČAKAČKA: extra pád a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
+  5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
   7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
   8: "ČIERNA DIERA: skrat opačných farieb zhltne násobiče, dobije bar a na 10 spinov zdvojnásobí šancu na 1-FTTB.",
@@ -222,6 +233,16 @@ export interface SpectrumState {
   carry: number;
   /** VERNOSŤ ZRKADLO: orb-sum mirrored onto the next winning Spektrum spin. Older saves: 0. */
   mirror: number;
+  /** Consecutive Spektrum spins without a win (SIGNÁL lock length). Older saves: 0. */
+  losing: number;
+  /** SIGNÁL ZÁMOK: the pinned can and its spins left. null = none. */
+  lock: SpectrumLock | null;
+  /** UPOMIENKA good: the next ZÁSAH drops cans at the 4KA TV rate. 0/1. */
+  yellowArm: number;
+  /** The running ZÁSAH drops cans at the 4KA TV rate (set when it starts while armed). 0/1. */
+  yellowChase: number;
+  /** SOLIDARITA bad without a bonus on that spin: the next Spektrum spin cannot trigger 4KA TV. 0/1. */
+  bonusBlock: number;
 }
 
 export function emptySpectrum(): SpectrumState {
@@ -252,6 +273,11 @@ export function emptySpectrum(): SpectrumState {
     cashback: 0,
     carry: 0,
     mirror: 0,
+    losing: 0,
+    lock: null,
+    yellowArm: 0,
+    yellowChase: 0,
+    bonusBlock: 0,
   };
 }
 
@@ -315,7 +341,21 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.cashback = sanitizeCashback(r.cashback);
   e.carry = clampNum(r.carry, 0, CARRY_CAP);
   e.mirror = clampNum(r.mirror, 0, CARRY_CAP);
+  e.losing = clampInt(r.losing, 0, 999, 0);
+  e.lock = sanitizeLock(r.lock);
+  e.yellowArm = clampInt(r.yellowArm, 0, 1, 0);
+  e.yellowChase = clampInt(r.yellowChase, 0, 1, 0);
+  e.bonusBlock = clampInt(r.bonusBlock, 0, 1, 0);
   return e;
+}
+
+function sanitizeLock(raw: unknown): SpectrumLock | null {
+  if (!raw || typeof raw !== "object") return null;
+  const l = raw as Record<string, unknown>;
+  const spins = clampInt(l.spins, 0, LOCK_MAX, 0);
+  const val = clampNum(l.val, 0, 1000);
+  if (spins <= 0 || val <= 0) return null;
+  return { val, spins, r: clampInt(l.r, 0, 4, 0), c: clampInt(l.c, 0, 5, 0), color: clampInt(l.color, 0, 6, 3) };
 }
 
 /** FNV-1a, 32-bit. Stable across reloads. */
@@ -449,6 +489,10 @@ export interface SpectrumInput {
   basePaidX: number;
   /** Colours the board showed, aligned with `orbs` (null = plain). Omit to paint from the state. */
   colors?: readonly (number | null)[];
+  /** Final board (positions for REKLAMÁCIA's ring and SOLIDARITA's morph). Omit: those parts do nothing. */
+  grid?: readonly (readonly SpecCell[])[];
+  /** This spin reached the 4KA TV trigger (SOLIDARITA bad blocks it). */
+  fsTrigger?: boolean;
 }
 
 export interface SpectrumHooks {
@@ -525,6 +569,20 @@ export interface SpectrumFx {
   extraSteps: number;
   /** Positive, negative or mixed overall impact versus the classic pay of this spin. */
   tone: "good" | "bad" | "wild" | "none";
+  /** SOLIDARITA bad (or its shield): 4KA TV must not trigger on this spin. */
+  blockBonus: boolean;
+  /** UPOMIENKA good armed 4KA TV cans for the next ZÁSAH. */
+  yellowArm: boolean;
+  /** Cells REKLAMÁCIA boosted +25 %. */
+  boost: { r: number; c: number }[];
+  /** Cells SOLIDARITA turned into one symbol. */
+  morph: { cells: { r: number; c: number }[]; payId: string } | null;
+  /** SIGNÁL lock after this spin. */
+  lock: SpectrumLock | null;
+  /** Lock value used on this win. */
+  lockUsed: number;
+  /** ČAKAČKA bad: cashback bar points drained (requested). */
+  drain: number;
 }
 
 export interface SpectrumHud {
@@ -541,6 +599,10 @@ export interface SpectrumHud {
   carry: number;
   /** VERNOSŤ ZRKADLO waiting for the next win (orb-sum). */
   mirror: number;
+  lock: SpectrumLock | null;
+  yellowArm: boolean;
+  yellowChase: boolean;
+  bonusBlock: boolean;
 }
 
 function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
@@ -569,6 +631,13 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     mirror: state.mirror,
     extraSteps: 0,
     tone: "none",
+    blockBonus: false,
+    yellowArm: false,
+    boost: [],
+    morph: null,
+    lock: state.lock,
+    lockUsed: 0,
+    drain: 0,
   };
 }
 
@@ -613,6 +682,14 @@ function holeChance(weather: number, tune: SpectrumTune): number {
   return Math.min(1, Math.max(0, p + (weather === 0 ? -0.1 : weather === 2 ? 0.1 : 0)));
 }
 
+/** Board cell as the settle step needs it (structural: the engine Cell fits). */
+export interface SpecCell {
+  kind: string;
+  payId?: string | null;
+  uid: number;
+  gone?: boolean;
+}
+
 interface Bag {
   cans: SpectrumCan[];
   /** Plain (uncoloured) cans: chemistry still moves them. */
@@ -622,13 +699,31 @@ interface Bag {
   take: number;
   pity: number;
   heat: number;
-  carryOut: number;
   mirrorOut: number;
   clearStore: boolean;
   steps: number;
+  /** Extra tumble-win (bet multiples) from REKLAMÁCIA's neighbours and SOLIDARITA's morph. */
+  seqAdd: number;
   cash: -1 | 0 | 1;
   cashDelta: number;
+  /** ČAKAČKA bad: cashback bar points to drain (0–100 % of the full bar). */
+  drain: number;
   hole: boolean;
+  yellowArm: boolean;
+  blockBonus: boolean;
+  lock: SpectrumLock | null;
+  boost: { r: number; c: number }[];
+  morph: { cells: { r: number; c: number }[]; payId: string } | null;
+  ctx: FaceCtx;
+}
+
+interface FaceCtx {
+  seq: number;
+  tumbles: number;
+  losing: number;
+  grid: readonly (readonly SpecCell[])[] | null;
+  pos: Map<number, { r: number; c: number }>;
+  rng: () => number;
 }
 
 /** Scale an effect factor around 1 by the day's strength: k(2, 1.25) = 2.25. */
@@ -647,6 +742,58 @@ function topVal(bag: Bag): number {
   return m;
 }
 
+/** The 8 cells around (r, c) that exist on the 6×5 board. */
+export function ring8(r: number, c: number, rows = 5, cols = 6): { r: number; c: number }[] {
+  const out: { r: number; c: number }[] = [];
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const y = r + dr;
+      const x = c + dc;
+      if (y >= 0 && y < rows && x >= 0 && x < cols) out.push({ r: y, c: x });
+    }
+  }
+  return out;
+}
+
+const isPay = (cell: SpecCell | undefined): cell is SpecCell => Boolean(cell && !cell.gone && cell.kind === "pay" && cell.payId);
+
+/** REKLAMÁCIA good: +25 % to every symbol around the can (cans in the ring ×1,25, pay symbols add 1/8 of 25 % of the tumble win each). */
+function boostRing(can: SpectrumCan, bag: Bag, a: number): number {
+  const at = bag.ctx.pos.get(can.uid);
+  const grid = bag.ctx.grid;
+  if (!at || !grid) return 0;
+  let pays = 0;
+  for (const p of ring8(at.r, at.c, grid.length, grid[0]?.length ?? 6)) {
+    const cell = grid[p.r]?.[p.c];
+    if (!cell || cell.gone) continue;
+    if (cell.kind === "mult") {
+      const hit = bag.cans.find((x) => x.uid === cell.uid) ?? bag.plain.find((x) => x.uid === cell.uid);
+      if (hit) hit.val *= k(1.25, a);
+    } else if (isPay(cell)) pays += 1;
+    else continue;
+    if (!bag.boost.some((b) => b.r === p.r && b.c === p.c)) bag.boost.push(p);
+  }
+  bag.seqAdd += bag.ctx.seq * 0.25 * a * (pays / 8);
+  return pays;
+}
+
+/** SOLIDARITA good: every pay symbol around the can turns into one random symbol; a new 8+ cluster pays. */
+function morphRing(can: SpectrumCan, bag: Bag): void {
+  const at = bag.ctx.pos.get(can.uid);
+  const grid = bag.ctx.grid;
+  if (!at || !grid || bag.morph) return;
+  const cells = ring8(at.r, at.c, grid.length, grid[0]?.length ?? 6).filter((p) => isPay(grid[p.r]?.[p.c]));
+  if (!cells.length) return;
+  const ids = PAY_SYMBOLS.map((p) => p.id);
+  const payId = ids[Math.floor(bag.ctx.rng() * ids.length)] ?? ids[0];
+  const next = grid.map((row) => row.map((cell) => ({ ...cell }))) as unknown as Cell[][];
+  for (const p of cells) next[p.r][p.c] = { ...next[p.r][p.c], payId: payId as Cell["payId"] };
+  const ev = withoutScatterPay(evaluate(next));
+  bag.seqAdd += Math.max(0, ev.winX);
+  bag.morph = { cells, payId };
+}
+
 /** One colour face on one can. `a` = strength (weather × combo boost). */
 function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: number): string {
   const rest = others(bag, can.uid);
@@ -654,7 +801,8 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
     if (color === 0) {
       can.val *= k(2, a);
       for (const o of rest) o.val *= k(1.15, a);
-      return `×${trim(k(2, a))} OVERCHARGE`;
+      boostRing(can, bag, a);
+      return `×${trim(k(2, a))} · OKOLIE +25 %`;
     }
     if (color === 1) {
       if (rest.length === 0) can.val *= k(1.35, a);
@@ -662,13 +810,16 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
       return "UPGRADE VLNA";
     }
     if (color === 2) {
+      // Hlásenie is a negative event; the good side arms 4KA TV cans for the ZÁSAH it may trigger.
       bag.heat += Math.round(35 * a);
-      bag.winMul *= k(1.35, a);
-      return `VÝBOJ ×${trim(k(1.35, a))}`;
+      bag.yellowArm = true;
+      return "ZÁSAH = 4KA TV PLECHOVKY";
     }
     if (color === 3) {
-      bag.carryOut += can.val * 0.6 * Math.min(1, a);
-      return "DRŽÁK";
+      const spins = Math.max(1, Math.min(LOCK_MAX, bag.ctx.losing));
+      const at = bag.ctx.pos.get(can.uid) ?? { r: 2, c: 2 };
+      if (!bag.lock || can.val * spins > bag.lock.val * bag.lock.spins) bag.lock = { val: can.val, spins, r: at.r, c: at.c, color };
+      return `ZÁMOK ${spins} SP`;
     }
     if (color === 4) {
       bag.steps += 1;
@@ -679,38 +830,39 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
       const top = topVal(bag);
       if (rest.length === 0) can.val *= k(1.35, a);
       else for (const o of rest) o.val += top * 0.35 * a;
-      return "REŤAZOVKA";
+      morphRing(can, bag);
+      return "REŤAZOVKA · PREMENA";
     }
     bag.mirrorOut += Math.min(CARRY_CAP, can.val * 0.35 * a);
     bag.cash = 1;
     return "ZRKADLO";
   }
   if (color === 0) {
+    // Crushed: only this can drops to 0×, nothing else is touched.
     can.val = 0;
-    bag.sumMul *= k(0.75, a);
-    return "ZAMIETNUTÉ 0×";
+    return "POKRČENÁ 0×";
   }
   if (color === 1) {
-    bag.take = Math.min(0.5, bag.take + 0.25 * a);
-    return "EXEKÚCIA";
+    bag.take = 1;
+    return "CELÁ VÝHRA → 1-FTTB";
   }
   if (color === 2) {
+    bag.heat += Math.round(35 * a);
     bag.winMul *= k(0.65, a);
-    return `POKUTA ×${trim(k(0.65, a))}`;
+    return `HLÁSENIE · ×${trim(k(0.65, a))}`;
   }
   if (color === 3) {
-    can.val = 0;
-    bag.sumMul *= k(0.6, a);
-    return "PRASKLA";
+    const n = Math.max(1, bag.ctx.tumbles);
+    bag.sumMul *= Math.pow(k(0.7, a), n);
+    return n > 1 ? `TUMBLE −30 % ×${n}` : "TUMBLE −30 %";
   }
   if (color === 4) {
-    can.val *= 0.5;
-    bag.sumMul *= k(0.7, a);
-    return "ZÁSEK";
+    bag.drain = Math.max(bag.drain, Math.round(can.val));
+    return `CASHBACK BAR −${Math.round(can.val)} %`;
   }
   if (color === 5) {
-    bag.sumMul *= k(0.65, a);
-    return "STIAHNUTIE";
+    bag.blockBonus = true;
+    return "BLOK BONUSU";
   }
   bag.clearStore = true;
   bag.cash = -1;
@@ -755,15 +907,29 @@ export function pairName(a: number, b: number): string {
   return PAIR_NAME[key] ?? "SYNERGIA";
 }
 
+/** ČAKAČKA bad: drain `points` percentage points of the FULL cashback bar (cap = 100 %). 30 % − 50 = 0 %. */
+export function drainCashback(stored: number, points: number): { next: number; delta: number } {
+  const cur = sanitizeCashback(stored);
+  const pct = (cur / CASHBACK_CAP) * 100;
+  const left = Math.max(0, pct - Math.max(0, points));
+  const next = Math.max(0, Math.floor(((left / 100) * CASHBACK_CAP) / CASHBACK_STEP + 1e-9) * CASHBACK_STEP);
+  return { next, delta: next - cur };
+}
+
 function settleCashback(state: SpectrumState, bag: Bag): void {
+  if (bag.drain > 0) {
+    const r = drainCashback(state.cashback, bag.drain);
+    state.cashback = r.next;
+    bag.cashDelta = r.delta;
+  }
   if (bag.cash > 0) {
     const r = addCashback(state.cashback);
     state.cashback = r.next;
-    bag.cashDelta = r.delta;
+    bag.cashDelta += r.delta;
   } else if (bag.cash < 0) {
     const r = cutCashback(state.cashback);
     state.cashback = r.next;
-    bag.cashDelta = r.delta;
+    bag.cashDelta += r.delta;
   }
 }
 
@@ -774,6 +940,9 @@ function tick(state: SpectrumState, amplified: boolean): void {
     if (state.ringAge && state.ringAge[i] < 999) state.ringAge[i] += 1;
   }
   if (state.fttb > 0) state.fttb -= 1;
+  if (state.lock) {
+    state.lock = state.lock.spins > 1 ? { ...state.lock, spins: state.lock.spins - 1 } : null;
+  }
   state.neutrals = state.neutrals.map((a) => a + 1).filter((a) => a < 50);
   if (amplified) state.sinceStorm = 0;
   else state.sinceStorm += 1;
@@ -804,7 +973,18 @@ function ensureDay(state: SpectrumState, playerId: string, day: string, tune: Sp
   state.weather = plan.weather;
 }
 
+function positions(grid: SpectrumInput["grid"], orbs: readonly { uid: number }[]): Map<number, { r: number; c: number }> {
+  const out = new Map<number, { r: number; c: number }>();
+  if (!grid) return out;
+  const want = new Set(orbs.map((o) => o.uid));
+  grid.forEach((row, r) => row.forEach((cell, c) => {
+    if (want.has(cell.uid)) out.set(cell.uid, { r, c });
+  }));
+  return out;
+}
+
 function finishFx(fx: SpectrumFx, state: SpectrumState): SpectrumFx {
+  fx.lock = state.lock;
   fx.fttb = state.fttb;
   fx.carry = state.carry;
   fx.mirror = state.mirror;
@@ -827,7 +1007,13 @@ export function applySpectrum(
   ensureDay(state, ctx.playerId, ctx.day, tune);
   if (typeof state.carry !== "number" || !Number.isFinite(state.carry)) state.carry = 0;
   if (typeof state.mirror !== "number" || !Number.isFinite(state.mirror)) state.mirror = 0;
+  if (typeof state.losing !== "number") state.losing = 0;
+  if (state.lock === undefined) state.lock = null;
   const fx = blankFx(input.basePaidX, state);
+  // SOLIDARITA shield from the last spin: this spin cannot open 4KA TV.
+  const shield = state.bonusBlock === 1;
+  state.bonusBlock = 0;
+  fx.blockBonus = shield;
   const plan = paintPlan(state, ctx.playerId, ctx.day);
 
   let orbs = input.orbs;
@@ -856,7 +1042,9 @@ export function applySpectrum(
   for (const id of distinct) markRing(state, id);
 
   const store = state.carry + state.mirror;
-  if (!win || (painted.length === 0 && store <= 0)) {
+  const lockIn = state.lock && state.lock.spins > 0 ? state.lock.val : 0;
+  if (!win || (painted.length === 0 && store <= 0 && lockIn <= 0)) {
+    state.losing = win ? 0 : Math.min(999, (state.losing ?? 0) + 1);
     tick(state, false);
     fx.cans = painted;
     fx.paidX = input.basePaidX;
@@ -878,13 +1066,27 @@ export function applySpectrum(
     take: 0,
     pity: 0,
     heat: 0,
-    carryOut: 0,
     mirrorOut: 0,
     clearStore: false,
     steps: 0,
     cash: 0,
     cashDelta: 0,
+    drain: 0,
     hole: false,
+    yellowArm: false,
+    blockBonus: false,
+    lock: null,
+    boost: [],
+    morph: null,
+    seqAdd: 0,
+    ctx: {
+      seq: input.sequenceX,
+      tumbles: input.tumbles,
+      losing: state.losing ?? 0,
+      grid: input.grid ?? null,
+      pos: positions(input.grid, orbs),
+      rng,
+    },
   };
 
   const gap = tune.comboGap ?? COMBO_GAP;
@@ -924,6 +1126,7 @@ export function applySpectrum(
       }
       for (const p of bag.plain) p.val = 0;
       bag.clearStore = true;
+      state.lock = null;
       bag.pity += 15;
       if (state.black === 0) {
         state.black = 1;
@@ -934,6 +1137,11 @@ export function applySpectrum(
       for (const c of painted) {
         c.good = true;
         c.label = "VÝBUCH";
+      }
+      // The explosion also fires the good side of both clashing colours (once each, on the strongest can).
+      for (const id of [a, b]) {
+        const lead = painted.filter((c) => c.color === id).sort((p, q) => q.val - p.val)[0];
+        if (lead) lead.label = applyFace(id, true, lead, bag, amp);
       }
       bag.sumMul *= k(2, amp);
       combo = { kind: "clash", name: `SKRATOVÝ VÝBUCH ×${trim(k(2, amp))}`, good: true, uids: linked, colors: [a, b], ring: boardClash == null };
@@ -1013,24 +1221,23 @@ export function applySpectrum(
 
   // Carried boosts from earlier spins land now (ROZCHOD / ČIERNA DIERA wipe them first).
   const carryUsed = bag.clearStore ? 0 : store;
-  let sum = carryUsed;
+  const lockUsed = bag.hole ? 0 : lockIn;
+  let sum = carryUsed + lockUsed;
   for (const c of bag.cans) sum += c.val;
   for (const p of bag.plain) sum += p.val;
   sum *= bag.sumMul;
   const seq = input.sequenceX;
   const stepX = seq / (Math.max(0, input.tumbles) + 1);
-  const seqEff = seq + stepX * bag.steps;
+  const seqEff = seq + stepX * bag.steps + bag.seqAdd;
   let paid: number;
   let applied: number;
   if (bag.hole) {
     // Multipliers devoured: the tumbles pay raw.
     applied = 1;
     paid = seqEff;
-  } else if (orbs.length === 0 && sum <= 0) {
-    applied = 1;
-    paid = seqEff;
   } else {
-    applied = Math.max(0, sum);
+    // Cans never pay below the raw tumble win: a crushed can is 0, the spin still pays ×1.
+    applied = Math.max(1, sum);
     paid = seqEff * applied;
   }
   paid *= bag.winMul;
@@ -1040,7 +1247,11 @@ export function applySpectrum(
   if (paid < 0) paid = 0;
 
   // Store: the win consumed the old boosts; new ones wait for the next win.
-  state.carry = Math.min(CARRY_CAP, Math.round(bag.carryOut * 100) / 100);
+  state.carry = 0;
+  if (bag.lock) state.lock = { ...bag.lock, val: Math.min(1000, Math.round(bag.lock.val * 100) / 100), spins: bag.lock.spins + 1 };
+  if (bag.yellowArm) state.yellowArm = 1;
+  if (bag.blockBonus && !input.fsTrigger) state.bonusBlock = 1;
+  state.losing = 0;
   state.mirror = Math.min(CARRY_CAP, Math.round(bag.mirrorOut * 100) / 100);
   settleCashback(state, bag);
   tick(state, amplified);
@@ -1059,6 +1270,12 @@ export function applySpectrum(
   fx.cans = painted;
   fx.combo = combo;
   fx.carryUsed = Math.round(carryUsed * 100) / 100;
+  fx.lockUsed = lockUsed;
+  fx.blockBonus = shield || bag.blockBonus;
+  fx.yellowArm = bag.yellowArm;
+  fx.boost = bag.boost;
+  fx.morph = bag.morph;
+  fx.drain = bag.drain;
   fx.extraSteps = bag.steps;
   fx.pity = bag.pity;
   fx.heat = bag.heat;
@@ -1075,9 +1292,10 @@ export function applySpectrum(
     fx.label = painted.length === 1 ? `${COLORS[painted[0].color].name} · ${painted[0].label}` : painted.map((c) => c.label).join(" · ");
   } else {
     fx.event = "carry";
-    fx.label = `PRENOS +${trim(carryUsed)}`;
+    fx.label = lockUsed > 0 ? `ZÁMOK +${trim(lockUsed)}` : `PRENOS +${trim(carryUsed)}`;
   }
-  if (carryUsed > 0 && combo == null && painted.length) fx.label = `${fx.label} · PRENOS +${trim(carryUsed)}`;
+  const extra = carryUsed + lockUsed;
+  if (extra > 0 && combo == null && painted.length) fx.label = `${fx.label} · PRENOS +${trim(extra)}`;
   fx.tip = main != null ? tipFor(state, main) : null;
   const base = input.basePaidX;
   fx.tone = paid > base * 1.02 ? "good" : paid < base * 0.98 ? "bad" : "wild";
@@ -1104,6 +1322,9 @@ export interface SpectrumMark {
   tone: SpectrumFx["tone"];
   /** ČISTIČ / ŽIVÁ VODA extra fall happened: the board shows a sweep. */
   sweep: boolean;
+  boost: { r: number; c: number }[];
+  morph: { cells: { r: number; c: number }[]; payId: string } | null;
+  blockBonus: boolean;
 }
 
 /** What the board draws after the settle step. White and black cover every can. */
@@ -1111,7 +1332,7 @@ export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
   const cans: SpectrumMark["cans"] = {};
   for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
-  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0 };
+  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus };
   if (fx.color <= 6) {
     const c = COLORS[fx.color];
     return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };
@@ -1142,6 +1363,10 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     cashback: state.cashback,
     carry: state.carry ?? 0,
     mirror: state.mirror ?? 0,
+    lock: state.lock ?? null,
+    yellowArm: state.yellowArm === 1,
+    yellowChase: state.yellowChase === 1,
+    bonusBlock: state.bonusBlock === 1,
   };
 }
 

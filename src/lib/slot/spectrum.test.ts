@@ -9,7 +9,9 @@ import {
   CARRY_CAP,
   COLORS,
   COMBO_GAP,
+  LOCK_MAX,
   applySpectrum,
+  drainCashback,
   emptySpectrum,
   hash32,
   paintCan,
@@ -21,6 +23,7 @@ import {
   spectrumActive,
   spectrumMark,
   syncSpectrumDay,
+  type SpecCell,
   type SpectrumInput,
   type SpectrumState,
   type SpectrumTune,
@@ -60,9 +63,20 @@ function fresh(): SpectrumState {
   return s;
 }
 
+/** 5×6 board of pay symbols; `cans` maps "r,c" → can uid. */
+function board(cans: Record<string, number>): SpecCell[][] {
+  const ids = ["rj45", "router", "hap", "roof", "arris", "case", "dacia", "meter", "pdf"];
+  return Array.from({ length: 5 }, (_, r) =>
+    Array.from({ length: 6 }, (_, c) => {
+      const uid = cans[`${r},${c}`];
+      return uid != null ? { kind: "mult", uid } : { kind: "pay", payId: ids[(r * 6 + c) % 9], uid: 100 + r * 6 + c };
+    }),
+  );
+}
+
 const ctx = { day: "2026-12-11", playerId: "p" };
 const flat: SpectrumTune = { ...SPECTRUM_TUNE, amp: 1 };
-const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
+const close = (a: number, b: number, msg?: string) => assert.ok(Math.abs(a - b) < 1e-6, msg ?? `${a} ≠ ${b}`);
 
 function one(color: number, face: "good" | "bad", over: Partial<SpectrumInput> = {}, s = fresh()) {
   return { s, fx: applySpectrum(s, spin({ colors: [color], ...over }), scripted([0.5]), ctx, { forceFace: face }, flat) };
@@ -115,56 +129,105 @@ describe("paint: every can gets its colour on the drop", () => {
 });
 
 describe("seven colours: strong good and bad faces, never RP", () => {
-  it("0 REKLAMÁCIA: OVERCHARGE ×2 / ZAMIETNUTÉ 0×", () => {
+  it("0 REKLAMÁCIA: ×2 and +25 % to all 8 neighbours / POKRČENÁ crumples only this can to 0×", () => {
     close(one(0, "good").fx.paidX, 100);
+    // Can at (2,2): 8 pay neighbours add 25 % of the tumble win, and the board shows them.
+    const g = one(0, "good", { grid: board({ "2,2": 7 }) }).fx;
+    close(g.paidX, (10 + 10 * 0.25) * 10);
+    assert.equal(g.boost.length, 8);
+    // A neighbouring can is lifted ×1,25 too.
+    const two2 = applySpectrum(fresh(), spin({ orbSum: 10, orbs: [{ uid: 1, mult: 5 }, { uid: 2, mult: 5 }], colors: [0, null], grid: board({ "2,2": 1, "2,3": 2 }) }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.ok(two2.boost.some((p) => p.r === 2 && p.c === 3));
     const bad = one(0, "bad").fx;
-    close(bad.paidX, 0);
+    close(bad.paidX, 10, "only the can is gone: the spin still pays ×1");
     assert.equal(bad.cans[0].good, false);
+    const pair = applySpectrum(fresh(), spin({ orbSum: 10, orbs: [{ uid: 1, mult: 5 }, { uid: 2, mult: 5 }], colors: [0, null] }), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    close(pair.paidX, 50, "the other can keeps its value");
   });
 
-  it("1 PRÍPLATOK: UPGRADE VLNA / EXEKÚCIA parks 25 % for 1-FTTB", () => {
+  it("1 PRÍPLATOK: UPGRADE VLNA / bad sends the WHOLE win to the 1-FTTB pool", () => {
     close(one(1, "good").fx.paidX, 10 * 5 * 1.35);
     const bad = one(1, "bad").fx;
-    close(bad.ulicaX, 12.5);
-    close(bad.paidX, 37.5);
+    close(bad.ulicaX, 50);
+    close(bad.paidX, 0);
   });
 
-  it("2 UPOMIENKA: VÝBOJ +35 heat ×1,35 / POKUTA ×0,65", () => {
-    const g = one(2, "good").fx;
-    assert.equal(g.heat, 35);
-    close(g.paidX, 67.5);
-    close(one(2, "bad").fx.paidX, 32.5);
-  });
-
-  it("3 SIGNÁL: DRŽÁK carries 60 % of the can onto the next win / the can cracks", () => {
-    const { s, fx } = one(3, "good");
+  it("2 UPOMIENKA: hlásenie is the bad event; good arms ZÁSAH with 4KA TV cans", () => {
+    const { s, fx } = one(2, "good");
+    assert.equal(fx.heat, 35);
+    assert.equal(fx.yellowArm, true);
+    assert.equal(s.yellowArm, 1);
     close(fx.paidX, 50);
-    close(s.carry, 3);
-    const next = applySpectrum(s, spin({ orbs: [], orbSum: 0, basePaidX: 10 }), scripted([0.5]), ctx, undefined, flat);
-    assert.equal(next.event, "carry");
-    close(next.carryUsed, 3);
-    close(next.paidX, 30);
-    assert.equal(s.carry, 0);
-    close(one(3, "bad").fx.paidX, 0);
+    const bad = one(2, "bad");
+    assert.equal(bad.fx.heat, 35);
+    assert.equal(bad.fx.yellowArm, false);
+    assert.equal(bad.s.yellowArm, 0);
+    close(bad.fx.paidX, 32.5);
   });
 
-  it("4 ČAKAČKA: ČISTIČ extra fall + bar / ZÁSEK", () => {
+  it("3 SIGNÁL: sticky lock for as many spins as the losing streak / every tumble −30 %", () => {
+    const s = fresh();
+    for (let i = 0; i < 8; i++) applySpectrum(s, spin({ sequenceX: 0, basePaidX: 0, orbs: [], orbSum: 0 }), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(s.losing, 8);
+    const fx = applySpectrum(s, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    close(fx.paidX, 50);
+    assert.equal(s.losing, 0);
+    assert.equal(s.lock?.spins, 8);
+    close(s.lock?.val ?? 0, 5);
+    let used = 0;
+    for (let i = 0; i < 8; i++) {
+      const next = applySpectrum(s, spin({ orbs: [], orbSum: 0, basePaidX: 10 }), scripted([0.5]), ctx, undefined, flat);
+      if (next.lockUsed > 0) used += 1;
+      close(next.paidX, 10 * 5);
+    }
+    assert.equal(used, 8);
+    assert.equal(s.lock, null);
+    // No losing streak: still 1 spin; a 99-spin streak caps at LOCK_MAX.
+    assert.equal(one(3, "good").s.lock?.spins, 1);
+    const long = fresh();
+    long.losing = 99;
+    applySpectrum(long, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.equal(long.lock?.spins, LOCK_MAX);
+    close(one(3, "bad", { tumbles: 1 }).fx.paidX, 10 * 5 * 0.7);
+    close(one(3, "bad", { tumbles: 3 }).fx.paidX, 10 * 5 * 0.7 ** 3);
+  });
+
+  it("4 ČAKAČKA: ČISTIČ extra fall + bar / bad drains the cashback bar by the can's multiplier in %", () => {
     const g = one(4, "good", { tumbles: 1 }).fx;
     assert.equal(g.extraSteps, 1);
     assert.equal(g.pity, 12);
-    close(g.paidX, (10 + 5) * 5);
     assert.equal(spectrumMark(g)?.sweep, true);
-    close(one(4, "bad").fx.paidX, 10 * 2.5 * 0.7);
+    const s = fresh();
+    s.cashback = 2; // full bar = 100 %
+    const bad = applySpectrum(s, spin({ colors: [4], orbs: [{ uid: 7, mult: 30 }], orbSum: 30, basePaidX: 300 }), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.equal(bad.drain, 30);
+    close(bad.paidX, 300);
+    assert.equal(s.cashback, 1); // 100 % − 30 = 70 % → floored to the 50 % step
+    // Martin's example: 30 % bar, 50× can → 0 %.
+    assert.deepEqual(drainCashback(0.6, 50).next, 0);
+    assert.equal(drainCashback(2, 50).next, 1);
+    assert.equal(drainCashback(0, 50).next, 0);
   });
 
-  it("5 SOLIDARITA: REŤAZOVKA lifts the other cans / STIAHNUTIE −35 % — pure board, no RP", () => {
+  it("5 SOLIDARITA: REŤAZOVKA + PREMENA morphs the ring into one symbol / bad blocks the bonus — no RP", () => {
     const s = fresh();
     const fx = applySpectrum(s, spin({ orbSum: 12, orbs: [{ uid: 1, mult: 10 }, { uid: 2, mult: 2 }], colors: [5, null], basePaidX: 120 }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
     close(fx.paidX, 10 * (10 + 2 + 3.5));
     assert.equal(fx.rp, 0);
-    const bad = one(5, "bad").fx;
-    close(bad.paidX, 50 * 0.65);
-    assert.equal(bad.rp, 0);
+    const m = one(5, "good", { grid: board({ "2,2": 7 }) }).fx;
+    assert.ok(m.morph, "ring morphs");
+    assert.equal(m.morph?.cells.length, 8);
+    assert.ok(m.paidX >= 67.5);
+    const bad = one(5, "bad", { fsTrigger: true });
+    assert.equal(bad.fx.blockBonus, true);
+    assert.equal(bad.s.bonusBlock, 0, "the trigger itself was blocked, no shield left");
+    close(bad.fx.paidX, 50);
+    assert.equal(bad.fx.rp, 0);
+    const shield = one(5, "bad");
+    assert.equal(shield.s.bonusBlock, 1, "no trigger this spin: the next spin cannot start 4KA TV");
+    const after = applySpectrum(shield.s, spin({ colors: [null] }), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(after.blockBonus, true);
+    assert.equal(shield.s.bonusBlock, 0);
   });
 
   it("6 VERNOSŤ: ZRKADLO mirror + cashback / ROZCHOD wipes the store and ×0,8", () => {
@@ -220,9 +283,12 @@ describe("board chemistry", () => {
   it("SKRAT: opposites on one board — SKRATOVÝ VÝBUCH ×2 or ČIERNA DIERA", () => {
     const boom = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceHole: false }, flat);
     assert.equal(boom.combo?.kind, "clash");
-    close(boom.paidX, 10 * 10 * 2);
+    // Both clashing colours fire their good face (REKLAMÁCIA ×2 on one, SOLIDARITA lift on the other), then ×2.
+    assert.ok(boom.paidX > 10 * 10 * 2, `boom ${boom.paidX}`);
+    assert.ok(boom.cans.every((c) => c.good === true));
     const s = fresh();
     s.carry = 5;
+    s.lock = { val: 4, spins: 3, r: 0, c: 0, color: 3 };
     const hole = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
     assert.equal(hole.combo?.kind, "hole");
     assert.equal(hole.event, "black");
@@ -230,6 +296,7 @@ describe("board chemistry", () => {
     assert.equal(hole.pity, 15);
     assert.equal(s.fttb, 10);
     assert.equal(s.carry, 0);
+    assert.equal(s.lock, null);
     // 1-FTTB doubling only once a day.
     s.fttb = 0;
     applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
@@ -312,6 +379,16 @@ describe("classic slot invariance and saves", () => {
     assert.equal(sanitizeSpectrum({ carry: 1e9, mirror: "x" }).carry, CARRY_CAP);
     assert.equal(sanitizeSpectrum({ carry: 1e9, mirror: "x" }).mirror, 0);
     assert.equal(sanitizeSpectrum({ ringAge: [3, 1000, -1] }).ringAge[1], 999);
+    assert.equal(old.losing, 0);
+    assert.equal(old.lock, null);
+    assert.equal(old.yellowArm, 0);
+    assert.equal(old.yellowChase, 0);
+    assert.equal(old.bonusBlock, 0);
+    const bad = sanitizeSpectrum({ losing: -4, lock: { val: 1e9, spins: 99, r: 9, c: "x", color: 3 }, yellowArm: 7, bonusBlock: "y" });
+    assert.equal(bad.losing, 0);
+    assert.ok(!bad.lock || (bad.lock.spins <= LOCK_MAX && bad.lock.val <= 1000));
+    assert.ok(bad.yellowArm === 0 || bad.yellowArm === 1);
+    assert.equal(bad.bonusBlock, 0);
     const s2 = fresh();
     s2.neutralsDay = 5;
     s2.black = 1;

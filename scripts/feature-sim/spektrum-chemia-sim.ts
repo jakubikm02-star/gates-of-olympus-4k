@@ -34,6 +34,14 @@ let carryUsed = 0;
 const combos: Record<string, number> = { fusion: 0, reaction: 0, backfire: 0, clash: 0, hole: 0, triad: 0 };
 const faces = { good: 0, bad: 0 };
 let maxS = 0;
+let fsB = 0;
+let fsBlocked = 0;
+let yellowArms = 0;
+let siphon = 0;
+let locks = 0;
+let lockUsed = 0;
+let morphs = 0;
+let drains = 0;
 for (let i = 0; i < n; i++) {
   const day = new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 1000) * 86_400_000).toISOString().slice(0, 10);
   const sp = resolvePaidSpin(rng, { ante: false, globalMult: 0, orbBonus: perk.orbBonus });
@@ -46,6 +54,8 @@ for (let i = 0; i < n; i++) {
       orbs: listOrbs(sp.board).map((o) => ({ uid: o.uid, mult: o.mult })),
       hitMax: sp.hitMax,
       basePaidX: sp.paidX,
+      grid: sp.board,
+      fsTrigger: sp.triggeredFs,
     },
     createRng(hash32(`${playerId}|${i}|${seed}|sp`)),
     { day, playerId },
@@ -63,6 +73,16 @@ for (let i = 0; i < n; i++) {
   }
   for (const c of fx.cans) if (c.good === true) faces.good += 1; else if (c.good === false) faces.bad += 1;
   if (fx.combo) combos[fx.combo.kind] += 1;
+  if (sp.triggeredFs) {
+    fsB += 1;
+    if (fx.blockBonus) fsBlocked += 1;
+  }
+  if (fx.yellowArm) yellowArms += 1;
+  if (fx.ulicaX > 0 && fx.paidX === 0) siphon += 1;
+  if (fx.cans.some((c) => c.good && c.color === 3 && c.label.startsWith("ZÁMOK"))) locks += 1;
+  lockUsed += fx.lockUsed;
+  if (fx.morph) morphs += 1;
+  if (fx.drain > 0) drains += 1;
   heat += fx.heat;
   pity += fx.pity;
   parked += fx.ulicaX;
@@ -90,5 +110,14 @@ console.log(
     pityPer100: per100(pity),
     carryUsedPer100: per100(carryUsed),
     maxPaidOn: +maxS.toFixed(1),
+    fsTriggersPer100: per100(fsB),
+    fsBlockedPer100: per100(fsBlocked),
+    fsBlockedShare: fsB ? +((fsBlocked / fsB) * 100).toFixed(2) : 0,
+    yellowArmsPer100: per100(yellowArms),
+    siphonPer100: per100(siphon),
+    locksPer100: per100(locks),
+    lockUsedPer100: per100(lockUsed),
+    morphsPer100: per100(morphs),
+    drainsPer100: per100(drains),
   }),
 );
