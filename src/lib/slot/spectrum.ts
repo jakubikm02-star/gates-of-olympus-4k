@@ -102,9 +102,9 @@ export const COMBO_GAP = 4;
 export const NEUTRAL_P = 0.3;
 export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
 export const WILD_P = 0.1;
-export const REACT_P = 0.5;
+export const REACT_P = 0.22;
 export const HOLE_N = 2;
-export const HOLE_P = 0.5;
+export const HOLE_P = 0.78;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
 export const CARRY_CAP = 50;
 /** SIGNÁL ZÁMOK: longest lock, in spins (the losing streak before decides). */
@@ -124,8 +124,8 @@ export interface SpectrumLock {
  * hard both ways but the base-game return stays close to the classic slot.
  */
 export const SPECTRUM_TUNE: SpectrumTune = {
-  // Good and bad faces are 50 / 50 (Martin 2026-12-12); rollFace also keeps a bad streak on one colour short.
-  p: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+  // Good faces are rarer than bad ones but hit harder (×2, carried boosts, extra falls).
+  p: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
   comboP: 1,
   calmW: 0.4,
   normalW: 0.45,

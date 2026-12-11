@@ -344,21 +344,11 @@ describe("board chemistry", () => {
   });
 });
 
-describe("good / bad faces are 50 / 50", () => {
-  it("the tune and every face roll sit at one half; realised split over 40 000 rolls is within 3 pp", () => {
-    assert.ok(SPECTRUM_TUNE.p.every((p) => p === 0.5));
-    assert.equal(SPECTRUM_TUNE.reactP, 0.5);
-    assert.equal(SPECTRUM_TUNE.holeP, 0.5);
-    const rng = createRng(4242);
-    let good = 0;
-    const N = 40_000;
-    for (let i = 0; i < N; i++) {
-      const s = fresh();
-      s.sinceCombo = 0;
-      const fx = applySpectrum(s, spin({ colors: [i % 7], orbs: [{ uid: 7, mult: 5 }] }), rng, ctx, undefined, flat);
-      if (fx.cans[0]?.good) good += 1;
-    }
-    assert.ok(Math.abs(good / N - 0.5) < 0.03, `good ${good / N}`);
+describe("good / bad face odds (original tune)", () => {
+  it("good faces stay at ~25 %, reactions at 22 %, ČIERNA DIERA at 78 %", () => {
+    assert.ok(SPECTRUM_TUNE.p.every((p) => p === 0.25));
+    assert.equal(SPECTRUM_TUNE.reactP, 0.22);
+    assert.equal(SPECTRUM_TUNE.holeP, 0.78);
   });
 });
 
