@@ -39,6 +39,7 @@ import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { AddToHome } from "./AddToHome";
 import { registerInstallSw } from "@/lib/slot/a2hs-client";
 import { EgoDock, useSmrtEga } from "./SmrtEga";
+import { EGO_ENABLED } from "@/lib/slot/smrtega";
 import "./layouts.css";
 import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
@@ -378,7 +379,7 @@ export function SlotGame() {
               <span className="logo-main">{g.inFs ? "TV" : "PARKIZMUS"}</span>
             </div>
           </div>
-          <div className="head-end">
+          <div className={`head-end${EGO_ENABLED ? "" : " is-jp-only"}`}>
             <div
               className={`jp-stack is-strip ${g.jpHit ? "is-hit" : ""} ${g.poolEligible ? "is-live" : "is-feed"}`}
               aria-label="Park jackpoty"
@@ -410,7 +411,7 @@ export function SlotGame() {
                 <em>100+</em>
               )}
             </div>
-            {g.inFs ? null : (
+            {!EGO_ENABLED || g.inFs ? null : (
               <EgoDock
                 state={ego.state}
                 rp={g.rank.rp}
@@ -694,12 +695,12 @@ export function SlotGame() {
             </button>
             <button
               type="button"
-              className={`icon-btn is-gear${ego.attention ? " is-ego" : ""}`}
+              className={`icon-btn is-gear${EGO_ENABLED && ego.attention ? " is-ego" : ""}`}
               onClick={() => setBoardOpen(true)}
-              aria-label={ego.attention ? "Rebríček, SMRŤ EGA" : "Rebríček"}
+              aria-label={EGO_ENABLED && ego.attention ? "Rebríček, SMRŤ EGA" : "Rebríček"}
             >
               <Trophy size={15} />
-              {ego.attention ? <span className="ego-ping" aria-hidden="true">!</span> : null}
+              {EGO_ENABLED && ego.attention ? <span className="ego-ping" aria-hidden="true">!</span> : null}
             </button>
             <button
               type="button"

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchBoard, publicId, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
 import { SmrtEgaCard, useSmrtEga } from "./SmrtEga";
+import { EGO_ENABLED } from "@/lib/slot/smrtega";
 import { canSrc, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
 import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
@@ -636,7 +637,8 @@ export function Leaderboard({
   }, [open, scope]);
   if (!open) return null;
   const isMine = (row: BoardRow) => Boolean(deviceId) && (row.id === deviceId || (Boolean(pub) && row.id === pub));
-  const eventOn = card === "event";
+  const eventOn = EGO_ENABLED && card === "event";
+  const tabs = EGO_ENABLED;
   return (
     <div className="modal-back" onClick={onClose} role="presentation">
       <div className={`modal-card fb-sheet${eventOn ? " is-ego" : ""}`} role="dialog" aria-labelledby="board-title" onClick={(e) => e.stopPropagation()}>
@@ -648,6 +650,7 @@ export function Leaderboard({
               ×
             </button>
           </header>
+          {tabs ? (
           <div className="fb-cards" role="tablist" aria-label="Karta">
             <button type="button" role="tab" aria-selected={!eventOn} className={eventOn ? "" : "on"} onClick={() => setCard("tabula")}>
               TABUĽA
@@ -657,6 +660,7 @@ export function Leaderboard({
               {ego.attention && !eventOn ? <span className="ego-tab-ping" aria-hidden="true">!</span> : null}
             </button>
           </div>
+          ) : null}
         </div>
         {eventOn ? (
           <SmrtEgaCard ego={ego} rp={rp} deviceId={deviceId} />

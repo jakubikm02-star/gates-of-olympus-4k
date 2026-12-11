@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-12", text: "Event SMRŤ EGA bol ukončený a stiahnutý z hry. Zmizol z hlavičky aj karta EVENT v tabuli a hra už na event neposiela nič. Štyri jackpoty 1-FTTB až 4-FTTB teraz vypĺňajú celý panel v hlavičke." },
   { day: "2026-12-12", text: "ČIERNA DIERA (raz denne) teraz na 10 spinov zdvojnásobí šancu na 2-FTTB, 3-FTTB a 4-FTTB. 1-FTTB ostáva bez zmeny, na bežnej šanci. Baner ČIERNEJ DIERY, odpočet pod kartónom (2–4 FTTB ×2 šanca) aj „Dnes v automate“ to hovoria jasne. Ak ti ČIERNA DIERA bežala, zvyšné spiny pokračujú s novým pravidlom." },
   { day: "2026-12-12", text: "SPEKTRUM je zrozumiteľnejší: každé kombo (ČIERNA DIERA, SKRATOVÝ VÝBUCH, ŽIVÁ VODA, REAKCIA, SPÄTNÝ ÚDER, FÚZIA) ukáže okrem názvu aj jednu vetu, čo presne urobilo (napr. „Násobiče zhltnuté, spin platí bez násobiča“), a baner ostane viac než 3 sekundy. Posledné kombo nájdeš aj v „Dnes v automate“. Odpočty pod kartónom majú názvy: Zámok, 1-FTTB ×2 šanca, Pauza kombá (ešte N spinov); holé číslo na kruhu zmizlo a číslo „sp“ pod plechovkou má vysvetlenie." },
   { day: "2026-12-12", text: "Čierny pás pod nápisom GOOD LUCK je preč. GOOD LUCK, VÝHRA aj riadok s výplatou tumblu sedia priamo na pozadí hry, text má výraznejší tieň a ostáva čitateľný na výšku, na šírku aj na Folde. Valce ani tlačidlá sa pri výhre neposunú." },

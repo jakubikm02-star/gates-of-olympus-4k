@@ -26,6 +26,7 @@ import { pushRibbon } from "@/lib/slot/ribbon-store";
 import { FitNick, RibbonTag } from "./RibbonBadge";
 import { serverNow, syncServerClock } from "@/lib/slot/server-day";
 import "./smrtega.css";
+import { EGO_ENABLED } from "@/lib/slot/smrtega";
 
 const SEEN_KEY = "parkizmus-ego-seen";
 
@@ -79,6 +80,7 @@ export function useSmrtEga(g: EgoGame) {
   joinedRef.current = joined;
 
   const refresh = useCallback(async () => {
+    if (!EGO_ENABLED) return;
     const id = gRef.current.deviceId;
     if (!id) return;
     const rpAtAsk = gRef.current.rp;
@@ -98,6 +100,7 @@ export function useSmrtEga(g: EgoGame) {
   }, []);
 
   const sendReport = useCallback(() => {
+    if (!EGO_ENABLED) return;
     const cur = gRef.current;
     if (!cur.deviceId) return;
     const gen = ++reportGen.current;
@@ -129,6 +132,7 @@ export function useSmrtEga(g: EgoGame) {
   }, []);
 
   useEffect(() => {
+    if (!EGO_ENABLED) return;
     setSeen(readEgoSeen());
     void refresh();
     const t = window.setInterval(() => void refresh(), 5 * 60_000);

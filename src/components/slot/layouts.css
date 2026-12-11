@@ -1444,3 +1444,119 @@
     height: 72px;
   }
 }
+
+/* —— SMRŤ EGA switched off (Martin, 12. 12. 2026): .head-end.is-jp-only gets the jackpot panel look that .head-end:has(.ego-dock) gave; the 4 jackpots fill the whole panel. —— */
+.stage .head-end.is-jp-only,
+.stage.shell-mw .head-end.is-jp-only,
+.stage.shell-pwa .head-end.is-jp-only,
+.stage.shell-pc .head-end.is-jp-only {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid #1d6ea8;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgba(120, 190, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 190, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(180deg, #0c1c28 0%, #071018 55%, #05080c 100%);
+  background-size: 12px 12px, 12px 12px, auto;
+  box-shadow: 0 0 14px rgb(20 150 255 / 0.32), inset 0 0 16px rgb(0 80 140 / 0.2);
+  container-type: inline-size;
+  container-name: headend;
+}
+.stage .head-end.is-jp-only .jp-stack.is-strip,
+.stage.shell-mw .head-end.is-jp-only .jp-stack.is-strip,
+.stage.shell-pwa .head-end.is-jp-only .jp-stack.is-strip,
+.stage.shell-pc .head-end.is-jp-only .jp-stack.is-strip {
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  border-right: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+.stage .head-end.is-jp-only .jp-row b,
+.stage.shell-mw .head-end.is-jp-only .jp-row b,
+.stage.shell-pwa .head-end.is-jp-only .jp-row b {
+  min-width: 0;
+}
+.stage.is-land .head-end.is-jp-only {
+  min-height: 0;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only,
+.stage.fold-inner:not(.is-land).shell-pc .head-end.is-jp-only {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  height: auto;
+  overflow: visible;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip,
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .head-end.is-jp-only .jp-stack.is-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: auto;
+  align-items: center;
+  justify-items: stretch;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  contain: none;
+  border-right: 0;
+  border-bottom: 1px solid rgb(125 212 255 / 0.35);
+  gap: 1px 8px;
+  padding: 3px 6px 2px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip .jp-row,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  overflow: visible;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip .jp-row span,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row span {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  font-size: 0.48rem;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-row b,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-row b {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  font-size: clamp(0.62rem, 2.8vw, 0.78rem);
+  line-height: 1.05;
+  text-align: right;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip em,
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: end;
+  width: auto;
+  pointer-events: none;
+}

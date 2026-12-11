@@ -397,6 +397,32 @@
   visibility: hidden;
 }
 
+/* —— SMRŤ EGA switched off (Martin, 12. 12. 2026): .head-end.is-jp-only gets the jackpot panel look that .head-end:has(.ego-dock) gave; the 4 jackpots fill the whole panel. —— */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip em {
+  position: absolute;
+  right: 6px;
+  bottom: 1px;
+  grid-column: auto;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  pointer-events: none;
+}
+.stage.fold-inner:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
+  position: absolute;
+  right: 6px;
+  bottom: 1px;
+  grid-column: auto;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  pointer-events: none;
+}
+.stage.is-land .head-end.is-jp-only {
+  height: 56px;
+  min-height: 56px;
+  max-height: 56px;
+  overflow: hidden;
+}
+
 /* GOOD LUCK bez čierneho pásu (Martin, 12. 12. 2026).
    The win row keeps its reserved --slot-win height, so the reel window and the
    buttons never move between idle and a win. Only the idle plate shrinks to the

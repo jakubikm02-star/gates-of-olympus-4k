@@ -8,6 +8,13 @@
  */
 import { braOffsetMs } from "./server-day.ts";
 
+/**
+ * Feature flag (Martin, 12. 12. 2026): SMRŤ EGA is switched off for good. false hides the header dock,
+ * the EVENT tab and the attention marks, and stops every client call to ego_current / ego_report
+ * (ego_current would otherwise open a new week on Monday). Server handler and DB schema stay as they are.
+ */
+export const EGO_ENABLED: boolean = false;
+
 export const EGO_FLOOR = 2700;
 export const EGO_FEE_PCT = 0.025;
 export const EGO_FEE_MIN = 500;
