@@ -3373,6 +3373,36 @@ export function useSlotGame() {
           sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
           await wait(combo ? (turboRef.current ? 360 : dur(980)) : turboRef.current ? 220 : dur(560), abort.current);
         }
+        // ČISTIČ / ŽIVÁ VODA: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
+        // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
+        const clean = specFx.clean;
+        if (clean) {
+          setTopLine(`ČISTIČ · ODPÁL ${clean.frames[0].ids.map((id) => payName(id as Cell["payId"] & string)).join(" + ")}`);
+          setMessage("EXTRA TUMBLE");
+          let cleanX = 0;
+          for (const fr of clean.frames) {
+            setPhase(fr.kind === "clean" ? "pop" : "win");
+            setWinMask(fr.mask);
+            if (fr.kind === "cluster") {
+              cleanX += fr.winX;
+              setTopLine(`ČISTIČ TUMBLE +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
+              sfx.playCoin();
+            }
+            sfx.playPop();
+            await wait(dur(fr.kind === "clean" ? 420 : 320), abort.current);
+            setGrid(punchHoles(fr.before, fr.mask));
+            setWinMask(null);
+            await wait(dur(60), abort.current);
+            setPhase("tumble");
+            sfx.playTumble(tumbleN);
+            setGrid(cloneGrid(fr.after));
+            tumbleN += 1;
+            await wait(280);
+            setGrid((g) => g.map((row) => row.map((c) => (c.fall || c.gone ? { ...c, fall: 0, gone: false } : c))));
+            await wait(dur(80), abort.current);
+          }
+          board = clean.board.map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
+        }
       }
 
       // KONTROLA is off in a duel (both modes): no pity gain, no trigger; the saved meter stays as it was.
@@ -3422,7 +3452,8 @@ export function useSlotGame() {
         }
       }
 
-      const orbs = boardOrbs;
+      // ČISTIČ moved the cans (gravity): read their new cells, same uids and values.
+      const orbs = specFx?.clean ? listOrbs(board) : boardOrbs;
       const orbSum = boardOrbSum;
       const willThrow = sequenceX > 0 && orbSum > 0;
       let applied = 1;

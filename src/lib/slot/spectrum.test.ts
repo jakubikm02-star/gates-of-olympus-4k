@@ -4,14 +4,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sanitizePlayerSave } from "./player-save.ts";
-import { createRng, listOrbs, resolvePaidSpin } from "./engine.ts";
+import { readFileSync } from "node:fs";
+import { createRng, evaluate, listOrbs, resolvePaidSpin } from "./engine.ts";
+import type { Cell } from "./symbols.ts";
 import {
   CARRY_CAP,
   COLORS,
   COMBO_GAP,
   LOCK_MAX,
   applySpectrum,
+  cleanTumble,
   drainCashback,
+  topPaySymbols,
   emptySpectrum,
   hash32,
   paintCan,
@@ -192,10 +196,19 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     close(one(3, "bad", { tumbles: 3 }).fx.paidX, 10 * 5 * 0.7 ** 3);
   });
 
-  it("4 ČAKAČKA: ČISTIČ extra fall + bar / bad drains the cashback bar by the can's multiplier in %", () => {
-    const g = one(4, "good", { tumbles: 1 }).fx;
+  it("4 ČAKAČKA: ČISTIČ runs a REAL extra tumble on the board + bar / bad drains the cashback bar by the can's multiplier in %", () => {
+    // No board given: nothing fake is paid any more.
+    const blind = one(4, "good", { tumbles: 1 }).fx;
+    assert.equal(blind.extraSteps, 0);
+    assert.equal(blind.clean, null);
+    close(blind.paidX, 50);
+    assert.equal(blind.pity, 12);
+    const g = one(4, "good", { tumbles: 1, grid: board({ "2,2": 7 }) }).fx;
+    assert.ok(g.clean, "the board really tumbled");
     assert.equal(g.extraSteps, 1);
-    assert.equal(g.pity, 12);
+    assert.equal(g.clean?.frames[0].kind, "clean");
+    assert.equal(g.clean?.frames[0].ids.length, 2);
+    close(g.paidX, (10 + (g.clean?.winX ?? 0)) * 5);
     assert.equal(spectrumMark(g)?.sweep, true);
     const s = fresh();
     s.cashback = 2; // full bar = 100 %
@@ -314,7 +327,104 @@ describe("board chemistry", () => {
     );
     assert.equal(fx.combo?.kind, "triad");
     assert.equal(fx.event, "white");
-    close(fx.paidX, (10 + 5) * 18);
+    close(fx.paidX, 10 * 18, "no board → no extra tumble, nothing fake");
+    const real = applySpectrum(
+      fresh(),
+      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90, grid: board({ "0,0": 1, "0,1": 2, "0,2": 3 }) }),
+      scripted([0.5]),
+      ctx,
+      undefined,
+      flat,
+    );
+    assert.ok(real.clean);
+    close(real.paidX, (10 + (real.clean?.winX ?? 0)) * 18);
+  });
+});
+
+describe("ČISTIČ: real extra tumble (2 most common symbols)", () => {
+  /** rj45 ×7, router ×6, the rest fewer; a can, a scatter, a 1-FTTB ticket and a pinned rj45 that must stay. */
+  function crowd(): SpecCell[][] {
+    const rows = [
+      ["rj45", "rj45", "router", "hap", "roof", "arris"],
+      ["rj45", "router", "router", "case", "dacia", "meter"],
+      ["rj45", "rj45", "router", "pdf", "hap", "roof"],
+      ["rj45", "router", "rj45", "case", "dacia", "arris"],
+      ["hap", "roof", "router", "pdf", "meter", "case"],
+    ];
+    const g: SpecCell[][] = rows.map((row, r) => row.map((payId, c) => ({ kind: "pay", payId, uid: 500 + r * 6 + c })));
+    g[0][5] = { kind: "mult", uid: 900, mult: 7 } as SpecCell;
+    g[4][5] = { kind: "scatter", uid: 901 };
+    g[1][4] = { kind: "park", uid: 902 } as SpecCell;
+    g[4][0] = { kind: "pay", payId: "rj45", uid: 903, pin: true } as SpecCell;
+    return g;
+  }
+
+  it("picks the 2 pay symbols with the most cells (pinned cells do not count; ties go by paytable order)", () => {
+    assert.deepEqual(topPaySymbols(crowd()), ["rj45", "router"]);
+    const tie: SpecCell[][] = [[{ kind: "pay", payId: "pdf", uid: 1 }, { kind: "pay", payId: "router", uid: 2 }, { kind: "pay", payId: "rj45", uid: 3 }]];
+    assert.deepEqual(topPaySymbols(tie), ["rj45", "router"]);
+    assert.deepEqual(topPaySymbols([[{ kind: "pay", payId: "hap", uid: 1 }, { kind: "scatter", uid: 2 }]]), ["hap"]);
+    assert.deepEqual(topPaySymbols([[{ kind: "scatter", uid: 2 }]]), []);
+  });
+
+  it("pops every cell of those 2 symbols and nothing else; cans, scatters, tickets and pinned cells stay", () => {
+    const g = crowd();
+    const res = cleanTumble(g, () => 0.37);
+    assert.ok(res);
+    const first = res.frames[0];
+    assert.equal(first.kind, "clean");
+    assert.deepEqual(first.ids, ["rj45", "router"]);
+    let popped = 0;
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 6; c++) {
+        const cell = g[r][c] as SpecCell & { pin?: boolean };
+        const want = cell.kind === "pay" && !cell.pin && (cell.payId === "rj45" || cell.payId === "router");
+        assert.equal(first.mask[r][c], want, `${r},${c}`);
+        if (want) popped += 1;
+      }
+    }
+    assert.equal(popped, 6 + 7);
+    const after = first.after.flat();
+    assert.equal(after.length, 30, "board refilled, no holes");
+    const can = after.find((c) => c.uid === 900);
+    assert.equal(can?.mult, 7, "the can survives with its value");
+    assert.ok(after.some((c) => c.uid === 901), "scatter stays");
+    assert.ok(after.some((c) => c.uid === 902), "ticket stays");
+    assert.equal(first.after[4][0].uid, 903, "pinned cell holds its spot");
+    // Gravity: column 5 had nothing to pop, so its can stays on top; column 2 (router/rj45 only) is all new.
+    assert.equal(first.after[0][5].uid, 900);
+    assert.ok(first.after.every((row) => row[2].uid > 999 || row[2].uid < 500), "column 2 refilled from above");
+    // New symbols came from above.
+    assert.ok(after.filter((c) => c.uid < 500 || c.uid > 999).length >= 13);
+  });
+
+  it("new symbols drop in and every new 8+ cluster pays and cascades like a normal tumble", () => {
+    // First seeded refill that forms a new cluster (deterministic).
+    let res: ReturnType<typeof cleanTumble> = null;
+    for (let seed = 1; seed < 2000 && !res?.frames.some((f) => f.kind === "cluster"); seed++) res = cleanTumble(crowd(), createRng(seed));
+    assert.ok(res);
+    const clusters = res.frames.filter((f) => f.kind === "cluster");
+    assert.ok(clusters.length >= 1, "a cascade ran");
+    close(res.winX, clusters.reduce((s, f) => s + f.winX, 0));
+    assert.ok(res.winX > 0);
+    for (const f of clusters) {
+      const ev = evaluate(f.before as Cell[][]);
+      close(f.winX, ev.winX - (ev.wins.find((w) => w.payId === "scatter")?.payX ?? 0));
+    }
+    // The final board has no unpaid cluster left.
+    assert.equal(evaluate(res.board).wins.filter((w) => w.payId !== "scatter").length, 0);
+  });
+
+  it("an empty board of pay symbols does nothing", () => {
+    assert.equal(cleanTumble([[{ kind: "scatter", uid: 1 }]], () => 0.5), null);
+  });
+
+  it("the classic engine never touches Spektrum (off = 100 % classic)", () => {
+    const engine = readFileSync(new URL("./engine.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(engine, /spectrum/);
+    const a = resolvePaidSpin(createRng(77), { ante: false, globalMult: 0 });
+    const b = resolvePaidSpin(createRng(77), { ante: false, globalMult: 0 });
+    assert.equal(a.paidX, b.paidX);
   });
 });
 

@@ -12,7 +12,7 @@ export const COLOR_DOES: Readonly<Record<number, string>> = {
   1: "ostatné +35 %, alebo celá výhra do 1-FTTB",
   2: "hlásenie; dobrá: ZÁSAH s plechovkami 4KA TV",
   3: "zámok na spiny prehry, alebo tumble −30 %",
-  4: "extra pád, alebo Cashback bar −násobič %",
+  4: "odpáli 2 najčastejšie symboly + extra tumble, alebo bar −násobič %",
   5: "okolie na 1 symbol, alebo blok bonusu",
   6: "zrkadlo na ďalšiu výhru, alebo výhra ×0,8",
 };

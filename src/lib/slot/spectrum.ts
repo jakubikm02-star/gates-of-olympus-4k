@@ -22,7 +22,7 @@
  * (`pending`) until a real 1-FTTB claim or the local ČIERNA DIERA echo.
  */
 
-import { createRng, evaluate, withoutScatterPay } from "./engine.ts";
+import { cloneGrid, createRng, evaluate, tumble, withoutScatterPay } from "./engine.ts";
 import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, type Cell } from "./symbols.ts";
 import { TICKET_ODDS } from "./jackpot.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
@@ -188,7 +188,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
   2: "UPOMIENKA je hlásenie (+35 ZÁSAH). Dobrá: keď ZÁSAH naskočí, padá v ňom toľko plechoviek ako v 4KA TV. Zlá: výhra ×0,65.",
   3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
-  4: "ČAKAČKA: extra pád a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
+  4: "ČAKAČKA (ČISTIČ): odpáli 2 najpočetnejšie symboly na ploche a spustí reálny extra tumble (nové symboly padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
   7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
@@ -565,8 +565,10 @@ export interface SpectrumFx {
   /** Carried boosts waiting for the next win, after this spin. */
   carry: number;
   mirror: number;
-  /** Extra cascade steps paid (ČISTIČ / ŽIVÁ VODA). */
+  /** Real extra tumbles run (ČISTIČ / ŽIVÁ VODA): each blows up the 2 most common symbols and refills. */
   extraSteps: number;
+  /** The real extra tumble on the board (pop frames for the animation, final board, win it paid). */
+  clean: SpectrumClean | null;
   /** Positive, negative or mixed overall impact versus the classic pay of this spin. */
   tone: "good" | "bad" | "wild" | "none";
   /** SOLIDARITA bad (or its shield): 4KA TV must not trigger on this spin. */
@@ -630,6 +632,7 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     carry: state.carry,
     mirror: state.mirror,
     extraSteps: 0,
+    clean: null,
     tone: "none",
     blockBonus: false,
     yellowArm: false,
@@ -794,6 +797,78 @@ function morphRing(can: SpectrumCan, bag: Bag): void {
   bag.morph = { cells, payId };
 }
 
+export interface CleanFrame {
+  /** "clean" = ČISTIČ blew up the 2 most common symbols; "cluster" = a new 8+ cluster from the refill popped. */
+  kind: "clean" | "cluster";
+  ids: string[];
+  mask: boolean[][];
+  before: Cell[][];
+  after: Cell[][];
+  /** Tumble win of this frame in bet multiples (0 for the clean pop itself). */
+  winX: number;
+}
+
+export interface SpectrumClean {
+  frames: CleanFrame[];
+  /** Tumble win from the cascades the clean started (bet multiples, before the cans multiply it). */
+  winX: number;
+  board: Cell[][];
+}
+
+const poppable = (cell: Cell): boolean => !cell.pin && !cell.evidence && cell.kind !== "scatter" && cell.kind !== "park";
+
+/** The 2 pay symbols with the most cells on the board right now (ties: paytable order). Pinned / evidence cells do not count. */
+export function topPaySymbols(grid: readonly (readonly SpecCell[])[], n = 2): string[] {
+  const counts = new Map<string, number>();
+  for (const row of grid) {
+    for (const cell of row) {
+      const c = cell as unknown as Cell;
+      if (c.kind !== "pay" || !c.payId || c.gone || !poppable(c)) continue;
+      counts.set(c.payId, (counts.get(c.payId) ?? 0) + 1);
+    }
+  }
+  const order = PAY_SYMBOLS.map((p) => p.id as string);
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || order.indexOf(a[0]) - order.indexOf(b[0]))
+    .slice(0, n)
+    .map(([id]) => id);
+}
+
+/**
+ * ČISTIČ: a REAL extra tumble. Every cell of the 2 most common pay symbols pops (cans, scatters, 1-FTTB tickets,
+ * ZÁSAH sticky / evidence cells stay), gravity drops what is left, new symbols fall in, and any new 8+ cluster
+ * pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
+ */
+export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => number, steps = 1): SpectrumClean | null {
+  let b: Cell[][] = cloneGrid(grid as unknown as Cell[][]).map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
+  const frames: CleanFrame[] = [];
+  let winX = 0;
+  for (let s = 0; s < steps; s++) {
+    const ids = topPaySymbols(b);
+    if (!ids.length) break;
+    // A cluster already standing on the board (SOLIDARITA morph, paid by its face) pops together with the clean.
+    const pre = withoutScatterPay(evaluate(b));
+    const mask = b.map((row, r) =>
+      row.map((cell, c) => poppable(cell) && ((cell.kind === "pay" && !!cell.payId && ids.includes(cell.payId)) || pre.winMask[r][c])),
+    );
+    if (!mask.some((row) => row.some(Boolean))) break;
+    let after = tumble(b, mask, rng, false);
+    frames.push({ kind: "clean", ids, mask, before: b, after, winX: 0 });
+    b = after;
+    for (let k = 0; k < 48; k++) {
+      const ev = withoutScatterPay(evaluate(b));
+      if (ev.winX <= 0) break;
+      const m = ev.winMask.map((row, r) => row.map((v, c) => v && poppable(b[r][c])));
+      if (!m.some((row) => row.some(Boolean))) break;
+      winX += ev.winX;
+      after = tumble(b, m, rng, false);
+      frames.push({ kind: "cluster", ids: ev.wins.map((w) => w.payId as string), mask: m, before: b, after, winX: ev.winX });
+      b = after;
+    }
+  }
+  return frames.length ? { frames, winX, board: b } : null;
+}
+
 /** One colour face on one can. `a` = strength (weather × combo boost). */
 function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: number): string {
   const rest = others(bag, can.uid);
@@ -824,7 +899,7 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
     if (color === 4) {
       bag.steps += 1;
       bag.pity += Math.round(12 * a);
-      return "ČISTIČ +PÁD";
+      return "ČISTIČ · ODPÁL 2 SYMBOLY";
     }
     if (color === 5) {
       const top = topVal(bag);
@@ -1227,8 +1302,16 @@ export function applySpectrum(
   for (const p of bag.plain) sum += p.val;
   sum *= bag.sumMul;
   const seq = input.sequenceX;
-  const stepX = seq / (Math.max(0, input.tumbles) + 1);
-  const seqEff = seq + stepX * bag.steps + bag.seqAdd;
+  // ČISTIČ / ŽIVÁ VODA: real extra tumbles on the final board (after a SOLIDARITA morph), paid by what actually falls.
+  let clean: SpectrumClean | null = null;
+  if (bag.steps > 0 && input.grid?.length) {
+    const m = bag.morph;
+    const g = m
+      ? input.grid.map((row, r) => row.map((cell, c) => (m.cells.some((x) => x.r === r && x.c === c) ? { ...cell, payId: m.payId } : cell)))
+      : input.grid;
+    clean = cleanTumble(g, bag.ctx.rng, bag.steps);
+  }
+  const seqEff = seq + (clean?.winX ?? 0) + bag.seqAdd;
   let paid: number;
   let applied: number;
   if (bag.hole) {
@@ -1276,7 +1359,8 @@ export function applySpectrum(
   fx.boost = bag.boost;
   fx.morph = bag.morph;
   fx.drain = bag.drain;
-  fx.extraSteps = bag.steps;
+  fx.extraSteps = clean ? bag.steps : 0;
+  fx.clean = clean;
   fx.pity = bag.pity;
   fx.heat = bag.heat;
   fx.cashbackDelta = bag.cashDelta;
