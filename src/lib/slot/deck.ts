@@ -1,0 +1,580 @@
+/**
+ * PARKIZMUS DECK (Fáza 1): 9 pevných slotov, 6 dielikov, token Jebalgin 400, 9 tierov (WWE SuperCard štýl).
+ * Pure: žiadna sieť, žiadna DB, žiadny Supabase. Funkcie nikdy nemutujú vstupný stav, takže sa dajú
+ * neskôr 1:1 použiť na serverovú validáciu. Klasická matematika automatu (symbols.ts, engine.ts) sa tu nemení:
+ * payMult je v Fáze 1 len náhľad, do výplat sa zapojí až vo Fáze 2.
+ */
+import { BETS, PAY_SYMBOLS, type PayId } from "./symbols.ts";
+
+/* ───────────────────────── Sloty ───────────────────────── */
+
+export type SlotNo = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export const SLOT_COUNT = 9;
+export const SLOTS: readonly SlotNo[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** Slot → default symbol (aktuálne symboly automatu sú štartovacie karty slotov). */
+export const SLOT_PAY_IDS: readonly PayId[] = ["rj45", "router", "hap", "roof", "arris", "case", "meter", "pdf", "dacia"];
+
+export function isSlotNo(n: unknown): n is SlotNo {
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
+}
+
+function paySymbol(id: PayId) {
+  const s = PAY_SYMBOLS.find((p) => p.id === id);
+  if (!s) throw new Error("deck: unknown pay symbol " + id);
+  return s;
+}
+
+const round = (n: number, d = 0) => {
+  const k = 10 ** d;
+  return Math.round(n * k) / k;
+};
+
+/**
+ * Váha slotu odvodená z hodnoty aktuálneho symbolu (súčet výplat 8+/10+/12+):
+ * 1 + 0,75 × log2(výplata / výplata RJ45). RJ45 = 1,0 (najmenšie kroky), PDF = najväčšie.
+ */
+export const SLOT_SCALE: Readonly<Record<SlotNo, number>> = (() => {
+  const sum = (id: PayId) => paySymbol(id).pays.reduce((a, b) => a + b, 0);
+  const ref = sum("rj45");
+  const out = {} as Record<SlotNo, number>;
+  SLOTS.forEach((slot) => {
+    out[slot] = round(1 + 0.75 * Math.log2(sum(SLOT_PAY_IDS[slot - 1]!) / ref), 1);
+  });
+  return out;
+})();
+
+/* ───────────────────────── Tiery ───────────────────────── */
+
+/**
+ * Stávková rebríčka po úrovniach 1..10. Úroveň 1 = 1 € (štart), úroveň 5 = dnešná max stávka
+ * z BETS (1000 €), medzi nimi zaokrúhlená geometrická krivka (×≈5,6 → hodnoty z BETS), nad ňou pokojnejšie ×2.
+ * Úroveň 10 je rezervovaná pre ďalší tier, ktorý Martin pridá.
+ */
+export const MAX_BET_NOW = Math.max(...BETS);
+export const BET_ANCHOR_LEVEL = 5;
+export const BET_LADDER: readonly number[] = [1, 5, 40, 200, MAX_BET_NOW, MAX_BET_NOW * 2, MAX_BET_NOW * 4, MAX_BET_NOW * 8, MAX_BET_NOW * 16, MAX_BET_NOW * 32];
+
+export interface TierDef {
+  index: number;
+  id: string;
+  name: string;
+  color: string;
+  ink: string;
+  /** Sila 9-kartovej zostavy, od ktorej tier platí. */
+  minPower: number;
+  /** Úroveň stávkovej rebríčky (1..10). */
+  betLevel: number;
+  bet: number;
+}
+
+const TIER_ROWS: readonly [string, string, string, string, number][] = [
+  ["kredit", "KREDIT", "#8d939b", "#e8eaee", 0],
+  ["sloboda", "SLOBODA", "#c47a3a", "#ffe1c0", 400],
+  ["smart", "SMART", "#b7c2ce", "#f4f7fb", 650],
+  ["telka", "4KA TV", "#e2b01a", "#fff4c4", 950],
+  ["optika", "OPTIKA", "#3ec6e0", "#d9f7ff", 1350],
+  ["duo", "DUO", "#6ea8ff", "#e7f0ff", 1850],
+  ["fiveg", "5G NA DOMA", "#c86bff", "#f6e5ff", 2450],
+  ["nekonecno", "NEKONEČNO", "#ff3b4e", "#ffe3b0", 3200],
+  ["fttb4", "4-FTTB", "#ff9f1c", "#fff0c8", 4100],
+];
+
+/** 9 tierov: spoločné pre Tier automatu, tiery symbolov aj tiery balíčkov. */
+export const DECK_TIERS: readonly TierDef[] = TIER_ROWS.map(([id, name, color, ink, minPower], index) => ({
+  index,
+  id,
+  name,
+  color,
+  ink,
+  minPower,
+  betLevel: index + 1,
+  bet: BET_LADDER[index]!,
+}));
+export const TIER_COUNT = DECK_TIERS.length;
+
+/* ───────────────────────── Dieliky a token ───────────────────────── */
+
+export type PartId = "cip" | "gastrace" | "paas" | "pokuta" | "zlaty_rj45" | "pervitin";
+export const PART_IDS: readonly PartId[] = ["cip", "gastrace", "paas", "pokuta", "zlaty_rj45", "pervitin"];
+
+export interface PartDef {
+  id: PartId;
+  name: string;
+  src: string;
+  /** Bonusový zdroj (okrem tiketov, ktoré dávajú všetky dieliky). */
+  source: string;
+  sourceNote: string;
+  rarity: "najčastejší" | "častý" | "stredný" | "vzácny" | "najvzácnejší";
+  /** Váha v tiketoch (všetkých 6 padá, len nie rovnako často). */
+  ticketWeight: number;
+}
+
+export const DECK_PARTS: Readonly<Record<PartId, PartDef>> = {
+  cip: { id: "cip", name: "Čip od vchodu", src: "/deck/part-cip.webp", source: "Tikety", sourceNote: "Základ z každého tiketu", rarity: "najčastejší", ticketWeight: 40 },
+  gastrace: { id: "gastrace", name: "Gastráče", src: "/deck/part-gastrace.webp", source: "Tikety / balíčky", sourceNote: "Tikety a balíčky Jebalgin 400", rarity: "častý", ticketWeight: 26 },
+  paas: { id: "paas", name: "PAAS lístok", src: "/deck/part-paas.webp", source: "Kontrola", sourceNote: "Vždy skrytý v 1 lístku v Kontrole", rarity: "stredný", ticketWeight: 15 },
+  pokuta: { id: "pokuta", name: "Blok na pokutu", src: "/deck/part-pokuta.webp", source: "Koleso nešťastia", sourceNote: "1 výsek na Kolese nešťastia", rarity: "stredný", ticketWeight: 11 },
+  zlaty_rj45: { id: "zlaty_rj45", name: "Zlatý RJ45", src: "/deck/part-zlaty-rj45.webp", source: "Z-BOX", sourceNote: "Skrytý v 1 schránke Z-BOXu", rarity: "vzácny", ticketWeight: 5 },
+  pervitin: { id: "pervitin", name: "OTNS Pervitin", src: "/deck/part-pervitin.webp", source: "Zásah", sourceNote: "Bonusová odmena pri Zásahu", rarity: "najvzácnejší", ticketWeight: 3 },
+};
+
+export const TOKEN = { id: "jebalgin", name: "Jebalgin 400", src: "/deck/token-jebalgin.webp" } as const;
+
+/** Dielik z tiketu: všetkých 6, s klesajúcou váhou. */
+export function rollTicketPart(rng: () => number): PartId {
+  const total = PART_IDS.reduce((a, id) => a + DECK_PARTS[id].ticketWeight, 0);
+  let r = Math.min(Math.max(rng(), 0), 0.999999999) * total;
+  for (const id of PART_IDS) {
+    r -= DECK_PARTS[id].ticketWeight;
+    if (r < 0) return id;
+  }
+  return PART_IDS[PART_IDS.length - 1]!;
+}
+
+/* ───────────────────────── Výplatné pásma ───────────────────────── */
+
+export interface PayBand {
+  id: 1 | 2 | 3;
+  name: string;
+  slots: readonly SlotNo[];
+  parts: readonly [PartId, PartId, PartId];
+}
+
+export const PAY_BANDS: readonly PayBand[] = [
+  { id: 1, name: "Nízke sloty", slots: [1, 2, 3], parts: ["cip", "gastrace", "paas"] },
+  { id: 2, name: "Stredné sloty", slots: [4, 5, 6], parts: ["gastrace", "paas", "pokuta"] },
+  { id: 3, name: "Vysoké sloty", slots: [7, 8, 9], parts: ["cip", "zlaty_rj45", "pervitin"] },
+];
+
+export function bandOfSlot(slot: SlotNo): PayBand {
+  return PAY_BANDS.find((b) => b.slots.includes(slot))!;
+}
+
+/* ───────────────────────── Symboly (karty) ───────────────────────── */
+
+export const MAX_LEVEL = 10;
+
+export interface SymbolDef {
+  id: string;
+  slot: SlotNo;
+  payId: PayId;
+  tierIndex: number;
+  name: string;
+  src: string;
+  quip: string;
+  basePower: number;
+  powerStep: number;
+  /** Náhľad násobiča výplaty slotu (Fáza 2). Tier 1 / level 1 = 1,00 = dnešná výplata. */
+  basePayMult: number;
+  payStep: number;
+  /** Voliteľný art pre 3 evolučné štádiá (I: Lv 1–4, II: Lv 5–8, III: Lv 9–10). Bez neho sa použije src. */
+  stageSrcs?: readonly [string, string, string];
+}
+
+export type EvolutionStage = 1 | 2 | 3;
+export const STAGE_NAMES: Readonly<Record<EvolutionStage, string>> = { 1: "Štádium I", 2: "Štádium II", 3: "Štádium III" };
+
+/** 3 evolučné štádiá cez 10 levelov: Lv 1–4 → I, Lv 5–8 → II, Lv 9–10 → III (MAX / PRO). */
+export function evolutionStageForLevel(level: number): EvolutionStage {
+  const l = clampLevel(level);
+  if (l >= 9) return 3;
+  if (l >= 5) return 2;
+  return 1;
+}
+
+/** Art karty pre daný level (stageSrcs, ak existuje, inak základný src). */
+export function symbolArt(def: SymbolDef, level: number): string {
+  return def.stageSrcs?.[evolutionStageForLevel(level) - 1] ?? def.src;
+}
+
+/** Vyšší tier = vyššia základná hodnota a silnejší krok; vyšší slot = väčšie kroky. */
+export function tierStats(slot: SlotNo, tierIndex: number) {
+  const s = SLOT_SCALE[slot];
+  const t = Math.max(0, Math.floor(tierIndex));
+  return {
+    basePower: Math.round(10 * s * (1 + 0.6 * t)),
+    powerStep: Math.max(1, Math.round(2 * s * (1 + 0.5 * t))),
+    basePayMult: round(1 + 0.1 * s * t, 2),
+    payStep: round(0.01 * s * (1 + 0.5 * t), 3),
+  };
+}
+
+function makeSymbol(slot: SlotNo, tierIndex: number, name: string, quip: string): SymbolDef {
+  const payId = SLOT_PAY_IDS[slot - 1]!;
+  return {
+    id: tierIndex === 0 ? payId : payId + "-t" + (tierIndex + 1),
+    slot,
+    payId,
+    tierIndex,
+    name,
+    src: paySymbol(payId).src,
+    quip,
+    ...tierStats(slot, tierIndex),
+  };
+}
+
+/** Tier 2 (SLOBODA): vzorová sada blueprintov, jeden na slot. */
+const SLOBODA_SET: readonly [string, string][] = [
+  ["RJ45 Cat6 nový", "Konečne bez hrdze."],
+  ["Wi-Fi 6 router", "Heslo už nie je na spodku."],
+  ["hAP ax³", "Winbox stále na 8291."],
+  ["Krytina PRO", "Nepadá ani v zime."],
+  ["Set-top box 4K", "Prežil aj štvrtého providera."],
+  ["Kufrík ALU", "Merací kábel, hnev a fixka."],
+  ["OLP-88 Smart", "−24 dBm. Stále zázrak."],
+  ["PDF 8K 6G", "ULTRA MAX PRO MAX. Stále PDF."],
+  ["Dacia Bigster", "Väčšia. Stále bez hanby."],
+];
+
+export const DECK_SYMBOLS: readonly SymbolDef[] = [
+  ...SLOTS.map((slot) => {
+    const p = paySymbol(SLOT_PAY_IDS[slot - 1]!);
+    return makeSymbol(slot, 0, p.name, p.quip);
+  }),
+  ...SLOTS.map((slot) => makeSymbol(slot, 1, SLOBODA_SET[slot - 1]![0], SLOBODA_SET[slot - 1]![1])),
+];
+
+const SYMBOL_BY_ID = new Map(DECK_SYMBOLS.map((s) => [s.id, s]));
+export function symbolDef(id: string): SymbolDef | undefined {
+  return SYMBOL_BY_ID.get(id);
+}
+export function symbolsForSlot(slot: SlotNo): SymbolDef[] {
+  return DECK_SYMBOLS.filter((s) => s.slot === slot).sort((a, b) => a.tierIndex - b.tierIndex);
+}
+/** Najvyšší tier, ktorý má zatiaľ nadefinované karty. */
+export const MAX_SYMBOL_TIER = Math.max(...DECK_SYMBOLS.map((s) => s.tierIndex));
+
+export function symbolPower(def: SymbolDef, level: number): number {
+  const l = clampLevel(level);
+  return def.basePower + def.powerStep * (l - 1);
+}
+export function symbolPayMult(def: SymbolDef, level: number): number {
+  return round(def.basePayMult + def.payStep * (clampLevel(level) - 1), 3);
+}
+function clampLevel(level: number): number {
+  return Math.min(MAX_LEVEL, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)));
+}
+
+/* ───────────────────────── Stav ───────────────────────── */
+
+export type PartBag = Record<PartId, number>;
+
+export interface DeckState {
+  v: 1;
+  tokens: number;
+  parts: PartBag;
+  /** Vlastnené karty → level. */
+  owned: Record<string, { level: number }>;
+  /** equipped[slot - 1] = id karty v slote. Vždy 9/9. */
+  equipped: string[];
+  /** Neodomknuté blueprinty (počet kusov). */
+  blueprints: Record<string, number>;
+}
+
+export const DECK_STORAGE_KEY = "parkizmus.deck.v1";
+
+export function emptyParts(): PartBag {
+  return { cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0 };
+}
+
+/** Štartovací balík Fázy 1, aby sa dal vyskúšať upgrade, blueprint aj balíček. */
+export const STARTER_PARTS: Readonly<PartBag> = { cip: 8, gastrace: 6, paas: 4, pokuta: 3, zlaty_rj45: 2, pervitin: 1 };
+export const STARTER_TOKENS = 3;
+export const STARTER_BLUEPRINTS: Readonly<Record<string, number>> = { "rj45-t2": 1 };
+
+export function starterDeck(): DeckState {
+  const owned: Record<string, { level: number }> = {};
+  for (const id of SLOT_PAY_IDS) owned[id] = { level: 1 };
+  return {
+    v: 1,
+    tokens: STARTER_TOKENS,
+    parts: { ...STARTER_PARTS },
+    owned,
+    equipped: [...SLOT_PAY_IDS],
+    blueprints: { ...STARTER_BLUEPRINTS },
+  };
+}
+
+const count = (n: unknown, max = 1_000_000) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.min(max, Math.max(0, Math.floor(n))) : 0;
+
+/** Poškodené / prázdne / cudzie uloženie → platný stav s 9/9 plnými slotmi. */
+export function sanitizeDeckState(raw: unknown): DeckState {
+  if (!raw || typeof raw !== "object") return starterDeck();
+  const r = raw as Partial<Record<keyof DeckState, unknown>>;
+  if (r.v !== 1) return starterDeck();
+  const parts = emptyParts();
+  const rp = (r.parts && typeof r.parts === "object" ? r.parts : {}) as Record<string, unknown>;
+  for (const id of PART_IDS) parts[id] = count(rp[id]);
+  const owned: Record<string, { level: number }> = {};
+  const ro = (r.owned && typeof r.owned === "object" ? r.owned : {}) as Record<string, unknown>;
+  for (const [id, v] of Object.entries(ro)) {
+    if (!symbolDef(id)) continue;
+    const lvl = v && typeof v === "object" ? (v as { level?: unknown }).level : undefined;
+    owned[id] = { level: clampLevel(typeof lvl === "number" ? lvl : 1) };
+  }
+  for (const id of SLOT_PAY_IDS) if (!owned[id]) owned[id] = { level: 1 };
+  const re = Array.isArray(r.equipped) ? r.equipped : [];
+  const equipped = SLOTS.map((slot, i) => {
+    const id = re[i];
+    const def = typeof id === "string" ? symbolDef(id) : undefined;
+    return def && def.slot === slot && owned[def.id] ? def.id : SLOT_PAY_IDS[i]!;
+  });
+  const blueprints: Record<string, number> = {};
+  const rb = (r.blueprints && typeof r.blueprints === "object" ? r.blueprints : {}) as Record<string, unknown>;
+  for (const [id, n] of Object.entries(rb)) {
+    const c = count(n, 999);
+    if (symbolDef(id) && c > 0) blueprints[id] = c;
+  }
+  return { v: 1, tokens: count(r.tokens), parts, owned, equipped, blueprints };
+}
+
+type KV = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+function storage(s?: KV | null): KV | null {
+  if (s) return s;
+  try {
+    return (globalThis as { localStorage?: KV }).localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+export function loadDeck(s?: KV | null): DeckState {
+  const st = storage(s);
+  if (!st) return starterDeck();
+  try {
+    const txt = st.getItem(DECK_STORAGE_KEY);
+    return txt ? sanitizeDeckState(JSON.parse(txt)) : starterDeck();
+  } catch {
+    return starterDeck();
+  }
+}
+export function saveDeck(state: DeckState, s?: KV | null): void {
+  const st = storage(s);
+  if (!st) return;
+  try {
+    st.setItem(DECK_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    /* plné úložisko: stav ostane v pamäti */
+  }
+}
+
+/* ───────────────────────── Sila a tier ───────────────────────── */
+
+export function equippedDefs(state: DeckState): SymbolDef[] {
+  return state.equipped.map((id, i) => symbolDef(id) ?? symbolDef(SLOT_PAY_IDS[i]!)!);
+}
+export function levelOf(state: DeckState, id: string): number {
+  return state.owned[id]?.level ?? 0;
+}
+
+export function deckPower(state: DeckState): number {
+  return equippedDefs(state).reduce((a, d) => a + symbolPower(d, levelOf(state, d.id) || 1), 0);
+}
+
+export interface DeckTierInfo {
+  power: number;
+  tier: TierDef;
+  next: TierDef | null;
+  /** Prah ďalšieho tieru (null na poslednom). */
+  nextAt: number | null;
+  /** 0..100 v rámci aktuálneho tieru. */
+  fill: number;
+}
+
+export function tierForPower(power: number): TierDef {
+  let t = DECK_TIERS[0]!;
+  for (const d of DECK_TIERS) if (power >= d.minPower) t = d;
+  return t;
+}
+
+export function deckTier(state: DeckState): DeckTierInfo {
+  const power = deckPower(state);
+  const tier = tierForPower(power);
+  const next = DECK_TIERS[tier.index + 1] ?? null;
+  const fill = next ? Math.min(100, Math.max(0, round(((power - tier.minPower) / (next.minPower - tier.minPower)) * 100, 1))) : 100;
+  return { power, tier, next, nextAt: next ? next.minPower : null, fill };
+}
+
+/* ───────────────────────── Upgrade ───────────────────────── */
+
+export interface UpgradeCost {
+  credits: number;
+  parts: PartBag;
+}
+
+/** Cena za level → level+1. Dieliky z pásma slotu: hlavný (level+1), druhý (⌈(level+1)/2⌉), tretí (⌈level/3⌉), × (tier+1). */
+export function upgradeCost(def: SymbolDef, currentLevel: number): UpgradeCost {
+  const level = clampLevel(currentLevel);
+  const tm = 1 + def.tierIndex;
+  const [a, b, c] = bandOfSlot(def.slot).parts;
+  const parts = emptyParts();
+  parts[a] += (level + 1) * tm;
+  parts[b] += Math.ceil((level + 1) / 2) * tm;
+  parts[c] += Math.ceil(level / 3) * tm;
+  const credits = Math.round(40 * SLOT_SCALE[def.slot] * (1 + 0.75 * def.tierIndex) * level ** 1.4);
+  return { credits, parts };
+}
+
+export function hasParts(have: PartBag, need: PartBag): boolean {
+  return PART_IDS.every((id) => have[id] >= need[id]);
+}
+
+export function canUpgradeSymbol(state: DeckState, symbolId: string, credits: number): boolean {
+  const def = symbolDef(symbolId);
+  const lvl = levelOf(state, symbolId);
+  if (!def || lvl < 1 || lvl >= MAX_LEVEL) return false;
+  const cost = upgradeCost(def, lvl);
+  return credits + 1e-9 >= cost.credits && hasParts(state.parts, cost.parts);
+}
+
+export type DeckResult<X = object> = ({ ok: true; state: DeckState; creditCost: number } & X) | { ok: false; reason: string };
+
+export function applyUpgrade(state: DeckState, symbolId: string, credits: number): DeckResult<{ level: number }> {
+  const def = symbolDef(symbolId);
+  if (!def) return { ok: false, reason: "Neznámy symbol" };
+  const lvl = levelOf(state, symbolId);
+  if (lvl < 1) return { ok: false, reason: "Symbol nevlastníš" };
+  if (lvl >= MAX_LEVEL) return { ok: false, reason: "Maximálny level" };
+  const cost = upgradeCost(def, lvl);
+  if (!hasParts(state.parts, cost.parts)) return { ok: false, reason: "Chýbajú dieliky" };
+  if (credits + 1e-9 < cost.credits) return { ok: false, reason: "Málo kreditu" };
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] -= cost.parts[id];
+  return {
+    ok: true,
+    state: { ...state, parts, owned: { ...state.owned, [symbolId]: { level: lvl + 1 } } },
+    creditCost: cost.credits,
+    level: lvl + 1,
+  };
+}
+
+/* ───────────────────────── Blueprinty a výmena ───────────────────────── */
+
+export function unlockCredits(def: SymbolDef): number {
+  return Math.round(250 * SLOT_SCALE[def.slot] * (def.tierIndex + 1));
+}
+
+/** Duplicitný blueprint → dieliky pásma slotu: 3 / 2 / 1 × (tier+1). */
+export function duplicateParts(def: SymbolDef): PartBag {
+  const tm = 1 + def.tierIndex;
+  const [a, b, c] = bandOfSlot(def.slot).parts;
+  const out = emptyParts();
+  out[a] += 3 * tm;
+  out[b] += 2 * tm;
+  out[c] += 1 * tm;
+  return out;
+}
+
+export function applyUnlockBlueprint(
+  state: DeckState,
+  symbolId: string,
+  credits: number,
+): DeckResult<{ converted: PartBag | null }> {
+  const def = symbolDef(symbolId);
+  if (!def) return { ok: false, reason: "Neznámy blueprint" };
+  const have = state.blueprints[symbolId] ?? 0;
+  if (have < 1) return { ok: false, reason: "Blueprint nemáš" };
+  const blueprints = { ...state.blueprints };
+  if (have - 1 > 0) blueprints[symbolId] = have - 1;
+  else delete blueprints[symbolId];
+  if (state.owned[symbolId]) {
+    const converted = duplicateParts(def);
+    const parts = { ...state.parts };
+    for (const id of PART_IDS) parts[id] += converted[id];
+    return { ok: true, state: { ...state, parts, blueprints }, creditCost: 0, converted };
+  }
+  const cost = unlockCredits(def);
+  if (credits + 1e-9 < cost) return { ok: false, reason: "Málo kreditu" };
+  return {
+    ok: true,
+    state: { ...state, blueprints, owned: { ...state.owned, [symbolId]: { level: 1 } } },
+    creditCost: cost,
+    converted: null,
+  };
+}
+
+export function swapSlotSymbol(state: DeckState, slot: SlotNo, symbolId: string): DeckResult {
+  if (!isSlotNo(slot)) return { ok: false, reason: "Neplatný slot" };
+  const def = symbolDef(symbolId);
+  if (!def) return { ok: false, reason: "Neznámy symbol" };
+  if (def.slot !== slot) return { ok: false, reason: "Symbol patrí do slotu " + def.slot };
+  if (!state.owned[symbolId]) return { ok: false, reason: "Symbol nevlastníš" };
+  const equipped = [...state.equipped];
+  equipped[slot - 1] = symbolId;
+  return { ok: true, state: { ...state, equipped }, creditCost: 0 };
+}
+
+/** Červený badge slotu: pripravené upgrady + odomknuteľné blueprinty + silnejšia vlastnená karta na výmenu. */
+export function slotBadgeCount(state: DeckState, slot: SlotNo, credits: number): number {
+  let n = 0;
+  const eq = symbolDef(state.equipped[slot - 1] ?? "") ?? symbolDef(SLOT_PAY_IDS[slot - 1]!)!;
+  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1);
+  for (const def of symbolsForSlot(slot)) {
+    const lvl = levelOf(state, def.id);
+    if (lvl > 0) {
+      if (canUpgradeSymbol(state, def.id, credits)) n += 1;
+      if (def.id !== eq.id && symbolPower(def, lvl) > eqPower) n += 1;
+    } else if ((state.blueprints[def.id] ?? 0) > 0 && credits + 1e-9 >= unlockCredits(def)) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+export function deckBadgeCount(state: DeckState, credits: number): number {
+  return SLOTS.reduce((a, s) => a + slotBadgeCount(state, s, credits), 0);
+}
+
+/* ───────────────────────── Balíčky (Jebalgin 400) ───────────────────────── */
+
+export interface PackDef {
+  id: string;
+  tierIndex: number;
+  name: string;
+  price: number;
+  parts: number;
+  blueprintChance: number;
+}
+
+const PACK_PRICES = [1, 2, 3, 5, 8, 12, 18, 26, 40] as const;
+
+/** 9 balíčkov, jeden na tier. Kúpiť sa dá balíček do svojho Tieru automatu. */
+export const DECK_PACKS: readonly PackDef[] = DECK_TIERS.map((t) => ({
+  id: "pack-" + t.id,
+  tierIndex: t.index,
+  name: "Balíček " + t.name,
+  price: PACK_PRICES[t.index] ?? 40,
+  parts: 4 + 2 * t.index,
+  blueprintChance: round(0.2 + 0.04 * t.index, 2),
+}));
+
+export interface PackLoot {
+  parts: PartBag;
+  blueprint: string | null;
+}
+
+export function openPack(state: DeckState, packId: string, rng: () => number): DeckResult<{ loot: PackLoot }> {
+  const pack = DECK_PACKS.find((p) => p.id === packId);
+  if (!pack) return { ok: false, reason: "Neznámy balíček" };
+  if (pack.tierIndex > deckTier(state).tier.index) return { ok: false, reason: "Balíček je nad tvojím tierom" };
+  if (state.tokens < pack.price) return { ok: false, reason: "Málo Jebalginu 400" };
+  const gained = emptyParts();
+  for (let i = 0; i < pack.parts; i++) gained[rollTicketPart(rng)] += 1;
+  let blueprint: string | null = null;
+  if (rng() < pack.blueprintChance) {
+    const tier = Math.min(pack.tierIndex, MAX_SYMBOL_TIER);
+    const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === Math.max(1, tier));
+    blueprint = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
+  }
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] += gained[id];
+  const blueprints = { ...state.blueprints };
+  if (blueprint) blueprints[blueprint] = (blueprints[blueprint] ?? 0) + 1;
+  return {
+    ok: true,
+    state: { ...state, tokens: state.tokens - pack.price, parts, blueprints },
+    creditCost: 0,
+    loot: { parts: gained, blueprint },
+  };
+}

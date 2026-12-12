@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
-import { Volume2, VolumeX, Info, RefreshCw, Menu, Settings as SettingsIcon, Trophy, BarChart3 } from "lucide-react";
+import { Volume2, VolumeX, Info, RefreshCw, Menu, Settings as SettingsIcon, Trophy, BarChart3, LayoutGrid } from "lucide-react";
+import { CarPlayDeck, useDeckState } from "./CarPlayDeck";
+import { deckBadgeCount } from "@/lib/slot/deck";
 import { START_BALANCE, BETS, PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier } from "@/lib/slot/symbols";
 import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
@@ -210,6 +212,8 @@ function FsChip({ sym, full }: { sym: FsSymId; full?: boolean }) {
 
 export function SlotGame() {
   const g = useSlotGame();
+  const deckState = useDeckState();
+  const deckBadge = deckBadgeCount(deckState, g.balance);
   useEffect(() => {
     registerInstallSw();
   }, []);
@@ -221,6 +225,7 @@ export function SlotGame() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [portOpen, setPortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deckOpen, setDeckOpen] = useState(false);
   const [manFocus, setManFocus] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [boardCard, setBoardCard] = useState<"tabula" | "event">("tabula");
@@ -712,6 +717,16 @@ export function SlotGame() {
             </button>
             <button
               type="button"
+              className="icon-btn is-gear is-deck"
+              onClick={() => setDeckOpen(true)}
+              aria-label={deckBadge > 0 ? "Zostava, pripravené: " + deckBadge : "Zostava"}
+              title="ZOSTAVA"
+            >
+              <LayoutGrid size={15} />
+              {deckBadge > 0 ? <span className="deck-ping" aria-hidden="true">{deckBadge > 9 ? "9+" : deckBadge}</span> : null}
+            </button>
+            <button
+              type="button"
               className="icon-btn"
               onClick={g.toggleMute}
               aria-label={g.muted ? "Zapnúť zvuk" : "Stlmiť"}
@@ -1181,6 +1196,7 @@ export function SlotGame() {
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
+      <CarPlayDeck open={deckOpen} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />
       <MoveTargetLayer busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
