@@ -355,7 +355,7 @@ export function SlotGame() {
       )}
 
       <div className="table">
-        <SpektrumDock hud={g.specHud} flash={g.specFlash} />
+        <SpektrumDock hud={g.specHud} />
         <div className="table-head">
           <div className="head-rank">
             <RankBadge stand={g.rank} perkTitle={g.perk.title} plain onOpen={() => g.setRankOpen(true)} />

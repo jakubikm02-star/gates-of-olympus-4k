@@ -1950,14 +1950,6 @@
   filter: hue-rotate(var(--spec-hue, 0deg)) saturate(1.65) drop-shadow(0 0 6px var(--spec-hex, #fff));
 }
 
-.cell.is-spec.is-white .cell-img {
-  filter: grayscale(1) brightness(1.75) drop-shadow(0 0 8px #fff);
-}
-
-.cell.is-spec.is-black .cell-img {
-  filter: grayscale(1) brightness(0.28) drop-shadow(0 0 8px #000);
-}
-
 .spec-tag {
   position: absolute;
   z-index: 6;
@@ -1977,11 +1969,6 @@
   white-space: nowrap;
   pointer-events: none;
   text-shadow: 0 1px 0 #000;
-}
-
-/* ČIERNA DIERA's own colour is near-black; its tag reads in the hole's violet glow instead. */
-.cell.is-spec.is-black .spec-tag {
-  color: #c99bff;
 }
 
 .spec-dock {
@@ -2063,18 +2050,6 @@
   max-width: none;
 }
 
-.spec-fttb {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #ff8a1e;
-  font-size: 13px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  text-shadow: 0 0 3px #000, 0 1px 0 #000;
-}
-
 .spec-weather,
 .spec-now {
   font-family: var(--font-display);
@@ -2107,43 +2082,6 @@
   font-size: 10px;
   line-height: 1.25;
   text-align: center;
-}
-
-.spec-flash {
-  position: absolute;
-  inset: 0;
-  z-index: 7;
-  pointer-events: none;
-  animation: spec-flash 700ms ease-out forwards;
-}
-
-.spec-flash.is-white {
-  background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 0.55), transparent 62%);
-}
-
-.spec-flash.is-black {
-  background: radial-gradient(circle at 50% 45%, rgb(0 0 0 / 0.72), transparent 68%);
-}
-
-/* FX art v1.1 over the gradient; the gradient alone remains if the file is late or missing. */
-.spec-flash img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: contain;
-  animation: spec-fx 700ms ease-out forwards;
-}
-
-@keyframes spec-fx {
-  from { transform: scale(0.82); }
-  to { transform: scale(1.08); }
-}
-
-@keyframes spec-flash {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }
 
 .stage.is-land .spec-dock,
@@ -2194,25 +2132,9 @@
   filter: hue-rotate(var(--spec-hue, 0deg)) saturate(1.65) drop-shadow(0 0 6px var(--spec-hex, #fff));
 }
 
-.cell.is-mult.is-spec.is-white .cell-img {
-  filter: grayscale(1) brightness(1.75) drop-shadow(0 0 8px #fff);
-}
-
-.cell.is-mult.is-spec.is-black .cell-img {
-  filter: grayscale(1) brightness(0.28) drop-shadow(0 0 8px #000);
-}
-
 /* Colour can art v1.1 replaces the tint. Same .cell-img box, so the cell size is unchanged. */
 .cell.is-mult.is-spec.has-spec-art .cell-img {
   filter: drop-shadow(0 0 6px var(--spec-hex, #fff)) drop-shadow(0 4px 6px rgb(0 0 0 / 0.55));
-}
-
-.cell.is-mult.is-spec.is-white.has-spec-art .cell-img {
-  filter: drop-shadow(0 0 8px #fff);
-}
-
-.cell.is-mult.is-spec.is-black.has-spec-art .cell-img {
-  filter: drop-shadow(0 0 8px #b04dff);
 }
 
 /* PARKVOLT multiplier can. Art is pre-rendered per tier (public/symbols/can-t*.webp);
@@ -11739,8 +11661,7 @@ html:-webkit-full-screen {
   animation: spl-flow 380ms linear infinite, spl-in 320ms ease-out both;
 }
 
-.spec-chem.is-volt .spl-arc,
-.spec-chem.is-void .spl-arc {
+.spec-chem.is-volt .spl-arc {
   stroke-width: 4px;
   animation: spl-flow 160ms linear infinite, spl-jitter 120ms steps(2) infinite;
 }
@@ -11750,7 +11671,7 @@ html:-webkit-full-screen {
 @keyframes spl-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes spl-jitter { 0% { transform: translate(0, 0); } 50% { transform: translate(0.6%, -0.5%); } }
 
-/* ČISTIČ / ŽIVÁ VODA extra fall: a bright scan sweeps the board top to bottom. */
+/* ČISTIČ extra fall: a bright scan sweeps the board top to bottom. */
 .spec-sweep {
   position: absolute;
   left: 0;
@@ -11767,7 +11688,7 @@ html:-webkit-full-screen {
   to { transform: translateY(470%); opacity: 0.2; }
 }
 
-/* Combo banner: metallic outlined Pragmatic-style title, neon for good, crimson for bad, void for the hole. */
+/* Combo banner: metallic outlined Pragmatic-style title, neon for good, crimson for bad. */
 .spec-banner {
   position: absolute;
   left: 50%;
@@ -11803,10 +11724,8 @@ html:-webkit-full-screen {
 .spec-chem.is-good { --spec-banner-glow: rgb(70 255 170 / 0.6); }
 .spec-chem.is-bad { --spec-banner-glow: rgb(255 40 70 / 0.65); --spec-banner-fill: linear-gradient(180deg, #ffe0e4 0%, #ff4a5e 50%, #8a0a1c 100%); }
 .spec-chem.is-volt { --spec-banner-glow: rgb(140 220 255 / 0.8); --spec-banner-fill: linear-gradient(180deg, #ffffff 0%, #7fe3ff 45%, #b06bff 100%); }
-.spec-chem.is-void { --spec-banner-glow: rgb(150 60 255 / 0.8); --spec-banner-fill: linear-gradient(180deg, #e9d6ff 0%, #9b5cff 50%, #2a0b4a 100%); }
 
-.spec-chem.is-volt .spec-banner,
-.spec-chem.is-void .spec-banner {
+.spec-chem.is-volt .spec-banner {
   animation: spec-banner-in 1.4s cubic-bezier(0.2, 1.5, 0.4, 1) both, spec-glitch 140ms steps(2) 3;
 }
 
@@ -12015,8 +11934,7 @@ html:-webkit-full-screen {
 
 /* Combo banner v2: title + plain-Slovak one-liner, held long enough to read (≈ 3,6 s). */
 .spec-banner.has-sub { animation: spec-banner-hold 3.6s cubic-bezier(0.2, 1.2, 0.4, 1) both; max-width: 92%; white-space: normal; }
-.spec-chem.is-volt .spec-banner.has-sub,
-.spec-chem.is-void .spec-banner.has-sub {
+.spec-chem.is-volt .spec-banner.has-sub {
   animation: spec-banner-hold 3.6s cubic-bezier(0.2, 1.2, 0.4, 1) both, spec-glitch 140ms steps(2) 3;
 }
 .spec-banner-sub {
@@ -12041,7 +11959,6 @@ html:-webkit-full-screen {
 }
 @media (prefers-reduced-motion: reduce) {
   .spec-banner.has-sub,
-  .spec-chem.is-volt .spec-banner.has-sub,
-  .spec-chem.is-void .spec-banner.has-sub { animation: spec-banner-fade 3.6s linear both; }
+  .spec-chem.is-volt .spec-banner.has-sub { animation: spec-banner-fade 3.6s linear both; }
   @keyframes spec-banner-fade { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
 }

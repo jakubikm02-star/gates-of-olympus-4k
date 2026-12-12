@@ -13,19 +13,17 @@
  *    that touch the cans, the orb sum, the spin win, extra cascade steps, ZÁSAH heat,
  *    the KONTROLA bar, a carried boost onto the next win or the 1-FTTB pot),
  *  - board chemistry when 2+ coloured cans land together: FÚZIA (same colour),
- *    REAKCIA / SPÄTNÝ ÚDER (two colours), SKRAT (opposites: SKRATOVÝ VÝBUCH or ČIERNA DIERA),
- *    ŽIVÁ VODA (3+ colours),
+ *    REAKCIA / SPÄTNÝ ÚDER (two colours), SKRAT (opposites: SKRATOVÝ VÝBUCH),
  *  - cross-spin chemistry from the 12-spin ring lamps (short cooldown).
  * No colour or combo touches RP. Acceptance: scripts/feature-sim/spektrum-chemia-sim.ts.
  *
  * 1-FTTB stays client-side. Orange EXEKÚCIA parks a share of the spin win on the save
  * (`pending`) until a real 1-FTTB claim.
- * The local ČIERNA DIERA echo (10 spins) is a second ticket roll for 2-FTTB, 3-FTTB and 4-FTTB; 1-FTTB stays normal.
+ * Only colours and their colour combos exist (12. 12. 2026: ČIERNA DIERA and ŽIVÁ VODA were removed).
  */
 
 import { cloneGrid, createRng, evaluate, tumble, withoutScatterPay } from "./engine.ts";
 import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
-import { TICKET_ODDS, TIER_BY_ID, type TierId } from "./jackpot.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
 /** Kill switch. Default on. Off with ?spektrum=0 or localStorage park-flag-spektrum=0. */
@@ -61,14 +59,6 @@ export function spectrumActive(opts: {
 }
 
 
-/** Tiers whose ticket chance ČIERNA DIERA doubles for 10 spins: 2-FTTB, 3-FTTB, 4-FTTB. 1-FTTB (ulica) is not boosted. */
-export const HOLE_ECHO_TIERS: readonly TierId[] = ["okres", "kraj", "stat"];
-
-/** Personal echo paid when the doubled 2/3/4-FTTB chance hits before the server pool can: that tier's seed. */
-export function holeEchoPay(tier: TierId): number {
-  return TIER_BY_ID[tier].seed;
-}
-
 export interface SpectrumTune {
   /** P(good face) for the seven colours. Index matches COLORS. */
   p: readonly number[];
@@ -77,14 +67,6 @@ export interface SpectrumTune {
   calmW: number;
   normalW: number;
   stormW: number;
-  /** P(ŽIVÁ VODA | day's three colours lit inside the window), once per day. */
-  whiteP: number;
-  /** Rolling window, in spins, for the day's three colours (ring ŽIVÁ VODA). */
-  triadSpan?: number;
-  /** Kept for old tune objects. ČIERNA DIERA now comes from SKRAT (see holeP). */
-  holeN?: number;
-  /** P(ČIERNA DIERA | SKRAT) on a normal day. Calm −0,1, storm +0,1. */
-  holeP?: number;
   /** Global strength of every effect (1 = full size). Weather scales it. */
   amp: number;
   /** P(a landed can stays plain). */
@@ -97,10 +79,10 @@ export interface SpectrumTune {
   comboGap?: number;
   /** P(two colours REAGUJÚ well) — else SPÄTNÝ ÚDER. */
   reactP?: number;
+  /** P(opposite colours collide into SKRATOVÝ VÝBUCH). */
+  clashP?: number;
 }
 
-/** Day's three colours each landed inside this many spins: ring ŽIVÁ VODA may open (once a day). */
-export const TRIAD_WINDOW = 28;
 /** Ring lamp length, in spins. */
 export const LIT_SPINS = 12;
 /** Cross-spin combination cooldown (was 20). */
@@ -109,8 +91,8 @@ export const NEUTRAL_P = 0.3;
 export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
 export const WILD_P = 0.1;
 export const REACT_P = 0.22;
-export const HOLE_N = 2;
-export const HOLE_P = 0.78;
+/** P(opposite colours really collide into SKRATOVÝ VÝBUCH). Same as the old non-hole share of SKRAT (1 − 0,78). Otherwise each can keeps its own face. */
+export const CLASH_P = 0.22;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
 export const CARRY_CAP = 50;
 /** SIGNÁL ZÁMOK: longest lock, in spins (the losing streak before decides). */
@@ -136,15 +118,13 @@ export const SPECTRUM_TUNE: SpectrumTune = {
   calmW: 0.4,
   normalW: 0.45,
   stormW: 0.15,
-  whiteP: 1,
-  triadSpan: TRIAD_WINDOW,
-  holeP: HOLE_P,
   amp: 1,
   neutralP: NEUTRAL_P,
   roleW: ROLE_W,
   wildP: WILD_P,
   comboGap: COMBO_GAP,
   reactP: REACT_P,
+  clashP: CLASH_P,
 };
 
 export interface SpectrumColor {
@@ -167,9 +147,6 @@ export const COLORS: readonly SpectrumColor[] = [
   { id: 5, name: "SOLIDARITA", emotion: "súcit", hex: "#6a4dff", hue: 235, opposite: 0 },
   { id: 6, name: "VERNOSŤ", emotion: "láska", hex: "#d24dff", hue: 285, opposite: 1 },
 ];
-
-export const WHITE_ID = 7;
-export const BLACK_ID = 8;
 
 export const ROLE_MOOD = "NÁLADA";
 export const ROLE_SUPPORT = "PODPORA";
@@ -197,8 +174,6 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   4: "ČAKAČKA (ČISTIČ): odpáli 2 najpočetnejšie symboly na ploche, tie sa hneď vyplatia a potom príde skutočný tumble (ostatné symboly spadnú, nové padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
-  7: "ŽIVÁ VODA: 3 farby naraz zdvojnásobia všetky plechovky a pridajú extra pád.",
-  8: "ČIERNA DIERA: skrat opačných farieb zhltne násobiče, dobije bar a na 10 spinov zdvojnásobí šancu na 2-FTTB, 3-FTTB a 4-FTTB (1-FTTB ostáva bez zmeny).",
 };
 
 export interface SpectrumState {
@@ -213,22 +188,11 @@ export interface SpectrumState {
   seen: number[];
   /** Spins left on each of the 7 ring slots. */
   lit: number[];
-  /** Spins since each colour last landed. 999 = not in this day. */
-  ringAge: number[];
   sinceCombo: number;
   badId: number;
   badN: number;
   debt: number;
-  white: number;
-  black: number;
-  /** Ages of recent SKRAT clashes, in spins. */
-  neutrals: number[];
-  /** SKRAT clashes so far today. Older saves omit it: 0. */
-  neutralsDay: number;
-  /** Spins left of the doubled 2-FTTB / 3-FTTB / 4-FTTB chance after ČIERNA DIERA (1-FTTB not boosted). Name kept for old saves. */
-  fttb: number;
   sinceStorm: number;
-  triad: number[];
   /** Eligible spins, so the side seed never repeats after a reload. */
   n: number;
   /** Credits parked for 1-FTTB (orange EXEKÚCIA). Not in the shared pool. */
@@ -262,18 +226,11 @@ export function emptySpectrum(): SpectrumState {
     prevStorms: [],
     seen: [],
     lit: [0, 0, 0, 0, 0, 0, 0],
-    ringAge: [999, 999, 999, 999, 999, 999, 999],
     sinceCombo: COMBO_GAP,
     badId: -1,
     badN: 0,
     debt: 0,
-    white: 0,
-    black: 0,
-    neutrals: [],
-    neutralsDay: 0,
-    fttb: 0,
     sinceStorm: 30,
-    triad: [],
     n: 0,
     pending: 0,
     cashback: 0,
@@ -309,7 +266,12 @@ function idList(raw: unknown, max: number, hi: number): number[] {
   return out;
 }
 
-/** Old saves have no `spectrum` (or no carry / mirror). Anything broken falls back to a fresh day. */
+/**
+ * Old saves have no `spectrum` (or no carry / mirror). Anything broken falls back to a fresh day.
+ * Only the fields of SpectrumState are copied, so the retired ČIERNA DIERA / ŽIVÁ VODA fields of older saves
+ * (white, black, fttb / fttb1 echo counter, triad, ringAge, neutrals, neutralsDay) are dropped. A "seen" tip of
+ * the retired white / black cans (ids 7, 8) is dropped too.
+ */
 export function sanitizeSpectrum(raw: unknown): SpectrumState {
   const e = emptySpectrum();
   if (!raw || typeof raw !== "object") return e;
@@ -321,27 +283,15 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.weather = clampInt(r.weather, 0, 2, 1);
   e.prevMoods = idList(r.prevMoods, 3, 6);
   e.prevStorms = idList(r.prevStorms, 3, 1);
-  e.seen = idList(r.seen, 12, 8);
+  e.seen = Array.isArray(r.seen) ? idList(r.seen.filter((v) => typeof v === "number" && v >= 0 && v <= 6), 12, 6) : [];
   const lit = idList(r.lit, 7, LIT_SPINS);
   for (let i = 0; i < 7; i++) e.lit[i] = lit[i] ?? 0;
-  const ages = Array.isArray(r.ringAge) ? r.ringAge : [];
-  for (let i = 0; i < 7; i++) {
-    const n = ages[i];
-    e.ringAge[i] = typeof n === "number" && n >= 0 && n <= 999 ? Math.floor(n) : 999;
-  }
   // Old saves carry the 20-spin gate: the shorter cooldown simply applies from the next spin.
   e.sinceCombo = clampInt(r.sinceCombo, 0, 10_000, COMBO_GAP);
   e.badId = clampInt(r.badId, -1, 6, -1);
   e.badN = clampInt(r.badN, 0, 8, 0);
   e.debt = clampInt(r.debt, 0, 100, 0);
-  e.white = clampInt(r.white, 0, 1, 0);
-  e.black = clampInt(r.black, 0, 1, 0);
-  e.neutrals = idList(r.neutrals, 8, 50);
-  e.neutralsDay = clampInt(r.neutralsDay, 0, 99, 0);
-  // Older saves store the same 10-spin counter under fttb (it used to double 1-FTTB); fttb1 is read as a fallback.
-  e.fttb = clampInt(r.fttb ?? r.fttb1, 0, 10, 0);
   e.sinceStorm = clampInt(r.sinceStorm, 0, 10_000, 30);
-  e.triad = idList(r.triad, 3, 6);
   e.n = clampInt(r.n, 0, 2_000_000_000, 0);
   const pending = typeof r.pending === "number" ? r.pending : Number(r.pending);
   e.pending = Number.isFinite(pending) ? Math.min(1_000_000, Math.max(0, Math.round(pending * 100) / 100)) : 0;
@@ -506,14 +456,13 @@ export interface SpectrumHooks {
   /** Every can on the board takes this colour (tests, debug). */
   forceColor?: number;
   forceFace?: "good" | "bad";
+  /** Opposite colours: true = SKRATOVÝ VÝBUCH, false = no collision (tests, debug). */
+  forceClash?: boolean;
   /** Kept for old callers: with forceColor every can is coloured anyway. */
   forceColored?: boolean;
-  forceWhite?: boolean;
-  /** SKRAT outcome. */
-  forceHole?: boolean;
 }
 
-export type ComboKind = "fusion" | "reaction" | "backfire" | "clash" | "hole" | "triad";
+export type ComboKind = "fusion" | "reaction" | "backfire" | "clash";
 
 export interface SpectrumCombo {
   kind: ComboKind;
@@ -545,7 +494,7 @@ export interface SpectrumFx {
   touched: boolean;
   label: string;
   tip: string | null;
-  /** 0–6 colour, 7 white, 8 black, null = no tint. Main colour of the spin. */
+  /** 0–6 colour, null = no tint. Main colour of the spin. */
   color: number | null;
   /** Main can, or null when the effect covers the board. */
   uid: number | null;
@@ -562,8 +511,7 @@ export interface SpectrumFx {
   cashback: number;
   /** Share of the win parked for 1-FTTB, in bet-multiples. */
   ulicaX: number;
-  event: "none" | "tint" | "pair" | "cancel" | "white" | "black" | "triad" | "fusion" | "reaction" | "clash" | "carry";
-  fttb: number;
+  event: "none" | "tint" | "pair" | "cancel" | "fusion" | "reaction" | "clash" | "carry";
   /** Every coloured can on the board with its own face. */
   cans: SpectrumCan[];
   combo: SpectrumCombo | null;
@@ -572,7 +520,7 @@ export interface SpectrumFx {
   /** Carried boosts waiting for the next win, after this spin. */
   carry: number;
   mirror: number;
-  /** Real extra tumbles run (ČISTIČ / ŽIVÁ VODA): each blows up the 2 most common pay symbols, pays them and refills. */
+  /** Real extra tumbles run (ČISTIČ): each blows up the 2 most common pay symbols, pays them and refills. */
   extraSteps: number;
   /** The real extra tumble on the board (pop frames for the animation, final board, win it paid). */
   clean: SpectrumClean | null;
@@ -602,7 +550,6 @@ export interface SpectrumHud {
   weatherLabel: string;
   roles: { id: number; name: string; role: string; hex: string }[];
   lit: number[];
-  fttb: number;
   pending: number;
   /** Stored Cashback multiplier (VERNOSŤ), 0 … 2. */
   cashback: number;
@@ -636,7 +583,6 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     cashback: state.cashback,
     ulicaX: 0,
     event: "none",
-    fttb: state.fttb,
     cans: [],
     combo: null,
     carryUsed: 0,
@@ -662,39 +608,14 @@ function tipFor(state: SpectrumState, id: number): string | null {
   return COLOR_TIP[id] ?? null;
 }
 
-function spanOf(tune: SpectrumTune): number {
-  const n = tune.triadSpan ?? TRIAD_WINDOW;
-  if (!Number.isFinite(n)) return TRIAD_WINDOW;
-  return Math.max(0, Math.min(999, Math.floor(n)));
-}
-
 function markRing(state: SpectrumState, color: number): void {
-  if (!state.ringAge) state.ringAge = [999, 999, 999, 999, 999, 999, 999];
-  if (color >= 0 && color <= 6) {
-    state.ringAge[color] = 0;
-    state.lit[color] = LIT_SPINS;
-  }
-}
-
-/** Day's three colours have each landed inside the window. */
-function dayWindowOpen(state: SpectrumState, span: number): boolean {
-  const ages = state.ringAge;
-  if (!ages) return false;
-  for (const id of [state.mood, state.support, state.opponent]) {
-    if (!(ages[id] <= span)) return false;
-  }
-  return true;
+  if (color >= 0 && color <= 6) state.lit[color] = LIT_SPINS;
 }
 
 /** Strength of the day: calm 0,8, normal 1, storm 1,25 (× tune.amp). */
 export function weatherAmp(weather: number, tune: SpectrumTune = SPECTRUM_TUNE): number {
   const amp = tune.amp > 0 ? tune.amp : 1;
   return (weather === 0 ? 0.8 : weather === 2 ? 1.25 : 1) * amp;
-}
-
-function holeChance(weather: number, tune: SpectrumTune): number {
-  const p = tune.holeP ?? HOLE_P;
-  return Math.min(1, Math.max(0, p + (weather === 0 ? -0.1 : weather === 2 ? 0.1 : 0)));
 }
 
 /** Board cell as the settle step needs it (structural: the engine Cell fits). */
@@ -723,7 +644,6 @@ interface Bag {
   cashDelta: number;
   /** ČAKAČKA bad: cashback bar points to drain (0–100 % of the full bar). */
   drain: number;
-  hole: boolean;
   yellowArm: boolean;
   blockBonus: boolean;
   lock: SpectrumLock | null;
@@ -1043,13 +963,10 @@ function tick(state: SpectrumState, amplified: boolean): void {
   state.n += 1;
   for (let i = 0; i < 7; i++) {
     if (state.lit[i] > 0) state.lit[i] -= 1;
-    if (state.ringAge && state.ringAge[i] < 999) state.ringAge[i] += 1;
   }
-  if (state.fttb > 0) state.fttb -= 1;
   if (state.lock) {
     state.lock = state.lock.spins > 1 ? { ...state.lock, spins: state.lock.spins - 1 } : null;
   }
-  state.neutrals = state.neutrals.map((a) => a + 1).filter((a) => a < 50);
   if (amplified) state.sinceStorm = 0;
   else state.sinceStorm += 1;
   state.sinceCombo += 1;
@@ -1065,11 +982,6 @@ function ensureDay(state: SpectrumState, playerId: string, day: string, tune: Sp
   if (state.day) {
     state.prevMoods = [...state.prevMoods, state.mood].slice(-3);
     state.prevStorms = [...state.prevStorms, state.weather === 2 ? 1 : 0].slice(-3);
-    state.white = 0;
-    state.black = 0;
-    state.neutralsDay = 0;
-    state.triad = [];
-    state.ringAge = [999, 999, 999, 999, 999, 999, 999];
   }
   const plan = rollDay(playerId || "hrac", day || "1970-01-01", state.prevMoods, state.prevStorms, tune);
   state.day = day;
@@ -1091,7 +1003,6 @@ function positions(grid: SpectrumInput["grid"], orbs: readonly { uid: number }[]
 
 function finishFx(fx: SpectrumFx, state: SpectrumState): SpectrumFx {
   fx.lock = state.lock;
-  fx.fttb = state.fttb;
   fx.carry = state.carry;
   fx.mirror = state.mirror;
   fx.cashback = state.cashback;
@@ -1178,7 +1089,6 @@ export function applySpectrum(
     cash: 0,
     cashDelta: 0,
     drain: 0,
-    hole: false,
     yellowArm: false,
     blockBonus: false,
     lock: null,
@@ -1201,71 +1111,37 @@ export function applySpectrum(
   for (const c of painted) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
 
   let combo: SpectrumCombo | null = null;
-  let holeFttb = false;
   const allUids = painted.map((c) => c.uid);
   const boardClash = distinct.find((id) => distinct.includes(COLORS[id].opposite));
   const ringClash = ringReady ? distinct.find((id) => COLORS[id].opposite >= 0 && prevLit[COLORS[id].opposite] > 0 && !distinct.includes(COLORS[id].opposite)) : undefined;
-  const litNow = state.lit.filter((n) => n > 0).length;
-  const ringTriad = ringReady && state.white === 0 && (litNow >= 3 || dayWindowOpen(state, spanOf(tune))) && (hooks?.forceWhite || rng() < tune.whiteP);
   const ringAdj = ringReady
     ? distinct.length === 1
       ? neighbors(distinct[0]).find((n) => prevLit[n] > 0)
       : undefined
     : undefined;
 
-  if (painted.length && (boardClash != null || ringClash != null)) {
-    // SKRAT: opposite colours collide. Huge either way.
-    const a = boardClash ?? (ringClash as number);
+  const opposed = painted.length ? (boardClash ?? ringClash) : undefined;
+  const clash = opposed != null && (hooks?.forceClash ?? rng() < Math.min(1, Math.max(0, tune.clashP ?? CLASH_P)));
+  if (clash) {
+    // SKRAT: opposite colours collide into SKRATOVÝ VÝBUCH. Without the collision every can keeps its own face.
+    const a = opposed as number;
     const b = COLORS[a].opposite;
-    const hole = hooks?.forceHole ?? rng() < holeChance(state.weather, tune);
     state.lit[a] = 0;
     state.lit[b] = 0;
-    state.neutrals = [...state.neutrals, 0].slice(-8);
-    state.neutralsDay = (state.neutralsDay ?? 0) + 1;
     const linked = painted.filter((c) => c.color === a || c.color === b).map((c) => c.uid);
-    if (hole) {
-      bag.hole = true;
-      for (const c of painted) {
-        c.val = 0;
-        c.good = false;
-        c.label = "ZHLTNUTÁ";
-      }
-      for (const p of bag.plain) p.val = 0;
-      bag.clearStore = true;
-      state.lock = null;
-      bag.pity += 15;
-      if (state.black === 0) {
-        state.black = 1;
-        holeFttb = true;
-      }
-      combo = { kind: "hole", name: "SKRAT! ČIERNA DIERA", good: false, uids: linked, colors: [a, b], ring: boardClash == null };
-    } else {
-      for (const c of painted) {
-        c.good = true;
-        c.label = "VÝBUCH";
-      }
-      // The explosion also fires the good side of both clashing colours (once each, on the strongest can).
-      for (const id of [a, b]) {
-        const lead = painted.filter((c) => c.color === id).sort((p, q) => q.val - p.val)[0];
-        if (lead) lead.label = applyFace(id, true, lead, bag, amp);
-      }
-      bag.sumMul *= k(2, amp);
-      combo = { kind: "clash", name: `SKRATOVÝ VÝBUCH ×${trim(k(2, amp))}`, good: true, uids: linked, colors: [a, b], ring: boardClash == null };
-    }
-    state.sinceCombo = -1;
-  } else if (painted.length && (distinct.length >= 3 || ringTriad)) {
-    // ŽIVÁ VODA: three colours. Every can doubles, plus an extra fall, no bad faces.
     for (const c of painted) {
-      c.val *= 2;
       c.good = true;
-      c.label = "×2 ŽIVÁ";
+      c.label = "VÝBUCH";
     }
-    for (const p of bag.plain) p.val *= 2;
-    bag.steps += 1;
-    if (distinct.length < 3) state.white = 1;
+    // The explosion also fires the good side of both clashing colours (once each, on the strongest can).
+    for (const id of [a, b]) {
+      const lead = painted.filter((c) => c.color === id).sort((p, q) => q.val - p.val)[0];
+      if (lead) lead.label = applyFace(id, true, lead, bag, amp);
+    }
+    bag.sumMul *= k(2, amp);
+    combo = { kind: "clash", name: `SKRATOVÝ VÝBUCH ×${trim(k(2, amp))}`, good: true, uids: linked, colors: [a, b], ring: boardClash == null };
     state.sinceCombo = -1;
-    combo = { kind: "triad", name: "ŽIVÁ VODA ×2", good: true, uids: allUids, colors: distinct.slice(), ring: distinct.length < 3 };
-  } else if (distinct.length === 2) {
+  } else if (distinct.length === 2 && boardClash == null) {
     // REAKCIA: two non-opposite colours on one board.
     const [x, y] = distinct;
     const good = hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P);
@@ -1325,15 +1201,15 @@ export function applySpectrum(
     }
   }
 
-  // Carried boosts from earlier spins land now (ROZCHOD / ČIERNA DIERA wipe them first).
+  // Carried boosts from earlier spins land now (ROZCHOD wipes the store first).
   const carryUsed = bag.clearStore ? 0 : store;
-  const lockUsed = bag.hole ? 0 : lockIn;
+  const lockUsed = lockIn;
   let sum = carryUsed + lockUsed;
   for (const c of bag.cans) sum += c.val;
   for (const p of bag.plain) sum += p.val;
   sum *= bag.sumMul;
   const seq = input.sequenceX;
-  // ČISTIČ / ŽIVÁ VODA: real extra tumbles on the final board (after a SOLIDARITA morph), paid by what actually falls.
+  // ČISTIČ: real extra tumbles on the final board (after a SOLIDARITA morph), paid by what actually falls.
   let clean: SpectrumClean | null = null;
   if (bag.steps > 0 && input.grid?.length) {
     const m = bag.morph;
@@ -1343,18 +1219,9 @@ export function applySpectrum(
     clean = cleanTumble(g, bag.ctx.rng, bag.steps);
   }
   const seqEff = seq + (clean?.winX ?? 0) + bag.seqAdd;
-  let paid: number;
-  let applied: number;
-  if (bag.hole) {
-    // Multipliers devoured: the tumbles pay raw.
-    applied = 1;
-    paid = seqEff;
-  } else {
-    // Cans never pay below the raw tumble win: a crushed can is 0, the spin still pays ×1.
-    applied = Math.max(1, sum);
-    paid = seqEff * applied;
-  }
-  paid *= bag.winMul;
+  // Cans never pay below the raw tumble win: a crushed can is 0, the spin still pays ×1.
+  const applied = Math.max(1, sum);
+  let paid = seqEff * applied * bag.winMul;
   const ulicaX = paid * bag.take;
   paid -= ulicaX;
   if (!(input.basePaidX >= MAX_WIN_X) && paid >= MAX_WIN_X) paid = MAX_WIN_X - 1e-4;
@@ -1369,15 +1236,8 @@ export function applySpectrum(
   state.mirror = Math.min(CARRY_CAP, Math.round(bag.mirrorOut * 100) / 100);
   settleCashback(state, bag);
   tick(state, amplified);
-  if (holeFttb) state.fttb = 10;
 
-  const main = combo
-    ? combo.kind === "hole"
-      ? BLACK_ID
-      : combo.kind === "triad"
-        ? WHITE_ID
-        : combo.colors[0]
-    : painted[0]?.color ?? null;
+  const main = combo ? combo.colors[0] : painted[0]?.color ?? null;
   fx.paidX = paid;
   fx.appliedSum = applied;
   fx.touched = true;
@@ -1392,7 +1252,7 @@ export function applySpectrum(
   fx.drain = bag.drain;
   fx.extraSteps = clean ? bag.steps : 0;
   fx.clean = clean;
-  fx.explain = combo ? explainCombo(combo, { amp, holeFttb, synergia: combo.name.endsWith("SYNERGIA"), steps: bag.steps }) : "";
+  fx.explain = combo ? explainCombo(combo, { amp, synergia: combo.name.endsWith("SYNERGIA"), steps: bag.steps }) : "";
   fx.pity = bag.pity;
   fx.heat = bag.heat;
   fx.cashbackDelta = bag.cashDelta;
@@ -1400,8 +1260,7 @@ export function applySpectrum(
   fx.color = main;
   fx.uid = combo && combo.uids.length !== 1 ? null : (painted[0]?.uid ?? null);
   if (combo) {
-    fx.event =
-      combo.kind === "hole" ? "black" : combo.kind === "triad" ? "white" : combo.kind === "clash" ? "clash" : combo.kind === "fusion" ? "fusion" : "reaction";
+    fx.event = combo.kind === "clash" ? "clash" : combo.kind === "fusion" ? "fusion" : "reaction";
     fx.label = combo.name;
   } else if (painted.length) {
     fx.event = "tint";
@@ -1421,16 +1280,12 @@ export function applySpectrum(
 /** Plain Slovak, one line, exactly what the combo changed in the maths (mirrors applySpectrum; shown on the banner and in "Dnes v automate"). */
 export function explainCombo(
   combo: SpectrumCombo,
-  o: { amp?: number; holeFttb?: boolean; synergia?: boolean; steps?: number } = {},
+  o: { amp?: number; synergia?: boolean; steps?: number } = {},
 ): string {
   const from = combo.ring ? "Farba z minulých spinov: " : "";
   switch (combo.kind) {
-    case "hole":
-      return `${from}Násobiče zhltnuté, spin platí bez násobiča · uložený prenos a zámok zmazané${o.holeFttb ? " · 2-FTTB, 3-FTTB a 4-FTTB majú 10 spinov dvojnásobnú šancu" : ""}`;
     case "clash":
       return `${from}Protiklady sa zrazili: všetky násobiče ×${trim(k(2, o.amp ?? 1))} · plus dobrá strana oboch farieb`;
-    case "triad":
-      return `${combo.ring ? "Dnešné tri farby sa zišli" : "Tri farby naraz"}: každá plechovka ×2 · plus extra tumble`;
     case "reaction":
       return combo.ring
         ? `Reaguje so svietiacou farbou z minulého spinu: dobrá strana · výhra ×${o.synergia ? "1,15" : "1,3"}`
@@ -1466,7 +1321,7 @@ export interface SpectrumMark {
   cans: Record<number, { color: number; good: boolean | null; label: string }>;
   combo: SpectrumCombo | null;
   tone: SpectrumFx["tone"];
-  /** ČISTIČ / ŽIVÁ VODA extra fall happened: the board shows a sweep. */
+  /** ČISTIČ extra fall happened: the board shows a sweep. */
   sweep: boolean;
   boost: { r: number; c: number }[];
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
@@ -1475,18 +1330,15 @@ export interface SpectrumMark {
   explain: string;
 }
 
-/** What the board draws after the settle step. White and black cover every can. */
+/** What the board draws after the settle step. */
 export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
   const cans: SpectrumMark["cans"] = {};
   for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
   const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus, explain: fx.explain };
-  if (fx.color <= 6) {
-    const c = COLORS[fx.color];
-    return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };
-  }
-  if (fx.color === WHITE_ID) return { uid: null, color: WHITE_ID, label: fx.label, hex: "#f4f8ff", hue: 0, ...base };
-  return { uid: null, color: BLACK_ID, label: fx.label, hex: "#140810", hue: 0, ...base };
+  const c = COLORS[fx.color];
+  if (!c) return null;
+  return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };
 }
 
 export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
@@ -1506,7 +1358,6 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     weatherLabel: WEATHER_NAME[state.weather] ?? WEATHER_NAME[1],
     roles,
     lit: state.lit.slice(),
-    fttb: state.fttb,
     pending: state.pending,
     cashback: state.cashback,
     carry: state.carry ?? 0,
@@ -1517,21 +1368,6 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     bonusBlock: state.bonusBlock === 1,
     comboWait: Math.max(0, Math.min(COMBO_GAP, COMBO_GAP - (state.sinceCombo ?? COMBO_GAP))),
   };
-}
-
-/**
- * Second independent ticket roll while ČIERNA DIERA's 10 spins run. The server still rolls once;
- * this adds one more chance of the same size for 2-FTTB, 3-FTTB and 4-FTTB (one draw, tier picked by its odds),
- * so each of them is 2×. 1-FTTB is never returned: it stays at its normal 1× chance.
- */
-export function rollHoleEcho(rng: () => number): TierId | null {
-  const r = rng();
-  let acc = 0;
-  for (const id of HOLE_ECHO_TIERS) {
-    acc += TICKET_ODDS[id];
-    if (r < acc) return id;
-  }
-  return null;
 }
 
 /** Move parked orange credits out of the save. Caller adds them to the payout. */

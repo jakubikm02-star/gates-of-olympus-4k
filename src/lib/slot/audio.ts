@@ -2099,27 +2099,16 @@ export function playSpekLand(n = 1): void {
   });
 }
 
-/** Combo stinger: zap for a good reaction / fusion, crackle-boom for SKRAT, falling drone for ČIERNA DIERA. */
+/** Combo stinger: zap for a good reaction / fusion, crackle-boom for SKRAT, buzz for a backfire. */
 export function playSpekCombo(kind: string): void {
   withCue("can", () => {
     if (!ctx) return;
     const t = ctx.currentTime;
-    if (kind === "hole") {
-      tone("sawtooth", 220, 0.9, 0.09, 38, t);
-      tone("sine", 70, 1.0, 0.18, 28, t);
-      noise("brown", 0.7, 0.1, 40, 500, t);
-      return;
-    }
     if (kind === "clash") {
       noise("white", 0.18, 0.14, 1800, 9000, t);
       tone("square", 95, 0.45, 0.12, 40, t + 0.04);
       noise("brown", 0.5, 0.14, 40, 700, t + 0.06);
       tone("sawtooth", 1400, 0.25, 0.05, 3200, t + 0.02);
-      return;
-    }
-    if (kind === "triad") {
-      [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, 0.5, 0.06, f * 1.01, t + i * 0.06));
-      noise("white", 0.35, 0.05, 3000, 12000, t);
       return;
     }
     if (kind === "backfire" || kind === "bad") {

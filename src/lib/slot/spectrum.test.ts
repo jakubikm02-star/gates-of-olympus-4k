@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sanitizePlayerSave } from "./player-save.ts";
+import { RANK_PERKS } from "./ranks.ts";
+import { timerChips } from "./spektrum-summary.ts";
 import { readFileSync } from "node:fs";
 import { createRng, evaluate, listOrbs, resolvePaidSpin } from "./engine.ts";
 import { PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
-import { TICKET_ODDS } from "./jackpot.ts";
 import {
   CARRY_CAP,
   COLORS,
@@ -22,9 +23,7 @@ import {
   topPaySymbols,
   emptySpectrum,
   hash32,
-  rollHoleEcho,
-  holeEchoPay,
-  HOLE_ECHO_TIERS,
+  CLASH_P,
   paintCan,
   paintPlan,
   rollDay,
@@ -300,61 +299,48 @@ describe("board chemistry", () => {
     assert.ok(bad.paidX < 100);
   });
 
-  it("SKRAT: opposites on one board — SKRATOVÝ VÝBUCH ×2 or ČIERNA DIERA", () => {
-    const boom = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceHole: false }, flat);
+  it("SKRAT: opposites on one board — SKRATOVÝ VÝBUCH ×2, or no collision (each can keeps its own face)", () => {
+    const boom = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceClash: true }, flat);
     assert.equal(boom.combo?.kind, "clash");
     // Both clashing colours fire their good face (REKLAMÁCIA ×2 on one, SOLIDARITA lift on the other), then ×2.
     assert.ok(boom.paidX > 10 * 10 * 2, `boom ${boom.paidX}`);
     assert.ok(boom.cans.every((c) => c.good === true));
+    // Every clash is the explosion: no black-hole outcome exists any more.
     const s = fresh();
     s.carry = 5;
     s.lock = { val: 4, spins: 3, r: 0, c: 0, color: 3 };
-    const hole = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
-    assert.equal(hole.combo?.kind, "hole");
-    assert.equal(hole.event, "black");
-    close(hole.paidX, 10);
-    assert.equal(hole.pity, 15);
-    assert.equal(s.fttb, 10);
-    assert.equal(s.carry, 0);
-    assert.equal(s.lock, null);
-    // 2–4 FTTB doubling only once a day.
-    s.fttb = 0;
-    applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
-    assert.equal(s.fttb, 0);
+    const none = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceClash: false, forceFace: "bad" }, flat);
+    assert.equal(none.combo, null, "no collision: no combo, nothing devoured");
+    assert.notEqual(none.event, "clash");
+    assert.ok(none.cans.every((c) => c.good === false));
+    assert.ok(none.paidX > 0, "multipliers are not swallowed");
   });
 
-  it("ŽIVÁ VODA: three colours double every can and add an extra fall", () => {
-    const fx = applySpectrum(
-      fresh(),
-      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90 }),
-      scripted([0.5]),
-      ctx,
-      undefined,
-      flat,
-    );
-    assert.equal(fx.combo?.kind, "triad");
-    assert.equal(fx.event, "white");
-    close(fx.paidX, 10 * 18, "no board → no extra tumble, nothing fake");
+  it("three colours: no combo of their own, every can keeps its own face (no ×2, no bonus fall)", () => {
+    const three = (): SpectrumInput =>
+      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90 });
+    const fx = applySpectrum(fresh(), three(), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.equal(fx.combo, null);
+    assert.equal(fx.extraSteps, 0);
+    assert.ok(fx.cans.every((c) => c.label !== "×2 ŽIVÁ"));
     const real = applySpectrum(
       fresh(),
-      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90, grid: board({ "0,0": 1, "0,1": 2, "0,2": 3 }) }),
+      { ...three(), grid: board({ "0,0": 1, "0,1": 2, "0,2": 3 }) },
       scripted([0.5]),
       ctx,
-      undefined,
+      { forceFace: "bad" },
       flat,
     );
-    assert.ok(real.clean);
-    const want = (10 + (real.clean?.winX ?? 0)) * 18;
-    assert.ok(real.paidX > 10 * 18);
-    assert.ok(want >= 5000 ? real.paidX >= 4999 : Math.abs(real.paidX - want) < 1e-6, `${real.paidX} vs ${want}`);
+    assert.equal(real.clean, null, "only ČAKAČKA's own good face runs the clean tumble");
   });
 });
 
 describe("good / bad face odds (original tune)", () => {
-  it("good faces stay at ~25 %, reactions at 22 %, ČIERNA DIERA at 78 %", () => {
+  it("good faces stay at ~25 %, reactions at 22 %, SKRATOVÝ VÝBUCH at 22 % of opposite pairs", () => {
     assert.ok(SPECTRUM_TUNE.p.every((p) => p === 0.25));
     assert.equal(SPECTRUM_TUNE.reactP, 0.22);
-    assert.equal(SPECTRUM_TUNE.holeP, 0.78);
+    assert.equal(SPECTRUM_TUNE.clashP, 0.22);
+    assert.equal(CLASH_P, 0.22);
   });
 });
 
@@ -476,24 +462,15 @@ describe("ČISTIČ: real extra tumble (2 most common symbols, paid out)", () => 
 });
 
 describe("combo explanations (plain Slovak, exact mechanics)", () => {
-  it("ČIERNA DIERA: multipliers devoured, spin pays ×1 raw, stored boosts wiped, 2–4 FTTB 10 spins (once a day)", () => {
-    const s = fresh();
-    s.lock = { val: 4, spins: 3, r: 0, c: 0, color: 3 };
-    const hole = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
-    assert.equal(hole.combo?.kind, "hole");
-    assert.match(hole.explain, /^Násobiče zhltnuté, spin platí bez násobiča/);
-    assert.match(hole.explain, /uložený prenos a zámok zmazané/);
-    assert.match(hole.explain, /2-FTTB, 3-FTTB a 4-FTTB majú 10 spinov dvojnásobnú šancu/);
-    assert.doesNotMatch(hole.explain, /1-FTTB/);
-    assert.equal(s.fttb, 10);
-    close(hole.paidX, 10);
-    const again = applySpectrum(s, two(0, 5), scripted([0.5]), ctx, { forceHole: true }, flat);
-    assert.doesNotMatch(again.explain, /FTTB/, "the 2–4 FTTB bonus is once a day, so it is not promised twice");
-    assert.equal(spectrumMark(hole)?.explain, hole.explain);
+  it("SKRATOVÝ VÝBUCH carries its one-liner into the board mark", () => {
+    const boom = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceClash: true }, flat);
+    assert.equal(boom.combo?.kind, "clash");
+    assert.equal(spectrumMark(boom)?.explain, boom.explain);
+    assert.doesNotMatch(boom.explain, /FTTB|zhltnut/);
   });
 
   it("every combo has a one-liner that matches what applySpectrum did", () => {
-    const clash = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceHole: false }, flat);
+    const clash = applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceClash: true }, flat);
     assert.equal(clash.combo?.kind, "clash");
     assert.match(clash.explain, /Protiklady sa zrazili: všetky násobiče ×2 · plus dobrá strana oboch farieb/);
     const react = applySpectrum(fresh(), two(0, 1), scripted([0.5]), ctx, { forceFace: "good" }, flat);
@@ -502,15 +479,6 @@ describe("combo explanations (plain Slovak, exact mechanics)", () => {
     assert.match(back.explain, /Dve farby sa pohádali: zlá strana oboch farieb/);
     const fus = applySpectrum(fresh(), two(0, 0), scripted([0.5]), ctx, { forceFace: "good" }, flat);
     assert.match(fus.explain, /Rovnaká farba viackrát: jedna dobrá strana pre celú skupinu · skupina ×1,35/);
-    const tri = applySpectrum(
-      fresh(),
-      spin({ orbSum: 9, orbs: [{ uid: 1, mult: 3 }, { uid: 2, mult: 3 }, { uid: 3, mult: 3 }], colors: [0, 1, 4], basePaidX: 90 }),
-      scripted([0.5]),
-      ctx,
-      undefined,
-      flat,
-    );
-    assert.match(tri.explain, /Tri farby naraz: každá plechovka ×2 · plus extra tumble/);
     assert.equal(applySpectrum(fresh(), spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "good" }, flat).explain, "");
     assert.match(explainCombo({ kind: "reaction", name: "REAKCIA · SYNERGIA", good: true, uids: [], colors: [], ring: false }, { synergia: true }), /×1,15/);
   });
@@ -533,12 +501,12 @@ describe("cross-spin chemistry", () => {
     const s = fresh();
     s.lit[5] = 6;
     s.sinceCombo = COMBO_GAP;
-    const fx = applySpectrum(s, spin({ colors: [0] }), scripted([0, 0.9]), ctx, { forceHole: false }, flat);
+    const fx = applySpectrum(s, spin({ colors: [0] }), scripted([0, 0.9]), ctx, { forceClash: true }, flat);
     assert.equal(fx.combo?.kind, "clash");
     assert.equal(fx.combo?.ring, true);
     assert.equal(s.lit[5], 0);
     s.lit[5] = 6;
-    const again = applySpectrum(s, spin({ colors: [0] }), scripted([0, 0.9]), ctx, { forceHole: false }, flat);
+    const again = applySpectrum(s, spin({ colors: [0] }), scripted([0, 0.9]), ctx, { forceClash: true }, flat);
     assert.notEqual(again.combo?.kind, "clash", "cooldown");
   });
 
@@ -588,7 +556,6 @@ describe("classic slot invariance and saves", () => {
     assert.equal(old.cashback, 1);
     assert.equal(sanitizeSpectrum({ carry: 1e9, mirror: "x" }).carry, CARRY_CAP);
     assert.equal(sanitizeSpectrum({ carry: 1e9, mirror: "x" }).mirror, 0);
-    assert.equal(sanitizeSpectrum({ ringAge: [3, 1000, -1] }).ringAge[1], 999);
     assert.equal(old.losing, 0);
     assert.equal(old.lock, null);
     assert.equal(old.yellowArm, 0);
@@ -600,50 +567,177 @@ describe("classic slot invariance and saves", () => {
     assert.ok(bad.yellowArm === 0 || bad.yellowArm === 1);
     assert.equal(bad.bonusBlock, 0);
     const s2 = fresh();
-    s2.neutralsDay = 5;
-    s2.black = 1;
     syncSpectrumDay(s2, "p", "2099-01-02");
-    assert.equal(s2.neutralsDay, 0);
-    assert.equal(s2.black, 0);
+    assert.equal(s2.day, "2099-01-02");
   });
 });
 
-describe("ČIERNA DIERA: 10-spin boost doubles 2-FTTB, 3-FTTB and 4-FTTB, not 1-FTTB", () => {
-  it("the second roll adds exactly one more chance of the same size to 2/3/4-FTTB and never returns 1-FTTB", () => {
-    const N = 2_000_000;
-    const rng = createRng(hash32("hole-echo-test"));
-    const hits: Record<string, number> = { ulica: 0, okres: 0, kraj: 0, stat: 0 };
+describe("only colours remain: ČIERNA DIERA and ŽIVÁ VODA are gone", () => {
+  const LEGACY = {
+    day: "2026-12-12",
+    mood: 2,
+    support: 3,
+    opponent: 4,
+    weather: 1,
+    seen: [3, 7, 8, 1],
+    lit: [3, 0, 0, 0, 0, 0, 0],
+    ringAge: [3, 999, 999, 999, 999, 999, 999],
+    white: 1,
+    black: 1,
+    neutrals: [0, 4],
+    neutralsDay: 3,
+    fttb: 10,
+    fttb1: 6,
+    triad: [1, 2, 3],
+    holeEcho: 7,
+    blackHole: 1,
+    zivaVoda: 1,
+    cistic: 1,
+    pending: 12.5,
+    cashback: 1,
+  };
+
+  it("a legacy save loads clean: retired fields are stripped, real fields survive, no phantom boost", () => {
+    const s = sanitizeSpectrum(LEGACY) as unknown as Record<string, unknown>;
+    assert.deepEqual(Object.keys(s).sort(), Object.keys(emptySpectrum()).sort(), "exactly the current fields, nothing else");
+    for (const k of ["white", "black", "fttb", "fttb1", "triad", "ringAge", "neutrals", "neutralsDay", "holeEcho", "blackHole", "zivaVoda", "cistic"]) {
+      assert.equal(k in s, false, k);
+    }
+    assert.deepEqual(s.seen, [3, 1], "tips of the retired white / black cans are dropped");
+    assert.equal(s.pending, 12.5);
+    assert.equal(s.cashback, 1);
+    assert.equal(s.mood, 2);
+    const hud = spectrumHud(sanitizeSpectrum(LEGACY), true) as unknown as Record<string, unknown>;
+    assert.equal("fttb" in hud, false);
+    assert.deepEqual(timerChips(spectrumHud(sanitizeSpectrum(LEGACY), true)).map((c) => c.key).filter((k) => k === "fttb"), []);
+  });
+
+  it("garbage in the retired fields never throws", () => {
+    for (const bad of [{ fttb: "x", seen: "no" }, { seen: [7, 8, 99, -1, "a"] }, { ringAge: "x", triad: 5, white: {}, black: [] }, null, 5, "x"]) {
+      const s = sanitizeSpectrum(bad);
+      assert.deepEqual(Object.keys(s).sort(), Object.keys(emptySpectrum()).sort());
+      assert.ok(s.seen.every((id) => id >= 0 && id <= 6));
+    }
+  });
+
+  it("a legacy PlayerSave round-trips without the retired fields", () => {
+    const save = sanitizePlayerSave({ balance: 50, rp: 2700, spectrum: LEGACY });
+    const sp = save.spectrum as unknown as Record<string, unknown>;
+    assert.deepEqual(Object.keys(sp).sort(), Object.keys(emptySpectrum()).sort());
+    assert.equal(JSON.stringify(save).includes("holeEcho"), false);
+    assert.equal(JSON.stringify(save).includes("blackHole"), false);
+    assert.equal(JSON.stringify(save).includes("zivaVoda"), false);
+    const again = sanitizePlayerSave(JSON.parse(JSON.stringify(save)));
+    assert.deepEqual(again.spectrum, save.spectrum);
+  });
+
+  it("the module no longer exports the echo roll or the white / black ids", async () => {
+    const mod = (await import("./spectrum.ts")) as Record<string, unknown>;
+    for (const k of ["rollHoleEcho", "holeEchoPay", "HOLE_ECHO_TIERS", "HOLE_P", "HOLE_N", "WHITE_ID", "BLACK_ID", "TRIAD_WINDOW"]) {
+      assert.equal(k in mod, false, k);
+    }
+    assert.equal(Object.keys(SPECTRUM_TUNE).some((k) => /hole|white|triad/i.test(k)), false);
+  });
+
+  it("100 000 real spins: only colour combos, colours 0–6, no hole / triad / white / black, state stays clean", () => {
+    const perk = RANK_PERKS.find((p) => p.id === "nekonecno") ?? RANK_PERKS[0]!;
+    const rng = createRng(4242);
+    const spec = emptySpectrum();
+    const kinds = new Set<string>();
+    const events = new Set<string>();
+    let echoBoost = 0;
+    for (let i = 0; i < 100_000; i++) {
+      const day = new Date(Date.UTC(2026, 11, 1) + Math.floor(i / 1000) * 86_400_000).toISOString().slice(0, 10);
+      const sp = resolvePaidSpin(rng, { ante: false, globalMult: 0, orbBonus: perk.orbBonus });
+      const fx = applySpectrum(
+        spec,
+        {
+          sequenceX: sp.sequenceX,
+          orbSum: sp.orbSum,
+          tumbles: sp.tumbles,
+          orbs: listOrbs(sp.board).map((o) => ({ uid: o.uid, mult: o.mult })),
+          hitMax: sp.hitMax,
+          basePaidX: sp.paidX,
+          grid: sp.board,
+          fsTrigger: sp.triggeredFs,
+        },
+        createRng(hash32(`reg|${i}`)),
+        { day, playerId: "reg" },
+      );
+      if (fx.combo) kinds.add(fx.combo.kind);
+      events.add(fx.event);
+      assert.ok(fx.color == null || (fx.color >= 0 && fx.color <= 6), `colour ${fx.color}`);
+      for (const c of fx.cans) assert.ok(c.color >= 0 && c.color <= 6);
+      assert.ok(!fx.cans.some((c) => c.label === "ZHLTNUTÁ" || c.label === "×2 ŽIVÁ"));
+      assert.ok(!/ČIERN|ŽIV[AÁ] VOD|zhltnut/i.test(fx.label + fx.explain));
+      if ("fttb" in (spec as object) || "holeEcho" in (spec as object)) echoBoost += 1;
+      assert.ok(Number.isFinite(fx.paidX) && fx.paidX >= 0);
+    }
+    assert.equal(echoBoost, 0, "no echo counter ever appears on the state");
+    assert.deepEqual([...kinds].filter((k) => k === "hole" || k === "triad"), []);
+    assert.deepEqual([...events].filter((e) => e === "white" || e === "black" || e === "triad"), []);
+    assert.ok(kinds.has("reaction") && kinds.has("backfire") && kinds.has("clash"), "colour combos still happen: " + [...kinds].join(","));
+    assert.deepEqual(Object.keys(spec).sort(), Object.keys(emptySpectrum()).sort());
+  });
+
+  it("the colours themselves still work: seven cans, each good / bad face, FÚZIA, REAKCIA, SPÄTNÝ ÚDER", () => {
+    assert.equal(COLORS.length, 7);
+    assert.deepEqual(COLORS.map((c) => c.name), ["REKLAMÁCIA", "PRÍPLATOK", "UPOMIENKA", "SIGNÁL", "ČAKAČKA", "SOLIDARITA", "VERNOSŤ"]);
+    for (let id = 0; id < 7; id++) {
+      for (const face of ["good", "bad"] as const) {
+        const { fx } = one(id, face);
+        assert.equal(fx.touched, true, `${id} ${face}`);
+        assert.equal(fx.cans[0]?.good, face === "good");
+      }
+    }
+    assert.equal(applySpectrum(fresh(), two(0, 0), scripted([0.5]), ctx, { forceFace: "good" }, flat).combo?.kind, "fusion");
+    assert.equal(applySpectrum(fresh(), two(0, 1), scripted([0.5]), ctx, { forceFace: "good" }, flat).combo?.kind, "reaction");
+    assert.equal(applySpectrum(fresh(), two(0, 1), scripted([0.5]), ctx, { forceFace: "bad" }, flat).combo?.kind, "backfire");
+    assert.equal(applySpectrum(fresh(), two(0, 5), scripted([0.5]), ctx, { forceClash: true }, flat).combo?.kind, "clash");
+  });
+
+  it("ČAKAČKA (ČISTIČ) good face still runs the real clean tumble", () => {
+    const fx = applySpectrum(
+      fresh(),
+      spin({ colors: [4], grid: board({ "0,0": 7 }) }),
+      scripted([0.5]),
+      ctx,
+      { forceFace: "good" },
+      flat,
+    );
+    assert.ok(fx.clean, "blue good face = ČISTIČ tumble");
+    assert.ok(fx.extraSteps >= 1);
+  });
+
+  it("opposites collide about 22 % of the time (the old non-hole share of SKRAT), never as a hole", () => {
+    let clash = 0;
+    const N = 20_000;
+    const rng = createRng(99);
     for (let i = 0; i < N; i++) {
-      const t = rollHoleEcho(rng);
-      if (t) hits[t]! += 1;
+      const fx = applySpectrum(fresh(), two(0, 5), rng, ctx, undefined, flat);
+      if (fx.combo?.kind === "clash") clash += 1;
+      else assert.equal(fx.combo?.kind === undefined || ["reaction", "backfire", "fusion"].includes(fx.combo.kind), true);
     }
-    assert.equal(hits.ulica, 0, "1-FTTB is not boosted");
-    for (const tier of ["okres", "kraj", "stat"] as const) {
-      const p = hits[tier]! / N;
-      assert.ok(Math.abs(p / TICKET_ODDS[tier] - 1) < 0.12, tier + " extra chance " + p + " vs " + TICKET_ODDS[tier]);
-    }
-    assert.deepEqual([...HOLE_ECHO_TIERS], ["okres", "kraj", "stat"]);
+    assert.ok(Math.abs(clash / N - CLASH_P) < 0.02, String(clash / N));
   });
 
-  it("boundaries: below the 2-FTTB odds → 2-FTTB, then 3-FTTB, then 4-FTTB, above the sum → nothing", () => {
-    const o = TICKET_ODDS.okres, k = TICKET_ODDS.kraj, st = TICKET_ODDS.stat;
-    assert.equal(rollHoleEcho(() => 0), "okres");
-    assert.equal(rollHoleEcho(() => o - 1e-12), "okres");
-    assert.equal(rollHoleEcho(() => o), "kraj");
-    assert.equal(rollHoleEcho(() => o + k), "stat");
-    assert.equal(rollHoleEcho(() => o + k + st), null);
-    assert.equal(rollHoleEcho(() => 0.5), null);
-    assert.equal(holeEchoPay("okres"), 4_000);
-    assert.equal(holeEchoPay("kraj"), 28_000);
-    assert.equal(holeEchoPay("stat"), 120_000);
-  });
-
-  it("old saves keep their running counter (fttb, or fttb1 as a fallback) and broken values fall back to 0", () => {
-    assert.equal(sanitizeSpectrum({ fttb: 7 }).fttb, 7);
-    assert.equal(sanitizeSpectrum({ fttb1: 4 }).fttb, 4);
-    assert.equal(sanitizeSpectrum({ fttb: 3, fttb1: 9 }).fttb, 3);
-    assert.equal(sanitizeSpectrum({ fttb: "x" }).fttb, 0);
-    assert.equal(sanitizeSpectrum({ fttb: 40 }).fttb, 10);
-    assert.equal(sanitizeSpectrum({}).fttb, 0);
+  it("UI sources carry no trace of the retired mechanics", () => {
+    const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    const hook = read("../../hooks/use-slot-game.ts");
+    assert.doesNotMatch(hook, /rollHoleEcho|holeEchoPay|OZVENA|specFlash|setSpecFlash/);
+    const dock = read("../../components/slot/Spektrum.tsx");
+    assert.doesNotMatch(dock, /spec-flash|SPEK_FX|ČIERNA|ŽIVÁ/);
+    const carton = read("../../components/slot/SpektrumCarton.tsx");
+    assert.doesNotMatch(carton, /spec-fttb|hud\.fttb/);
+    const summary = read("./spektrum-summary.ts");
+    assert.doesNotMatch(summary, /2–4 FTTB|ČIERNA|ŽIVÁ VODA|fttb/);
+    const art = read("./spektrum-art.ts");
+    assert.doesNotMatch(art, /ziva-voda|cierna-diera|"white"|"black"/);
+    const css = read("../../styles.css");
+    assert.doesNotMatch(css, /\.spec-flash|\.is-void|\.spec-fttb|\.is-spec\.is-white|\.is-spec\.is-black/);
+    const pay = read("../../components/slot/Paytable.tsx");
+    assert.doesNotMatch(pay, /ČIERNA DIERA|ŽIVÚ VODU|ŽIVÁ VODA/);
+    const audio = read("./audio.ts");
+    assert.doesNotMatch(audio, /kind === "hole"|kind === "triad"/);
   });
 });

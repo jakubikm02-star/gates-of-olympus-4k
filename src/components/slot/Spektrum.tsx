@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { SpectrumHud } from "@/lib/slot/spectrum";
-import { SPEK_FX, spekWarmList } from "@/lib/slot/spektrum-art";
+import { spekWarmList } from "@/lib/slot/spektrum-art";
 import { predecode } from "@/lib/slot/predecode";
 
 /**
@@ -25,22 +25,8 @@ function useWarmSpektrumArt(on: boolean, ids: readonly number[]): void {
   }, [on, key]);
 }
 
-/** Warms the art and draws the ŽIVÁ VODA / ČIERNA DIERA flash. The HUD is SpektrumCarton (under the rank chips). */
-export function SpektrumDock({
-  hud,
-  flash,
-}: {
-  hud: SpectrumHud;
-  flash: "white" | "black" | null;
-}) {
+/** Warms the colour art once the layer is on. The HUD is SpektrumCarton (under the rank chips). */
+export function SpektrumDock({ hud }: { hud: SpectrumHud }) {
   useWarmSpektrumArt(hud.on, hud.roles.map((r) => r.id));
-  return (
-    <>
-      {flash ? (
-        <div className={`spec-flash is-${flash}`} aria-hidden="true">
-          <img src={flash === "white" ? SPEK_FX.white : SPEK_FX.black} alt="" decoding="async" draggable={false} />
-        </div>
-      ) : null}
-    </>
-  );
+  return null;
 }

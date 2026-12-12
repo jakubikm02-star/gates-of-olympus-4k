@@ -20,7 +20,7 @@ import { playZbox, zboxVipOf } from "../../src/lib/slot/zbox.ts";
 import { kolesoVipOf, playKoleso } from "../../src/lib/slot/koleso.ts";
 import { RANK_PERKS, RANKS, bannerFromX, fsSpinsOf, rpFromDead, rpFromSpin } from "../../src/lib/slot/ranks.ts";
 import { SPECTRUM_TUNE, applySpectrum, emptySpectrum, hash32 } from "../../src/lib/slot/spectrum.ts";
-import { TICKET_ODDS, TIER_BY_ID } from "../../src/lib/slot/jackpot.ts";
+import { TICKET_ODDS } from "../../src/lib/slot/jackpot.ts";
 
 const rankId = process.argv[2] ?? "nekonecno";
 const ante = process.argv[3] === "1";
@@ -34,24 +34,19 @@ const rng = createRng(seed * 7919 + 17);
 const stakeX = ante ? perk.anteMul : 1;
 const fsBase = fsSpinsOf(rankId);
 const playerId = "sim-park";
-// SPEK_HOLE_P overrides the ČIERNA DIERA chance for tuning runs. The default is the shipped tune.
+// SPEK_CLASH_P overrides the SKRATOVÝ VÝBUCH chance for tuning runs. The default is the shipped tune.
 // SPEK_P="a,b,c,d,e,f,g" overrides the seven good-face chances.
 const tune = {
   ...SPECTRUM_TUNE,
-  ...(process.env.SPEK_HOLE_P ? { holeP: Number(process.env.SPEK_HOLE_P) } : {}),
+  ...(process.env.SPEK_CLASH_P ? { clashP: Number(process.env.SPEK_CLASH_P) } : {}),
   ...(process.env.SPEK_P ? { p: process.env.SPEK_P.split(",").map(Number) } : {}),
 };
 // 1-FTTB, outside the acceptance RTP. Valued analytically (no draws), so the CRN streams stay paired.
-// echo: the local 2nd roll during ČIERNA DIERA's 10 spins hits 2/3/4-FTTB and pays that tier's seed (personal echo).
 // orange: PRÍPLATOK parks 10 % of the win; it comes back with the next real 1-FTTB only.
 const P_ULICA = TICKET_ODDS.ulica;
-const HOLE_ECHO_EV = (['okres', 'kraj', 'stat'] as const).reduce((a, t) => a + TICKET_ODDS[t] * TIER_BY_ID[t].seed, 0);
-let echoHits = 0;
-let echoCredits = 0;
 let pendingX = 0;
 let parkedX = 0;
 let returnedX = 0;
-let blackDays = 0;
 
 let heat = 0;
 let specHeat = 0;
@@ -65,14 +60,9 @@ let rpB = 0;
 let rpS = 0;
 let capB = 0;
 let capS = 0;
-let white = 0;
-let black = 0;
 let colored = 0;
 let cancel = 0;
 let pair = 0;
-let triad = 0;
-let blackToday = 0;
-let maxBlackDay = 0;
 let dayKey = "";
 const spec = emptySpectrum();
 // CASHBACK BONUS (VERNOSŤ): stored multiplier used by the next paying bar bonus (S side only).
@@ -167,12 +157,7 @@ function rpOf(x: number, applied: number, tumbles: number, streak: number, hitMa
 for (let i = 0; i < n; i++) {
   const day = dayOf(i);
   if (day !== dayKey) {
-    if (dayKey) {
-      maxBlackDay = Math.max(maxBlackDay, blackToday);
-      if (blackToday > 0) blackDays += 1;
-    }
     dayKey = day;
-    blackToday = 0;
   }
   if (!chase && heat >= HEAT_MAX) {
     heat = 0;
@@ -203,10 +188,6 @@ for (let i = 0; i < n; i++) {
   if (active) {
     // Real server 1-FTTB (any paid spin) returns the parked orange credits.
     let back = P_ULICA;
-    if (!chasing && spec.fttb > 0) {
-      echoHits += TICKET_ODDS.okres + TICKET_ODDS.kraj + TICKET_ODDS.stat;
-      echoCredits += HOLE_ECHO_EV;
-    }
     const ret = pendingX * Math.min(1, back);
     returnedX += ret;
     pendingX -= ret;
@@ -234,13 +215,7 @@ for (let i = 0; i < n; i++) {
     }
     spinS = fx.paidX;
     if (fx.paidX >= MAX_WIN_X - 1e-6 && !sp.hitMax) capS += 1;
-    if (fx.event === "white") white += 1;
     if (fx.event === "pair") pair += 1;
-    if (fx.event === "triad") triad += 1;
-    if (fx.event === "black") {
-      black += 1;
-      blackToday += 1;
-    }
     if (fx.event === "cancel") cancel += 1;
     if (fx.touched || fx.event === "cancel" || fx.event === "tint" || fx.color != null) colored += 1;
     specPity += fx.pity;
@@ -345,8 +320,6 @@ for (let i = 0; i < n; i++) {
   }
   push(spinB, spinS);
 }
-maxBlackDay = Math.max(maxBlackDay, blackToday);
-if (blackToday > 0) blackDays += 1;
 if (chase) chaseNet += chaseRun;
 
 const chaseEv = chaseN > 0 ? chaseNet / chaseN : 0;
@@ -397,24 +370,14 @@ const out = {
   sdBaseUp: meanBb > 0 || m2Bb > 0 ? +((sd(m2Sb) - sd(m2Bb)) / Math.max(1e-9, sd(m2Bb))).toFixed(4) : 0,
   capB,
   capS,
-  whitePerWeek: +((white / days) * 7).toFixed(3),
-  blackPerDay: +(black / days).toFixed(4),
-  holeP: tune.holeP ?? null,
+  clashP: tune.clashP ?? null,
   p: tune.p,
-  blackPerWeek: +((black / days) * 7).toFixed(3),
-  blackDayShare: +(blackDays / days).toFixed(4),
-  // 1-FTTB (outside RTP). Credits at bet 1; the echo is a flat 500, so its pp scale with 1/bet.
-  echoPerWeek: +((echoHits / days) * 7).toFixed(4),
-  echoCreditsPerWeek: +((echoCredits / days) * 7).toFixed(3),
-  echoPpBet1: +((echoCredits / stake) * 100).toFixed(4),
   orangeParkedPp: +((parkedX / stake) * 100).toFixed(4),
   orangeReturnedPp: +((returnedX / stake) * 100).toFixed(4),
   orangeStillParkedX: +pendingX.toFixed(3),
-  maxBlackDay,
   colored,
   cancel,
   pair,
-  triad,
   chaseN,
   specChase,
   barN,

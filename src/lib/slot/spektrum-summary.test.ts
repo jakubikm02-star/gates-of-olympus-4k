@@ -31,17 +31,17 @@ describe("Dnes v automate", () => {
     assert.match(c!.text, /Svieti ešte 9 spinov\./);
   });
 
-  it("weather always, 1-FTTB and parked credits only when they exist", () => {
+  it("weather always, parked 1-FTTB credits only when they exist", () => {
     const plain = spektrumSummary(hud());
     assert.deepEqual(plain.lines.map((l) => l.key), ["c5", "c6", "c0", "w"]);
-    const busy = spektrumSummary(hud({ fttb: 6, pending: 12.5, weather: 2 }));
-    assert.deepEqual(busy.lines.map((l) => l.key), ["c5", "c6", "c0", "w", "f", "p"]);
-    assert.match(busy.lines[4]!.text, /ešte 6 spinov/);
+    const busy = spektrumSummary(hud({ pending: 12.5, weather: 2 }));
+    assert.deepEqual(busy.lines.map((l) => l.key), ["c5", "c6", "c0", "w", "p"]);
+    assert.match(busy.lines[4]!.text, /čaká na 1-FTTB/);
     assert.match(busy.lines[3]!.lead, /Búrka/);
   });
 
   it("stays short: one sentence-ish per line", () => {
-    const s = spektrumSummary(hud({ fttb: 1, pending: 3, lit: [12, 12, 12, 12, 12, 12, 12] }));
+    const s = spektrumSummary(hud({ pending: 3, lit: [12, 12, 12, 12, 12, 12, 12] }));
     for (const l of s.lines) assert.ok(`${l.lead} ${l.text}`.length <= 110, l.text);
     assert.ok(s.foot.length <= 110);
   });
@@ -62,23 +62,23 @@ describe("Dnes v automate", () => {
   });
 
   it("every countdown is named: chips say what counts and how many spins; flags have no number", () => {
-    const h = hud({ fttb: 10, sinceCombo: 1, lock: { val: 5, spins: 4, r: 0, c: 0, color: 3 }, mirror: 2, yellowArm: 1, bonusBlock: 1 });
+    const h = hud({ sinceCombo: 1, lock: { val: 5, spins: 4, r: 0, c: 0, color: 3 }, mirror: 2, yellowArm: 1, bonusBlock: 1 });
     const chips = timerChips(h);
-    assert.deepEqual(chips.map((c) => c.key), ["lock", "fttb", "pause", "mirror", "yellow", "block"]);
-    assert.deepEqual(chips.slice(0, 3).map((c) => [c.label, c.spins]), [["Zámok ×5", 4], ["2–4 FTTB ×2 šanca", 10], ["Pauza kombá", 3]]);
+    assert.deepEqual(chips.map((c) => c.key), ["lock", "pause", "mirror", "yellow", "block"]);
+    assert.deepEqual(chips.slice(0, 2).map((c) => [c.label, c.spins]), [["Zámok ×5", 4], ["Pauza kombá", 3]]);
     for (const c of chips) assert.ok(c.label.length > 3 && c.hint.length > 10, c.key);
-    assert.ok(chips.slice(3).every((c) => c.spins === null));
-    assert.match(chips[2]!.hint, /ešte 3 spiny/);
+    assert.ok(chips.slice(2).every((c) => c.spins === null));
+    assert.match(chips[1]!.hint, /ešte 3 spiny/);
     assert.deepEqual(timerChips(hud({ sinceCombo: 50 })), []);
   });
 
   it("the popover explains the pause, the lamp numbers and keeps the last combo", () => {
-    const s = spektrumSummary(hud({ sinceCombo: 2, lit: [3, 0, 0, 0, 0, 0, 0] }), { name: "SKRAT! ČIERNA DIERA", text: "Násobiče zhltnuté, spin platí bez násobiča", good: false });
+    const s = spektrumSummary(hud({ sinceCombo: 2, lit: [3, 0, 0, 0, 0, 0, 0] }), { name: "SKRATOVÝ VÝBUCH ×2", text: "Protiklady sa zrazili: všetky násobiče ×2", good: true });
     const pz = s.lines.find((l) => l.key === "pz");
     assert.ok(pz);
     assert.match(pz!.text, /ešte 2 spiny/);
     assert.match(s.legend, /koľko spinov farba ešte svieti/);
-    assert.equal(s.last?.name, "SKRAT! ČIERNA DIERA");
+    assert.equal(s.last?.name, "SKRATOVÝ VÝBUCH ×2");
     for (const l of s.lines) assert.ok(`${l.lead} ${l.text}`.length <= 110, l.text);
     assert.equal(spektrumSummary(hud()).last, null);
   });
@@ -90,21 +90,16 @@ describe("Dnes v automate", () => {
     assert.match(css, /\.spec-banner\.has-sub \{ animation: spec-banner-hold 3\.6s/);
     assert.match(css, /@keyframes spec-banner-fade/);
     const carton = readFileSync(new URL("../../components/slot/SpektrumCarton.tsx", import.meta.url), "utf8");
-    assert.doesNotMatch(carton, /<b className="spec-fttb">\{hud\.fttb\}/, "no naked 1-FTTB number on the ring");
+    assert.doesNotMatch(carton, /spec-fttb|hud\.fttb/, "no echo glow or number on the ring");
   });
 });
 
-describe("ČIERNA DIERA boost labels say 2–4 FTTB, not 1-FTTB", () => {
-  it("chip and popover name 2-FTTB, 3-FTTB and 4-FTTB", () => {
-    const h = hud({ fttb: 6 });
-    const chip = timerChips(h).find((c) => c.key === "fttb");
-    assert.ok(chip);
-    assert.equal(chip!.label, "2–4 FTTB ×2 šanca");
-    assert.match(chip!.hint, /2-FTTB, 3-FTTB a 4-FTTB/);
-    assert.match(chip!.hint, /1-FTTB ostáva bez zmeny/);
-    const line = spektrumSummary(h).lines.find((l) => l.key === "f");
-    assert.ok(line);
-    assert.equal(line!.lead, "2–4 FTTB");
-    assert.match(line!.text, /2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca ešte 6 spinov/);
+describe("retired ČIERNA DIERA boost leaves no chip or popover line", () => {
+  it("a legacy fttb counter on the state shows nothing", () => {
+    const legacy = { ...emptySpectrum(), mood: 5, support: 6, opponent: 0, fttb: 6 } as unknown as Parameters<typeof spectrumHud>[0];
+    const h = spectrumHud(legacy, true);
+    assert.equal(timerChips(h).some((c) => c.key === "fttb"), false);
+    assert.equal(spektrumSummary(h).lines.some((l) => l.key === "f" || /FTTB ×2|dvojnásobná šanca/.test(l.text)), false);
+    assert.doesNotMatch(spektrumSummary(h).foot, /ŽIVÁ|ČIERN/);
   });
 });

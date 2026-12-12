@@ -9,7 +9,7 @@ import { cashbackLabel } from "@/lib/slot/cashback";
 const VERNOST_ID = 6;
 import "./spektrum-carton.css";
 
-/** The spiked colour ring: base, lit segments (opacity = spins left), centre gem, glow while the ČIERNA DIERA 2–4 FTTB boost runs. */
+/** The spiked colour ring: base, lit segments (opacity = spins left), centre gem, weather icon. */
 function Ring({ hud }: { hud: SpectrumHud }) {
   return (
     <span className="spec-ring spk-ring" aria-hidden="true">
@@ -21,7 +21,6 @@ function Ring({ hud }: { hud: SpectrumHud }) {
         ) : null;
       })}
       <img src={SPEK_RING.center} alt="" decoding="async" loading="lazy" draggable={false} />
-      {hud.fttb > 0 ? <b className="spec-fttb-glow" /> : null}
       <img className="spk-weather" src={SPEK_WEATHER[hud.weather] ?? SPEK_WEATHER[1]} alt="" width={13} height={13} decoding="async" loading="lazy" draggable={false} />
     </span>
   );

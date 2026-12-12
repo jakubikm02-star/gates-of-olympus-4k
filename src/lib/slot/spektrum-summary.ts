@@ -85,7 +85,7 @@ export interface TimerChip {
   label: string;
   /** Spins left; null = a flag without a countdown. */
   spins: number | null;
-  tone: "lock" | "fttb" | "pause" | "flag";
+  tone: "lock" | "pause" | "flag";
   /** Full sentence for the popover / title. */
   hint: string;
 }
@@ -100,15 +100,6 @@ export function timerChips(hud: SpectrumHud): TimerChip[] {
       spins: hud.lock.spins,
       tone: "lock",
       hint: `Zámok plechovky ×${fmtX(hud.lock.val)}: ešte ${spinsSk(hud.lock.spins)} sa pripočíta ku každej výhre.`,
-    });
-  }
-  if (hud.fttb > 0) {
-    out.push({
-      key: "fttb",
-      label: "2–4 FTTB ×2 šanca",
-      spins: hud.fttb,
-      tone: "fttb",
-      hint: `2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca na lístok ešte ${spinsSk(hud.fttb)}. 1-FTTB ostáva bez zmeny.`,
     });
   }
   if (hud.comboWait > 0) {
@@ -149,7 +140,6 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
   }
   const wi = Math.min(2, Math.max(0, hud.weather | 0));
   lines.push({ key: "w", lead: `Počasie ${hud.weatherLabel || "Bežný"}:`, text: `${WEATHER_DOES[wi]}.` });
-  if (hud.fttb > 0) lines.push({ key: "f", lead: "2–4 FTTB", text: `2-FTTB, 3-FTTB a 4-FTTB: dvojnásobná šanca ešte ${spinsSk(hud.fttb)}. 1-FTTB bez zmeny.` });
   if (hud.comboWait > 0) {
     lines.push({ key: "pz", lead: "Pauza kombá", text: `ešte ${spinsSk(hud.comboWait)}: svietiaca farba z minulého spinu zatiaľ nespustí kombo.` });
   }
@@ -166,7 +156,7 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
     title: "DNES V AUTOMATE",
     kicker: "Čo ti automat dnes namiešal",
     lines,
-    foot: "Len v základnej hre. 2 farby = REAKCIA, rovnaké = FÚZIA, opačné = SKRAT, 3 farby = ŽIVÁ VODA.",
+    foot: "Len v základnej hre. 2 farby = REAKCIA, rovnaké = FÚZIA, opačné = občas SKRATOVÝ VÝBUCH.",
     legend: "Číslo „sp“ pod plechovkou = koľko spinov farba ešte svieti. Kým svieti, môže sa spojiť s ďalšou farbou.",
     last,
   };

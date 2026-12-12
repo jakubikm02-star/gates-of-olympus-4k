@@ -121,10 +121,8 @@ const CellView = memo(function CellView({
   const spec = useContext(SpecMarkContext);
   const paint = useContext(SpecPaintContext);
   const own = canSpec(cell, spec, paint);
-  // White / black (ŽIVÁ VODA, ČIERNA DIERA) cover every can on the board.
-  const boardWide = Boolean(spec && cell.kind === "mult" && !cell.gone && spec.color >= 7);
-  const specOn = Boolean(own) || boardWide;
-  const specColor = boardWide && spec ? spec.color : (own?.color ?? -1);
+  const specOn = Boolean(own);
+  const specColor = own?.color ?? -1;
   const specHex = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hex : spec?.hex ?? "#fff";
   const specHue = specColor >= 0 && specColor <= 6 ? COLORS[specColor].hue : 0;
   const specLabel = own && own.good != null ? own.label : "";
@@ -155,8 +153,6 @@ const CellView = memo(function CellView({
         cell.evidence && !cell.gone && !fsCell ? "is-evidence" : "",
         cell.kind === "park" ? `is-park is-ticket-${cell.ticket ?? "stat"}` : "",
         cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
-        specOn && specColor === 7 ? "is-spec is-white" : "",
-        specOn && specColor === 8 ? "is-spec is-black" : "",
         specOn && specColor >= 0 && specColor < 7 ? `is-spec spec-c${specColor}` : "",
         own?.good === true ? "is-spec-good" : "",
         own?.good === false ? "is-spec-bad" : "",
@@ -934,7 +930,7 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
       }
     }
   }
-  const tone = combo ? (combo.kind === "hole" ? "void" : combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
+  const tone = combo ? (combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
   const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0;
   return (
     <div className={`spec-chem is-${tone}`} aria-hidden={!showBanner}>

@@ -45,7 +45,6 @@
   height: 30px;
   margin-bottom: 8px;
 }
-.spk-ring .spec-fttb { font-size: 11px; }
 .spk-ring img.spk-weather {
   inset: auto -3px -6px auto;
   width: 13px;
@@ -282,7 +281,6 @@
 }
 .spk-timer b { color: #ffd88a; font-weight: 900; }
 .spk-timer.is-lock { border-left-color: #3dde6a; }
-.spk-timer.is-fttb { border-left-color: #ff8a1e; }
 .spk-timer.is-pause { border-left-color: #8aa0b3; }
 .spk-timer.is-flag { border-left-color: #d24dff; }
 
@@ -291,4 +289,3 @@
 .spk-last.is-bad { border-left-color: #ff4a5e; }
 .spk-last strong { color: #fff6e8; font-size: 11px; letter-spacing: 0.02em; }
 .spk-last span { font-size: 11px; color: #c9d6e0; line-height: 1.35; }
-.spec-fttb-glow { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 6px 1px #ff8a1e; pointer-events: none; }

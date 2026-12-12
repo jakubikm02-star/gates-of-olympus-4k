@@ -70,13 +70,11 @@ import {
   paintPlan,
   type PaintPlan,
   hash32,
-  rollHoleEcho,
   spectrumEnabled,
   spectrumHud,
   spectrumMark,
   syncSpectrumDay,
   takeUlicaPending,
-  holeEchoPay,
   type SpectrumFx,
   type SpectrumHud,
   type SpectrumMark,
@@ -593,7 +591,6 @@ export function useSlotGame() {
   const [specTip, setSpecTip] = useState<string | null>(null);
   /** Last combo in plain Slovak: stays in the "Dnes v automate" popover after the banner is gone. */
   const [specLast, setSpecLast] = useState<LastCombo | null>(null);
-  const [specFlash, setSpecFlash] = useState<"white" | "black" | null>(null);
   const [specRev, setSpecRev] = useState(0);
   const klientiRef = useRef(0);
   const [klienti, setKlienti] = useState(0);
@@ -2949,7 +2946,6 @@ export function useSlotGame() {
       setStruckUids([]);
       setSpecMark(null);
       setSpecTip(null);
-      setSpecFlash(null);
       let spinPaint: PaintPlan | null = null;
       if (specLive) {
         const pday = braDay(serverNow());
@@ -3031,19 +3027,6 @@ export function useSlotGame() {
       // A ticket that arrives later is not lost; the server keeps it pending and returns it on the next spin.
       const pot = await settleWithin(poolP, Math.max(POOL_WAIT_MIN_MS, dur(STOPS[0]) - (performance.now() - spunAt)));
       const spunTicket = pot?.ticket ?? null;
-      if (specLive && spectrumRef.current.fttb > 0 && !spunTicket) {
-        const echoDay = braDay(serverNow());
-        const echoRng = createRng(hash32(`${playerIdRef.current}|${spectrumRef.current.n}|${echoDay}|echo`));
-        // ČIERNA DIERA: 2× chance for 2-FTTB, 3-FTTB and 4-FTTB only. 1-FTTB stays normal; orange pending waits for a real 1-FTTB.
-        const echoTier = rollHoleEcho(echoRng);
-        if (echoTier) {
-          const pay = +holeEchoPay(echoTier).toFixed(2);
-          balanceRef.current = +(balanceRef.current + pay).toFixed(2);
-          setBalance(balanceRef.current);
-          setTopLine(TIER_BY_ID[echoTier].name + " · OZVENA");
-          setSpecRev((n) => n + 1);
-        }
-      }
 
       const rng = scripted ?? createRng();
       let next = opts?.buy
@@ -3369,7 +3352,6 @@ export function useSlotGame() {
           setSpecTip(tip);
           window.setTimeout(() => setSpecTip((cur) => (cur === tip ? null : cur)), 6000);
         }
-        if (specFx.event === "white" || specFx.event === "black") setSpecFlash(specFx.event);
         setSpecHud(spectrumHud(spectrumRef.current, true));
         setSpecRev(spectrumRef.current.n);
         // Chemistry beat: tags, beams and the combo banner land before the multiplier count.
@@ -3379,7 +3361,7 @@ export function useSlotGame() {
           // A combo banner carries a one-line explanation: keep it up long enough to read.
           await wait(combo ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
         }
-        // ČISTIČ / ŽIVÁ VODA: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
+        // ČISTIČ: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
         // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
         const clean = specFx.clean;
         if (clean) {
@@ -5380,7 +5362,6 @@ export function useSlotGame() {
     specPaint,
     specLock: specHud.on ? specHud.lock : null,
     specTip,
-    specFlash,
     buyX,
     weekDue,
     weekTarget: standing(dropOneDivision(rp)),
