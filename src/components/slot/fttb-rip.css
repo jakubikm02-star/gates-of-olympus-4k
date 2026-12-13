@@ -1,0 +1,224 @@
+/* 1-FTTB rip-and-stuff + ZRKADLO callout. Transform / opacity only; reduced motion = still flash. */
+.fttb-rip-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 490;
+  pointer-events: none;
+}
+
+.fttb-rip-badge {
+  position: fixed;
+  z-index: 491;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  color: #fff6d6;
+  background: linear-gradient(180deg, #ff9d2e, #c4330f);
+  border: 1px solid rgb(255 232 150 / 0.9);
+  box-shadow: 0 0 16px 3px rgb(255 140 30 / 0.85), 0 0 34px 8px rgb(255 70 20 / 0.45);
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.fttb-rip-badge.is-still {
+  animation: fttb-flash 1.1s ease-out both;
+}
+
+.fttb-rip-spark {
+  position: fixed;
+  z-index: 490;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffd34a;
+  box-shadow: 0 0 8px 2px rgb(255 160 30 / 0.9);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+@keyframes fttb-flash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+  20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The win readout while the amount is torn out of it. */
+.win-line.is-ripped,
+.top-ticker.is-ripped {
+  color: #ff7a3a;
+  text-shadow: 0 0 12px rgb(255 90 30 / 0.9);
+}
+
+/* The 1-FTTB pot row of the header. */
+.jp-row.ulica {
+  position: relative;
+}
+
+.jp-row.ulica.has-stash b {
+  color: #ffd98a;
+  text-shadow: 0 0 6px rgb(255 160 40 / 0.55);
+}
+
+.jp-row.ulica.has-stash span::after {
+  content: " ●";
+  color: #ffb347;
+}
+
+.jp-row.ulica.is-stuffed {
+  animation: fttb-stuff 1.05s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  z-index: 3;
+}
+
+.jp-row.ulica.is-stuffed b {
+  color: #fff3b0;
+  text-shadow: 0 0 14px rgb(255 190 40 / 1), 0 0 26px rgb(255 100 20 / 0.7);
+}
+
+.jp-row.ulica.is-flash b {
+  color: #fff3b0;
+  text-shadow: 0 0 12px rgb(255 190 40 / 1);
+  outline: 1px solid rgb(255 200 80 / 0.9);
+  border-radius: 4px;
+}
+
+@keyframes fttb-stuff {
+  0% { transform: scale(1); }
+  14% { transform: scale(1.42) translateX(-3px) rotate(-1.5deg); }
+  28% { transform: scale(1.2) translateX(3px) rotate(1.2deg); }
+  44% { transform: scale(1.34) translateX(-2px); }
+  70% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.jp-delta {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 4;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #2a1400;
+  background: linear-gradient(180deg, #ffe27a, #ffb02e);
+  box-shadow: 0 0 10px 2px rgb(255 170 40 / 0.8);
+  pointer-events: none;
+  animation: fttb-delta 2.3s ease-out both;
+}
+
+@keyframes fttb-delta {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.6); }
+  12% { opacity: 1; transform: translateY(0) scale(1.15); }
+  24% { transform: translateY(2px) scale(1); }
+  80% { opacity: 1; transform: translateY(8px); }
+  100% { opacity: 0; transform: translateY(14px); }
+}
+
+/* Waiting ZRKADLO: a small lit pill by the win readout. */
+.mirror-armed {
+  position: fixed;
+  z-index: 470;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: min(92vw, 260px);
+  padding: 3px 10px 4px;
+  border-radius: 9px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(98 30 150 / 0.96), rgb(34 10 58 / 0.96));
+  border: 1px solid rgb(210 77 255 / 0.95);
+  box-shadow: 0 0 10px rgb(210 77 255 / 0.6);
+  pointer-events: none;
+  animation: mirror-armed 1.8s ease-in-out infinite;
+}
+.mirror-armed.is-below { transform: translate(-50%, 0); }
+.mirror-armed b { display: block; font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 0.05em; }
+.mirror-armed small { display: block; font-size: 0.56rem; opacity: 0.92; }
+@keyframes mirror-armed { 50% { box-shadow: 0 0 16px rgb(210 77 255 / 0.95); } }
+@media (prefers-reduced-motion: reduce) { .mirror-armed { animation: none; } }
+
+/* ZRKADLO callout by the win readout. */
+.mirror-callout {
+  position: fixed;
+  z-index: 480;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  min-width: 170px;
+  max-width: min(92vw, 300px);
+  padding: 6px 12px 7px;
+  border-radius: 10px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(210 77 255 / 0.95), rgb(88 24 140 / 0.96));
+  border: 1px solid rgb(255 255 255 / 0.85);
+  box-shadow: 0 0 18px 3px rgb(210 77 255 / 0.75), inset 0 0 12px rgb(255 255 255 / 0.35);
+  overflow: hidden;
+  pointer-events: none;
+  animation-name: mirror-in;
+  animation-fill-mode: both;
+  animation-timing-function: ease-out;
+}
+
+.mirror-callout.is-below {
+  transform: translate(-50%, 0);
+}
+
+.mirror-callout b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+}
+
+.mirror-callout small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  opacity: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+
+.mirror-callout .mirror-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.7) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: mirror-sheen 1.1s 0.15s ease-out both;
+}
+
+.mirror-callout.is-reduced .mirror-sheen {
+  display: none;
+}
+
+@keyframes mirror-in {
+  0% { opacity: 0; scale: 0.6; }
+  8% { opacity: 1; scale: 1.18; }
+  14% { scale: 1; }
+  86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes mirror-sheen {
+  to { transform: translateX(120%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jp-row.ulica.is-stuffed,
+  .jp-delta,
+  .fttb-rip-badge,
+  .mirror-callout,
+  .mirror-callout .mirror-sheen {
+    animation-name: none;
+  }
+  .jp-delta { opacity: 1; }
+  .mirror-callout { opacity: 1; scale: 1; }
+}

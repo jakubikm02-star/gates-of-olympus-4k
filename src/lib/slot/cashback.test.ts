@@ -53,7 +53,7 @@ describe("cashback store (VERNOSŤ)", () => {
     const fx = face(s, "good");
     assert.equal(s.cashback, 0.5);
     assert.equal(fx.cashbackDelta, 0.5);
-    assert.equal(fx.label, "VERNOSŤ · ZRKADLO");
+    assert.equal(fx.label, "VERNOSŤ · ZRKADLO +1,75×");
     assert.ok(s.mirror > 0, "ZRKADLO stores a carried boost");
     assert.equal(fx.streak, 0, "the good side no longer touches the win streak");
     face(s, "good");

@@ -36,6 +36,7 @@ import { Paytable } from "./Paytable";
 import { PickBonus } from "./PickBonus";
 import { CountUp } from "./CountUp";
 import { TierBar, DeckDropFly, ExekuciaCard } from "./TierHud";
+import { FttbDelta, FttbRipLayer, MirrorArmed, MirrorCallout, useFttbPot } from "./FttbRip";
 import { BootScreen } from "./BootScreen";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { HudMenu } from "./HudMenu";
@@ -225,6 +226,7 @@ export function SlotGame() {
   const boardStageRef = useContainerVars();
   const reelHostRef = useContainerVars();
   const [reducedMotion, setReducedMotion] = useState(false);
+  const fttbPot = useFttbPot(g.specHud.pending, g.fttbRip, reducedMotion);
   const [portOpen, setPortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
@@ -313,6 +315,9 @@ export function SlotGame() {
         </div>
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
+      <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
+      <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} />
+      <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null} />
       <div className="stage-glow" />
       <div className="park-lines" aria-hidden="true" />
       {g.chase ? <PoliceSmog danger={g.chase.tension === "danger"} full={g.chase.strikes >= 2} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
@@ -393,18 +398,23 @@ export function SlotGame() {
               {(["stat", "kraj", "okres", "ulica"] as const).map((id) => {
                 const t = g.pots[id];
                 const def = TIER_BY_ID[id];
+                // 1-FTTB: the pot shows the shared pool plus the player's own parked stash (PRÍPLATOK / ECHO EXEKÚCIA).
+                const stash = id === "ulica" ? fttbPot.stash : 0;
                 return (
                   <div
                     key={id}
-                    className={`jp-row ${id} ${isTierHot(def, t.pool) ? "is-hot" : ""} ${g.jpHit?.id === id ? "is-win" : ""}`}
+                    className={`jp-row ${id} ${isTierHot(def, t.pool) ? "is-hot" : ""} ${g.jpHit?.id === id ? "is-win" : ""}${stash > 0 ? " has-stash" : ""}${id === "ulica" && fttbPot.potClass ? " " + fttbPot.potClass : ""}`}
+                    data-fttb-pot={id === "ulica" ? "" : undefined}
+                    title={stash > 0 ? `V 1-FTTB poti máš odložených ${formatMoney(stash)} z výhier, ktoré ti zobral PRÍPLATOK. Vyplatia sa s 1-FTTB.` : undefined}
                   >
                     <span>{ticketLabel(id)}</span>
                     <b>
                       <CountUp
-                        value={g.jpHit?.id === id && g.jpHit.poolBefore > 0 ? g.jpHit.poolBefore : t.pool}
+                        value={g.jpHit?.id === id && g.jpHit.poolBefore > 0 ? g.jpHit.poolBefore : t.pool + stash}
                         meter
                       />
                     </b>
+                    {id === "ulica" ? <FttbDelta pulse={fttbPot.pulse} /> : null}
                   </div>
                 );
               })}
@@ -717,7 +727,7 @@ export function SlotGame() {
           </div>
 
           <div className="win-stack">
-            <p className={`win-line ${g.displayWin > 0 ? "has-win" : ""}`}>
+            <p className={`win-line ${g.displayWin > 0 ? "has-win" : ""}`} data-win-src="">
               {g.displayWin > 0 ? (
                 <>
                   VÝHRA <CountUp value={g.displayWin} glide={Boolean(g.taxFly)} ms={g.taxFly ? 850 : undefined} />

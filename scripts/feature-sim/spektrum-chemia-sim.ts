@@ -40,6 +40,8 @@ let locks = 0;
 let lockUsed = 0;
 let morphs = 0;
 let drains = 0;
+let echoes = 0;
+let mirrorPaidX = 0;
 for (let i = 0; i < n; i++) {
   const day = new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 1000) * 86_400_000).toISOString().slice(0, 10);
   const sp = resolvePaidSpin(rng, { ante: false, globalMult: 0, orbBonus: perk.orbBonus });
@@ -81,6 +83,8 @@ for (let i = 0; i < n; i++) {
   lockUsed += fx.lockUsed;
   if (fx.morph) morphs += 1;
   if (fx.drain > 0) drains += 1;
+  if (fx.echo) echoes += 1;
+  mirrorPaidX += fx.mirrorX;
   heat += fx.heat;
   pity += fx.pity;
   parked += fx.ulicaX;
@@ -104,6 +108,8 @@ console.log(
     faceBad: faces.bad,
     combosPer100: per100(totalCombos),
     combosPer100By: Object.fromEntries(Object.entries(combos).map(([k, v]) => [k, per100(v)])),
+    echoPer100: per100(echoes),
+    mirrorPaidPp: +((mirrorPaidX / n) * 100).toFixed(3),
     heatPer100: per100(heat),
     pityPer100: per100(pity),
     carryUsedPer100: per100(carryUsed),

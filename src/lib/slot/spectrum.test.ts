@@ -12,6 +12,11 @@ import { PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
 import {
   CARRY_CAP,
   COLORS,
+  ECHO_FRAC,
+  ECHO_NAME,
+  GOOD_P,
+  REACT_P,
+  splitUlica,
   COMBO_GAP,
   LOCK_MAX,
   applySpectrum,
@@ -335,10 +340,12 @@ describe("board chemistry", () => {
   });
 });
 
-describe("good / bad face odds (original tune)", () => {
-  it("good faces stay at ~25 %, reactions at 22 %, SKRATOVÝ VÝBUCH at 22 % of opposite pairs", () => {
-    assert.ok(SPECTRUM_TUNE.p.every((p) => p === 0.25));
-    assert.equal(SPECTRUM_TUNE.reactP, 0.22);
+describe("good / bad face odds (13. 12. 2026: exactly 50 / 50)", () => {
+  it("good faces and reactions are 50 %, SKRATOVÝ VÝBUCH stays at 22 % of opposite pairs", () => {
+    assert.equal(GOOD_P, 0.5);
+    assert.ok(SPECTRUM_TUNE.p.length === 7 && SPECTRUM_TUNE.p.every((p) => p === 0.5));
+    assert.equal(SPECTRUM_TUNE.reactP, 0.5);
+    assert.equal(REACT_P, 0.5);
     assert.equal(SPECTRUM_TUNE.clashP, 0.22);
     assert.equal(CLASH_P, 0.22);
   });
@@ -743,5 +750,359 @@ describe("only colours remain: ČIERNA DIERA and ŽIVÁ VODA are gone", () => {
     assert.doesNotMatch(pay, /ČIERNA DIERA|ŽIVÚ VODU|ŽIVÁ VODA/);
     const audio = read("./audio.ts");
     assert.doesNotMatch(audio, /kind === "hole"|kind === "triad"/);
+  });
+});
+
+/* ------------------------------------------------------------------ 13. 12. 2026: 50 / 50, ECHO, ZRKADLO, 1-FTTB */
+
+const share = (n: number, of: number) => n / of;
+
+describe("exact 50 / 50 good vs bad (no fairness caps, no debt, no bias)", () => {
+  it("every colour rolls ~50 % good over 20 000 single cans each", () => {
+    const rng = createRng(4242);
+    for (let c = 0; c < 7; c++) {
+      let good = 0;
+      const N = 20_000;
+      for (let i = 0; i < N; i++) {
+        const fx = applySpectrum(fresh(), spin({ colors: [c] }), rng, ctx, undefined, flat);
+        if (fx.cans[0]?.good === true) good += 1;
+        else assert.equal(fx.cans[0]?.good, false);
+      }
+      assert.ok(Math.abs(share(good, N) - 0.5) < 0.012, `colour ${c}: ${share(good, N)}`);
+    }
+  });
+
+  it("a streak of bad faces is never repaired: faces on ONE running state stay independent (50 % after 2 bads in a row)", () => {
+    const rng = createRng(77);
+    const s = fresh();
+    let prevBad = 0;
+    let after2Bad = 0;
+    let after2BadGood = 0;
+    for (let i = 0; i < 60_000; i++) {
+      s.sinceCombo = 0;
+      s.lit = [0, 0, 0, 0, 0, 0, 0];
+      s.echo = [0, 0, 0, 0, 0, 0, 0];
+      const fx = applySpectrum(s, spin({ colors: [2] }), rng, ctx, undefined, flat);
+      const good = fx.cans[0]?.good === true;
+      if (prevBad >= 2) {
+        after2Bad += 1;
+        if (good) after2BadGood += 1;
+      }
+      prevBad = good ? 0 : prevBad + 1;
+    }
+    assert.ok(after2Bad > 5000);
+    assert.ok(Math.abs(share(after2BadGood, after2Bad) - 0.5) < 0.02, String(share(after2BadGood, after2Bad)));
+  });
+
+  it("two colours on one board: REAKCIA 50 % / SPÄTNÝ ÚDER 50 %", () => {
+    const rng = createRng(31);
+    let reaction = 0;
+    const N = 20_000;
+    for (let i = 0; i < N; i++) {
+      const fx = applySpectrum(fresh(), two(0, 1), rng, ctx, undefined, flat);
+      if (fx.combo?.kind === "reaction") reaction += 1;
+      else assert.equal(fx.combo?.kind, "backfire");
+    }
+    assert.ok(Math.abs(share(reaction, N) - 0.5) < 0.012, String(share(reaction, N)));
+  });
+});
+
+describe("a lingering negative can never forces the next can negative", () => {
+  const lit = (c: number, echo: boolean): SpectrumState => {
+    const s = fresh();
+    s.sinceCombo = 10;
+    s.lit[c] = 8;
+    if (echo) s.echo[c] = 1;
+    return s;
+  };
+
+  it("with a glowing negative neighbour / same colour / far colour the new can still rolls ~50 % good", () => {
+    for (const [echoColor, canColor] of [[1, 0], [0, 0], [6, 0], [3, 4]] as const) {
+      const rng = createRng(500 + echoColor * 10 + canColor);
+      let good = 0;
+      const N = 20_000;
+      for (let i = 0; i < N; i++) {
+        const fx = applySpectrum(lit(echoColor, true), spin({ colors: [canColor] }), rng, ctx, undefined, flat);
+        if (fx.cans[0]?.good === true) good += 1;
+      }
+      assert.ok(Math.abs(share(good, N) - 0.5) < 0.012, `echo ${echoColor} → can ${canColor}: ${share(good, N)}`);
+    }
+  });
+
+  it("forced good stays good with an echo on the board, a bad roll next to a lit lamp is a plain bad face (no SPÄTNÝ ÚDER)", () => {
+    for (let c = 0; c < 7; c++) {
+      const fx = applySpectrum(lit(c, true), spin({ colors: [(c + 1) % 7] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+      assert.equal(fx.cans[0]?.good, true, `echo ${c} must not flip the new can`);
+    }
+    const bad = applySpectrum(lit(1, false), spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.equal(bad.cans[0]?.good, false);
+    assert.equal(bad.combo, null, "no ring backfire any more");
+  });
+
+  it("only a BAD face leaves an echo; a good face or an expired lamp clears it", () => {
+    const s = fresh();
+    applySpectrum(s, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.equal(s.echo[3], 1);
+    assert.deepEqual(spectrumHud(s, true).echo, [3]);
+    s.sinceCombo = 0;
+    applySpectrum(s, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.equal(s.echo[3], 0, "its own good face replaces the echo");
+    const e = fresh();
+    e.lit[2] = 1;
+    e.echo[2] = 1;
+    applySpectrum(e, spin({ sequenceX: 0, basePaidX: 0, colors: [] , orbs: []}), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(e.echo[2], 0, "the lamp went out: the echo is gone");
+    assert.deepEqual(sanitizeSpectrum({ ...e, echo: [1, 1, 1, 1, 1, 1, 1], lit: [0, 0, 5, 0, 0, 0, 0] }).echo, [0, 0, 1, 0, 0, 0, 0]);
+    assert.deepEqual(sanitizeSpectrum({ echo: "x" }).echo, [0, 0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("weakened carry-over of every negative can (ECHO, 45 % of the direct effect)", () => {
+  const run = (c: number, echoOn: boolean, rngVals: number[], extra: (s: SpectrumState) => void = () => {}) => {
+    const s = fresh();
+    s.sinceCombo = 0;
+    s.lit[c] = 8;
+    if (echoOn) s.echo[c] = 1;
+    extra(s);
+    const fx = applySpectrum(s, spin({ colors: [0] }), scripted(rngVals), ctx, { forceFace: "good" }, flat);
+    return { s, fx };
+  };
+
+  it("ECHO_FRAC is 45 % and every colour has a Slovak description", () => {
+    assert.equal(ECHO_FRAC, 0.45);
+    for (let c = 0; c < 7; c++) assert.ok((ECHO_NAME[c] ?? "").length > 10, String(c));
+  });
+
+  it("0 POKRČENÁ: the strongest can loses 45 % of its value (direct: 0×)", () => {
+    const base = run(0, false, [0.5]).fx;
+    const e = run(0, true, [0.5]).fx;
+    close(base.paidX, 100);
+    close(e.paidX, 100 * (1 - ECHO_FRAC));
+    assert.equal(e.echo?.color, 0);
+  });
+
+  it("1 EXEKÚCIA: 45 % of the win goes to 1-FTTB (direct: 100 %)", () => {
+    const e = run(1, true, [0.5]).fx;
+    close(e.ulicaX, 45);
+    close(e.paidX, 55);
+    close(e.takeShare, 0.45);
+    close(e.ulicaX + e.paidX, 100, "nothing is lost");
+  });
+
+  it("2 HLÁSENIE: win ×k(0,65; 0,45) = ×0,8425 and ZÁSAH +16 (direct: ×0,65, +35)", () => {
+    const e = run(2, true, [0.5]).fx;
+    close(e.paidX, 100 * 0.8425);
+    assert.equal(e.heat, Math.round(35 * 0.45));
+  });
+
+  it("3 TUMBLE: ×k(0,7; 0,45) = ×0,865 per tumble (direct: ×0,7)", () => {
+    const e = run(3, true, [0.5]).fx;
+    close(e.paidX, 100 * 0.865);
+  });
+
+  it("4 CASHBACK BAR: drains 45 % of the strongest can value in % (direct: 100 %)", () => {
+    const e = run(4, true, [0.5]).fx;
+    assert.equal(e.drain, Math.round(10 * 0.45));
+    close(e.paidX, 100, "the bar is the only thing it touches");
+  });
+
+  it("5 BLOK BONUSU: a 45 % chance to block 4KA TV (direct: always)", () => {
+    assert.equal(run(5, true, [0.2]).fx.blockBonus, true);
+    assert.equal(run(5, true, [0.7]).fx.blockBonus, false);
+    let blocked = 0;
+    const rng = createRng(8);
+    for (let i = 0; i < 20_000; i++) {
+      const s = fresh();
+      s.sinceCombo = 0;
+      s.lit[5] = 8;
+      s.echo[5] = 1;
+      if (applySpectrum(s, spin({ colors: [0] }), rng, ctx, { forceFace: "good" }, flat).blockBonus) blocked += 1;
+    }
+    assert.ok(Math.abs(share(blocked, 20_000) - 0.45) < 0.012, String(share(blocked, 20_000)));
+  });
+
+  it("6 ROZCHOD: the stored boost shrinks by 45 % (direct: wiped) and the win ×k(0,8; 0,45) = ×0,91", () => {
+    const store = (s: SpectrumState) => {
+      s.mirror = 10;
+    };
+    const base = run(6, false, [0.9], store).fx;
+    close(base.paidX, 10 * (10 + 10));
+    const e = run(6, true, [0.9], store).fx;
+    close(e.carryUsed, 10 * 0.55);
+    close(e.paidX, 10 * (10 + 5.5) * 0.91);
+  });
+
+  it("the echo is spent once, labelled, explained and never chains", () => {
+    const { s, fx } = run(2, true, [0.5]);
+    assert.equal(s.echo[2], 0);
+    assert.match(fx.label, /ECHO HLÁSENIE 45 %/);
+    assert.match(fx.explain, /Odraz zo svietiacej UPOMIENKA/);
+    assert.match(fx.explain, /45 % sily/);
+    assert.match(fx.explain, /50 \/ 50/);
+    assert.equal(spectrumMark(fx)?.explain, fx.explain);
+    assert.deepEqual(s.echo, [0, 0, 0, 0, 0, 0, 0], "the carried bad face does not make a new echo");
+  });
+
+  it("no can, no echo: a dead spin or a win without a coloured can keeps it waiting", () => {
+    const dead = fresh();
+    dead.lit[2] = 6;
+    dead.echo[2] = 1;
+    const fx = applySpectrum(dead, spin({ sequenceX: 0, basePaidX: 0, colors: [2] }), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(fx.echo, null);
+    assert.equal(dead.echo[2], 1);
+    const plain = fresh();
+    plain.sinceCombo = 0;
+    plain.lit[2] = 6;
+    plain.echo[2] = 1;
+    const p = applySpectrum(plain, spin({ colors: [null as unknown as number] }), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(p.echo, null);
+    assert.equal(plain.echo[2], 1);
+  });
+
+  it("with several lit negatives the most recently lit one is carried, one per spin", () => {
+    const s = fresh();
+    s.sinceCombo = 0;
+    s.lit[2] = 3;
+    s.lit[3] = 9;
+    s.echo[2] = 1;
+    s.echo[3] = 1;
+    const fx = applySpectrum(s, spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    assert.equal(fx.echo?.color, 3);
+    assert.equal(s.echo[3], 0);
+    assert.equal(s.echo[2], 1);
+  });
+});
+
+describe("1-FTTB pot: the ripped win is added to the cent", () => {
+  it("PRÍPLATOK bad parks the whole win: parked = win, paid cash 0", () => {
+    const { fx } = one(1, "bad");
+    const bet = 1.35;
+    const sp = splitUlica(fx.paidX, fx.ulicaX, bet);
+    close(fx.ulicaX, 50);
+    assert.equal(sp.parked, +(50 * bet).toFixed(2));
+    assert.equal(sp.cash, 0);
+    assert.equal(sp.gross, sp.parked);
+  });
+
+  it("parked + paid cash = the whole spin win to the cent for 20 000 random splits", () => {
+    const rng = createRng(2026);
+    const bets = [0.1, 0.2, 0.3, 0.5, 1, 1.35, 2.5, 7, 40, 200, 1000];
+    for (let i = 0; i < 20_000; i++) {
+      const paidX = rng() * 300;
+      const ulicaX = rng() < 0.2 ? 0 : rng() * 300;
+      const bet = bets[Math.floor(rng() * bets.length)];
+      const sp = splitUlica(paidX, ulicaX, bet);
+      assert.equal(Math.round((sp.parked + sp.cash) * 100), Math.round(sp.gross * 100), `${paidX} ${ulicaX} ${bet}`);
+      assert.equal(sp.parked, +(ulicaX * bet).toFixed(2));
+      assert.ok(sp.cash >= 0);
+    }
+  });
+
+  it("the ECHO of EXEKÚCIA splits a real spin 45 / 55 and the pot gets exactly the 45 %", () => {
+    const s = fresh();
+    s.sinceCombo = 0;
+    s.lit[1] = 8;
+    s.echo[1] = 1;
+    const fx = applySpectrum(s, spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    const bet = 0.7;
+    const sp = splitUlica(fx.paidX, fx.ulicaX, bet);
+    assert.equal(sp.parked, +(45 * bet).toFixed(2));
+    assert.equal(sp.cash, +(55 * bet).toFixed(2));
+    assert.equal(sp.gross, +(100 * bet).toFixed(2));
+  });
+
+  it("UI: the pot, the rip layer and the hook are wired to the exact amount", () => {
+    const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    const hook = read("../../hooks/use-slot-game.ts");
+    assert.match(hook, /splitUlica\(specFx\.paidX, specFx\.ulicaX, currentBet\)/);
+    assert.match(hook, /pending \+ ripSplit\.parked/);
+    assert.match(hook, /ripSplit && paidX === specFx\?\.paidX \? ripSplit\.cash/);
+    const game = read("../../components/slot/SlotGame.tsx");
+    assert.match(game, /data-fttb-pot/);
+    assert.match(game, /data-win-src/);
+    assert.match(game, /t\.pool \+ stash/);
+    const rip = read("../../components/slot/FttbRip.tsx");
+    assert.match(rip, /getBoundingClientRect/);
+    assert.match(rip, /\[data-fttb-pot\]/);
+    assert.match(rip, /prefers|reduced/);
+    const css = read("../../components/slot/fttb-rip.css");
+    assert.match(css, /prefers-reduced-motion/);
+  });
+});
+
+describe("ZRKADLO (VERNOSŤ good): stored mirror pays on the next win, visibly", () => {
+  it("good face stores 35 % of the can and +0,5× Cashback; the can tag says how much", () => {
+    const s = fresh();
+    const fx = applySpectrum(s, spin({ colors: [6] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    close(s.mirror, 5 * 0.35);
+    assert.equal(fx.cans[0]?.label, "ZRKADLO +1,75×");
+    assert.equal(spectrumHud(s, true).mirror, 1.75);
+  });
+
+  it("the next win with NO coloured can still pays it, says so and is not silent (it used to vanish without a banner)", () => {
+    const s = fresh();
+    s.sinceCombo = 0;
+    s.mirror = 1.75;
+    const fx = applySpectrum(s, spin({ colors: [null as unknown as number] }), scripted([0.5]), ctx, undefined, flat);
+    close(fx.mirrorUsed, 1.75);
+    close(fx.paidX, 10 * (5 + 1.75));
+    close(fx.mirrorX, 10 * 1.75, "exactly the mirror multiples × the spin win");
+    assert.equal(s.mirror, 0, "consumed once");
+    assert.equal(fx.color, 6, "the mirror colour tints the banner");
+    assert.match(fx.label, /^ZRKADLO \+1,75×/);
+    assert.match(fx.explain, /ZRKADLO z minulej výhry: k súčtu plechoviek sa pripočítalo \+1,75×/);
+    const mark = spectrumMark(fx);
+    assert.ok(mark, "a banner exists");
+    assert.equal(mark?.explain, fx.explain);
+  });
+
+  it("with a coloured can on the board the mirror adds on top and the label names it", () => {
+    const s = fresh();
+    s.sinceCombo = 0;
+    s.mirror = 3.5;
+    const fx = applySpectrum(s, spin({ colors: [0] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
+    // can ×2 → 10, mirror +3,5: sum 13,5 × seq 10
+    close(fx.paidX, 10 * 13.5);
+    close(fx.mirrorX, 10 * 3.5);
+    assert.match(fx.label, /ZRKADLO \+3,5×$/);
+  });
+
+  it("a spin without a win keeps the mirror waiting; ROZCHOD wipes it without paying", () => {
+    const s = fresh();
+    s.mirror = 2;
+    applySpectrum(s, spin({ sequenceX: 0, basePaidX: 0, colors: [4] }), scripted([0.5]), ctx, undefined, flat);
+    assert.equal(s.mirror, 2);
+    const w = fresh();
+    w.sinceCombo = 0;
+    w.mirror = 2;
+    const fx = applySpectrum(w, spin({ colors: [6] }), scripted([0.5]), ctx, { forceFace: "bad" }, flat);
+    assert.equal(fx.mirrorUsed, 0);
+    assert.equal(fx.mirrorX, 0);
+    assert.equal(w.mirror, 0);
+  });
+
+  it("the waiting chip and the popover explain it in plain Slovak", () => {
+    const h = spectrumHud(Object.assign(fresh(), { mirror: 3.5 }), true);
+    const chip = timerChips(h).find((c) => c.key === "mirror");
+    assert.ok(chip);
+    assert.match(chip.label, /^ZRKADLO \+3,5× čaká/);
+    assert.match(chip.sub ?? "", /na ďalšiu výhru pridá \+3,5× k súčtu/);
+    assert.match(chip.hint, /23,5× namiesto 20×/);
+    assert.match(chip.hint, /35 % z plechovky VERNOSŤ/);
+  });
+
+  it("UI: the win callout, the Paytable and the hook are wired", () => {
+    const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    assert.match(read("../../hooks/use-slot-game.ts"), /specFx\.mirrorX > 0/);
+    assert.match(read("../../components/slot/SlotGame.tsx"), /<MirrorCallout fx=\{g\.mirrorFx\}/);
+    const rip = read("../../components/slot/FttbRip.tsx");
+    assert.match(rip, /ZRKADLO \+\{formatMoney\(fx\.amount\)\}/);
+    assert.match(rip, /export function MirrorArmed/);
+    assert.match(read("../../components/slot/SlotGame.tsx"), /<MirrorArmed mirror=/);
+    const pay = read("../../components/slot/Paytable.tsx");
+    assert.match(pay, /ZRKADLO \(dobrá VERNOSŤ\) odloží 35 %/);
+    assert.match(pay, /50 \/ 50/);
+    assert.match(pay, /ECHO_NAME/);
+    assert.doesNotMatch(pay, /SPÄTNÝ ÚDER[^.]*zlú stranu ďalšej/);
   });
 });

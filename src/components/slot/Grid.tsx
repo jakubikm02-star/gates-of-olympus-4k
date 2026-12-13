@@ -931,7 +931,7 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
     }
   }
   const tone = combo ? (combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
-  const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0;
+  const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0 || Boolean(mark.explain);
   return (
     <div className={`spec-chem is-${tone}`} aria-hidden={!showBanner}>
       {pts.length > 1 ? (

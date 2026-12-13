@@ -141,9 +141,10 @@ export function SpektrumCarton({
       {chips.length ? (
         <span className="spk-timers" role="list" aria-label="Aktívne odpočty a čakajúce efekty">
           {chips.map((c) => (
-            <button key={c.key} type="button" role="listitem" className={`spk-timer is-${c.tone}`} title={c.hint} onClick={() => setOpen(true)}>
+            <button key={c.key} type="button" role="listitem" className={`spk-timer is-${c.tone} k-${c.key}`} title={c.hint} onClick={() => setOpen(true)}>
               <span>{c.label}</span>
               {c.spins != null ? <b>ešte {c.spins} sp</b> : null}
+              {c.sub ? <small className="spk-timer-sub">{c.sub}</small> : null}
             </button>
           ))}
         </span>

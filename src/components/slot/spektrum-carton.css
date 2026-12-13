@@ -283,6 +283,19 @@
 .spk-timer.is-lock { border-left-color: #3dde6a; }
 .spk-timer.is-pause { border-left-color: #8aa0b3; }
 .spk-timer.is-flag { border-left-color: #d24dff; }
+/* ZRKADLO waits for the next win: a clearly lit chip with its plain-Slovak sub-line. */
+.spk-timer.k-mirror {
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 190px;
+  border-color: rgb(210 77 255 / 0.9);
+  background: linear-gradient(180deg, rgb(70 20 110 / 0.96), rgb(24 8 40 / 0.96));
+  box-shadow: 0 0 10px rgb(210 77 255 / 0.55);
+  animation: spk-mirror-pulse 1.8s ease-in-out infinite;
+}
+.spk-timer .spk-timer-sub { flex-basis: 100%; font-size: 8px; font-weight: 600; color: #eed2ff; letter-spacing: 0.01em; }
+@keyframes spk-mirror-pulse { 50% { box-shadow: 0 0 16px rgb(210 77 255 / 0.95); } }
+@media (prefers-reduced-motion: reduce) { .spk-timer.k-mirror { animation: none; } }
 
 .spk-last { margin: 8px 0 0; padding: 6px 8px; border-radius: 7px; background: rgb(255 255 255 / 0.05); border-left: 3px solid #9b5cff; display: grid; gap: 2px; }
 .spk-last.is-good { border-left-color: #3dde6a; }

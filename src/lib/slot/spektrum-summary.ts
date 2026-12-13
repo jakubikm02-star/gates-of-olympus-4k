@@ -2,7 +2,7 @@
  * "Dnes v automate": the short plain-language popover behind the Spektrum carton.
  * Pure: reads only the HUD snapshot (real game state), never changes it. One line per effect.
  */
-import { COLORS, ROLE_MOOD, ROLE_OPPONENT, ROLE_SUPPORT, type SpectrumHud } from "./spectrum.ts";
+import { COLORS, ECHO_FRAC, ECHO_NAME, ROLE_MOOD, ROLE_OPPONENT, ROLE_SUPPORT, type SpectrumHud } from "./spectrum.ts";
 import { formatMoney } from "./format.ts";
 import { cashbackLabel } from "./cashback.ts";
 
@@ -14,7 +14,7 @@ export const COLOR_DOES: Readonly<Record<number, string>> = {
   3: "zámok na spiny prehry, alebo tumble −30 %",
   4: "odpáli a vyplatí 2 najčastejšie symboly + tumble, alebo bar −n %",
   5: "okolie na 1 symbol, alebo blok bonusu",
-  6: "zrkadlo na ďalšiu výhru, alebo výhra ×0,8",
+  6: "ZRKADLO: +35 % plechovky k ďalšej výhre, alebo výhra ×0,8",
 };
 
 /** Label printed on the carton under each can. Full names are in the popover. */
@@ -88,6 +88,14 @@ export interface TimerChip {
   tone: "lock" | "pause" | "flag";
   /** Full sentence for the popover / title. */
   hint: string;
+  /** Short plain-Slovak line printed under the label on the chip. */
+  sub?: string;
+}
+
+/** Plain Slovak: exactly what a waiting ZRKADLO does on the next win. */
+export function mirrorHint(m: number): string {
+  const total = 20 + m;
+  return `ZRKADLO +${fmtX(m)}× čaká na najbližšiu výhru: k súčtu plechoviek sa pripočíta +${fmtX(m)}× (35 % z plechovky VERNOSŤ). Napr. pri súčte plechoviek 20× vyplatí ${fmtX(total)}× namiesto 20×. Na výhre uvidíš „ZRKADLO +€“.`;
 }
 
 /** Every active timer / waiting effect of the carton, named. The chips under the carton and the popover read this. */
@@ -112,7 +120,14 @@ export function timerChips(hud: SpectrumHud): TimerChip[] {
     });
   }
   if ((hud.mirror ?? 0) > 0) {
-    out.push({ key: "mirror", label: `Zrkadlo +${fmtX(hud.mirror)}`, spins: null, tone: "flag", hint: "ZRKADLO čaká na najbližšiu výhru." });
+    out.push({
+      key: "mirror",
+      label: `ZRKADLO +${fmtX(hud.mirror)}× čaká`,
+      spins: null,
+      tone: "flag",
+      hint: mirrorHint(hud.mirror),
+      sub: "na ďalšiu výhru pridá +" + fmtX(hud.mirror) + "× k súčtu",
+    });
   }
   if (hud.yellowArm) {
     out.push({ key: "yellow", label: "ZÁSAH: 4KA TV plechovky", spins: null, tone: "flag", hint: "Najbližší ZÁSAH bude mať plechovky ako 4KA TV." });
@@ -149,15 +164,25 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
   if (hud.lock && hud.lock.spins > 0) lines.push({ key: "l", lead: `Zámok ×${fmtX(hud.lock.val)}`, text: `drží ešte ${spinsSk(hud.lock.spins)}, pripočíta sa ku každej výhre.` });
   if (hud.yellowArm) lines.push({ key: "y", lead: "4KA TV plechovky", text: "najbližší ZÁSAH bude mať plechovky ako bonus." });
   if (hud.bonusBlock) lines.push({ key: "b", lead: "Blok bonusu", text: "najbližší spin nespustí 4KA TV." });
-  const store = (hud.carry ?? 0) + (hud.mirror ?? 0);
-  if (store > 0) lines.push({ key: "k", lead: `Prenos +${fmtX(store)}`, text: "ZRKADLO čaká na najbližšiu výhru." });
+  if ((hud.mirror ?? 0) > 0) lines.push({ key: "k", hex: COLORS[6]?.hex, lead: `ZRKADLO +${fmtX(hud.mirror)}×`, text: mirrorHint(hud.mirror) });
+  if ((hud.carry ?? 0) > 0) lines.push({ key: "kc", lead: `Prenos +${fmtX(hud.carry)}`, text: "DRŽÁK čaká na najbližšiu výhru: pripočíta sa k súčtu plechoviek." });
+  for (const id of hud.echo ?? []) {
+    const c = COLORS[id];
+    if (!c) continue;
+    lines.push({
+      key: `e${id}`,
+      hex: c.hex,
+      lead: `ODRAZ ${c.name}`,
+      text: `Zlá strana svieti: najbližšia plechovka prenesie jej skutočný účinok na ${Math.round(ECHO_FRAC * 100)} % sily (${ECHO_NAME[id] ?? ""}). Nová plechovka si hádže vlastnú stranu 50 / 50.`,
+    });
+  }
   if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na 1-FTTB.` });
   return {
     title: "DNES V AUTOMATE",
     kicker: "Čo ti automat dnes namiešal",
     lines,
-    foot: "Len v základnej hre. 2 farby = REAKCIA, rovnaké = FÚZIA, opačné = občas SKRATOVÝ VÝBUCH.",
-    legend: "Číslo „sp“ pod plechovkou = koľko spinov farba ešte svieti. Kým svieti, môže sa spojiť s ďalšou farbou.",
+    foot: "Len v základnej hre. Dobrá a zlá strana 50 / 50. 2 farby REAKCIA, rovnaké FÚZIA, opačné SKRATOVÝ VÝBUCH.",
+    legend: "Číslo „sp“ pod plechovkou = koľko spinov farba ešte svieti. Svietiaca zlá plechovka nenúti ďalšiu byť zlá: len jej skutočný účinok prenesie na 45 % sily (ODRAZ).",
     last,
   };
 }

@@ -17,6 +17,10 @@
  *  - cross-spin chemistry from the 12-spin ring lamps (short cooldown).
  * No colour or combo touches RP. Acceptance: scripts/feature-sim/spektrum-chemia-sim.ts.
  *
+ * 13. 12. 2026 (Martin): every can rolls its face 50 / 50 (good = bad), with no fairness caps. A lingering
+ * negative can (its ring lamp still lit) never makes the next can negative: the new can rolls its own face
+ * normally and the old can's REAL bad effect is carried over onto it at ECHO_FRAC (45 %) strength (ECHO).
+ *
  * 1-FTTB stays client-side. Orange EXEKÚCIA parks a share of the spin win on the save
  * (`pending`) until a real 1-FTTB claim.
  * Only colours and their colour combos exist (12. 12. 2026: ČIERNA DIERA and ŽIVÁ VODA were removed).
@@ -78,7 +82,7 @@ export interface SpectrumTune {
   wildP?: number;
   /** Spins between two cross-spin combinations. */
   comboGap?: number;
-  /** P(two colours REAGUJÚ well) — else SPÄTNÝ ÚDER. */
+  /** P(two colours on one board REAGUJÚ well) — else SPÄTNÝ ÚDER. 0,5 = equal chance. */
   reactP?: number;
   /** P(opposite colours collide into SKRATOVÝ VÝBUCH). */
   clashP?: number;
@@ -91,7 +95,11 @@ export const COMBO_GAP = 4;
 export const NEUTRAL_P = 0.3;
 export const ROLE_W: readonly [number, number, number] = [0.42, 0.33, 0.25];
 export const WILD_P = 0.1;
-export const REACT_P = 0.22;
+export const REACT_P = 0.5;
+/** P(good face) of every colour: exactly 50 / 50 (Martin, 13. 12. 2026). */
+export const GOOD_P = 0.5;
+/** Strength of a lingering negative can's effect when it is carried over onto the next activated can (40–50 %). */
+export const ECHO_FRAC = 0.45;
 /** P(opposite colours really collide into SKRATOVÝ VÝBUCH). Same as the old non-hole share of SKRAT (1 − 0,78). Otherwise each can keeps its own face. */
 export const CLASH_P = 0.22;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
@@ -113,8 +121,8 @@ export interface SpectrumLock {
  * hard both ways but the base-game return stays close to the classic slot.
  */
 export const SPECTRUM_TUNE: SpectrumTune = {
-  // Good faces are rarer than bad ones but hit harder (×2, carried boosts, extra falls).
-  p: [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
+  // Good and bad faces are equally likely: 50 / 50 for every colour.
+  p: [GOOD_P, GOOD_P, GOOD_P, GOOD_P, GOOD_P, GOOD_P, GOOD_P],
   comboP: 1,
   calmW: 0.4,
   normalW: 0.45,
@@ -166,7 +174,18 @@ export const FACE_NAME: Readonly<Record<number, { good: string; bad: string }>> 
   6: { good: "ZRKADLO", bad: "ROZCHOD" },
 };
 
-/** One sentence, the first time that colour (or combo) lands. No outside names, no RP. */
+/** One sentence, the first time that colour (or combo) lands. No outside names, no RP. A bad face that stays lit is carried on to the next can at 45 % (ECHO_NAME). */
+/** What each BAD face does when a lingering negative can is carried over onto the next can (ECHO_FRAC strength). */
+export const ECHO_NAME: Readonly<Record<number, string>> = {
+  0: "POKRČENÁ: najsilnejšia plechovka −45 % hodnoty",
+  1: "EXEKÚCIA: 45 % výhry do 1-FTTB",
+  2: "HLÁSENIE: výhra ×0,84 a +16 ZÁSAH",
+  3: "TUMBLE: každý tumble −13,5 % násobiča",
+  4: "CASHBACK BAR: −45 % hodnoty plechovky v %",
+  5: "BLOK BONUSU: 45 % šanca, že sa 4KA TV nespustí",
+  6: "ROZCHOD: zásoba −45 %, výhra ×0,91, 45 % šanca na −0,5× Cashback",
+};
+
 export const COLOR_TIP: Readonly<Record<number, string>> = {
   0: "REKLAMÁCIA: plechovka ×2 a všetko okolo nej +25 %, alebo sa pokrčí na 0× (len ona).",
   1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
@@ -174,7 +193,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
   4: "ČAKAČKA (ČISTIČ): odpáli 2 najpočetnejšie symboly na ploche, tie sa hneď vyplatia a potom príde skutočný tumble (ostatné symboly spadnú, nové padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
-  6: "VERNOSŤ: ZRKADLO odloží polovicu plechovky na ďalšiu výhru a +0,5× Cashback, alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
+  6: "VERNOSŤ: ZRKADLO odloží 35 % hodnoty plechovky (najviac +50×) a pripočíta ich k násobiču najbližšej výhry, plus +0,5× Cashback; alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
 };
 
 export interface SpectrumState {
@@ -214,6 +233,8 @@ export interface SpectrumState {
   yellowChase: number;
   /** SOLIDARITA bad without a bonus on that spin: the next Spektrum spin cannot trigger 4KA TV. 0/1. */
   bonusBlock: number;
+  /** Per colour 0/1: the last can of that colour resolved BAD and its lamp still glows. The next activated can carries its effect (ECHO). Older saves: all 0. */
+  echo: number[];
 }
 
 export function emptySpectrum(): SpectrumState {
@@ -242,6 +263,7 @@ export function emptySpectrum(): SpectrumState {
     yellowArm: 0,
     yellowChase: 0,
     bonusBlock: 0,
+    echo: [0, 0, 0, 0, 0, 0, 0],
   };
 }
 
@@ -304,6 +326,8 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.yellowArm = clampInt(r.yellowArm, 0, 1, 0);
   e.yellowChase = clampInt(r.yellowChase, 0, 1, 0);
   e.bonusBlock = clampInt(r.bonusBlock, 0, 1, 0);
+  const echo = Array.isArray(r.echo) ? r.echo : [];
+  for (let i = 0; i < 7; i++) e.echo[i] = clampInt(echo[i], 0, 1, 0) === 1 && e.lit[i] > 0 ? 1 : 0;
   return e;
 }
 
@@ -543,6 +567,25 @@ export interface SpectrumFx {
   lockUsed: number;
   /** ČAKAČKA bad: cashback bar points drained (requested). */
   drain: number;
+  /** ECHO: the real bad effect of a lingering negative can, carried onto this spin's can at ECHO_FRAC strength. null = none. */
+  echo: SpectrumEcho | null;
+  /** ZRKADLO + DRŽÁK: orb-sum units of the carried store that this spin used (before the day's weather). */
+  mirrorUsed: number;
+  /** ZRKADLO: extra win it added to this spin's payout, in bet multiples (paid with the mirror − paid without). */
+  mirrorX: number;
+  /** 1-FTTB: share of the win ripped out and parked in the 1-FTTB pot, as a fraction of the full win (0–1). */
+  takeShare: number;
+}
+
+export interface SpectrumEcho {
+  /** Colour of the old negative can whose effect travels on. */
+  color: number;
+  /** Face name that was carried, e.g. "HLÁSENIE". */
+  face: string;
+  /** Strength of the carry-over versus a direct hit (0,45). */
+  frac: number;
+  /** Plain Slovak: what was carried and how strong. */
+  text: string;
 }
 
 export interface SpectrumHud {
@@ -564,6 +607,8 @@ export interface SpectrumHud {
   bonusBlock: boolean;
   /** Spins left of the pause between two cross-spin combos (0 = ready). */
   comboWait: number;
+  /** Colours of lingering NEGATIVE cans (lamp lit): the next activated can carries their real bad effect at ECHO_FRAC strength. */
+  echo: number[];
 }
 
 function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
@@ -600,6 +645,10 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     lock: state.lock,
     lockUsed: 0,
     drain: 0,
+    echo: null,
+    takeShare: 0,
+    mirrorUsed: 0,
+    mirrorX: 0,
   };
 }
 
@@ -650,6 +699,8 @@ interface Bag {
   lock: SpectrumLock | null;
   boost: { r: number; c: number }[];
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
+  /** Share of the carried store (DRŽÁK + ZRKADLO) that survives this spin. 1 = all, 0 = wiped (ROZCHOD), 0,55 = ECHO of ROZCHOD. */
+  storeKeep: number;
   ctx: FaceCtx;
 }
 
@@ -860,9 +911,10 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
       morphRing(can, bag);
       return "REŤAZOVKA · PREMENA";
     }
-    bag.mirrorOut += Math.min(CARRY_CAP, can.val * 0.35 * a);
+    const put = Math.min(CARRY_CAP, can.val * 0.35 * a);
+    bag.mirrorOut += put;
     bag.cash = 1;
-    return "ZRKADLO";
+    return `ZRKADLO +${trim(put)}×`;
   }
   if (color === 0) {
     // Crushed: only this can drops to 0×, nothing else is touched.
@@ -897,27 +949,62 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
   return "ROZCHOD";
 }
 
-/** Single-face roll with the old fairness caps (no 3rd identical bad face in a row). */
-function rollFace(state: SpectrumState, color: number, rng: () => number, tune: SpectrumTune, hooks?: SpectrumHooks): boolean {
-  let good = rng() < (tune.p[color] ?? 0.5);
+/** Single-face roll: exactly 50 / 50 (tune.p), independent of every earlier face. No fairness caps, no debt, no lamp bias. */
+function rollFace(color: number, rng: () => number, tune: SpectrumTune, hooks?: SpectrumHooks): boolean {
   if (hooks?.forceFace === "good") return true;
-  if (hooks?.forceFace === "bad") good = false;
-  const capped = !good && state.badId === color && state.badN >= 2;
-  if (capped) {
-    good = true;
-    state.debt += 1;
-  } else if (good && state.debt > 0) {
-    good = false;
-    state.debt -= 1;
-  }
-  if (good) {
-    state.badId = -1;
-    state.badN = 0;
+  if (hooks?.forceFace === "bad") return false;
+  return rng() < (tune.p[color] ?? GOOD_P);
+}
+
+/** Strongest can on the board (coloured or plain), the target of a carried POKRČENÁ / CASHBACK BAR. */
+function leadVal(bag: Bag): { val: number } | null {
+  let best: { val: number } | null = null;
+  for (const c of [...bag.cans, ...bag.plain]) if (!best || c.val > best.val) best = c;
+  return best;
+}
+
+/**
+ * ECHO: the REAL bad face of a lingering negative can, carried onto the newly activated can at `frac` (45 %) of the
+ * direct strength. Every bad face has its own explicit weakened form (see ECHO_NAME):
+ *  0 POKRČENÁ   strongest can × (1 − frac)            (direct: 0×)
+ *  1 EXEKÚCIA   frac of the win → 1-FTTB              (direct: all)
+ *  2 HLÁSENIE   win ×k(0,65; a·frac), ZÁSAH +35·a·frac (direct: ×k(0,65; a), +35·a)
+ *  3 TUMBLE     every tumble ×k(0,7; a·frac)          (direct: ×k(0,7; a))
+ *  4 CASHBACK   bar −round(strongest can · frac) %    (direct: −round(can) %)
+ *  5 BLOK       frac chance the 4KA TV is blocked     (direct: always)
+ *  6 ROZCHOD    store × (1 − frac), win ×k(0,8; a·frac), frac chance of −0,5× Cashback (direct: store wiped, ×k(0,8; a), −0,5×)
+ * It never changes the face of the new can: that one is rolled normally, 50 / 50.
+ */
+function applyEcho(color: number, bag: Bag, a: number, rng: () => number, frac: number = ECHO_FRAC): void {
+  const af = a * frac;
+  if (color === 0) {
+    const lead = leadVal(bag);
+    if (lead) lead.val *= 1 - frac;
+  } else if (color === 1) {
+    bag.take = Math.max(bag.take, frac);
+  } else if (color === 2) {
+    bag.heat += Math.round(35 * af);
+    bag.winMul *= k(0.65, af);
+  } else if (color === 3) {
+    bag.sumMul *= Math.pow(k(0.7, af), Math.max(1, bag.ctx.tumbles));
+  } else if (color === 4) {
+    const lead = leadVal(bag);
+    bag.drain = Math.max(bag.drain, Math.round((lead?.val ?? 0) * frac));
+  } else if (color === 5) {
+    if (rng() < frac) bag.blockBonus = true;
   } else {
-    state.badId = color;
-    state.badN += 1;
+    bag.storeKeep *= 1 - frac;
+    bag.winMul *= k(0.8, af);
+    if (bag.cash === 0 && rng() < frac) bag.cash = -1;
   }
-  return good;
+}
+
+/** Exact cents of a win that a 1-FTTB take splits: `parked` goes into the pot, `cash` is paid, `gross` = parked + cash (to the cent). */
+export function splitUlica(paidX: number, ulicaX: number, bet: number): { parked: number; cash: number; gross: number } {
+  const c2 = (n: number) => +n.toFixed(2);
+  const parked = c2(Math.max(0, ulicaX) * bet);
+  const gross = c2((Math.max(0, paidX) + Math.max(0, ulicaX)) * bet);
+  return { parked, gross, cash: c2(Math.max(0, gross - parked)) };
 }
 
 const PAIR_NAME: Readonly<Record<string, string>> = {
@@ -964,6 +1051,7 @@ function tick(state: SpectrumState, amplified: boolean): void {
   state.n += 1;
   for (let i = 0; i < 7; i++) {
     if (state.lit[i] > 0) state.lit[i] -= 1;
+    if (state.lit[i] <= 0 && state.echo?.[i]) state.echo[i] = 0;
   }
   if (state.lock) {
     state.lock = state.lock.spins > 1 ? { ...state.lock, spins: state.lock.spins - 1 } : null;
@@ -1027,6 +1115,7 @@ export function applySpectrum(
   if (typeof state.mirror !== "number" || !Number.isFinite(state.mirror)) state.mirror = 0;
   if (typeof state.losing !== "number") state.losing = 0;
   if (state.lock === undefined) state.lock = null;
+  if (!Array.isArray(state.echo) || state.echo.length !== 7) state.echo = [0, 0, 0, 0, 0, 0, 0];
   const fx = blankFx(input.basePaidX, state);
   // SOLIDARITA shield from the last spin: this spin cannot open 4KA TV.
   const shield = state.bonusBlock === 1;
@@ -1050,6 +1139,7 @@ export function applySpectrum(
   }
 
   const prevLit = state.lit.slice();
+  const prevEcho = state.echo.slice();
   const painted: SpectrumCan[] = [];
   orbs.forEach((o, i) => {
     const color = colors[i];
@@ -1079,6 +1169,7 @@ export function applySpectrum(
   const bag: Bag = {
     cans: painted,
     plain: orbs.filter((_, i) => colors[i] == null).map((o) => ({ uid: o.uid, val: o.mult })),
+    storeKeep: 1,
     sumMul: 1,
     winMul: 1,
     take: 0,
@@ -1164,7 +1255,7 @@ export function applySpectrum(
   } else if (distinct.length === 1 && (counts.get(distinct[0]) ?? 0) >= 2) {
     // FÚZIA: same colour twice or more. One face for the whole group, ×1,5 on the fused cans.
     const id = distinct[0];
-    const good = rollFace(state, id, rng, tune, hooks);
+    const good = rollFace(id, rng, tune, hooks);
     const group = painted.filter((c) => c.color === id);
     const lead = group.slice().sort((p, q) => q.val - p.val)[0];
     if (good) for (const c of group) c.val *= 1.35;
@@ -1183,27 +1274,47 @@ export function applySpectrum(
       ring: false,
     };
   } else if (painted.length === 1 && ringAdj != null) {
-    // Ring REAKCIA: this can reacts with a lit neighbour colour from an earlier spin.
+    // Ring: a lit neighbour colour from an earlier spin. The can rolls its OWN face normally (50 / 50); the lamp never
+    // pushes it negative. Only a good face reacts with the lamp (REAKCIA); a bad one is just a bad face.
     const can = painted[0];
-    const good = hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P);
+    const good = rollFace(can.color, rng, tune, hooks);
     can.good = good;
     can.label = applyFace(can.color, good, can, bag, good ? amp * 1.2 : amp);
-    const name = pairName(can.color, ringAdj);
-    if (good) bag.winMul *= name === "SYNERGIA" ? 1.15 : 1.3;
-    state.sinceCombo = -1;
-    combo = good
-      ? { kind: "reaction", name: `REAKCIA · ${name}`, good: true, uids: [can.uid], colors: [can.color, ringAdj], ring: true }
-      : { kind: "backfire", name: `SPÄTNÝ ÚDER · ${name}`, good: false, uids: [can.uid], colors: [can.color, ringAdj], ring: true };
+    if (good) {
+      const name = pairName(can.color, ringAdj);
+      bag.winMul *= name === "SYNERGIA" ? 1.15 : 1.3;
+      state.sinceCombo = -1;
+      combo = { kind: "reaction", name: `REAKCIA · ${name}`, good: true, uids: [can.uid], colors: [can.color, ringAdj], ring: true };
+    }
   } else {
     for (const can of painted) {
-      const good = rollFace(state, can.color, rng, tune, hooks);
+      const good = rollFace(can.color, rng, tune, hooks);
       can.good = good;
       can.label = applyFace(can.color, good, can, bag, amp);
     }
   }
 
-  // Carried boosts from earlier spins land now (ROZCHOD wipes the store first).
-  const carryUsed = bag.clearStore ? 0 : store;
+  // ECHO: the most recently lit NEGATIVE can (lamp still glowing) carries its real bad effect onto this spin's can at
+  // ECHO_FRAC strength. The faces above were already rolled 50 / 50, so the lamp never decided the polarity.
+  let echo: SpectrumEcho | null = null;
+  let echoSrc = -1;
+  if (painted.length > 0) {
+    for (let i = 0; i < 7; i++) {
+      if (prevEcho[i] === 1 && prevLit[i] > 0 && (echoSrc < 0 || prevLit[i] > prevLit[echoSrc])) echoSrc = i;
+    }
+  }
+  if (echoSrc >= 0) {
+    applyEcho(echoSrc, bag, amp, rng, ECHO_FRAC);
+    const pct = Math.round(ECHO_FRAC * 100);
+    echo = { color: echoSrc, face: FACE_NAME[echoSrc].bad, frac: ECHO_FRAC, text: `ECHO ${FACE_NAME[echoSrc].bad} ${pct} %` };
+    state.echo[echoSrc] = 0;
+  }
+  // Remember which colours just resolved bad: their lamps now carry the next echo.
+  for (const id of distinct) state.echo[id] = painted.some((c) => c.color === id && c.good === false) ? 1 : 0;
+  // Carried boosts from earlier spins land now (ROZCHOD wipes the store first, its ECHO keeps 55 %).
+  const storeLeft = bag.clearStore ? 0 : bag.storeKeep;
+  const carryUsed = store * storeLeft;
+  const mirrorUsed = state.mirror * storeLeft;
   const lockUsed = lockIn;
   let sum = carryUsed + lockUsed;
   for (const c of bag.cans) sum += c.val;
@@ -1224,9 +1335,17 @@ export function applySpectrum(
   const applied = Math.max(1, sum);
   let paid = seqEff * applied * bag.winMul;
   const ulicaX = paid * bag.take;
+  const takeShare = bag.take;
   paid -= ulicaX;
   if (!(input.basePaidX >= MAX_WIN_X) && paid >= MAX_WIN_X) paid = MAX_WIN_X - 1e-4;
   if (paid < 0) paid = 0;
+  // ZRKADLO: what the stored mirror added to this very payout (same maths with the mirror taken out of the sum).
+  let mirrorX = 0;
+  if (mirrorUsed > 0) {
+    let without = seqEff * Math.max(1, sum - mirrorUsed * bag.sumMul) * bag.winMul * (1 - bag.take);
+    if (!(input.basePaidX >= MAX_WIN_X) && without >= MAX_WIN_X) without = MAX_WIN_X - 1e-4;
+    mirrorX = Math.max(0, paid - Math.max(0, without));
+  }
 
   // Store: the win consumed the old boosts; new ones wait for the next win.
   state.carry = 0;
@@ -1238,22 +1357,30 @@ export function applySpectrum(
   settleCashback(state, bag);
   tick(state, amplified);
 
-  const main = combo ? combo.colors[0] : painted[0]?.color ?? null;
+  const carryOnly = Math.max(0, carryUsed - mirrorUsed);
+  // A win paid only by a carried store (no coloured can on the board) still needs a colour, or nothing shows what happened.
+  const main = combo ? combo.colors[0] : painted[0]?.color ?? (mirrorUsed > 0 ? 6 : carryOnly > 0 || lockUsed > 0 ? 3 : null);
   fx.paidX = paid;
   fx.appliedSum = applied;
   fx.touched = true;
   fx.cans = painted;
   fx.combo = combo;
   fx.carryUsed = Math.round(carryUsed * 100) / 100;
+  fx.mirrorUsed = Math.round(mirrorUsed * 100) / 100;
+  fx.mirrorX = Math.round(mirrorX * 1e6) / 1e6;
   fx.lockUsed = lockUsed;
   fx.blockBonus = shield || bag.blockBonus;
   fx.yellowArm = bag.yellowArm;
   fx.boost = bag.boost;
   fx.morph = bag.morph;
   fx.drain = bag.drain;
+  fx.echo = echo;
+  fx.takeShare = takeShare;
   fx.extraSteps = clean ? bag.steps : 0;
   fx.clean = clean;
   fx.explain = combo ? explainCombo(combo, { amp, synergia: combo.name.endsWith("SYNERGIA"), steps: bag.steps }) : "";
+  if (echo) fx.explain = [fx.explain, explainEcho(echo)].filter(Boolean).join(" · ");
+  if (mirrorUsed > 0) fx.explain = [fx.explain, explainMirror(mirrorUsed)].filter(Boolean).join(" · ");
   fx.pity = bag.pity;
   fx.heat = bag.heat;
   fx.cashbackDelta = bag.cashDelta;
@@ -1268,10 +1395,12 @@ export function applySpectrum(
     fx.label = painted.length === 1 ? `${COLORS[painted[0].color].name} · ${painted[0].label}` : painted.map((c) => c.label).join(" · ");
   } else {
     fx.event = "carry";
-    fx.label = lockUsed > 0 ? `ZÁMOK +${trim(lockUsed)}` : `PRENOS +${trim(carryUsed)}`;
+    fx.label = lockUsed > 0 ? `ZÁMOK +${trim(lockUsed)}` : carryOnly > 0 ? `PRENOS +${trim(carryOnly)}` : `ZRKADLO +${trim(mirrorUsed)}×`;
   }
-  const extra = carryUsed + lockUsed;
+  const extra = carryOnly + lockUsed;
   if (extra > 0 && combo == null && painted.length) fx.label = `${fx.label} · PRENOS +${trim(extra)}`;
+  if (mirrorUsed > 0 && (combo != null || painted.length || carryOnly > 0 || lockUsed > 0)) fx.label = `${fx.label} · ZRKADLO +${trim(mirrorUsed)}×`;
+  if (echo) fx.label = `${fx.label} · ${echo.text}`;
   fx.tip = main != null ? tipFor(state, main) : null;
   const base = input.basePaidX;
   fx.tone = paid > base * 1.02 ? "good" : paid < base * 0.98 ? "bad" : "wild";
@@ -1289,12 +1418,10 @@ export function explainCombo(
       return `${from}Protiklady sa zrazili: všetky násobiče ×${trim(k(2, o.amp ?? 1))} · plus dobrá strana oboch farieb`;
     case "reaction":
       return combo.ring
-        ? `Reaguje so svietiacou farbou z minulého spinu: dobrá strana · výhra ×${o.synergia ? "1,15" : "1,3"}`
+        ? `Plechovka hodila dobrú stranu a zareagovala so svietiacou farbou z minulého spinu · výhra ×${o.synergia ? "1,15" : "1,3"}`
         : `Dve farby reagujú: dobrá strana oboch · výhra ×${o.synergia ? "1,15" : "1,3"}`;
     case "backfire":
-      return combo.ring
-        ? "Reaguje so svietiacou farbou z minulého spinu: zlá strana, bez bonusu"
-        : "Dve farby sa pohádali: zlá strana oboch farieb, bez bonusu";
+      return "Dve farby sa pohádali: zlá strana oboch farieb, bez bonusu";
     case "fusion":
       return combo.good
         ? "Rovnaká farba viackrát: jedna dobrá strana pre celú skupinu · skupina ×1,35"
@@ -1302,6 +1429,17 @@ export function explainCombo(
     default:
       return "";
   }
+}
+
+/** Plain Slovak: what the stored ZRKADLO did on this win (matches mirrorUsed in applySpectrum). */
+export function explainMirror(used: number): string {
+  return `ZRKADLO z minulej výhry: k súčtu plechoviek sa pripočítalo +${trim(used)}×, výhra spinu je o toľko násobiteľov vyššia`;
+}
+
+/** Plain Slovak: which lingering negative can travelled on and how strong (matches applyEcho / ECHO_NAME). */
+export function explainEcho(echo: SpectrumEcho): string {
+  const pct = Math.round(echo.frac * 100);
+  return `Odraz zo svietiacej ${COLORS[echo.color]?.name ?? ""} (zlá strana minule): ${ECHO_NAME[echo.color] ?? ""}, len ${pct} % sily oproti priamemu zásahu. Nová plechovka si hádže vlastnú stranu 50 / 50.`;
 }
 
 function trim(n: number): string {
@@ -1368,6 +1506,7 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     yellowChase: state.yellowChase === 1,
     bonusBlock: state.bonusBlock === 1,
     comboWait: Math.max(0, Math.min(COMBO_GAP, COMBO_GAP - (state.sinceCombo ?? COMBO_GAP))),
+    echo: [0, 1, 2, 3, 4, 5, 6].filter((i) => state.echo?.[i] === 1 && (state.lit[i] ?? 0) > 0),
   };
 }
 

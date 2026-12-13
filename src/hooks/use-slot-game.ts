@@ -74,6 +74,7 @@ import {
   spectrumHud,
   spectrumMark,
   syncSpectrumDay,
+  splitUlica,
   takeUlicaPending,
   type SpectrumFx,
   type SpectrumHud,
@@ -110,6 +111,7 @@ import {
 } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
+import { MIRROR_MS, RIP_MS, ripTimes, type FttbRipFx, type MirrorFx } from "@/lib/slot/fttb-rip";
 import { emptyPlayerSave, readLocalSave, writeLocalSave, type PlayerSave } from "@/lib/slot/player-save";
 import { foldNocna, type NocnaRecord } from "@/lib/revier/entry";
 import type { Stats } from "@/lib/revier/types";
@@ -418,6 +420,49 @@ export function useSlotGame() {
     window.addEventListener("parkizmus:deck-drop", on);
     return () => window.removeEventListener("parkizmus:deck-drop", on);
   }, [pushDeckDrop]);
+  /** Len vývoj: CustomEvent "parkizmus:fttb-rip" {amount} a "parkizmus:mirror-fx" {amount, base, used} spustia animáciu bez zásahu do uložených stavov (overenie v prehliadači). */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onRip = (e: Event) => {
+      const det = (e as CustomEvent<{ amount?: number; gross?: number; scale?: number }>).detail ?? {};
+      const amount = +(det.amount ?? 12.34).toFixed(2);
+      const gross = +(det.gross ?? amount * 2).toFixed(2);
+      const id = (ripIdRef.current += 1);
+      const before = spectrumRef.current.pending;
+      spectrumRef.current.pending = +(before + amount).toFixed(2);
+      setSpecHud(spectrumHud(spectrumRef.current, true));
+      setSpinWin(gross);
+      setDisplayWin(gross);
+      setFttbRip({ id, amount, gross, net: +(gross - amount).toFixed(2), total: spectrumRef.current.pending, scale: det.scale ?? 1 });
+      window.setTimeout(() => {
+        setSpinWin(+(gross - amount).toFixed(2));
+        setDisplayWin(+(gross - amount).toFixed(2));
+      }, 500);
+      window.setTimeout(() => setFttbRip((cur) => (cur?.id === id ? null : cur)), RIP_MS * (det.scale ?? 1) + 400);
+    };
+    const onMirror = (e: Event) => {
+      const det = (e as CustomEvent<{ amount?: number; base?: number; used?: number; arm?: number }>).detail ?? {};
+      if (det.arm != null) {
+        // Only arms the waiting chip (no callout): spectrumRef.mirror = what the next win would add.
+        spectrumRef.current.mirror = det.arm;
+        setSpecHud(spectrumHud(spectrumRef.current, true));
+        return;
+      }
+      const amount = det.amount ?? 7.5;
+      const base = det.base ?? 10;
+      const id = (ripIdRef.current += 1);
+      setSpinWin(+(base + amount).toFixed(2));
+      setDisplayWin(+(base + amount).toFixed(2));
+      setMirrorFx({ id, amount, base, total: +(base + amount).toFixed(2), used: det.used ?? 3.5 });
+      window.setTimeout(() => setMirrorFx((cur) => (cur?.id === id ? null : cur)), MIRROR_MS);
+    };
+    window.addEventListener("parkizmus:fttb-rip", onRip);
+    window.addEventListener("parkizmus:mirror-fx", onMirror);
+    return () => {
+      window.removeEventListener("parkizmus:fttb-rip", onRip);
+      window.removeEventListener("parkizmus:mirror-fx", onMirror);
+    };
+  }, []);
   const [rankPeak, setRankPeak] = useState(0);
   const [rankShield, setRankShield] = useState(false);
   const [rankDelta, setRankDelta] = useState(0);
@@ -645,6 +690,11 @@ export function useSlotGame() {
   /** Last combo in plain Slovak: stays in the "Dnes v automate" popover after the banner is gone. */
   const [specLast, setSpecLast] = useState<LastCombo | null>(null);
   const [specRev, setSpecRev] = useState(0);
+  /** 1-FTTB rip-and-stuff animation of the running spin (display only: the pot itself is spectrumRef.pending). */
+  const [fttbRip, setFttbRip] = useState<FttbRipFx | null>(null);
+  /** ZRKADLO callout: what the stored mirror just added to the win. */
+  const [mirrorFx, setMirrorFx] = useState<MirrorFx | null>(null);
+  const ripIdRef = useRef(0);
   const klientiRef = useRef(0);
   const [klienti, setKlienti] = useState(0);
   const chaseRef = useRef<ChaseState | null>(null);
@@ -3346,6 +3396,7 @@ export function useSlotGame() {
       }
 
       let specFx: SpectrumFx | null = null;
+      let ripSplit: ReturnType<typeof splitUlica> | null = null;
       const boardOrbs = listOrbs(board);
       const boardOrbSum = boardOrbs.reduce((s, o) => s + o.mult, 0);
       if (specLive) {
@@ -3369,10 +3420,21 @@ export function useSlotGame() {
           { day, playerId: playerIdRef.current || "hrac" },
         );
         if (specFx.ulicaX > 0) {
-          spectrumRef.current.pending = +((spectrumRef.current.pending + specFx.ulicaX * currentBet).toFixed(2));
+          // The ripped-out win goes into the 1-FTTB pot to the cent: parked + paid cash = the whole spin win.
+          ripSplit = splitUlica(specFx.paidX, specFx.ulicaX, currentBet);
+          spectrumRef.current.pending = +((spectrumRef.current.pending + ripSplit.parked).toFixed(2));
+        }
+        if (specFx.mirrorX > 0) {
+          const amount = +(specFx.mirrorX * currentBet).toFixed(2);
+          const total = +(specFx.paidX * currentBet).toFixed(2);
+          const id = (ripIdRef.current += 1);
+          setMirrorFx({ id, amount, base: +(total - amount).toFixed(2), total, used: specFx.mirrorUsed });
+          window.setTimeout(() => setMirrorFx((cur) => (cur?.id === id ? null : cur)), MIRROR_MS);
         }
         setSpecMark(spectrumMark(specFx));
         if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });
+        else if (specFx.echo && specFx.explain) setSpecLast({ name: specFx.echo.text, text: specFx.explain, good: false });
+        else if (specFx.mirrorUsed > 0 && specFx.explain) setSpecLast({ name: `ZRKADLO +${specFx.mirrorUsed}×`, text: specFx.explain, good: true });
         // SOLIDARITA bad: 4KA TV cannot start from this spin.
         if (specFx.blockBonus && pendingFs && !fsNow) {
           pendingFs = false;
@@ -3398,8 +3460,9 @@ export function useSlotGame() {
         if (specFx.touched && specFx.cans.length + specFx.carryUsed > 0) {
           const combo = specFx.combo;
           sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
-          // A combo banner carries a one-line explanation: keep it up long enough to read.
-          await wait(combo ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
+          // A combo / ECHO / ZRKADLO banner carries a one-line explanation: keep it up long enough to read.
+          const long = combo != null || specFx.echo != null || specFx.mirrorUsed > 0;
+          await wait(long ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
         }
         // ČISTIČ: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
         // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
@@ -3521,15 +3584,29 @@ export function useSlotGame() {
         const baseCash = +(sequenceX * currentBet).toFixed(2);
         const shownX = specFx ? specFx.paidX : sequenceX * applied;
         const boosted = +(shownX * currentBet).toFixed(2);
+        // 1-FTTB take: the win first counts up in full, then the ripped share is torn out of it.
+        const grossShown = ripSplit ? ripSplit.gross : boosted;
         setBaseWin(baseCash);
         setSpinWin(baseCash);
         if (!isFree) setDisplayWin(baseCash);
         await wait(dur(120), abort.current);
-        setSpinWin(boosted);
-        if (!isFree) setDisplayWin(boosted);
-        setTopLine(`TUMBLE ${formatMoney(boosted)}`);
+        setSpinWin(grossShown);
+        if (!isFree) setDisplayWin(grossShown);
+        setTopLine(`TUMBLE ${formatMoney(grossShown)}`);
         sfx.playMult();
         await wait(specFx?.label ? (turboRef.current ? 300 : 780) : dur(520), abort.current);
+        if (ripSplit && ripSplit.parked > 0) {
+          const id = (ripIdRef.current += 1);
+          const scale = Math.min(1, dur(1000) / 1000);
+          const t = ripTimes(scale);
+          setFttbRip({ id, amount: ripSplit.parked, gross: ripSplit.gross, net: ripSplit.cash, total: spectrumRef.current.pending, scale });
+          setTopLine(`−${formatMoney(ripSplit.parked)} → 1-FTTB`);
+          await wait(t.tug, abort.current);
+          setSpinWin(ripSplit.cash);
+          if (!isFree) setDisplayWin(ripSplit.cash);
+          await wait(Math.max(0, t.end - t.tug), abort.current);
+          window.setTimeout(() => setFttbRip((cur) => (cur?.id === id ? null : cur)), 700);
+        }
         setThrowBolt(false);
         setActivatingMult(false);
       } else {
@@ -3544,7 +3621,8 @@ export function useSlotGame() {
       paidX = capped.paidX;
       const hitMax = capped.hitMax;
       featureXRef.current += paidX;
-      const cash0 = +(paidX * currentBet).toFixed(2);
+      // With a 1-FTTB take the paid cash is the whole win minus the parked cents, so parked + paid never drift by a cent.
+      const cash0 = ripSplit && paidX === specFx?.paidX ? ripSplit.cash : +(paidX * currentBet).toFixed(2);
       // Tax period (BEZ DANE +23 % / DAŇOVÝ ÚNIK −23 %): every paid, bought and free spin pays with it and
       // counts it down; ZÁSAH and duel spins do not. A bonus resumed from an old save (modMul ≠ 1) keeps the
       // old rule: its free spins neither pay with nor count the period, the end multiplier does.
@@ -5446,6 +5524,8 @@ export function useSlotGame() {
     specHud,
     specMark,
     specLast,
+    fttbRip,
+    mirrorFx,
     specPaint,
     specLock: specHud.on ? specHud.lock : null,
     specTip,
