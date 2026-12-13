@@ -941,3 +941,73 @@ describe("tabuľa hráčov: sila bez DB migrácie", () => {
     assert.equal(T.tierForPower(0).id, "kredit");
   });
 });
+
+describe("ZÁMOK POZÍCIÍ: existujúce symboly nikdy necestujú do iného slotu ani tieru", () => {
+  // Martin (13. 12. 2026): „Existujúce symboly nesmú cestovať do iných tierov.“ „Pri pridávaní nových staré
+  // nemôžu meniť pozíciu.“ „Aby hráč nemal zrazu iný symbol.“ Nové symboly sa smú IBA pridať (nové ID alebo
+  // nové miesto). Záznam nižšie sa NESMIE meniť ani mazať; nová karta dostane nový riadok.
+  const LOCKED_POSITIONS: Readonly<Record<string, readonly [SlotNo, number]>> = {
+    rj45: [1, 0],
+    "rj45-t2": [1, 1],
+    "rj45-sc-patchcord": [1, 3],
+    router: [2, 0],
+    "router-t2": [2, 1],
+    "router-sfp-modul": [2, 2],
+    hap: [3, 0],
+    "hap-t2": [3, 1],
+    "hap-9mm-pro": [3, 2],
+    "hap-securoserv": [3, 3],
+    roof: [4, 0],
+    "roof-t2": [4, 1],
+    "roof-pozostalost-komoda": [4, 2],
+    arris: [5, 0],
+    "arris-t2": [5, 1],
+    "arris-heny-kuracie": [5, 2],
+    "arris-santa-wolt": [5, 4],
+    case: [6, 0],
+    "case-t2": [6, 1],
+    "case-santa-mikulas": [6, 3],
+    meter: [7, 0],
+    "meter-t2": [7, 1],
+    "meter-zvaracka-fx39": [7, 3],
+    pdf: [8, 0],
+    "pdf-t2": [8, 1],
+    "pdf-excel": [8, 2],
+    "pdf-doktor-magneto": [8, 5],
+    dacia: [9, 0],
+    "dacia-t2": [9, 1],
+    "dacia-motorak-812": [9, 2],
+    "dacia-lambo-777": [9, 4],
+  };
+
+  it("každá zamknutá karta existuje a má presne svoj slot a tier (31 kariet)", () => {
+    assert.equal(Object.keys(LOCKED_POSITIONS).length, 31);
+    for (const [id, [slot, tier]] of Object.entries(LOCKED_POSITIONS)) {
+      const d = symbolDef(id);
+      assert.ok(d, "zamknutá karta " + id + " zmizla zo Zostavy");
+      assert.equal(d!.slot, slot, id + " zmenil slot");
+      assert.equal(d!.tierIndex, tier, id + " zmenil tier");
+    }
+  });
+
+  it("na zamknutom mieste (slot, tier) sedí stále tá istá karta, nová karta tam nesmie vstúpiť", () => {
+    const byPlace = new Map<string, string>();
+    for (const d of DECK_SYMBOLS) {
+      const key = d.slot + ":" + d.tierIndex;
+      assert.ok(!byPlace.has(key), "dve karty na jednom mieste " + key + ": " + byPlace.get(key) + " a " + d.id);
+      byPlace.set(key, d.id);
+    }
+    for (const [id, [slot, tier]] of Object.entries(LOCKED_POSITIONS)) {
+      assert.equal(byPlace.get(slot + ":" + tier), id, "miesto slot " + slot + " tier " + tier + " už nepatrí karte " + id);
+    }
+  });
+
+  it("Jebalgin 400 má priehľadné pozadie (WebP s alfa kanálom, 320×320)", () => {
+    const buf = readFileSync(new URL("../../../public/deck/token-jebalgin.webp", import.meta.url));
+    assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X", "Jebalgin nesie alfa kanál");
+    assert.ok((buf[20]! & 0x10) !== 0, "príznak alfa");
+    assert.equal(buf.readUIntLE(24, 3) + 1, 320);
+    assert.equal(buf.readUIntLE(27, 3) + 1, 320);
+  });
+});
