@@ -667,3 +667,24 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
     loot: { parts: gained, blueprint },
   };
 }
+
+/* ───────────────────────── Odhalenie balíčka (animácia) ───────────────────────── */
+
+export type RevealItem =
+  | { kind: "part"; id: PartId; n: number }
+  | { kind: "blueprint"; id: string; duplicate: boolean };
+
+/** Dieliky v poradí PART_IDS (od najčastejšieho po najvzácnejší), nulové vynechá. */
+export function bagEntries(bag: PartBag): { id: PartId; n: number }[] {
+  return PART_IDS.filter((id) => bag[id] > 0).map((id) => ({ id, n: bag[id] }));
+}
+
+/**
+ * Poradie odhaľovania balíčka: dieliky od najčastejšieho po najvzácnejší, blueprint vždy posledný.
+ * `owned` je stav PRED otvorením: blueprint na kartu, ktorú už vlastníš, je duplicita (premení sa na dieliky).
+ */
+export function packRevealItems(loot: PackLoot, owned: DeckState["owned"]): RevealItem[] {
+  const items: RevealItem[] = bagEntries(loot.parts).map((e) => ({ kind: "part", id: e.id, n: e.n }));
+  if (loot.blueprint) items.push({ kind: "blueprint", id: loot.blueprint, duplicate: !!owned[loot.blueprint] });
+  return items;
+}

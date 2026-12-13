@@ -23,6 +23,7 @@ import {
   SLOT_SCALE,
   applyUnlockBlueprint,
   applyUpgrade,
+  bagEntries,
   bandOfSlot,
   canUpgradeSymbol,
   deckBadgeCount,
@@ -36,6 +37,7 @@ import {
   driveSymbolSrc,
   loadDeck,
   openPack,
+  packRevealItems,
   packBlueprintPool,
   rollTicketPart,
   sanitizeDeckState,
@@ -462,5 +464,46 @@ describe("16 symbolov z Google Drive", () => {
       }
     }
     assert.ok([...dropped].some((id) => driveIds.has(id)), "balíčky dropujú nové symboly");
+  });
+});
+
+describe("odhalenie balíčka (animácia otvárania)", () => {
+  it("dieliky v poradí PART_IDS bez nulových, blueprint vždy posledný", () => {
+    const parts = emptyParts();
+    parts.pervitin = 1;
+    parts.cip = 3;
+    parts.paas = 2;
+    const items = packRevealItems({ parts, blueprint: "rj45-t2" }, {});
+    assert.deepEqual(
+      items.map((i) => (i.kind === "part" ? i.id + "×" + i.n : "bp:" + i.id)),
+      ["cip×3", "paas×2", "pervitin×1", "bp:rj45-t2"],
+    );
+  });
+  it("blueprint na vlastnenú kartu je duplicita, inak nový; bez blueprintu žiadna posledná karta", () => {
+    const parts = emptyParts();
+    parts.cip = 1;
+    const dup = packRevealItems({ parts, blueprint: "rj45-t2" }, { "rj45-t2": { level: 1 } }).at(-1)!;
+    assert.deepEqual(dup, { kind: "blueprint", id: "rj45-t2", duplicate: true });
+    const fresh = packRevealItems({ parts, blueprint: "rj45-t2" }, {}).at(-1)!;
+    assert.deepEqual(fresh, { kind: "blueprint", id: "rj45-t2", duplicate: false });
+    assert.ok(packRevealItems({ parts, blueprint: null }, {}).every((i) => i.kind === "part"));
+  });
+  it("každý dielik z reálneho balíčka sa odhalí a súčet sedí s balíčkom, obrázky dielikov existujú", () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const rich: DeckState = { ...starterDeck(), tokens: 1e6 };
+      const r = openPack(rich, "pack-kredit", createRng(seed));
+      assert.ok(r.ok);
+      const items = packRevealItems(r.loot, rich.owned);
+      const total = items.reduce((a, i) => a + (i.kind === "part" ? i.n : 0), 0);
+      assert.equal(total, DECK_PACKS[0]!.parts);
+      for (const i of items) if (i.kind === "part") assert.ok(existsSync("public" + DECK_PARTS[i.id].src), i.id);
+    }
+  });
+  it("bagEntries zodpovedá duplicitnej premene blueprintu", () => {
+    const d = symbolDef("rj45-t2");
+    assert.ok(d);
+    const e = bagEntries(duplicateParts(d));
+    assert.equal(e.length, 3);
+    assert.deepEqual(e.map((x) => x.n).sort((a, b) => b - a), [3 * (1 + d.tierIndex), 2 * (1 + d.tierIndex), 1 * (1 + d.tierIndex)]);
   });
 });

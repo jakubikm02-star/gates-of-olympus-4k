@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { ArrowRightLeft, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
   DECK_PARTS,
@@ -14,13 +14,16 @@ import {
   TOKEN,
   applyUnlockBlueprint,
   applyUpgrade,
+  bagEntries,
   bandOfSlot,
   canUpgradeSymbol,
   deckTier,
+  duplicateParts,
   evolutionStageForLevel,
   levelOf,
   loadDeck,
   openPack,
+  packRevealItems,
   saveDeck,
   slotBadgeCount,
   starterDeck,
@@ -33,11 +36,16 @@ import {
   unlockCredits,
   upgradeCost,
   type DeckState,
+  type PackDef,
+  type PackLoot,
   type PartBag,
+  type RevealItem,
   type SlotNo,
   type SymbolDef,
 } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
+import { PartChips, PartIcon, PartNeed } from "./DeckParts";
+import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import "./carplay-deck.css";
 
 /* ───────── Store (localStorage parkizmus.deck.v1, zdieľaný medzi SlotGame a CarPlayDeck) ───────── */
@@ -91,15 +99,19 @@ function useClock(open: boolean) {
   return now.toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
 }
 
-function partsList(bag: PartBag) {
-  return PART_IDS.filter((id) => bag[id] > 0).map((id) => ({ id, n: bag[id] }));
+interface PackFx {
+  key: number;
+  pack: PackDef;
+  loot: PackLoot;
+  items: RevealItem[];
 }
 
 export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
   const deck = useDeckState();
   const [tab, setTab] = useState<Tab>("zostava");
   const [slot, setSlot] = useState<SlotNo | null>(null);
-  const [flash, setFlash] = useState<{ text: string; ok: boolean; key: number } | null>(null);
+  const [flash, setFlash] = useState<{ text: ReactNode; ok: boolean; key: number } | null>(null);
+  const [packFx, setPackFx] = useState<PackFx | null>(null);
   const [pulse, setPulse] = useState<string | null>(null);
   const clock = useClock(open);
   const info = useMemo(() => deckTier(deck), [deck]);
@@ -107,13 +119,17 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || packFx) return;
       if (slot) setSlot(null);
       else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, slot, onClose]);
+  }, [open, slot, packFx, onClose]);
+
+  useEffect(() => {
+    if (!open) setPackFx(null);
+  }, [open]);
 
   useEffect(() => {
     if (!flash) return;
@@ -129,7 +145,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
 
   if (!open) return null;
 
-  const say = (text: string, ok: boolean) => setFlash({ text, ok, key: Date.now() });
+  const say = (text: ReactNode, ok: boolean) => setFlash({ text, ok, key: Date.now() });
 
   const upgrade = (id: string) => {
     const res = applyUpgrade(deck, id, credits);
@@ -148,7 +164,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
     if (res.creditCost > 0 && !spendCredit(res.creditCost)) return say("Kredit sa nepodarilo odpísať", false);
     setDeck(res.state);
     const def = symbolDef(id)!;
-    if (res.converted) say("Duplicita → " + partsList(res.converted).map((p) => p.n + "× " + DECK_PARTS[p.id].name).join(", "), true);
+    if (res.converted) say(<>Duplicita <ArrowRight size={13} /> <PartChips bag={res.converted} size="xs" /></>, true);
     else say(def.name + " odomknutý", true);
   };
   const equip = (s: SlotNo, id: string) => {
@@ -161,10 +177,17 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
   const buyPack = (id: string) => {
     const res = openPack(deck, id, Math.random);
     if (!res.ok) return say(res.reason, false);
+    const pack = DECK_PACKS.find((p) => p.id === id)!;
+    const items = packRevealItems(res.loot, deck.owned);
     setDeck(res.state);
-    const loot = partsList(res.loot.parts).map((p) => p.n + "× " + DECK_PARTS[p.id].name);
-    if (res.loot.blueprint) loot.push("Blueprint " + symbolDef(res.loot.blueprint)!.name);
-    say(loot.join(" · "), true);
+    setPackFx({ key: Date.now(), pack, loot: res.loot, items });
+  };
+  /** Duplicitný blueprint z balíčka → dieliky (hneď, bez toastu: animáciu ukazuje otváranie). */
+  const convertDup = (id: string): PartBag | null => {
+    const res = applyUnlockBlueprint(deck, id, credits);
+    if (!res.ok || !res.converted) return null;
+    setDeck(res.state);
+    return res.converted;
   };
 
   const go = (t: Tab) => {
@@ -264,6 +287,10 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
               <small>Späť do automatu</small>
             </button>
           </aside>
+
+          {packFx ? (
+            <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onClose={() => setPackFx(null)} />
+          ) : null}
         </div>
         <i className="cpd-glare" aria-hidden="true" />
       </div>
@@ -367,7 +394,11 @@ function SlotDetail({
         <h2>{def.name}</h2>
         <span className="cpd-slotchip">
           SLOT {slot}
-          <span className="cpd-band"> · {band.name}</span>
+          <span className="cpd-bandparts" role="img" aria-label={"Dieliky pásma: " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")} title={band.name + ": " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")}>
+            {band.parts.map((id, i) => (
+              <PartIcon key={id} id={id} size="xs" index={i} />
+            ))}
+          </span>
         </span>
       </div>
       <div className="cpd-detail-body">
@@ -418,21 +449,9 @@ function SlotDetail({
           </dl>
 
           <div className="cpd-req">
-            {band.parts.map((id) => {
-              const need = maxed ? 0 : cost.parts[id];
-              const have = deck.parts[id];
-              return (
-                <div key={id} className={"cpd-part" + (need > have ? " is-short" : "")}>
-                  <img src={DECK_PARTS[id].src} alt="" />
-                  <span>
-                    <b>{DECK_PARTS[id].name}</b>
-                    <small>
-                      máš <strong>{have}</strong> / treba <strong>{need}</strong>
-                    </small>
-                  </span>
-                </div>
-              );
-            })}
+            {band.parts.map((id) => (
+              <PartNeed key={id} id={id} have={deck.parts[id]} need={maxed ? 0 : cost.parts[id]} />
+            ))}
           </div>
 
           <div className="cpd-buy">
@@ -508,26 +527,20 @@ function PartsView({ deck }: { deck: DeckState }) {
         {PART_IDS.map((id, i) => {
           const p = DECK_PARTS[id];
           const bands = PAY_BANDS.filter((b) => b.parts.includes(id));
+          const pct = Math.round((p.ticketWeight / total) * 100);
+          const tip = p.name + " ×" + deck.parts[id] + " · " + p.source + ": " + p.sourceNote + " · tikety " + pct + " % · " + p.rarity;
           return (
-            <div key={id} className={"cpd-partcard r" + i} style={{ "--i": i } as CSSProperties}>
-              <img src={p.src} alt="" />
-              <div>
-                <b>{p.name}</b>
-                <span className="cpd-count">× {deck.parts[id]}</span>
-                <small>
-                  <em>{p.source}</em> · {p.sourceNote}
-                </small>
-                <small className="cpd-weight">
-                  Tikety: {Math.round((p.ticketWeight / total) * 100)} % · {p.rarity}
-                </small>
-                <span className="cpd-bandchips">
-                  {bands.map((b) => (
-                    <i key={b.id}>
-                      Sloty {b.slots[0]}–{b.slots[b.slots.length - 1]}
-                    </i>
-                  ))}
-                </span>
-              </div>
+            <div key={id} className={"cpd-partcard r" + i} style={{ "--i": i } as CSSProperties} role="img" aria-label={tip} title={tip}>
+              <PartIcon id={id} n={deck.parts[id]} size="lg" />
+              <span className="cpd-src">{p.source}</span>
+              <span className="cpd-bandchips">
+                <i className="cpd-weight">{pct} %</i>
+                {bands.map((b) => (
+                  <i key={b.id}>
+                    S{b.slots[0]}–{b.slots[b.slots.length - 1]}
+                  </i>
+                ))}
+              </span>
             </div>
           );
         })}
@@ -561,8 +574,20 @@ function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; c
               </div>
               {owned ? (
                 bp > 0 ? (
-                  <button type="button" className="cpd-pill is-gold" onClick={() => onUnlock(d.id)}>
-                    Na dieliky ×{bp}
+                  <button
+                    type="button"
+                    className="cpd-pill is-gold"
+                    onClick={() => onUnlock(d.id)}
+                    aria-label={"Duplicitný blueprint na dieliky: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
+                    title={"Duplicitný blueprint na dieliky: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
+                  >
+                    <ArrowRight size={12} />
+                    <span className="cpd-pill-parts" aria-hidden="true">
+                      {bagEntries(duplicateParts(d)).map((e) => (
+                        <PartIcon key={e.id} id={e.id} size="xs" />
+                      ))}
+                    </span>
+                    {bp > 1 ? <b>×{bp}</b> : null}
                   </button>
                 ) : (
                   <span className="cpd-pill is-on">
@@ -615,9 +640,22 @@ function PackView({ deck, tierIndex, onBuy }: { deck: DeckState; tierIndex: numb
                 <em>TIER {p.tierIndex + 1}</em>
                 <b>{t.name}</b>
               </span>
-              <small>
-                {p.parts} dielikov · blueprint {Math.round(p.blueprintChance * 100)} %
-              </small>
+              <span
+                className="cpd-pack-loot"
+                role="img"
+                aria-label={p.parts + " dielikov, šanca na blueprint " + Math.round(p.blueprintChance * 100) + " %"}
+                title={p.parts + " dielikov · blueprint " + Math.round(p.blueprintChance * 100) + " %"}
+              >
+                <span className="cpd-stack" aria-hidden="true">
+                  {PART_IDS.map((id) => (
+                    <img key={id} src={DECK_PARTS[id].src} alt="" draggable={false} />
+                  ))}
+                </span>
+                <b>×{p.parts}</b>
+                <span className="cpd-bpchance">
+                  <ScrollText size={12} /> {Math.round(p.blueprintChance * 100)} %
+                </span>
+              </span>
               <button type="button" className="cpd-pack-buy" disabled={locked || poor} onClick={() => onBuy(p.id)}>
                 {locked ? (
                   <>
