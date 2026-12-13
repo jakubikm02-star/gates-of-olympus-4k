@@ -3769,6 +3769,20 @@
   background: #8a1a18;
 }
 
+.auto-counts button.tiket-spin-opt {
+  border-color: rgb(120 220 255 / 0.6);
+  background: linear-gradient(180deg, rgb(40 120 170 / 0.35), rgb(20 50 90 / 0.35));
+  color: #bfefff;
+  letter-spacing: 0.06em;
+  font-size: 0.82rem;
+}
+
+.auto-pill.on.tiket {
+  background: linear-gradient(180deg, #1d5f86, #123a57);
+  border-color: rgb(140 225 255 / 0.7);
+  white-space: nowrap;
+}
+
 .extra-row {
   display: flex;
   justify-content: center;

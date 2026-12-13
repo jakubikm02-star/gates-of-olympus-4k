@@ -72,7 +72,7 @@ import "./koleso.css";
 import "./rp-ui.css";
 import { OnlineMeter } from "./OnlineMeter";
 
-const AUTO_OPTS = [10, 25, 50, 100] as const;
+const AUTO_OPTS = [25, 50, 100] as const;
 
 function boltPath(x0: number, y0: number, x1: number, y1: number): string {
   const n = 8;
@@ -783,8 +783,13 @@ export function SlotGame() {
             </button>
             </div>
             {g.autoOn ? (
-              <button type="button" className="auto-pill on" onClick={g.stopAuto}>
-                STOP {g.autoLeft}
+              <button
+                type="button"
+                className={`auto-pill on${g.tiketSpin ? " tiket" : ""}`}
+                onClick={g.stopAuto}
+                aria-label={g.tiketSpin ? "Tiket spin beží, ťukni pre zastavenie" : "Zastaviť AUTO"}
+              >
+                {g.tiketSpin ? "STOP TIKET" : `STOP ${g.autoLeft}`}
               </button>
             ) : (
               <div className={`auto-menu${g.chase ? " is-locked" : ""}`}>
@@ -1184,6 +1189,18 @@ export function SlotGame() {
           <div className="auto-pop" role="dialog" aria-modal="true" aria-label="AUTO točenie">
             <p className="auto-kicker">KOĽKO TOČENÍ</p>
             <div className="auto-counts" role="group" aria-label="Počet točení">
+              <button
+                type="button"
+                className="tiket-spin-opt"
+                title="Tiket spin — točí do úspešného alebo neúspešného tiketu"
+                aria-label="Tiket spin — točí do úspešného alebo neúspešného tiketu. Ak by mal točiť do sucha, zastaví."
+                onClick={() => {
+                  setAutoMenu(false);
+                  g.startTiketSpin();
+                }}
+              >
+                TIKET
+              </button>
               {AUTO_OPTS.map((n) => (
                 <button
                   key={n}

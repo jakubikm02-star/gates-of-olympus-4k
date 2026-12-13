@@ -664,7 +664,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
                 "stlmí alebo zapne všetky zvuky",
               ],
               ["QUICK / TURBO", "rýchlejšie spiny; zapnutie jedného vypne druhé (Ž-BOX aj KOLESO v TURBO bežia asi 2× rýchlejšie)"],
-              ["AUTO", `10, 25, 50 alebo 100 spinov. Výhra a bonus AUTO len pozastavia, po odkliknutí pokračuje. ZÁSAH zostane na ručnom točení. Pod polovicou kreditu, jackpot a málo kreditu AUTO zastavia.`],
+              ["AUTO", `TIKET, 25, 50 alebo 100 spinov. TIKET (Tiket spin) točí sám, kým sa aktívny tiket neuzavrie ako úspešný alebo neúspešný, a hneď potom zastaví, do ďalšieho tiketu už netočí. Ak by ďalší spin mohol vytočiť kredit do sucha (po ňom by nezostalo na ďalší spin s tou istou stávkou), zastaví skôr. Bez aktívneho tiketu sa nespustí. Výhra a bonus AUTO len pozastavia, po odkliknutí pokračuje. ZÁSAH zostane na ručnom točení. Pod polovicou kreditu, jackpot a málo kreditu AUTO zastavia.`],
               [
                 <span className="man-ico" key="s">
                   <SettingsIcon size={14} /> Nastavenia

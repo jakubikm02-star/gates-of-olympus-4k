@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
+import { tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
 import {
   BETS,
   FS_RETRIGGER,
@@ -484,7 +485,11 @@ export function useSlotGame() {
   const ticketLockRef = useRef(false);
   const pendingLiveTicketRef = useRef<TierId | null>(null);
   const [job, setJob] = useState<JobCard | null>(null);
-  const [ticketSeal, setTicketSeal] = useState<{ job: JobCard; verdict: "ok" | "fail" } | null>(null);
+  const [ticketSeal, setTicketSealState] = useState<{ job: JobCard; verdict: "ok" | "fail" } | null>(null);
+  const setTicketSeal = useCallback((v: { job: JobCard; verdict: "ok" | "fail" } | null) => {
+    ticketSealRef.current = v;
+    setTicketSealState(v);
+  }, []);
   /** Display only: one-shot ticket animation (stake paid on accept / payout on success). */
   const [ticketFx, setTicketFx] = useState<{ id: number; kind: "pay" | "payout"; job: JobCard } | null>(null);
   const clearTicketFx = useCallback(() => setTicketFx(null), []);
@@ -546,6 +551,10 @@ export function useSlotGame() {
   const autoRef = useRef(false);
   /** Spins still queued. The ceremony must not zero this. */
   const autoLeftRef = useRef(0);
+  const tiketSpinRef = useRef(false);
+  const tiketSpinIdRef = useRef<string | null>(null);
+  const [tiketSpin, setTiketSpin] = useState(false);
+  const ticketSealRef = useRef<{ job: JobCard; verdict: "ok" | "fail" } | null>(null);
   /** Big win / jackpot is on screen during auto: keep the queue and resume after VIDENÉ. */
   const autoHoldRef = useRef(false);
   /** Spins still queued when the ceremony opened. VIDENÉ restores this if the counter was wiped. */
@@ -1662,6 +1671,9 @@ export function useSlotGame() {
     autoHoldLeftRef.current = 0;
     autoRef.current = false;
     autoLeftRef.current = 0;
+    tiketSpinRef.current = false;
+    tiketSpinIdRef.current = null;
+    setTiketSpin(false);
     setAutoOn(false);
     setAutoLeft(0);
     if (chaseRef.current) {
@@ -1891,10 +1903,22 @@ export function useSlotGame() {
   }, [applyBoard, bumpToday]);
 
   const killAuto = useCallback((reason: string | null) => {
+    // A failed ticket stops AUTO silently; Tiket spin says why.
+    if (tiketSpinRef.current && reason == null) {
+      const seal = ticketSealRef.current;
+      const gone = !jobRef.current || jobRef.current.id !== tiketSpinIdRef.current;
+      if (gone) reason =
+        seal && seal.job.id === tiketSpinIdRef.current && seal.verdict === "ok"
+          ? tiketSpinReason("ticket_won")
+          : tiketSpinReason("ticket_lost");
+    }
     autoHoldRef.current = false;
     autoHoldLeftRef.current = 0;
     autoRef.current = false;
     autoLeftRef.current = 0;
+    tiketSpinRef.current = false;
+    tiketSpinIdRef.current = null;
+    setTiketSpin(false);
     setAutoOn(false);
     setAutoLeft(0);
     setAutoReason(reason);
@@ -2229,9 +2253,9 @@ export function useSlotGame() {
       const tr = ticketRp(next, tierRankRef.current);
       if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
       setSpinTape((t) => [{ label: "TIKET", amount: `−${formatMoney(next.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
+      setTicketSeal({ job: next, verdict: "fail" });
       killAuto(null);
       setLcdFlash({ job: next, verdict: "fail" });
-      setTicketSeal({ job: next, verdict: "fail" });
       stampDailyJob(next, "fail");
       noteStat({
         t: "job",
@@ -2265,9 +2289,9 @@ export function useSlotGame() {
     const tr = ticketRp(burned, tierRankRef.current);
     if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
     setSpinTape((t) => [{ label: "TIKET", amount: `−${formatMoney(burned.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
+    setTicketSeal({ job: burned, verdict: "fail" });
     killAuto(null);
     setLcdFlash({ job: burned, verdict: "fail" });
-    setTicketSeal({ job: burned, verdict: "fail" });
     stampDailyJob(burned, "fail");
     setTopLine(line);
     noteStat({
@@ -4701,7 +4725,12 @@ export function useSlotGame() {
         await runBonus();
       }
 
-      if (autoRef.current && autoHaltRef.current && !duelRef.current && !chaseRef.current && balanceRef.current <= autoFloorRef.current) {
+      if (tiketSpinRef.current) {
+        const td = tiketSpinCheck();
+        if (!td.go) killAuto(tiketSpinReason(td.stop));
+      }
+
+      if (autoRef.current && !tiketSpinRef.current && autoHaltRef.current && !duelRef.current && !chaseRef.current && balanceRef.current <= autoFloorRef.current) {
         killAuto("AUTO STOP · 50% KREDIT");
         noteStat({ t: "ui", what: "autoStop", why: "credit" });
       }
@@ -4950,6 +4979,9 @@ export function useSlotGame() {
       setJobToast("VERSUS je dohraný");
       return;
     }
+    tiketSpinRef.current = false;
+    tiketSpinIdRef.current = null;
+    setTiketSpin(false);
     autoFloorRef.current = balanceRef.current * 0.5;
     autoHoldRef.current = false;
     autoHoldLeftRef.current = 0;
@@ -4959,6 +4991,65 @@ export function useSlotGame() {
     setAutoOn(true);
     setAutoLeft(capped);
   }, []);
+
+  /** Tiket spin decision from live refs. */
+  const tiketSpinCheck = useCallback(() => {
+    const cur = jobRef.current;
+    const seal = ticketSealRef.current;
+    const betNow = BETS[betIndexRef.current];
+    const perk = perkOf(tierRankRef.current);
+    const stake = anteRef.current ? +(betNow * perk.anteMul).toFixed(2) : betNow;
+    return tiketSpinDecide({
+      trackedId: tiketSpinIdRef.current,
+      activeId: cur ? cur.id : null,
+      sealed: seal ? { id: seal.job.id, verdict: seal.verdict } : null,
+      balance: balanceRef.current,
+      stake,
+      freeSpin: inFsRef.current || fsSessionRef.current.left > 0,
+      minBet: BETS[0],
+    });
+  }, []);
+
+  const startTiketSpin = useCallback(() => {
+    if (busyRef.current) {
+      setJobToast("Počkaj, kým dotočí");
+      return;
+    }
+    if (inFsRef.current) {
+      setJobToast("Počas 4KA TV zamknuté");
+      return;
+    }
+    if (chaseRef.current) {
+      setJobToast("Počas ZÁSAHU zamknuté");
+      return;
+    }
+    if (inDuelLobby() || duelRef.current) {
+      setJobToast("TIKET SPIN · VO VERSUS NIE");
+      return;
+    }
+    const cur = jobRef.current;
+    if (!cur) {
+      setJobToast(tiketSpinReason("no_ticket"));
+      return;
+    }
+    tiketSpinIdRef.current = cur.id;
+    const d = tiketSpinCheck();
+    if (!d.go) {
+      tiketSpinIdRef.current = null;
+      setJobToast(tiketSpinReason(d.stop));
+      return;
+    }
+    autoFloorRef.current = 0;
+    autoHoldRef.current = false;
+    autoHoldLeftRef.current = 0;
+    autoRef.current = true;
+    autoLeftRef.current = 1_000_000;
+    tiketSpinRef.current = true;
+    setTiketSpin(true);
+    setAutoReason(null);
+    setAutoOn(true);
+    setAutoLeft(1_000_000);
+  }, [tiketSpinCheck]);
 
   const stopAuto = useCallback(() => {
     // A win or jackpot screen owns the tap (VIDENÉ). That click must not also hit STOP.
@@ -4983,7 +5074,14 @@ export function useSlotGame() {
       if (inDuelLobby()) return;
       const live = duelRef.current;
       if (live && !canDuelSpin(live)) return;
-      const next = Math.max(0, autoLeftRef.current - 1);
+      if (tiketSpinRef.current) {
+        const td = tiketSpinCheck();
+        if (!td.go) {
+          killAuto(tiketSpinReason(td.stop));
+          return;
+        }
+      }
+      const next = tiketSpinRef.current ? autoLeftRef.current : Math.max(0, autoLeftRef.current - 1);
       autoLeftRef.current = next;
       setAutoLeft(next);
       void playRoundRef.current();
@@ -5572,6 +5670,8 @@ export function useSlotGame() {
     poolEligible: isEligibleBet(bet),
     clearRankFlash: () => setRankFlash(null),
     autoOn,
+    tiketSpin,
+    startTiketSpin,
     autoHalt,
     setAutoHalt: (v: boolean) => {
       setAutoHalt(v);
