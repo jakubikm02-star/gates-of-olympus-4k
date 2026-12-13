@@ -537,7 +537,7 @@ function PartsView({ deck }: { deck: DeckState }) {
 }
 
 function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; credits: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void }) {
-  const list = DECK_SYMBOLS.filter((d) => d.tierIndex > 0);
+  const list = [...DECK_SYMBOLS.filter((d) => d.tierIndex > 0)].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
@@ -581,14 +581,18 @@ function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; c
             </div>
           );
         })}
-        <div className="cpd-bp is-soon">
-          <div className="cpd-bp-meta">
-            <b>
-              Tier {MAX_SYMBOL_TIER + 2}–{DECK_TIERS.length}: {tierOf(MAX_SYMBOL_TIER + 1).name} → {DECK_TIERS.at(-1)!.name}
-            </b>
-            <small>Ďalšie sady symbolov čoskoro</small>
+        {MAX_SYMBOL_TIER + 1 < DECK_TIERS.length ? (
+          <div className="cpd-bp is-soon">
+            <div className="cpd-bp-meta">
+              <b>
+                {MAX_SYMBOL_TIER + 2 < DECK_TIERS.length ? "Tier " + (MAX_SYMBOL_TIER + 2) + "–" + DECK_TIERS.length + ": " : "Tier " + DECK_TIERS.length + ": "}
+                {tierOf(MAX_SYMBOL_TIER + 1).name}
+                {MAX_SYMBOL_TIER + 2 < DECK_TIERS.length ? " → " + DECK_TIERS.at(-1)!.name : ""}
+              </b>
+              <small>Ďalšie sady symbolov čoskoro</small>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </div>
   );

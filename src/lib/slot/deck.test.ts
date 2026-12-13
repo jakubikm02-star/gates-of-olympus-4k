@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BETS, MATH_NOTE, PAY_SYMBOLS, START_BALANCE } from "./symbols.ts";
+import { existsSync, readFileSync } from "node:fs";
 import { createRng } from "./engine.ts";
 import {
   BET_ANCHOR_LEVEL,
@@ -30,8 +31,12 @@ import {
   duplicateParts,
   emptyParts,
   evolutionStageForLevel,
+  DRIVE_SYMBOLS,
+  MAX_SYMBOL_TIER,
+  driveSymbolSrc,
   loadDeck,
   openPack,
+  packBlueprintPool,
   rollTicketPart,
   sanitizeDeckState,
   saveDeck,
@@ -49,6 +54,11 @@ import {
 } from "./deck.ts";
 
 const RICH = 1e9;
+/** Testovacia výbava: suroviny len vo fixtures testov, nikdy v produkčnom štarte. */
+const KIT_PARTS = { cip: 8, gastrace: 6, paas: 4, pokuta: 3, zlaty_rj45: 2, pervitin: 1 } as const;
+function kit(extra: Partial<DeckState> = {}): DeckState {
+  return { ...starterDeck(), tokens: 3, parts: { ...KIT_PARTS }, blueprints: { "rj45-t2": 1 }, ...extra };
+}
 function full(state: DeckState) {
   assert.equal(state.equipped.length, 9);
   state.equipped.forEach((id, i) => {
@@ -63,6 +73,10 @@ describe("9 slotov, vždy 9/9", () => {
   it("štart: 9 default symbolov KREDIT, level 1, sloty 1..9 podľa PAY_SYMBOLS", () => {
     const s = starterDeck();
     assert.deepEqual(s.equipped, ["rj45", "router", "hap", "roof", "arris", "case", "meter", "pdf", "dacia"]);
+    assert.deepEqual(s.parts, { cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0 }, "nové uloženie: 0 dielikov");
+    assert.equal(s.tokens, 0, "nové uloženie: 0 Jebalgin 400");
+    assert.deepEqual(s.blueprints, {}, "nové uloženie: 0 blueprintov");
+    assert.equal(Object.keys(s.owned).length, 9);
     for (const id of SLOT_PAY_IDS) {
       assert.ok(PAY_SYMBOLS.some((p) => p.id === id));
       assert.equal(s.owned[id]!.level, 1);
@@ -71,7 +85,7 @@ describe("9 slotov, vždy 9/9", () => {
     full(s);
   });
   it("výmena: nedá sa vyprázdniť ani dať symbol z cudzieho slotu", () => {
-    let s = starterDeck();
+    let s = kit();
     assert.equal(swapSlotSymbol(s, 1, "").ok, false);
     assert.equal(swapSlotSymbol(s, 1, "router").ok, false);
     assert.equal(swapSlotSymbol(s, 0 as SlotNo, "rj45").ok, false);
@@ -91,7 +105,7 @@ describe("9 slotov, vždy 9/9", () => {
   it("každý slot má aspoň Tier 1 a Tier 2 (SLOBODA) kartu", () => {
     for (const slot of SLOTS) {
       const defs = symbolsForSlot(slot);
-      assert.deepEqual(defs.map((d) => d.tierIndex), [0, 1]);
+      assert.deepEqual(defs.slice(0, 2).map((d) => d.tierIndex), [0, 1]);
       assert.ok(defs[1]!.basePower > defs[0]!.basePower);
       assert.ok(defs[1]!.powerStep >= defs[0]!.powerStep);
       assert.ok(defs[1]!.basePayMult > defs[0]!.basePayMult);
@@ -184,7 +198,7 @@ describe("upgrade", () => {
     assert.ok(upgradeCost(symbolDef("rj45-t2")!, 1).parts.cip > c.parts.cip);
   });
   it("odpočíta dieliky, zdvihne level, silu a tier", () => {
-    const s = starterDeck();
+    const s = kit();
     const p0 = deckPower(s);
     assert.equal(canUpgradeSymbol(s, "rj45", 10), false, "málo kreditu");
     assert.equal(applyUpgrade(s, "rj45", 10).ok, false);
@@ -228,7 +242,7 @@ describe("upgrade", () => {
 
 describe("blueprinty", () => {
   it("odomknutie stojí kredit, duplicita sa mení na dieliky pásma", () => {
-    const s = starterDeck();
+    const s = kit();
     const def = symbolDef("rj45-t2")!;
     assert.equal(applyUnlockBlueprint(s, "rj45-t2", unlockCredits(def) - 1).ok, false);
     const u = applyUnlockBlueprint(s, "rj45-t2", RICH);
@@ -248,7 +262,7 @@ describe("blueprinty", () => {
     assert.equal(d.state.parts.paas, dup.parts.paas + 2);
   });
   it("badge slotu ráta upgrade, blueprint aj silnejšiu kartu na výmenu", () => {
-    const s = starterDeck();
+    const s = kit();
     assert.equal(slotBadgeCount(s, 1, 0), 0);
     assert.equal(slotBadgeCount(s, 1, RICH), 2, "upgrade RJ45 + blueprint RJ45 SLOBODA");
     const u = applyUnlockBlueprint(s, "rj45-t2", RICH);
@@ -257,7 +271,7 @@ describe("blueprinty", () => {
     assert.ok(deckBadgeCount(s, RICH) >= 2);
   });
   it("balíček stojí Jebalgin 400 a dáva dieliky", () => {
-    const s = starterDeck();
+    const s = kit();
     const r = openPack(s, "pack-kredit", createRng(5));
     assert.ok(r.ok);
     assert.equal(r.state.tokens, s.tokens - 1);
@@ -296,7 +310,7 @@ describe("uloženie", () => {
     const mem = new Map<string, string>();
     const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     assert.deepEqual(loadDeck(st), starterDeck());
-    const r = applyUpgrade(starterDeck(), "router", RICH);
+    const r = applyUpgrade(kit(), "router", RICH);
     assert.ok(r.ok);
     saveDeck(r.state, st);
     assert.equal(DECK_STORAGE_KEY, "parkizmus.deck.v1");
@@ -324,6 +338,129 @@ describe("klasický automat sa nemení", () => {
     assert.equal(BETS[0], 0.2);
     assert.equal(START_BALANCE, 5000);
     assert.equal(MATH_NOTE.rtp, 1.26);
-    assert.ok(DECK_SYMBOLS.every((d) => d.src === PAY_SYMBOLS.find((p) => p.id === d.payId)!.src));
+    // 9 KREDIT štartovacích kariet ostáva s pôvodným artom automatu
+    const kredit = DECK_SYMBOLS.filter((d) => d.tierIndex === 0);
+    assert.equal(kredit.length, 9);
+    assert.ok(kredit.every((d) => d.src === PAY_SYMBOLS.find((p) => p.id === d.payId)!.src));
+  });
+});
+
+describe("16 symbolov z Google Drive", () => {
+  const EXPECTED: readonly [string, SlotNo, number, string][] = [
+    ["rozstrapeny-rj45", 1, 1, "rj45-t2"],
+    ["sc-patchcord", 1, 3, "rj45-sc-patchcord"],
+    ["sfp-modul", 2, 2, "router-sfp-modul"],
+    ["hlavny-uzaver-tabula", 3, 1, "hap-t2"],
+    ["securoserv", 3, 3, "hap-securoserv"],
+    ["pozostalost-komoda", 4, 2, "roof-pozostalost-komoda"],
+    ["mcdonalds-bag", 5, 1, "arris-t2"],
+    ["heny-kuracie", 5, 2, "arris-heny-kuracie"],
+    ["santa-wolt", 5, 4, "arris-santa-wolt"],
+    ["izopropyl-nicolaus", 6, 1, "case-t2"],
+    ["santa-mikulas", 6, 3, "case-santa-mikulas"],
+    ["zvaracka-fx39", 7, 3, "meter-zvaracka-fx39"],
+    ["excel", 8, 2, "pdf-excel"],
+    ["doktor-magneto", 8, 5, "pdf-doktor-magneto"],
+    ["felicia-slimak", 9, 1, "dacia-t2"],
+    ["lambo-777", 9, 4, "dacia-lambo-777"],
+  ];
+
+  it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
+    assert.equal(DRIVE_SYMBOLS.length, 16);
+    assert.deepEqual(DRIVE_SYMBOLS.map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
+    const ids = new Set<string>();
+    for (const [slug, slot, tier, id] of EXPECTED) {
+      const d = symbolDef(id);
+      assert.ok(d, id);
+      assert.equal(d!.slot, slot, slug);
+      assert.equal(d!.payId, SLOT_PAY_IDS[slot - 1]);
+      assert.equal(d!.tierIndex, tier, slug);
+      assert.equal(d!.name, DRIVE_SYMBOLS.find((x) => x.slug === slug)!.name);
+      assert.equal(d!.src, "/deck/symbols/" + slug + ".webp");
+      assert.equal(d!.src, driveSymbolSrc(slug));
+      const file = new URL("../../../public" + d!.src, import.meta.url);
+      assert.ok(existsSync(file), "chýba súbor " + d!.src);
+      assert.equal(readFileSync(file).subarray(8, 12).toString("ascii"), "WEBP", slug + " je WebP");
+      assert.ok(!ids.has(id));
+      ids.add(id);
+    }
+    assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11);
+    assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
+  });
+
+  it("SLOBODA náhrady si nechali ID, ostatné vzorové SLOBODA karty ostali", () => {
+    assert.equal(symbolDef("rj45-t2")!.src, "/deck/symbols/rozstrapeny-rj45.webp");
+    assert.equal(symbolDef("hap-t2")!.name, "Tabuľa HLAVNÝ UZÁVER PLYNU");
+    assert.equal(symbolDef("arris-t2")!.name, "McDonald’s tašky + hranolky");
+    assert.equal(symbolDef("case-t2")!.name, "Izopropyl alkohol Nicolaus 4+");
+    assert.equal(symbolDef("dacia-t2")!.name, "Škoda Felicia so slimákom");
+    for (const id of ["router-t2", "roof-t2", "meter-t2", "pdf-t2"]) {
+      const d = symbolDef(id)!;
+      assert.equal(d.tierIndex, 1);
+      assert.equal(d.src, PAY_SYMBOLS.find((p) => p.id === d.payId)!.src);
+    }
+  });
+
+  it("staré uloženie Fázy 1 so štartovacím blueprintom rj45-t2 ostáva 100 % kompatibilné", () => {
+    const legacy = {
+      v: 1,
+      tokens: 2,
+      parts: { cip: 5, gastrace: 4, paas: 3, pokuta: 2, zlaty_rj45: 1, pervitin: 0 },
+      owned: { rj45: { level: 3 }, router: { level: 1 }, hap: { level: 1 }, roof: { level: 2 }, arris: { level: 1 }, case: { level: 1 }, meter: { level: 1 }, pdf: { level: 1 }, dacia: { level: 1 }, "rj45-t2": { level: 4 }, "hap-t2": { level: 2 } },
+      equipped: ["rj45-t2", "router", "hap-t2", "roof", "arris", "case", "meter", "pdf", "dacia"],
+      blueprints: { "rj45-t2": 1, "arris-t2": 2 },
+    };
+    const s = sanitizeDeckState(JSON.parse(JSON.stringify(legacy)));
+    full(s);
+    assert.deepEqual(s.equipped, legacy.equipped);
+    assert.equal(s.owned["rj45-t2"]!.level, 4);
+    assert.equal(s.owned["hap-t2"]!.level, 2);
+    assert.deepEqual(s.blueprints, legacy.blueprints);
+    assert.equal(s.tokens, 2);
+    assert.deepEqual(s.parts, legacy.parts);
+    assert.equal(symbolArt(symbolDef(s.equipped[0]!)!, 4), "/deck/symbols/rozstrapeny-rj45.webp");
+    // nové karty vyšších tierov prežijú uloženie aj načítanie
+    const withNew = sanitizeDeckState({ ...legacy, owned: { ...legacy.owned, "pdf-doktor-magneto": { level: 2 } }, equipped: [...legacy.equipped.slice(0, 7), "pdf-doktor-magneto", "dacia"], blueprints: { "router-sfp-modul": 1 } });
+    assert.equal(withNew.equipped[7], "pdf-doktor-magneto");
+    assert.deepEqual(withNew.blueprints, { "router-sfp-modul": 1 });
+  });
+
+  it("nové karty: odomknutie blueprintom, výmena len v správnom slote, balíčky ich dávajú", () => {
+    let s: DeckState = { ...starterDeck(), blueprints: { "pdf-doktor-magneto": 1, "router-sfp-modul": 1 } };
+    const u = applyUnlockBlueprint(s, "pdf-doktor-magneto", RICH);
+    assert.ok(u.ok);
+    s = u.state;
+    assert.equal(swapSlotSymbol(s, 7, "pdf-doktor-magneto").ok, false);
+    const w = swapSlotSymbol(s, 8, "pdf-doktor-magneto");
+    assert.ok(w.ok);
+    assert.equal(w.state.equipped[7], "pdf-doktor-magneto");
+    full(w.state);
+    const v = applyUnlockBlueprint(s, "router-sfp-modul", RICH);
+    assert.ok(v.ok);
+    assert.ok(swapSlotSymbol(v.state, 2, "router-sfp-modul").ok);
+    assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-santa-wolt"]);
+    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-doktor-magneto"]);
+
+    const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
+    for (const [packTier, expectTier] of [[0, 1], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [8, 5]] as const) {
+      const pool = packBlueprintPool(packTier);
+      assert.ok(pool.length > 0, "pool " + packTier);
+      assert.ok(pool.every((d) => d.tierIndex === expectTier), "pool tier " + packTier);
+    }
+    assert.ok(packBlueprintPool(5).some((d) => driveIds.has(d.id)));
+    // balíček naozaj niekedy dropne nový blueprint
+    const dropped = new Set<string>();
+    for (let seed = 1; seed < 400; seed++) {
+      const rich: DeckState = { ...starterDeck(), tokens: 1e6, parts: { cip: 1e5, gastrace: 1e5, paas: 1e5, pokuta: 1e5, zlaty_rj45: 1e5, pervitin: 1e5 } };
+      const r = openPack(rich, "pack-kredit", createRng(seed));
+      assert.ok(r.ok);
+      if (r.loot.blueprint) {
+        dropped.add(r.loot.blueprint);
+        assert.ok(symbolDef(r.loot.blueprint));
+        assert.equal(r.state.blueprints[r.loot.blueprint], (rich.blueprints[r.loot.blueprint] ?? 0) + 1);
+      }
+    }
+    assert.ok([...dropped].some((id) => driveIds.has(id)), "balíčky dropujú nové symboly");
   });
 });

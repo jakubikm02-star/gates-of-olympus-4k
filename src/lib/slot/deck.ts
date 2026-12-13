@@ -200,10 +200,10 @@ export function tierStats(slot: SlotNo, tierIndex: number) {
   };
 }
 
-function makeSymbol(slot: SlotNo, tierIndex: number, name: string, quip: string): SymbolDef {
+function makeSymbol(slot: SlotNo, tierIndex: number, name: string, quip: string, id?: string): SymbolDef {
   const payId = SLOT_PAY_IDS[slot - 1]!;
   return {
-    id: tierIndex === 0 ? payId : payId + "-t" + (tierIndex + 1),
+    id: id ?? (tierIndex === 0 ? payId : payId + "-t" + (tierIndex + 1)),
     slot,
     payId,
     tierIndex,
@@ -227,13 +227,89 @@ const SLOBODA_SET: readonly [string, string][] = [
   ["Dacia Bigster", "Väčšia. Stále bez hanby."],
 ];
 
-export const DECK_SYMBOLS: readonly SymbolDef[] = [
-  ...SLOTS.map((slot) => {
+/**
+ * Schválených 16 symbolov z Google Drive (spracované 512×512 WebP v /deck/symbols/).
+ * 5 symbolov SLOBODA nahrádza vzorové SLOBODA karty vo svojich slotoch a PONECHÁVA ich ID (<payId>-t2),
+ * takže staré uloženia parkizmus.deck.v1 (aj štartovací blueprint rj45-t2) ostávajú platné a hneď ukážu nový art.
+ * Zvyšných 11 má stabilné ID <payId>-<slug>. Sloty 2, 4, 7 a 8 nemajú vlastný SLOBODA symbol, tam ostáva vzorová karta.
+ */
+export interface DriveSymbolDef {
+  slug: string;
+  slot: SlotNo;
+  /** 1 = SLOBODA … 5 = DUO. */
+  tierIndex: number;
+  name: string;
+  id: string;
+}
+
+const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
+  ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozstrapený RJ45 (kábel v zásuvke)"],
+  ["sc-patchcord", 1, 3, "rj45-sc-patchcord", "SC/APC patchcord (zelené konektory)"],
+  ["sfp-modul", 2, 2, "router-sfp-modul", "SFP+ 10G LR modul"],
+  ["hlavny-uzaver-tabula", 3, 1, "hap-t2", "Tabuľa HLAVNÝ UZÁVER PLYNU"],
+  ["securoserv", 3, 3, "hap-securoserv", "SecuroServ (oko v pyramíde)"],
+  ["pozostalost-komoda", 4, 2, "roof-pozostalost-komoda", "Komoda s pozostalosťou"],
+  ["mcdonalds-bag", 5, 1, "arris-t2", "McDonald’s tašky + hranolky"],
+  ["heny-kuracie", 5, 2, "arris-heny-kuracie", "Heny kuracie prsia"],
+  ["santa-wolt", 5, 4, "arris-santa-wolt", "Mikuláš na bicykli s Wolt boxom"],
+  ["izopropyl-nicolaus", 6, 1, "case-t2", "Izopropyl alkohol Nicolaus 4+"],
+  ["santa-mikulas", 6, 3, "case-santa-mikulas", "Mikuláš s vrecom"],
+  ["zvaracka-fx39", 7, 3, "meter-zvaracka-fx39", "Zváračka vlákien FX39"],
+  ["excel", 8, 2, "pdf-excel", "Excel"],
+  ["doktor-magneto", 8, 5, "pdf-doktor-magneto", "Doktor Magneto"],
+  ["felicia-slimak", 9, 1, "dacia-t2", "Škoda Felicia so slimákom"],
+  ["lambo-777", 9, 4, "dacia-lambo-777", "Lamborghini 777"],
+];
+
+export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
+
+export function driveSymbolSrc(slug: string): string {
+  return "/deck/symbols/" + slug + ".webp";
+}
+
+const DRIVE_QUIPS: Readonly<Record<string, string>> = {
+  "rozstrapeny-rj45": "Drží. Na slovnú česť a jednu žilku.",
+  "sc-patchcord": "Zelený, čistý, nikto ho nezlomil. Zatiaľ.",
+  "sfp-modul": "10 gigabitov. Keď ho nevytiahneš za jazýček.",
+  "hlavny-uzaver-tabula": "Nezavierať! Ani keď to smrdí.",
+  securoserv: "Všetko vidí. Aj tvoju históriu.",
+  "pozostalost-komoda": "Zdedené. Aj s dlhmi za internet.",
+  "mcdonalds-bag": "Obed technika. Studený, ale včas.",
+  "heny-kuracie": "Bielkoviny pred výjazdom.",
+  "santa-wolt": "Doručí skôr, než príde kuriér.",
+  "izopropyl-nicolaus": "Vyčistí konektor aj svedomie.",
+  "santa-mikulas": "Vo vreci má optiku a jeden uhlie pre reklamáciu.",
+  "zvaracka-fx39": "Zvarí aj to, čo si roztrhol.",
+  excel: "Tabuľka, ktorá vie všetko. Aj to, čo nechceš.",
+  "doktor-magneto": "Pritiahne signál aj stratené skrutky.",
+  "felicia-slimak": "Pomaly, ale s istotou dôjde.",
+  "lambo-777": "Sedmičky. A pokuta za rýchlosť.",
+};
+
+function buildSymbols(): SymbolDef[] {
+  const kredit = SLOTS.map((slot) => {
     const p = paySymbol(SLOT_PAY_IDS[slot - 1]!);
     return makeSymbol(slot, 0, p.name, p.quip);
-  }),
-  ...SLOTS.map((slot) => makeSymbol(slot, 1, SLOBODA_SET[slot - 1]![0], SLOBODA_SET[slot - 1]![1])),
-];
+  });
+  const sloboda = SLOTS.map((slot) => makeSymbol(slot, 1, SLOBODA_SET[slot - 1]![0], SLOBODA_SET[slot - 1]![1]));
+  const extra: SymbolDef[] = [];
+  for (const d of DRIVE_SYMBOLS) {
+    const src = driveSymbolSrc(d.slug);
+    const quip = DRIVE_QUIPS[d.slug] ?? "";
+    const idx = sloboda.findIndex((x) => x.id === d.id);
+    if (idx >= 0) {
+      const base = sloboda[idx]!;
+      if (base.slot !== d.slot || base.tierIndex !== d.tierIndex) throw new Error("deck: drive symbol mismatch " + d.slug);
+      sloboda[idx] = { ...base, name: d.name, src, quip };
+    } else {
+      extra.push({ ...makeSymbol(d.slot, d.tierIndex, d.name, quip, d.id), src });
+    }
+  }
+  return [...kredit, ...sloboda, ...extra].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
+}
+
+/** 9 KREDIT štartovacích kariet + karty vyšších tierov, zoradené podľa slotu a tieru. */
+export const DECK_SYMBOLS: readonly SymbolDef[] = buildSymbols();
 
 const SYMBOL_BY_ID = new Map(DECK_SYMBOLS.map((s) => [s.id, s]));
 export function symbolDef(id: string): SymbolDef | undefined {
@@ -278,21 +354,17 @@ export function emptyParts(): PartBag {
   return { cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0 };
 }
 
-/** Štartovací balík Fázy 1, aby sa dal vyskúšať upgrade, blueprint aj balíček. */
-export const STARTER_PARTS: Readonly<PartBag> = { cip: 8, gastrace: 6, paas: 4, pokuta: 3, zlaty_rj45: 2, pervitin: 1 };
-export const STARTER_TOKENS = 3;
-export const STARTER_BLUEPRINTS: Readonly<Record<string, number>> = { "rj45-t2": 1 };
-
+/** Nové uloženie: len 9/9 KREDIT kariet, 0 dielikov, 0 Jebalgin 400, 0 blueprintov (žiadne testovacie suroviny zadarmo). */
 export function starterDeck(): DeckState {
   const owned: Record<string, { level: number }> = {};
   for (const id of SLOT_PAY_IDS) owned[id] = { level: 1 };
   return {
     v: 1,
-    tokens: STARTER_TOKENS,
-    parts: { ...STARTER_PARTS },
+    tokens: 0,
+    parts: emptyParts(),
     owned,
     equipped: [...SLOT_PAY_IDS],
-    blueprints: { ...STARTER_BLUEPRINTS },
+    blueprints: {},
   };
 }
 
@@ -554,6 +626,25 @@ export interface PackLoot {
   blueprint: string | null;
 }
 
+/**
+ * Blueprint z balíčka: tier balíčka (KREDIT balíček dáva SLOBODA), najviac najvyšší tier s kartami.
+ * Ak v tom tieri žiadna karta nie je, berie najbližší nižší tier s kartami (nikdy prázdny výsledok).
+ */
+export function packBlueprintPool(packTierIndex: number): SymbolDef[] {
+  let tier = Math.max(1, Math.min(Math.floor(packTierIndex), MAX_SYMBOL_TIER));
+  while (tier >= 1) {
+    const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === tier);
+    if (pool.length) return pool;
+    tier -= 1;
+  }
+  return [];
+}
+
+export function rollPackBlueprint(packTierIndex: number, rng: () => number): string | null {
+  const pool = packBlueprintPool(packTierIndex);
+  return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
+}
+
 export function openPack(state: DeckState, packId: string, rng: () => number): DeckResult<{ loot: PackLoot }> {
   const pack = DECK_PACKS.find((p) => p.id === packId);
   if (!pack) return { ok: false, reason: "Neznámy balíček" };
@@ -563,9 +654,7 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
   for (let i = 0; i < pack.parts; i++) gained[rollTicketPart(rng)] += 1;
   let blueprint: string | null = null;
   if (rng() < pack.blueprintChance) {
-    const tier = Math.min(pack.tierIndex, MAX_SYMBOL_TIER);
-    const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === Math.max(1, tier));
-    blueprint = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
+    blueprint = rollPackBlueprint(pack.tierIndex, rng);
   }
   const parts = { ...state.parts };
   for (const id of PART_IDS) parts[id] += gained[id];
