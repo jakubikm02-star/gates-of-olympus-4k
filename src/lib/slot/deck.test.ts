@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BETS, MATH_NOTE, PAY_SYMBOLS, START_BALANCE } from "./symbols.ts";
 import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createRng } from "./engine.ts";
 import {
   BET_ANCHOR_LEVEL,
@@ -369,8 +370,8 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16);
-    assert.deepEqual(DRIVE_SYMBOLS.map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6);
+    assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
       const d = symbolDef(id);
@@ -388,7 +389,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11);
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART");
     assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
   });
 
@@ -398,11 +399,57 @@ describe("16 symbolov z Google Drive", () => {
     assert.equal(symbolDef("arris-t2")!.name, "McDonald’s tašky + hranolky");
     assert.equal(symbolDef("case-t2")!.name, "Izopropyl alkohol Nicolaus 4+");
     assert.equal(symbolDef("dacia-t2")!.name, "Škoda Felicia so slimákom");
-    for (const id of ["router-t2", "roof-t2", "meter-t2", "pdf-t2"]) {
+    // štyri bývalé vzorové SLOBODA karty majú vlastný nový art a dodnes držia staré ID
+    for (const [id, slug] of [["router-t2", "malobolo-gold"], ["roof-t2", "c4"], ["meter-t2", "fejkita"], ["pdf-t2", "clubcard"]] as const) {
       const d = symbolDef(id)!;
       assert.equal(d.tierIndex, 1);
-      assert.equal(d.src, PAY_SYMBOLS.find((p) => p.id === d.payId)!.src);
+      assert.equal(d.src, "/deck/symbols/" + slug + ".webp");
+      assert.notEqual(d.src, PAY_SYMBOLS.find((p) => p.id === d.payId)!.src);
     }
+  });
+
+  it("6 nových symbolov: presný slot, tier, názov a súbor (WebP 512×512 s priehľadným pozadím)", () => {
+    const NEW: readonly [string, string, SlotNo, number, string][] = [
+      ["malobolo-gold", "router-t2", 2, 1, "MáloBolo Gold"],
+      ["c4", "roof-t2", 4, 1, "C4 (7355608)"],
+      ["fejkita", "meter-t2", 7, 1, "FEJKITA (aku kávovar)"],
+      ["clubcard", "pdf-t2", 8, 1, "Clubcard Grocery Battle Pass"],
+      ["9mm-pro", "hap-9mm-pro", 3, 2, "9mm PRO"],
+      ["motorak-812", "dacia-motorak-812", 9, 2, "Motorák 812"],
+    ];
+    for (const [slug, id, slot, tier, name] of NEW) {
+      const d = symbolDef(id)!;
+      assert.ok(d, id);
+      assert.deepEqual([d.slot, d.tierIndex, d.name, d.src], [slot, tier, name, "/deck/symbols/" + slug + ".webp"]);
+      const buf = readFileSync(new URL("../../../public" + d.src, import.meta.url));
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+      assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X", slug + " nesie alfa kanál");
+      assert.equal(buf.readUIntLE(24, 3) + 1, 512);
+      assert.equal(buf.readUIntLE(27, 3) + 1, 512);
+      assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
+    }
+    assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv"]);
+    assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-lambo-777"]);
+  });
+
+  it("ŽIADEN dizajn sa neopakuje: každá karta (aj štádiá) má unikátny art, súbor existuje a nie je to byte-kópia iného", () => {
+    const seen = new Map<string, string>();
+    const hashes = new Map<string, string>();
+    for (const d of DECK_SYMBOLS) {
+      const arts = [d.src, ...(d.stageSrcs ?? [])];
+      for (const art of arts) {
+        const path = art.split("?")[0]!;
+        const key = path.toLowerCase();
+        assert.ok(!seen.has(key), d.id + " opakuje art karty " + seen.get(key) + " (" + path + ")");
+        seen.set(key, d.id);
+        const file = new URL("../../../public" + path, import.meta.url);
+        assert.ok(existsSync(file), d.id + ": chýba súbor " + path);
+        const h = createHash("sha256").update(readFileSync(file)).digest("hex");
+        assert.ok(!hashes.has(h), d.id + " má obsah súboru zhodný s " + hashes.get(h));
+        hashes.set(h, d.id);
+      }
+    }
+    assert.equal(seen.size, DECK_SYMBOLS.length);
   });
 
   it("staré uloženie Fázy 1 so štartovacím blueprintom rj45-t2 ostáva 100 % kompatibilné", () => {

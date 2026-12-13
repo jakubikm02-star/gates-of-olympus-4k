@@ -214,7 +214,7 @@ function makeSymbol(slot: SlotNo, tierIndex: number, name: string, quip: string,
   };
 }
 
-/** Tier 2 (SLOBODA): vzorová sada blueprintov, jeden na slot. */
+/** Tier 2 (SLOBODA): základ blueprintov, jeden na slot. Názov, art a hlášku vždy prepíše DRIVE_ROWS (art sa nesmie opakovať). */
 const SLOBODA_SET: readonly [string, string][] = [
   ["RJ45 Cat6 nový", "Konečne bez hrdze."],
   ["Wi-Fi 6 router", "Heslo už nie je na spodku."],
@@ -228,10 +228,10 @@ const SLOBODA_SET: readonly [string, string][] = [
 ];
 
 /**
- * Schválených 16 symbolov z Google Drive (spracované 512×512 WebP v /deck/symbols/).
- * 5 symbolov SLOBODA nahrádza vzorové SLOBODA karty vo svojich slotoch a PONECHÁVA ich ID (<payId>-t2),
+ * Schválené symboly z Martinových obrázkov (spracované 512×512 WebP v /deck/symbols/).
+ * Každá SLOBODA karta má vlastný art (9/9). Karty, ktoré nahradili vzorové SLOBODA karty, PONECHÁVAJÚ ich ID (<payId>-t2),
  * takže staré uloženia parkizmus.deck.v1 (aj štartovací blueprint rj45-t2) ostávajú platné a hneď ukážu nový art.
- * Zvyšných 11 má stabilné ID <payId>-<slug>. Sloty 2, 4, 7 a 8 nemajú vlastný SLOBODA symbol, tam ostáva vzorová karta.
+ * Ostatné majú stabilné ID <payId>-<slug>. Pravidlo: žiadny art sa nesmie opakovať v inom tieri (stráži deck.test.ts).
  */
 export interface DriveSymbolDef {
   slug: string;
@@ -259,6 +259,14 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["doktor-magneto", 8, 5, "pdf-doktor-magneto", "Doktor Magneto"],
   ["felicia-slimak", 9, 1, "dacia-t2", "Škoda Felicia so slimákom"],
   ["lambo-777", 9, 4, "dacia-lambo-777", "Lamborghini 777"],
+  // 6 nových symbolov (13. 12. 2026): 4 nahrádzajú vzorové SLOBODA karty, ktoré len opakovali art KREDIT štartovacích kariet
+  // (zachovali si ID <payId>-t2, takže staré uloženia ostávajú platné), 2 dopĺňajú tier SMART.
+  ["malobolo-gold", 2, 1, "router-t2", "MáloBolo Gold"],
+  ["c4", 4, 1, "roof-t2", "C4 (7355608)"],
+  ["fejkita", 7, 1, "meter-t2", "FEJKITA (aku kávovar)"],
+  ["clubcard", 8, 1, "pdf-t2", "Clubcard Grocery Battle Pass"],
+  ["9mm-pro", 3, 2, "hap-9mm-pro", "9mm PRO"],
+  ["motorak-812", 9, 2, "dacia-motorak-812", "Motorák 812"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -284,6 +292,12 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "doktor-magneto": "Pritiahne signál aj stratené skrutky.",
   "felicia-slimak": "Pomaly, ale s istotou dôjde.",
   "lambo-777": "Sedmičky. A pokuta za rýchlosť.",
+  "malobolo-gold": "Fajčenie zvyšuje riziko slepoty. Zlato aspoň svieti.",
+  c4: "Kód 7355608. Nedotýkať sa, ani keď router nejde.",
+  fejkita: "Káva na aku. Vydrží dlhšie než zmluva.",
+  clubcard: "Body za nákup. Battle Pass za tvoje nervy.",
+  "9mm-pro": "Rieši reklamácie rýchlejšie než call centrum.",
+  "motorak-812": "Mešká len preto, aby si stihol dopiť kávu.",
 };
 
 function buildSymbols(): SymbolDef[] {
