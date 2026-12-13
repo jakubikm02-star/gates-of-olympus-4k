@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
-import { Volume2, VolumeX, Info, RefreshCw, Menu, Settings as SettingsIcon, Trophy, BarChart3, LayoutGrid } from "lucide-react";
+import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
@@ -38,7 +38,7 @@ import { CountUp } from "./CountUp";
 import { TierBar, DeckDropFly, ExekuciaCard } from "./TierHud";
 import { BootScreen } from "./BootScreen";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
-import { AddToHome } from "./AddToHome";
+import { HudMenu } from "./HudMenu";
 import { registerInstallSw } from "@/lib/slot/a2hs-client";
 import { EgoDock, useSmrtEga } from "./SmrtEga";
 import { EGO_ENABLED } from "@/lib/slot/smrtega";
@@ -680,40 +680,15 @@ export function SlotGame() {
         <footer className="bottom-hud">
           <div className="hud-left">
             <div className="hud-icons">
-            <AddToHome place="hud" />
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => g.setPaytableOpen(true)}
-              aria-label="Pravidlá"
-            >
-              <Info size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn is-gear"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Nastavenia"
-            >
-              <SettingsIcon size={15} />
-            </button>
-            <button
-              type="button"
-              className={`icon-btn is-gear${EGO_ENABLED && ego.attention ? " is-ego" : ""}`}
-              onClick={() => setBoardOpen(true)}
-              aria-label={EGO_ENABLED && ego.attention ? "Rebríček, SMRŤ EGA" : "Rebríček"}
-            >
-              <Trophy size={15} />
-              {EGO_ENABLED && ego.attention ? <span className="ego-ping" aria-hidden="true">!</span> : null}
-            </button>
-            <button
-              type="button"
-              className="icon-btn is-gear"
-              onClick={() => g.openStats()}
-              aria-label="Štatistiky"
-            >
-              <BarChart3 size={15} />
-            </button>
+            <HudMenu
+              muted={g.muted}
+              onToggleMute={g.toggleMute}
+              onInfo={() => g.setPaytableOpen(true)}
+              onSettings={() => setSettingsOpen(true)}
+              onBoard={() => setBoardOpen(true)}
+              onStats={() => g.openStats()}
+              boardAlert={EGO_ENABLED && ego.attention}
+            />
             <button
               type="button"
               className="icon-btn is-gear is-deck"
@@ -727,14 +702,6 @@ export function SlotGame() {
             >
               <LayoutGrid size={15} />
               {deckBadge > 0 ? <span className="deck-ping" aria-hidden="true">{deckBadge > 9 ? "9+" : deckBadge}</span> : null}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={g.toggleMute}
-              aria-label={g.muted ? "Zapnúť zvuk" : "Stlmiť"}
-            >
-              {g.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </button>
             </div>
             <div className="credit-stack">

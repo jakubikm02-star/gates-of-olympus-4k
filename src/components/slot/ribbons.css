@@ -375,3 +375,42 @@ button.rib-latest:active { filter: brightness(1.15); }
   filter: brightness(0) drop-shadow(0 0 1px rgb(255 255 255 / 0.4));
   opacity: 0.92;
 }
+
+/* ŠTATISTIKY + many earned ribbons: the ribbon block used to sit above the tabs outside the
+   scrolling body. With many ribbons it grew until the tabs and the stats were squeezed to a
+   sliver (portrait) or it spilled over them (fold/landscape). It now lives at the top of the
+   scrolling .st-body, so ribbons and stats scroll together and never cover each other. */
+.st-body > .rib-today {
+  margin: 2px 2px 12px;
+}
+/* The chips repeat every ribbon that "Dnešné tituly" already lists with its hláška. */
+.st-sheet .rib-rest {
+  display: none;
+}
+/* Landscape phone: the tab row (overflow-x: auto) and header could shrink to a sliver. */
+.st-sheet > .st-tabs,
+.st-sheet > .st-head,
+.st-sheet > .st-sub {
+  flex-shrink: 0;
+}
+.st-sheet > .st-body {
+  min-height: 0;
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .st-sheet > .st-foot {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    gap: 4px 14px;
+    padding: 6px 16px 0;
+  }
+  .st-sheet > .st-foot .st-privacy {
+    margin: 0;
+    font-size: 0.66rem;
+    line-height: 1.3;
+  }
+  .st-sheet > .st-foot .st-clear {
+    margin: 0;
+  }
+}

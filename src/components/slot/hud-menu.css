@@ -1,0 +1,130 @@
+/* HUD MENU: one round button that folds the utility icons into a popover. */
+.hud-menu {
+  display: contents;
+}
+.hud-menu-btn {
+  position: relative;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.hud-menu-btn.is-open {
+  border-color: #ffd76a;
+  background: rgb(40 32 12 / 0.6);
+  box-shadow: 0 0 0 1px rgb(255 215 106 / 0.35), 0 0 14px rgb(255 196 64 / 0.35);
+}
+.stage.is-land .hud-icons > .hud-menu > .hud-menu-btn {
+  justify-self: center;
+}
+
+.hud-menu-pop {
+  position: fixed;
+  z-index: 460;
+  width: min(268px, calc(100vw - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgb(255 206 110 / 0.12), transparent 60%),
+    linear-gradient(180deg, rgb(26 28 40 / 0.97), rgb(10 11 18 / 0.98));
+  box-shadow:
+    0 18px 44px rgb(0 0 0 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 1px rgb(0 0 0 / 0.4);
+  color: #f3f6fa;
+  font-family: inherit;
+  animation: hud-menu-in 0.16s ease-out;
+  transform-origin: bottom left;
+}
+@keyframes hud-menu-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-menu-pop { animation: none; }
+}
+.hud-menu-head {
+  padding: 4px 10px 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #d9b86a;
+}
+.hud-menu-item,
+.hud-menu-install > .icon-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #eef2f7;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+.hud-menu-item:hover,
+.hud-menu-install > .icon-btn:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+.hud-menu-item:active,
+.hud-menu-install > .icon-btn:active {
+  background: rgb(255 215 106 / 0.14);
+}
+.hud-menu-item:focus-visible,
+.hud-menu-install > .icon-btn:focus-visible {
+  outline: 2px solid #ffd76a;
+  outline-offset: -2px;
+}
+.hud-menu-ico,
+.hud-menu-install > .icon-btn > svg {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1.5px solid rgb(255 255 255 / 0.55);
+  background: rgb(18 16 28 / 0.55);
+  color: #fff;
+  box-sizing: border-box;
+}
+.hud-menu-install > .icon-btn > svg {
+  padding: 7px;
+}
+.hud-menu-install:empty {
+  display: none;
+}
+.hud-menu-install > .icon-btn::after {
+  content: attr(aria-label);
+}
+.hud-menu-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hud-menu-state {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #0b1a0e;
+  background: linear-gradient(180deg, #9af0a8, #4fcf6a);
+}
+.hud-menu-state.is-off {
+  color: #f3d3d0;
+  background: rgb(120 30 26 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(255 120 110 / 0.45);
+}
+.hud-menu-item.is-alert .hud-menu-ico {
+  border-color: #7fd4ff;
+}

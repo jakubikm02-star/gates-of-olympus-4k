@@ -649,7 +649,6 @@ export function StatsSheet({
         <p className="st-sub">
           od {formatBratislava(s.since)} · {formatDuration(playMs)} · demo kredit
         </p>
-        <RibbonToday />
         <nav className="st-tabs" aria-label="Kategórie štatistík">
           {TABS.map((t) => (
             <button
@@ -662,7 +661,10 @@ export function StatsSheet({
             </button>
           ))}
         </nav>
-        <div className="st-body">{body}</div>
+        <div className="st-body">
+          <RibbonToday />
+          {body}
+        </div>
         <footer className="st-foot">
           <label className="st-toggle">
             <input type="checkbox" checked={backup} onChange={() => void toggleBackup()} />
