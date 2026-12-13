@@ -227,7 +227,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
               tumble prežijú.
             </li>
             <li>
-              <b>Stávka:</b> od {formatMoney(BETS[0])} do {formatMoney(BETS[BETS.length - 1])}. Všetky výplaty sú násobky stávky.
+              <b>Stávka:</b> od {formatMoney(BETS[0])} do stávky tvojho tieru zo Zostavy (KREDIT 1 €, SLOBODA 5 €, SMART 40 €, 4KA TV 200 €, OPTIKA 1 000 € … 4-FTTB 16 000 €). Výplata symbolu sa násobí násobičom karty vybavenej v jeho slote.
             </li>
             <li>
               <b>Ante:</b> stojí {n(ANTE_COST)}× stávky{anteRank ? `, od ranku ${anteRank.name} ${anteMulOf(anteRank.id).toFixed(2).replace(".", ",")}×` : ""}. 4KA TV padá približne
@@ -241,9 +241,9 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
               {WIN_POP_X.massive}×. MAX WIN {MAX_WIN_X}× je strop a ukončí 4KA TV.
             </li>
             <li>
-              <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), tlačidlom EXEKÚCIA dobiješ kredit na{" "}
-              {START_BALANCE.toLocaleString("sk-SK")}. Rank padne na KREDIT IV; RP, štít, séria, HLÁSENIE aj daňové obdobie sa vynulujú. Sezónne
-              maximum, klienti, štatistiky a tikety ostanú.
+              <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), exekútor náhodne siahne na Zostavu: polovica alebo všetky
+              dieliky, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Jebalgin 400. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
+              = (200 + min(400, 100 × log2(1 + PP / 25))) otočov × stávka tvojho tieru po exekúcii, teda vždy aspoň 200 otočov.
             </li>
             <li>
               <b>Ukladanie:</b> kredit, bar Cashback bonusu aj rank sa ukladajú v tomto prehliadači.

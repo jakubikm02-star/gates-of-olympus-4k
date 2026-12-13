@@ -529,10 +529,14 @@ describe("cross-spin chemistry", () => {
 });
 
 describe("classic slot invariance and saves", () => {
-  it("Spektrum is off below NEKONEČNO, in bonus, ZÁSAH, buy, duel and with the kill switch", () => {
+  it("Spektrum runs from KREDIT on (Tier remake), off in bonus, ZÁSAH, buy, duel and with the kill switch", () => {
     const base = { rankId: "nekonecno", free: false, chase: false, buy: false, duel: false };
     assert.equal(spectrumActive(base), true);
-    for (const over of [{ rankId: "duo" }, { free: true }, { chase: true }, { buy: true }, { duel: true }, { enabled: false }]) {
+    for (const rankId of ["kredit", "sloboda", "smart", "telka", "optika", "duo", "fiveg", "nekonecno", "fttb4"]) {
+      assert.equal(spectrumActive({ ...base, rankId }), true, rankId);
+    }
+    assert.equal(spectrumActive({ free: false, chase: false, buy: false, duel: false }), true);
+    for (const over of [{ free: true }, { chase: true }, { buy: true }, { duel: true }, { enabled: false }]) {
       assert.equal(spectrumActive({ ...base, ...over }), false);
     }
   });

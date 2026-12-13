@@ -48,14 +48,15 @@ export function spectrumEnabled(): boolean {
 
 export function spectrumActive(opts: {
   enabled?: boolean;
-  rankId: string;
+  /** Legacy (RP liga). Od remaku Tier systému (2026-12-13) Spektrum beží od KREDIT tieru, rank ho už nehradí. */
+  rankId?: string;
   free: boolean;
   chase: boolean;
   buy: boolean;
   duel: boolean;
 }): boolean {
   if (opts.enabled === false) return false;
-  return opts.rankId === "nekonecno" && !opts.free && !opts.chase && !opts.buy && !opts.duel;
+  return !opts.free && !opts.chase && !opts.buy && !opts.duel;
 }
 
 

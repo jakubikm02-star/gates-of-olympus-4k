@@ -171,7 +171,7 @@ describe("tiery a stávka", () => {
     assert.equal(MAX_BET_NOW, 1000);
     assert.equal(BET_LADDER.length, 10);
     assert.equal(BET_LADDER[0], 1);
-    assert.equal(BET_LADDER[BET_ANCHOR_LEVEL - 1], Math.max(...BETS));
+    assert.equal(BET_LADDER[BET_ANCHOR_LEVEL - 1], 1000);
     for (let i = 1; i < BET_LADDER.length; i++) assert.ok(BET_LADDER[i]! > BET_LADDER[i - 1]!);
     for (const b of BET_LADDER.slice(0, 5)) assert.ok((BETS as readonly number[]).includes(b));
     assert.equal(DECK_TIERS[0]!.bet, 1);
@@ -336,7 +336,8 @@ describe("klasický automat sa nemení", () => {
       ["meter", 2.5, 10, 25, 8.6],
       ["pdf", 10, 25, 50, 8],
     ]);
-    assert.equal(BETS.length, 23);
+    assert.equal(BETS.length, 27);
+    assert.deepEqual(BETS.slice(23), [2000, 4000, 8000, 16000]);
     assert.equal(BETS[0], 0.2);
     assert.equal(START_BALANCE, 5000);
     assert.equal(MATH_NOTE.rtp, 1.26);
@@ -505,5 +506,222 @@ describe("odhalenie balíčka (animácia otvárania)", () => {
     const e = bagEntries(duplicateParts(d));
     assert.equal(e.length, 3);
     assert.deepEqual(e.map((x) => x.n).sort((a, b) => b - a), [3 * (1 + d.tierIndex), 2 * (1 + d.tierIndex), 1 * (1 + d.tierIndex)]);
+  });
+});
+
+
+/* ═════════════ TIER REMAKE (2026-12-13) ═════════════ */
+import * as T from "./deck.ts";
+import { payBoostOf, setDeckPayBoost, setDeckReelArt, symbolSrc } from "./symbols.ts";
+import { evaluate } from "./engine.ts";
+
+function seqRng(vals: number[]): () => number {
+  let i = 0;
+  return () => vals[i++ % vals.length]!;
+}
+function richDeck(): T.DeckState {
+  const s = T.starterDeck();
+  s.parts = { cip: 20, gastrace: 11, paas: 7, pokuta: 5, zlaty_rj45: 3, pervitin: 1 };
+  s.tokens = 6;
+  for (const id of T.SLOT_PAY_IDS) s.owned[id] = { level: 8 };
+  return s;
+}
+/** Zostava presne na danom tieri (vybavené najvyššie karty, levely kým sila nedosiahne prah). */
+function deckAtTier(idx: number): T.DeckState {
+  const s = T.starterDeck();
+  const target = T.DECK_TIERS[idx]!.minPower;
+  const eq: string[] = [];
+  for (const slot of T.SLOTS) {
+    const best = T.symbolsForSlot(slot).filter((d) => d.tierIndex <= idx).at(-1)!;
+    s.owned[best.id] = { level: 1 };
+    eq.push(best.id);
+  }
+  s.equipped = eq;
+  // sila rastie levelmi; ak ani MAX nestačí, ostane najvyšší dosiahnuteľný tier
+  for (let l = 1; l <= T.MAX_LEVEL && T.deckPower(s) < target; l++) for (const id of eq) s.owned[id] = { level: l };
+  return s;
+}
+
+describe("TIER REMAKE: stávky podľa tieru", () => {
+  it("rebríček stávok tierov: 1 / 5 / 40 / 200 / 1 000 / 2 000 / 4 000 / 8 000 / 16 000 € a všetky sú v BETS", () => {
+    assert.deepEqual(T.DECK_TIERS.map((t) => t.bet), [1, 5, 40, 200, 1000, 2000, 4000, 8000, 16000]);
+    for (const t of T.DECK_TIERS) assert.equal(BETS[T.maxBetIndexFor(BETS, t.bet)], t.bet);
+    assert.equal(T.maxBetIndexFor(BETS, 1), BETS.indexOf(1));
+    assert.equal(T.tierMaxBet(T.starterDeck()), 1);
+    assert.equal(T.perkRankOfTier("fttb4"), "nekonecno");
+    assert.equal(T.perkRankOfTier("kredit"), "kredit");
+  });
+});
+
+describe("TIER REMAKE: výplaty a art valcov zo zostavy", () => {
+  it("štart KREDIT Lv 1 = presne ×1,00 na každom symbole", () => {
+    const b = T.deckPayBoost(T.starterDeck());
+    for (const id of T.SLOT_PAY_IDS) assert.equal(b[id], 1);
+    assert.deepEqual(T.deckReelArt(T.starterDeck()), {});
+  });
+  it("vyšší level aj tier karty zdvihnú násobič a evaluate ho použije", () => {
+    const s = T.starterDeck();
+    s.owned.pdf = { level: 5 };
+    const b = T.deckPayBoost(s);
+    assert.ok(b.pdf > 1);
+    const grid = Array.from({ length: 5 }, (_, r) => Array.from({ length: 6 }, (_, c) => ({ kind: "pay" as const, payId: (r * 6 + c < 8 ? "pdf" : ["rj45", "router", "hap", "roof", "arris", "case", "meter", "dacia"][(r * 6 + c) % 8]) as never, uid: r * 6 + c })));
+    setDeckPayBoost(null);
+    const base = evaluate(grid as never).wins.find((w) => w.payId === "pdf")!.payX;
+    setDeckPayBoost(b);
+    assert.equal(payBoostOf("pdf"), b.pdf);
+    const boosted = evaluate(grid as never).wins.find((w) => w.payId === "pdf")!.payX;
+    setDeckPayBoost(null);
+    assert.ok(Math.abs(boosted - Math.round(base * b.pdf * 10000) / 10000) < 1e-9);
+    assert.ok(boosted > base);
+  });
+  it("vybavená karta s artom sa ukáže na valcoch, KREDIT ostáva pôvodný", () => {
+    const s = T.starterDeck();
+    s.owned["dacia-lambo-777"] = { level: 1 };
+    s.equipped[8] = "dacia-lambo-777";
+    const art = T.deckReelArt(s);
+    assert.equal(art.dacia, "/deck/symbols/lambo-777.webp");
+    assert.equal(art.rj45, undefined);
+    setDeckReelArt(art);
+    assert.equal(symbolSrc({ kind: "pay", payId: "dacia", uid: 1 } as never), "/deck/symbols/lambo-777.webp");
+    setDeckReelArt(null);
+    assert.notEqual(symbolSrc({ kind: "pay", payId: "dacia", uid: 1 } as never), "/deck/symbols/lambo-777.webp");
+  });
+});
+
+describe("TIER REMAKE: dropy", () => {
+  it("tiket: 1+ dielik z váh 40/26/15/11/5/3, občas Jebalgin", () => {
+    const rng = createRng(7);
+    let tokens = 0;
+    const seen = new Set<string>();
+    for (let i = 0; i < 4000; i++) {
+      const d = T.rollDrop("ticket", rng);
+      const n = Object.values(d.parts).reduce((a, b) => a + b, 0);
+      assert.ok(n >= 1 && n <= 2);
+      for (const id of T.PART_IDS) if (d.parts[id]) seen.add(id);
+      tokens += d.tokens;
+    }
+    assert.equal(seen.size, 6);
+    assert.ok(tokens / 4000 > 0.14 && tokens / 4000 < 0.22);
+  });
+  it("režimy: garantovaný dielik zdroja (1–2×), Zásah vždy +1 Jebalgin", () => {
+    const want = { kontrola: "paas", koleso: "pokuta", zbox: "zlaty_rj45", zasah: "pervitin" } as const;
+    const rng = createRng(11);
+    for (const [src, part] of Object.entries(want)) {
+      for (let i = 0; i < 300; i++) {
+        const d = T.rollDrop(src as T.DropSource, rng);
+        assert.ok(d.parts[part] >= 1 && d.parts[part] <= 2, src);
+        assert.equal(Object.values(d.parts).reduce((a, b) => a + b, 0), d.parts[part]);
+        if (src === "zasah") assert.equal(d.tokens, 1);
+      }
+    }
+    const s = T.applyDrop(T.starterDeck(), { parts: { ...T.emptyParts(), pervitin: 2 }, tokens: 1 });
+    assert.equal(s.parts.pervitin, 2);
+    assert.equal(s.tokens, 1);
+  });
+});
+
+describe("TIER REMAKE: EXEKÚCIA", () => {
+  const kinds: T.PunishKind[] = ["parts_half", "parts_all", "card_reset_one", "cards_halve_multi", "tokens_confiscate"];
+  it("parts_half: ceil(50 %) z každého nenulového dielika", () => {
+    const s = richDeck();
+    const r = T.executeBankruptcy(s, seqRng([0.3]), "parts_half");
+    assert.equal(r.punishment, "parts_half");
+    assert.deepEqual(r.parts, { cip: 10, gastrace: 6, paas: 4, pokuta: 3, zlaty_rj45: 2, pervitin: 1 });
+    assert.deepEqual(r.state.parts, { cip: 10, gastrace: 5, paas: 3, pokuta: 2, zlaty_rj45: 1, pervitin: 0 });
+    assert.equal(s.parts.cip, 20, "vstup sa nemení");
+  });
+  it("parts_all: 100 % dielikov", () => {
+    const r = T.executeBankruptcy(richDeck(), seqRng([0.3]), "parts_all");
+    assert.ok(T.PART_IDS.every((id) => r.state.parts[id] === 0));
+    assert.equal(r.parts.cip, 20);
+  });
+  it("card_reset_one: jedna karta s level > 1 až na Lv 1", () => {
+    const r = T.executeBankruptcy(richDeck(), seqRng([0.5]), "card_reset_one");
+    assert.equal(r.cards.length, 1);
+    assert.equal(r.cards[0]!.from, 8);
+    assert.equal(r.cards[0]!.to, 1);
+    assert.equal(r.state.owned[r.cards[0]!.id]!.level, 1);
+  });
+  it("cards_halve_multi: 2–4 karty na polovicu levelu (min. 1)", () => {
+    for (const v of [0, 0.4, 0.99]) {
+      const r = T.executeBankruptcy(richDeck(), seqRng([v, 0.1, 0.7, 0.3, 0.9]), "cards_halve_multi");
+      assert.ok(r.cards.length >= 2 && r.cards.length <= 4);
+      for (const c of r.cards) assert.equal(c.to, 4);
+    }
+    const one = T.starterDeck();
+    one.owned.rj45 = { level: 3 };
+    const r1 = T.executeBankruptcy(one, seqRng([0.9]), "cards_halve_multi");
+    assert.deepEqual(r1.cards, [{ id: "rj45", from: 3, to: 1 }]);
+  });
+  it("tokens_confiscate: 50–100 % Jebalginu, min. 1", () => {
+    for (const v of [0, 0.5, 0.999]) {
+      const r = T.executeBankruptcy(richDeck(), seqRng([v]), "tokens_confiscate");
+      assert.ok(r.tokens >= 3 && r.tokens <= 6);
+      assert.equal(r.state.tokens, 6 - r.tokens);
+    }
+    const s = T.starterDeck();
+    s.tokens = 1;
+    assert.equal(T.executeBankruptcy(s, seqRng([0]), "tokens_confiscate").tokens, 1);
+  });
+  it("náhodný trest len z použiteľných; prázdne vrecká = fallback s 200 otočkami", () => {
+    const s = T.starterDeck();
+    s.tokens = 2;
+    assert.deepEqual(T.applicablePunishments(s), ["tokens_confiscate"]);
+    for (let i = 0; i < 50; i++) assert.equal(T.executeBankruptcy(s, createRng(i)).punishment, "tokens_confiscate");
+    const empty = T.executeBankruptcy(T.starterDeck(), createRng(1), "parts_all");
+    assert.equal(empty.punishment, "empty");
+    assert.equal(empty.punishPoints, 0);
+    assert.equal(empty.spins, 200);
+    assert.equal(empty.bailoutCredit, 200);
+    const seen = new Set<string>();
+    const rr = createRng(5);
+    for (let i = 0; i < 400; i++) seen.add(T.executeBankruptcy(richDeck(), rr).punishment);
+    assert.deepEqual([...seen].sort(), [...kinds].sort());
+  });
+  it("Punish Points: tvrdší zásah → viac PP → viac kreditu (monotónne)", () => {
+    const half = T.executeBankruptcy(richDeck(), seqRng([0.3]), "parts_half");
+    const all = T.executeBankruptcy(richDeck(), seqRng([0.3]), "parts_all");
+    assert.ok(all.punishPoints > half.punishPoints);
+    assert.ok(all.bailoutCredit >= half.bailoutCredit);
+    const s = T.starterDeck();
+    s.owned.pdf = { level: 4 };
+    const low = T.executeBankruptcy(s, seqRng([0]), "card_reset_one");
+    s.owned.pdf = { level: 9 };
+    const high = T.executeBankruptcy(s, seqRng([0]), "card_reset_one");
+    assert.ok(high.punishPoints > low.punishPoints);
+    let prev = -1;
+    for (let pp = 0; pp <= 1000; pp += 5) {
+      const sp = T.bailoutSpins(pp);
+      assert.ok(sp >= prev && sp >= 200 && sp <= 600);
+      prev = sp;
+    }
+    assert.ok(T.bailoutSpins(100) > T.bailoutSpins(10));
+    assert.ok(T.partPunishValue("cip") < T.partPunishValue("gastrace"));
+    assert.ok(T.partPunishValue("zlaty_rj45") < T.partPunishValue("pervitin"));
+    assert.ok(T.TOKEN_PUNISH_VALUE > 0);
+  });
+  it("tvrdá podlaha: kredit ≥ 200 × stávka tieru PO exekúcii v každom tieri a pri každom treste", () => {
+    const reached = new Set<number>();
+    for (let idx = 0; idx < T.DECK_TIERS.length; idx++) {
+      const base = deckAtTier(idx);
+      base.parts = { cip: 9, gastrace: 5, paas: 3, pokuta: 2, zlaty_rj45: 1, pervitin: 1 };
+      base.tokens = 3;
+      reached.add(T.deckTier(base).tier.index);
+      for (const k of kinds) {
+        for (let seed = 0; seed < 6; seed++) {
+          const r = T.executeBankruptcy(base, createRng(seed * 31 + idx), k);
+          assert.equal(r.postTier.index, T.deckTier(r.state).tier.index);
+          assert.ok(r.bailoutCredit + 1e-9 >= 200 * r.postTier.bet, k + " " + idx);
+          assert.ok(r.postTier.index <= r.preTier.index);
+        }
+      }
+    }
+    assert.ok(reached.size >= 6, "testované tiery: " + [...reached].join(","));
+    // vzorec podlahy platí pre všetkých 9 tierov KREDIT → 4-FTTB pri akýchkoľvek PP
+    for (const t of T.DECK_TIERS) for (const pp of [0, 1, 12.5, 80, 400, 1e6]) assert.ok(T.bailoutCredit(pp, t.bet) >= 200 * t.bet);
+    // pád levelov vie znížiť tier a kredit sa ráta z nižšieho tieru
+    const hi = deckAtTier(4);
+    const drop = T.executeBankruptcy(hi, createRng(3), "cards_halve_multi");
+    if (drop.postTier.index < drop.preTier.index) assert.equal(drop.bailoutCredit, T.bailoutCredit(drop.punishPoints, drop.postTier.bet));
   });
 });

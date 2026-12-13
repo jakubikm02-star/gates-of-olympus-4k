@@ -10,6 +10,7 @@ import {
   FS_TRIGGER_SCATTERS,
   FS_RETRIGGER_SCATTERS,
   payForCount,
+  payBoostOf,
   scatterPay,
   type Cell,
   type PayId,
@@ -241,7 +242,10 @@ export function evaluate(grid: Cell[][]): {
   for (const sym of PAY_SYMBOLS) {
     const info = counts.get(sym.id);
     if (!info || info.n < 8) continue;
-    const payX = payForCount(sym.pays, info.n);
+    // Tier remake: násobič vybavenej karty v slote (KREDIT Lv 1 = 1,00 → klasická výplata presne).
+    const boost = payBoostOf(sym.id);
+    const base = payForCount(sym.pays, info.n);
+    const payX = boost === 1 ? base : Math.round(base * boost * 10000) / 10000;
     wins.push({ payId: sym.id, count: info.n, payX, cells: info.cells });
     winX += payX;
     for (const p of info.cells) winMask[p.r][p.c] = true;

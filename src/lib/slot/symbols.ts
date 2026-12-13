@@ -235,7 +235,12 @@ export const MULT_TABLE = ORB_TABLE;
 
 export const BETS = [
   0.2, 0.4, 0.6, 0.8, 1, 1.6, 2, 2.4, 3.2, 4, 5, 8, 10, 16, 20, 40, 50, 80, 100, 200, 400, 500, 1000,
+  // Tier remake (2026-12-13): DUO 2 000 €, 5G NA DOMA 4 000 €, NEKONEČNO 8 000 €, 4-FTTB 16 000 €.
+  // Pripojené na koniec, takže uložené betIndex 0..22 ostávajú platné. Strop stávky drží aktívny Tier zostavy (deck.ts).
+  2000, 4000, 8000, 16000,
 ] as const;
+/** Najvyššia stávka pred Tier remakom (strop pre ribbony a staré pravidlá). */
+export const CLASSIC_MAX_BET = 1000;
 
 export const MAX_WIN_X = 5000;
 /** Pragmatic Gates of Olympus win-celebration floors (bet multiples). */
@@ -309,10 +314,33 @@ export function scatterPay(count: number): number {
   return 0;
 }
 
+/* ───── Zostava → valce (Tier remake): násobič výplaty a art vybavenej karty v slote ───── */
+
+let payBoost: Partial<Record<PayId, number>> = {};
+let payArt: Partial<Record<PayId, string>> = {};
+
+/** Násobiče výplaty symbolov z vybavenej 9-slotovej zostavy (1 = klasická výplata). null = vypnuté (napr. VERSUS). */
+export function setDeckPayBoost(map: Partial<Record<PayId, number>> | null): void {
+  payBoost = map ? { ...map } : {};
+}
+export function payBoostOf(id: PayId): number {
+  const m = payBoost[id];
+  return typeof m === "number" && Number.isFinite(m) && m > 0 ? m : 1;
+}
+/** Art vybavených kariet vyššieho tieru na valcoch (KREDIT karty = pôvodný art). */
+export function setDeckReelArt(map: Partial<Record<PayId, string>> | null): void {
+  payArt = map ? { ...map } : {};
+}
+export function deckReelArtOf(id: PayId | undefined): string | undefined {
+  return id ? payArt[id] : undefined;
+}
+
 export function symbolSrc(cell: Cell): string {
   if (cell.kind === "scatter") return SCATTER.src;
   if (cell.kind === "park") return TICKETS[cell.ticket ?? "stat"].src;
   if (cell.kind === "mult") return canSrc(cell.mult ?? 2);
+  const custom = deckReelArtOf(cell.payId);
+  if (custom) return custom;
   const s = PAY_SYMBOLS.find((p) => p.id === cell.payId);
   return s?.src ?? PAY_SYMBOLS[0].src;
 }

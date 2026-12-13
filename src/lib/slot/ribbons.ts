@@ -3,11 +3,11 @@
  * changes a payout, a reel, or a stake. The day is Europe/Bratislava, the same
  * midnight the rest of the game uses.
  */
-import { BETS } from "./symbols.ts";
+import { CLASSIC_MAX_BET } from "./symbols.ts";
 import { braDay } from "./server-day.ts";
 
 export const RIBBON_KEY = "parkizmus-ribbons-v1";
-export const MAX_BET = BETS[BETS.length - 1]!;
+export const MAX_BET = CLASSIC_MAX_BET;
 
 export type RibbonTier = "bezny" | "ostre" | "tvrde" | "mrtve";
 export type RibbonIcon = "skull" | "moon" | "flame" | "drop" | "wheel" | "box" | "crown" | "bolt" | "eye" | "ban" | "coins" | "ticket";

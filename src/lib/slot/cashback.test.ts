@@ -131,12 +131,14 @@ describe("cashback payout", () => {
     assert.equal(r.stored, 1.5);
   });
 
-  it("is never used in a duel, on a bought / granted bonus, below NEKONEČNO or with Spektrum off", () => {
+  it("works from KREDIT on (Tier remake: no rank gate)", () => {
+    for (const rankId of ["kredit", "duo", "nekonecno"]) assert.equal(cashbackMulFor({ ...nek, rankId, stored: 2 }), 3);
+  });
+
+  it("is never used in a duel, on a bought / granted bonus or with Spektrum off", () => {
     for (const gate of [
       { ...nek, duel: true },
       { ...nek, natural: false },
-      { ...nek, rankId: "duo" },
-      { ...nek, rankId: "kredit" },
       { ...nek, enabled: false },
     ]) {
       assert.equal(cashbackMulFor({ ...gate, stored: 2 }), 1);

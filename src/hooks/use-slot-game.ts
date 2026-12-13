@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import {
   BETS,
@@ -86,13 +86,28 @@ import { pauseTicket, resumePlan, ticketCounts, tickUnlessPaused, ticketReserve,
 import { playKoleso, kolesoVipOf, type KPlay } from "@/lib/slot/koleso";
 import { postLiveHit } from "@/lib/slot/live-hit";
 import { kolesoHelpOff, setKolesoHelpOff } from "@/lib/slot/koleso-help";
-import { freshRpDay, rollRpDay, rpParts, scaleSpinGain, scaledParts, suchoLeague, suchoStep, ticketRp, type RpDay } from "@/lib/slot/rp-tickets";
+import { freshRpDay, rollRpDay, rpParts, scaleSpinGain, scaledParts, suchoLeague, ticketRp, type RpDay } from "@/lib/slot/rp-tickets";
 import { hydrateRibbons, pushRibbon, pushStat, ribbonLog } from "@/lib/slot/ribbon-store";
 import { shields, ticketShield, type TicketShield } from "@/lib/slot/sucho-guard";
-import { suchoActive, suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/slot/sucho-rtp";
-import { applyRankDelta, applyWeeklyDecay, bannerFromX, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, rpFromDead, rpFromSpin, settleBuyRank, standing, RELOAD_STABILIZE, WEEK_MS, type RankBreakdown, type RankFlash } from "@/lib/slot/ranks";
+import { suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/slot/sucho-rtp";
+import { applyRankDelta, applyWeeklyDecay, bannerFromX, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, rpFromDead, rpFromSpin, settleBuyRank, standing, RANKS, RELOAD_STABILIZE, WEEK_MS, type RankBreakdown, type RankFlash, type Standing } from "@/lib/slot/ranks";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
+import { setDeckPayBoost, setDeckReelArt } from "@/lib/slot/symbols";
+import {
+  applyDrop,
+  deckPayBoost,
+  deckReelArt,
+  deckTier,
+  executeBankruptcy,
+  maxBetIndexFor,
+  perkRankOfTier,
+  rollDrop,
+  type BankruptcyResult,
+  type DropSource,
+  type PartBag,
+} from "@/lib/slot/deck";
+import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
 import { emptyPlayerSave, readLocalSave, writeLocalSave, type PlayerSave } from "@/lib/slot/player-save";
 import { foldNocna, type NocnaRecord } from "@/lib/revier/entry";
@@ -365,13 +380,43 @@ export function useSlotGame() {
   const [goldTeaser, setGoldTeaser] = useState(false);
   const [goldSheet, setGoldSheet] = useState(false);
   const [rp, setRp] = useState(0);
+  /* TIER REMAKE (2026-12-13): progres hráča drží 9-slotová ZOSTAVA (deck.ts), nie RP. RP ostáva len ako skrytý legacy údaj (uloženie, tabuľa). */
+  const deckNow = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const tierInfo = useMemo(() => deckTier(deckNow), [deckNow]);
+  const tierRankId = perkRankOfTier(tierInfo.tier.id);
+  const tierRankRef = useRef(tierRankId);
+  tierRankRef.current = tierRankId;
+  const maxBetIndex = maxBetIndexFor(BETS, tierInfo.tier.bet);
+  const maxBetIndexRef = useRef(maxBetIndex);
+  maxBetIndexRef.current = maxBetIndex;
+  const prevTierRef = useRef<number | null>(null);
+  const [deckDrop, setDeckDrop] = useState<{ id: number; at: number; parts: PartBag; tokens: number; source: DropSource } | null>(null);
+  /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + nerušivá pilulka s ikonami. */
+  const grantDrop = useCallback((source: DropSource) => {
+    const d = rollDrop(source, Math.random);
+    updateDeck((st) => applyDrop(st, d));
+    const now = Date.now();
+    setDeckDrop((prev) => {
+      if (prev && now - prev.at < 2200) {
+        const parts = { ...prev.parts };
+        for (const k of Object.keys(parts) as (keyof PartBag)[]) parts[k] += d.parts[k];
+        return { id: prev.id, at: now, parts, tokens: prev.tokens + d.tokens, source };
+      }
+      return { id: now, at: now, parts: d.parts, tokens: d.tokens, source };
+    });
+  }, []);
+  useEffect(() => {
+    if (!deckDrop) return;
+    const t = window.setTimeout(() => setDeckDrop(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [deckDrop]);
   const [rankPeak, setRankPeak] = useState(0);
   const [rankShield, setRankShield] = useState(false);
   const [rankDelta, setRankDelta] = useState(0);
   const [rankTick, setRankTick] = useState(0);
   const [rankFlash, setRankFlash] = useState<RankFlash | null>(null);
   const [bustAsk, setBustAsk] = useState(false);
-  const [exekucia, setExekucia] = useState<{ from: string; peak: string; infinite: boolean } | null>(null);
+  const [exekucia, setExekucia] = useState<{ from: string; peak: string; infinite: boolean; ex: BankruptcyResult } | null>(null);
   const rankQ = useRef<RankFlash[]>([]);
   const [winTier, setWinTier] = useState(0);
   const [rankOpen, setRankOpen] = useState(false);
@@ -637,7 +682,7 @@ export function useSlotGame() {
   chaseCardRef.current = chaseCard;
 
   const bet = BETS[betIndex];
-  const rankId = standing(rp).id;
+  const rankId = tierRankId;
   const perk = perkOf(rankId);
   const stake = ante ? +(bet * perk.anteMul).toFixed(2) : bet;
   const buyX = buyXOf(rankId);
@@ -708,10 +753,10 @@ export function useSlotGame() {
     zlatyRef.current = goldOnLoad(s.zlaty, Boolean(s.bonusPending?.gold), braDay(serverNow()));
     setZlaty(zlatyRef.current);
     spectrumRef.current = s.spectrum ?? emptySpectrum();
-    if (spectrumOnRef.current && standing(s.rp).id === "nekonecno") {
+    if (spectrumOnRef.current) {
       syncSpectrumDay(spectrumRef.current, s.playerId || "hrac", braDay(serverNow()));
     }
-    setSpecHud(spectrumHud(spectrumRef.current, spectrumOnRef.current && standing(s.rp).id === "nekonecno"));
+    setSpecHud(spectrumHud(spectrumRef.current, spectrumOnRef.current));
     if (s.zboxHelpOff && !zboxHelpOff()) setZboxHelpOff(true);
     if (s.kolesoHelpOff && !kolesoHelpOff()) setKolesoHelpOff(true);
     setRp(s.rp);
@@ -1213,7 +1258,7 @@ export function useSlotGame() {
 
   useEffect(() => {
     if (!hydrated || !readySave.current) return;
-    const specOn = spectrumOnRef.current && standing(rankRef.current.rp).id === "nekonecno";
+    const specOn = spectrumOnRef.current;
     if (specOn) syncSpectrumDay(spectrumRef.current, playerIdRef.current || "hrac", braDay(serverNow()));
     setSpecHud(spectrumHud(spectrumRef.current, specOn));
     const payload: PlayerSave = {
@@ -1521,7 +1566,7 @@ export function useSlotGame() {
       if (chaseRef.current && dir > 0) setJobToast("Počas ZÁSAHU zamknuté");
       return;
     }
-    setBetIndex((i) => Math.min(BETS.length - 1, Math.max(0, i + dir)));
+    setBetIndex((i) => Math.min(maxBetIndexRef.current, Math.max(0, i + dir)));
     sfx.playClick();
   }, []);
 
@@ -1576,6 +1621,14 @@ export function useSlotGame() {
     const peakStand = standing(Math.max(rankRef.current.peak, rankRef.current.rp));
     const from = `${before.name}${before.roman ? ` ${before.roman}` : ""}`;
     const peak = `${peakStand.name}${peakStand.roman ? ` ${peakStand.roman}` : ""}`;
+    // TIER REMAKE: exekútor siaha na ZOSTAVU (náhodný trest), kredit podľa Punish Points, min. 200 otočov v tieri po exekúcii.
+    const ex = executeBankruptcy(getDeck(), Math.random);
+    setDeck(ex.state);
+    prevTierRef.current = ex.postTier.index;
+    const postIdx = maxBetIndexFor(BETS, ex.postTier.bet);
+    betIndexRef.current = postIdx;
+    setBetIndex(postIdx);
+    // Legacy RP (skryté) sa nuluje ako doteraz, nech sa schéma uloženia ani tabule nemení.
     rankRef.current = { rp: 0, peak: Math.max(rankRef.current.peak, rankRef.current.rp), shield: false };
     setRp(0);
     setRankPeak(rankRef.current.peak);
@@ -1593,24 +1646,19 @@ export function useSlotGame() {
     reloadStreakRef.current = 0;
     spinsSinceReloadRef.current = 0;
     setReloadStreak(0);
-    setBalance(START_BALANCE);
-    setRankFlash({
-      event: "bust",
-      before,
-      after: standing(0),
-      applied: before.rp ? -before.rp : 0,
-    });
-    setExekucia({ from, peak, infinite: peakStand.id === "nekonecno" && peakStand.rp > 0 });
-    setSpinTape((t) => [{ label: "EXEKÚCIA", amount: "KREDIT IV" }, ...t].slice(0, 8));
-    setTopLine("EXEKÚCIA · KREDIT IV");
-    setMessage(`Kredit ${START_BALANCE}`);
+    balanceRef.current = ex.bailoutCredit;
+    setBalance(ex.bailoutCredit);
+    setExekucia({ from, peak, infinite: peakStand.id === "nekonecno" && peakStand.rp > 0, ex });
+    setSpinTape((t) => [{ label: "EXEKÚCIA", amount: "+" + formatMoney(ex.bailoutCredit) }, ...t].slice(0, 8));
+    setTopLine("EXEKÚCIA · " + ex.postTier.name);
+    setMessage("Kredit " + formatMoney(ex.bailoutCredit) + " · " + ex.spins + " otočov");
     noteStat({ t: "bust", rpLost: before.rp });
     sfx.playThunder();
   }, [bustOpen, noteStat]);
 
   useEffect(() => {
     if (!exekucia) return;
-    const t = window.setTimeout(() => setExekucia(null), 3400);
+    const t = window.setTimeout(() => setExekucia(null), 20000);
     return () => window.clearTimeout(t);
   }, [exekucia]);
 
@@ -1624,7 +1672,7 @@ export function useSlotGame() {
     if (src === "spin" && rawDelta > 0) {
       // Active = the ticket holds SUCHO (sucho-guard): a ticket waiting only for a 4KA TV buy gets no bonus for parking.
       const active = shields(ticketShield(jobRef.current, Boolean(ticketPauseRef.current)));
-      delta = scaleSpinGain(rawDelta, standing(rankRef.current.rp).id, active);
+      delta = scaleSpinGain(rawDelta, tierRankRef.current, active);
       parts = scaledParts(rawParts, rawDelta, delta);
     }
     if (!delta) return;
@@ -1692,13 +1740,7 @@ export function useSlotGame() {
     // Duel rounds and ZÁSAH spins do not move SUCHO.
     if (chasing || duelRef.current || duelLinkRef.current || roundEscrowRef.current) return;
     if (shields(ticketShield(jobRef.current, Boolean(ticketPauseRef.current), bought))) return;
-    const rankId = standing(rankRef.current.rp).id;
-    const st = suchoStep(rpIdleRef.current, rankRef.current.rp, rankId);
-    rpIdleRef.current = st.idle;
-    setRpIdle(st.idle);
-    if (st.tax) pushRank(st.tax, rpParts(st.tax, "fromSucho"), "sucho");
-    // The start (and end) of SUCHO is announced by the suchoOn effect below, with the RTP 96 %.
-    if (st.warn === "soon") setJobToast("SUCHO o 10 spinov · zober tiket");
+    // TIER REMAKE: SUCHO (RP) je vypnuté, žiadne −1 RP ani RTP 96 %.
   }, [pushRank, rollRpDayNow]);
   useEffect(() => {
     if (!rpNotice || !started) return;
@@ -1709,20 +1751,8 @@ export function useSlotGame() {
   const noteRpSpinRef = useRef(noteRpSpin);
   noteRpSpinRef.current = noteRpSpin;
 
-  /** SUCHO shield of the open ticket for the next paid spin (bought = that spin is a 4KA TV buy). */
-  const shieldNow = useCallback((bought = false): TicketShield => {
-    return ticketShield(jobRef.current, Boolean(ticketPauseRef.current), bought);
-  }, []);
-  /** SUCHO payout multiplier for the paid spin about to start (1 outside SUCHO, below 4KA TV and in duels). */
-  const suchoMulNow = useCallback(
-    (kind: SuchoPayKind): number => {
-      if (duelRef.current || duelLinkRef.current || roundEscrowRef.current) return 1;
-      const rankId = standing(rankRef.current.rp).id;
-      const on = suchoActive({ rankId, idle: rpIdleRef.current, shielded: shields(shieldNow(kind === "buy")) });
-      return on ? suchoPayMul(rankId, kind) : 1;
-    },
-    [shieldNow],
-  );
+  /** SUCHO payout multiplier. TIER REMAKE: SUCHO bolo RP mechanika (−1 RP/spin, RTP 96 %), s RP zmizlo, výplata je vždy plná. */
+  const suchoMulNow = useCallback((_kind: SuchoPayKind): number => 1, []);
   const suchoMulNowRef = useRef(suchoMulNow);
   /** SUCHO multiplier of the bar bonus being played (1 = none): the board gets the credited amount. */
   const barSuchoRef = useRef(1);
@@ -1730,7 +1760,7 @@ export function useSlotGame() {
   rollRpDayRef.current = rollRpDayNow;
 
   const noteResult = useCallback((paid: boolean) => {
-    const perk = perkOf(standing(rankRef.current.rp).id);
+    const perk = perkOf(tierRankRef.current);
     if (paid) {
       streakRef.current += 1;
       holdUsedRef.current = false;
@@ -1872,7 +1902,7 @@ export function useSlotGame() {
     const sp = spectrumRef.current;
     sp.yellowChase = sp.yellowArm === 1 ? 1 : 0;
     sp.yellowArm = 0;
-    setSpecHud(spectrumHud(sp, spectrumOnRef.current && standing(rankRef.current.rp).id === "nekonecno"));
+    setSpecHud(spectrumHud(sp, spectrumOnRef.current));
     chaseRef.current = next;
     setChase(next);
     setHackWindows([]);
@@ -1926,6 +1956,7 @@ export function useSlotGame() {
     setActiveWindow(-1);
     sfx.stopHeartbeat();
     sfx.stopChaseBed();
+    grantDrop("zasah");
     let rp: number = ZASAH.RP.neutral;
     let line = "Unikol si len tak-tak";
     if (outcome === "escape") {
@@ -1951,7 +1982,7 @@ export function useSlotGame() {
     setKlienti(klientiRef.current);
     // Card shows what the rank gets: gains are scaled by the ticket rule like any spin RP.
     const held = shields(ticketShield(jobRef.current, Boolean(ticketPauseRef.current)));
-    const shownRp = rp > 0 ? scaleSpinGain(rp, standing(rankRef.current.rp).id, held) : rp;
+    const shownRp = rp > 0 ? scaleSpinGain(rp, tierRankRef.current, held) : rp;
     pushRank(rp);
     const card = { outcome, line, rp: shownRp };
     chaseCardRef.current = card;
@@ -1969,7 +2000,7 @@ export function useSlotGame() {
       noteStat({ t: "klienti", n: Math.max(1, Math.round(betNow * (outcome === "escape" ? 4 : 1))) });
     }
     persistNow();
-  }, [persistNow, pushRank, noteStat]);
+  }, [persistNow, pushRank, noteStat, grantDrop]);
 
   const waitForBanner = useCallback((hold: number | "click" = 2800) => {
     return new Promise<void>((resolve) => {
@@ -2104,7 +2135,8 @@ export function useSlotGame() {
       noteHeat(next.payout, next.stake || BETS[betIndexRef.current] || 0);
       const profit = ticketProfit(next.payout, next.stake);
       noteTicket(profit.won, profit.lost);
-      const tr = ticketRp(next, standing(rankRef.current.rp).id);
+      const tr = ticketRp(next, tierRankRef.current);
+      grantDrop("ticket");
       rollRpDayNow();
       rpDayRef.current = { ...rpDayRef.current, ok: true };
       rpIdleRef.current = 0;
@@ -2136,7 +2168,7 @@ export function useSlotGame() {
       jobRef.current = null;
       setJob(null);
       noteTicket(0, next.stake);
-      const tr = ticketRp(next, standing(rankRef.current.rp).id);
+      const tr = ticketRp(next, tierRankRef.current);
       if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
       setSpinTape((t) => [{ label: "TIKET", amount: `−${formatMoney(next.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
       killAuto(null);
@@ -2165,14 +2197,14 @@ export function useSlotGame() {
       jobRef.current = next;
       setJob(next);
     }
-  }, [pushRank, rollRpDayNow, stampDailyJob, noteTicket, noteHeat, noteStat, killAuto]);
+  }, [pushRank, rollRpDayNow, stampDailyJob, noteTicket, noteHeat, noteStat, killAuto, grantDrop]);
 
   const failParknetJob = useCallback((cur: JobCard, line = "NEÚSPEŠNÝ TIKET · MÁLO KREDITU NA 4KA TV") => {
     const burned = { ...cur, seal: false, spun: cur.limit };
     jobRef.current = null;
     setJob(null);
     noteTicket(0, burned.stake);
-    const tr = ticketRp(burned, standing(rankRef.current.rp).id);
+    const tr = ticketRp(burned, tierRankRef.current);
     if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
     setSpinTape((t) => [{ label: "TIKET", amount: `−${formatMoney(burned.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
     killAuto(null);
@@ -2225,7 +2257,7 @@ export function useSlotGame() {
     if (!hydrated || !started || busy || inFs || fsSessionRef.current.left > 0) return;
     // A paused ticket is never failed by the money guard: it waits for the resume (locked bet back) first.
     if (duel || duelLink || ticketPause) return;
-    const rankId = standing(rankRef.current.rp).id;
+    const rankId = tierRankRef.current;
     const perkNow = perkOf(rankId);
     const anteOf = (b: number) => +(b * perkNow.anteMul).toFixed(2);
     const wallet = +balance.toFixed(2);
@@ -2402,7 +2434,7 @@ export function useSlotGame() {
       if (!cb.used) return;
       barCashbackRef.current = 1;
       spectrumRef.current.cashback = 0;
-      setSpecHud(spectrumHud(spectrumRef.current, spectrumOnRef.current && standing(rankRef.current.rp).id === "nekonecno"));
+      setSpecHud(spectrumHud(spectrumRef.current, spectrumOnRef.current));
       setJobToast(`CASHBACK ${cashbackLabel(cb.mul - 1)} · +${formatMoney(cb.extra)}`);
       persistNow();
     },
@@ -2411,7 +2443,7 @@ export function useSlotGame() {
 
   const runPick = useCallback(async (goldIn?: GoldRun | null) => {
     const gold = goldIn && !roundEscrowRef.current ? goldIn : null;
-    const pickRank = standing(rankRef.current.rp).id;
+    const pickRank = tierRankRef.current;
     const pickPerk = perkOf(pickRank);
     const dealt = dealPickBoard(createRng());
     const tiles = gold ? goldBoard(dealt, pickPerk.peekCap, pickPerk.peekCount, zlataPokutaOf(pickRank)) : dealt;
@@ -2491,7 +2523,7 @@ export function useSlotGame() {
         banner: bannerFromX(rpCash / betNow),
         kind: "pick",
         picks: pickTilesRef.current.filter((t, i) => pickRevealedRef.current[i] && t.kind !== "odtah").length,
-        rankId: standing(rankRef.current.rp).id,
+        rankId: tierRankRef.current,
       });
       if (!escrow) pushRank(parts.total, parts);
     } else {
@@ -2568,7 +2600,7 @@ export function useSlotGame() {
   const runZbox = useCallback(
     async (pend: PendingBonus, seed: number) => {
       const betNow = pend.bet > 0 ? pend.bet : BETS[betIndexRef.current];
-      const rankId = standing(rankRef.current.rp).id;
+      const rankId = tierRankRef.current;
       const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
       const vip = zboxVipOf(rankId);
       const play = gold
@@ -2618,7 +2650,7 @@ export function useSlotGame() {
           banner: bannerFromX(rpCash / betNow),
           kind: "pick",
           picks: found,
-          rankId: standing(rankRef.current.rp).id,
+          rankId: tierRankRef.current,
         });
         pushRank(parts.total, parts);
       }
@@ -2679,7 +2711,7 @@ export function useSlotGame() {
   const runKoleso = useCallback(
     async (pend: PendingBonus, seed: number) => {
       const betNow = pend.bet > 0 ? pend.bet : BETS[betIndexRef.current];
-      const rankId = standing(rankRef.current.rp).id;
+      const rankId = tierRankRef.current;
       const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
       const vip = kolesoVipOf(rankId);
       const replay = (picks: readonly (string | null)[]) =>
@@ -2750,7 +2782,7 @@ export function useSlotGame() {
           banner: bannerFromX(rpCash / betNow),
           kind: "pick",
           picks: play.steps.filter((st) => st.hits > 0).length,
-          rankId: standing(rankRef.current.rp).id,
+          rankId: tierRankRef.current,
         });
         pushRank(parts.total, parts);
       } else {
@@ -2843,7 +2875,7 @@ export function useSlotGame() {
     // CASHBACK BONUS: only a natural bar bonus (this path) outside a duel, while Spektrum runs (NEKONEČNO).
     barCashbackRef.current = cashbackMulFor({
       stored: spectrumRef.current.cashback,
-      rankId: standing(rankRef.current.rp).id,
+      rankId: tierRankRef.current,
       enabled: spectrumOnRef.current,
       duel: roundEscrowRef.current || Boolean(duelRef.current),
       natural: true,
@@ -2883,15 +2915,16 @@ export function useSlotGame() {
       persistNow();
       await runPick(pend.gold ?? null);
     }
+    grantDrop(pend.mode === "koleso" ? "koleso" : pend.mode === "zbox" ? "zbox" : "kontrola");
     barSuchoRef.current = 1;
     barCashbackRef.current = 1;
     if (suchoMul < 1) await cutSuchoRef.current(+(roundCashRef.current - paidBefore).toFixed(2), suchoMul);
-  }, [runPick, runZbox, runKoleso, noteStat, persistNow, killAuto]);
+  }, [runPick, runZbox, runKoleso, noteStat, persistNow, killAuto, grantDrop]);
 
   const runSequence = useCallback(
     async (opts?: { buy?: boolean; free?: boolean }): Promise<"fs" | "ok" | "max" | "pick" | "skip"> => {
       const currentBet = BETS[betIndexRef.current];
-      const perk = perkOf(standing(rankRef.current.rp).id);
+      const perk = perkOf(tierRankRef.current);
       const currentStake = anteRef.current ? +(currentBet * perk.anteMul).toFixed(2) : currentBet;
       const isFree = !!opts?.free;
       const chasing =
@@ -2901,7 +2934,6 @@ export function useSlotGame() {
       if (chasing) cost = +(currentStake * ZASAH.COST_X).toFixed(2);
       const specLive =
         spectrumOnRef.current &&
-        standing(rankRef.current.rp).id === "nekonecno" &&
         !isFree &&
         !chasing &&
         !opts?.buy &&
@@ -3679,7 +3711,7 @@ export function useSlotGame() {
             kind: "base",
             ante: anteRef.current && !opts?.buy,
             scatters: scatterPeak,
-            rankId: standing(rankRef.current.rp).id,
+            rankId: tierRankRef.current,
           });
           // Held-back duel wins build no rank: the loser never gets them.
           const specRp = specFx?.rp ?? 0;
@@ -3832,7 +3864,7 @@ export function useSlotGame() {
           holdKeep: false,
           danUrad: modRef.current?.kind === "danUrad",
           bezDane: modRef.current?.kind === "bezDane",
-          rankId: standing(rankRef.current.rp).id,
+          rankId: tierRankRef.current,
           recipe:
             cash > 0 && !opts?.buy
               ? {
@@ -4259,7 +4291,7 @@ export function useSlotGame() {
           extra,
           peak,
           bought,
-          buyCost: bought ? +(betNow * buyXOf(standing(rankRef.current.rp).id)).toFixed(2) : 0,
+          buyCost: bought ? +(betNow * buyXOf(tierRankRef.current)).toFixed(2) : 0,
           modMul: mul,
           gross: sess.cash,
           ms: Math.max(0, Date.now() - (fsStartedAtRef.current || Date.now())),
@@ -4390,7 +4422,7 @@ export function useSlotGame() {
             banner: bannerFromX(fx, hitCap),
             kind: "fs",
             retriggers: extra > 0 ? Math.round(extra / FS_RETRIGGER) : 0,
-            rankId: standing(rankRef.current.rp).id,
+            rankId: tierRankRef.current,
           });
           pushRank(parts.total, parts);
         } else {
@@ -4438,7 +4470,7 @@ export function useSlotGame() {
           return;
         }
         const betNow = BETS[betIndexRef.current];
-        const rankIdNow = standing(rankRef.current.rp).id;
+        const rankIdNow = tierRankRef.current;
         const buyXNow = buyXOf(rankIdNow);
         const buyCost = +(betNow * buyXNow).toFixed(2);
         setInFs(true);
@@ -4494,7 +4526,7 @@ export function useSlotGame() {
       }
       const betNow = BETS[betIndexRef.current];
       const triggerCash = +(lastPaidXRef.current * betNow).toFixed(2);
-      const rankIdNow = standing(rankRef.current.rp).id;
+      const rankIdNow = tierRankRef.current;
       const buyXNow = buyXOf(rankIdNow);
       const buyCost = +(betNow * buyXNow).toFixed(2);
       const mathRank = roundEscrowRef.current ? "kredit" : rankIdNow;
@@ -4783,7 +4815,7 @@ export function useSlotGame() {
     {
       // After paying the ticket there must be credit for at least one spin at the locked bet
       // (a buy ticket: for the buy). Otherwise it would be dead on arrival.
-      const rankIdNow = standing(rankRef.current.rp).id;
+      const rankIdNow = tierRankRef.current;
       const left = +(balanceRef.current - taken.stake).toFixed(2);
       const spinCost = BETS[betIndexRef.current];
       const buyCost = +(spinCost * buyXOf(rankIdNow)).toFixed(2);
@@ -4958,7 +4990,7 @@ export function useSlotGame() {
         return;
       }
       const betNow = BETS[betIndexRef.current];
-      const perk = perkOf(standing(rankRef.current.rp).id);
+      const perk = perkOf(tierRankRef.current);
       const cost = anteRef.current ? +(betNow * perk.anteMul).toFixed(2) : betNow;
       if (balanceRef.current >= cost) setBalance((b) => +(Math.max(0, b - cost)).toFixed(2));
       const next = tickDuel(cur, 0);
@@ -4984,7 +5016,7 @@ export function useSlotGame() {
     if (rematchLockRef.current || settlingRef.current || depositRef.current || roundRunning()) return;
     const seatsN = cur.kind === "hotseat" ? cur.seats.length : 1;
     const tj = jobRef.current;
-    const reserve = tj ? ticketReserve(tj, buyXOf(standing(rankRef.current.rp).id)) : 0;
+    const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
     if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: cur.bet, need: cur.need, seats: seatsN })) {
       wantRematchRef.current = false;
       pendingRematchRef.current = null;
@@ -5172,10 +5204,10 @@ export function useSlotGame() {
   const goldUsual = usualStake(zlaty.stakes, BETS[betIndex]);
 
   // SUCHO guard + RTP for the UI (chip, toasts): the same rules the spin uses (lib/slot/sucho-guard, sucho-rtp).
-  const suchoRankId = standing(rp).id;
+  const suchoRankId = tierRankId;
   // Derived from the ticket alone, so a loaded save is judged by the current rule on the first render.
   const ticketShieldUi: TicketShield = ticketShield(job, Boolean(ticketPause && job && ticketPause.jobId === job.id));
-  const suchoOn = suchoActive({ rankId: suchoRankId, idle: rpIdle, shielded: shields(ticketShieldUi) });
+  const suchoOn: boolean = false;
   const suchoOnPrev = useRef<boolean | null>(null);
   const shieldPrev = useRef<{ id: string; s: TicketShield } | null>(null);
   useEffect(() => {
@@ -5203,6 +5235,45 @@ export function useSlotGame() {
       setJobToast("TIKET ČAKÁ NA KÚPU 4KA TV · SUCHO nestojí");
     }
   }, [hydrated, suchoOn, ticketShieldUi, job, suchoRankId]);
+
+  /* TIER REMAKE: násobič výplaty a art vybavených kariet na valcoch (vo VERSUS klasika). */
+  useEffect(() => {
+    setDeckPayBoost(duel || duelLink ? null : deckPayBoost(deckNow));
+    setDeckReelArt(deckReelArt(deckNow));
+  }, [deckNow, duel, duelLink]);
+  useEffect(() => () => {
+    setDeckPayBoost(null);
+    setDeckReelArt(null);
+  }, []);
+  /* Stávka podľa Tieru: nový vyšší Tier → stávka tieru; nižší Tier (exekúcia) → strop. Počas spinu, 4KA TV, tiketu a VERSUS sa nemení. */
+  useEffect(() => {
+    if (!hydrated || busy || inFs || job || duel || duelLink) return;
+    const prev = prevTierRef.current;
+    const cur = tierInfo.tier.index;
+    prevTierRef.current = cur;
+    setBetIndex((i) => (prev !== null && cur > prev ? maxBetIndex : Math.min(i, maxBetIndex)));
+  }, [hydrated, busy, inFs, job, duel, duelLink, tierInfo.tier.index, maxBetIndex]);
+  const tierStand: Standing = useMemo(() => {
+    const t = tierInfo.tier;
+    const rid = perkRankOfTier(t.id);
+    const single = t.id === "fiveg" || t.id === "nekonecno" || t.id === "fttb4";
+    return {
+      rp: tierInfo.power,
+      rankIndex: Math.max(0, RANKS.findIndex((r) => r.id === rid)),
+      division: single ? 0 : Math.max(1, 4 - Math.floor(tierInfo.fill / 25)),
+      roman: "",
+      name: t.name,
+      product: "Zostava",
+      id: rid,
+      color: t.color,
+      ink: t.ink,
+      entry: RANKS.find((r) => r.id === rid)?.entry ?? 0,
+      into: Math.max(0, tierInfo.power - t.minPower),
+      need: tierInfo.next ? tierInfo.next.minPower - t.minPower : 0,
+      floor: t.minPower,
+      nextFloor: tierInfo.nextAt,
+    };
+  }, [tierInfo]);
 
   const spendCredit = useCallback((amount: number) => {
     if (!readySave.current) return false;
@@ -5344,7 +5415,13 @@ export function useSlotGame() {
     },
     taxFly,
     taxKey,
-    rank: standing(rp),
+    rank: tierStand,
+    legacyRank: standing(rp),
+    tier: tierInfo,
+    tierRankId,
+    maxBetIndex,
+    deckDrop,
+    dismissDeckDrop: () => setDeckDrop(null),
     rankPeak,
     rankShield,
     rankDelta,
@@ -5516,7 +5593,7 @@ export function useSlotGame() {
     jobToast,
     rpNotice: started ? (rpNotice?.text ?? null) : null,
     rpIdle,
-    suchoLeague: suchoLeague(standing(rp).id),
+    suchoLeague: suchoLeague(tierRankId),
     /** Open ticket vs SUCHO: run (holds it), buy (waits only for a 4KA TV buy, SUCHO runs), none. */
     ticketShield: ticketShieldUi,
     /** SUCHO penalty phase: −1 RP per spin and the game pays at RTP 96 % (lib/slot/sucho-rtp). */
@@ -5553,7 +5630,7 @@ export function useSlotGame() {
       // Stakes reserve + kaucia (DUEL_DEPOSIT_MULT x bet).
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
-      const reserve = tj ? ticketReserve(tj, buyXOf(standing(rankRef.current.rp).id)) : 0;
+      const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
       if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins }))
         return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na stávky + kauciu.";
       setBetIndex(i);
@@ -5597,7 +5674,7 @@ export function useSlotGame() {
       const i = BETS.reduce((best, v, idx) => (Math.abs(v - stake) < Math.abs(BETS[best] - stake) ? idx : best), 0);
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
-      const reserve = tj ? ticketReserve(tj, buyXOf(standing(rankRef.current.rp).id)) : 0;
+      const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
       if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins }))
         return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na stávky + kauciu.";
       clearStaleDeposit();
@@ -5788,7 +5865,7 @@ export function useSlotGame() {
       // both seats also pay their kaucia from it.
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
-      const reserve = tj ? ticketReserve(tj, buyXOf(standing(rankRef.current.rp).id)) : 0;
+      const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
       if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins, seats: seatsN }))
         return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na stávky + kauciu.";
       setBetIndex(i);

@@ -107,14 +107,14 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
           type="button"
           className="bs-rank"
           onClick={onRank}
-          aria-label={`Liga 4ky · ${label}`}
+          aria-label={`Tier zostavy · ${label}`}
           style={{ ["--rk" as string]: rank.color }}
         >
           <span className="bs-rank-ico">
             <RankFrame id={rank.id} division={rank.division} size={30} scale={1.5} />
           </span>
           <span className="bs-rank-txt">
-            <small>LIGA 4KY · TVOJ RANK</small>
+            <small>ZOSTAVA · TVOJ TIER</small>
             <b>{label}</b>
             <i className="bs-rank-bar" aria-hidden="true">
               <i style={{ width: `${into}%` }} />
@@ -122,7 +122,7 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
           </span>
           <span className="bs-rank-rp">
             <b>{rank.rp.toLocaleString("sk-SK")}</b>
-            <small>RP</small>
+            <small>SILA</small>
           </span>
           <ChevronRight className="bs-rank-go" size={18} strokeWidth={2.4} aria-hidden="true" />
         </button>

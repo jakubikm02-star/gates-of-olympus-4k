@@ -21,12 +21,9 @@ import {
   duplicateParts,
   evolutionStageForLevel,
   levelOf,
-  loadDeck,
   openPack,
   packRevealItems,
-  saveDeck,
   slotBadgeCount,
-  starterDeck,
   swapSlotSymbol,
   symbolArt,
   symbolDef,
@@ -47,29 +44,13 @@ import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import "./carplay-deck.css";
+import { getDeck, getServerDeck, setDeck, subscribeDeck } from "@/lib/slot/deck-store";
 
 /* ───────── Store (localStorage parkizmus.deck.v1, zdieľaný medzi SlotGame a CarPlayDeck) ───────── */
 
-const SERVER_DECK = starterDeck();
-let deckCache: DeckState | null = null;
-const subs = new Set<() => void>();
-function getDeck(): DeckState {
-  if (!deckCache) deckCache = loadDeck();
-  return deckCache;
-}
-export function setDeck(next: DeckState): void {
-  deckCache = next;
-  saveDeck(next);
-  subs.forEach((f) => f());
-}
-function subscribe(f: () => void) {
-  subs.add(f);
-  return () => {
-    subs.delete(f);
-  };
-}
+export { setDeck } from "@/lib/slot/deck-store";
 export function useDeckState(): DeckState {
-  return useSyncExternalStore(subscribe, getDeck, () => SERVER_DECK);
+  return useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
 }
 
 /* ───────── UI ───────── */
@@ -83,6 +64,8 @@ interface Props {
   credits: number;
   /** Odpíše kredit v automate; false = nepodarilo sa (málo kreditu / účet sa ešte načítava). */
   spendCredit: (amount: number) => boolean;
+  /** Karta, na ktorej sa displej otvorí (Tier bar v hlavičke otvára Tiery). */
+  startTab?: Tab;
 }
 
 const tierOf = (i: number) => DECK_TIERS[Math.min(DECK_TIERS.length - 1, Math.max(0, i))]!;
@@ -106,7 +89,7 @@ interface PackFx {
   items: RevealItem[];
 }
 
-export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
+export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: Props) {
   const deck = useDeckState();
   const [tab, setTab] = useState<Tab>("zostava");
   const [slot, setSlot] = useState<SlotNo | null>(null);
@@ -129,7 +112,11 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit }: Props) {
 
   useEffect(() => {
     if (!open) setPackFx(null);
-  }, [open]);
+    else if (startTab) {
+      setTab(startTab);
+      setSlot(null);
+    }
+  }, [open, startTab]);
 
   useEffect(() => {
     if (!flash) return;

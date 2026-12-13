@@ -38,8 +38,8 @@ export function cutCashback(stored: number): { next: number; delta: number; stre
 
 export interface CashbackGate {
   stored: number;
-  /** Rank of the player when the bonus pays. Only NEKONEČNO (Spektrum) uses it. */
-  rankId: string;
+  /** Legacy (RP liga). Od remaku Tier systému (2026-12-13) Spektrum aj VERNOSŤ bežia od KREDIT tieru. */
+  rankId?: string;
   /** Spektrum kill switch. */
   enabled: boolean;
   /** VERSUS / duel round (escrow). */
@@ -50,7 +50,7 @@ export interface CashbackGate {
 
 /** Multiplier this bar bonus pays with (1 = no cashback). */
 export function cashbackMulFor(g: CashbackGate): number {
-  if (!g.enabled || g.duel || !g.natural || g.rankId !== "nekonecno") return 1;
+  if (!g.enabled || g.duel || !g.natural) return 1;
   const m = sanitizeCashback(g.stored);
   return m > 0 ? 1 + m : 1;
 }

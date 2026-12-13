@@ -4,7 +4,7 @@
  * neskôr 1:1 použiť na serverovú validáciu. Klasická matematika automatu (symbols.ts, engine.ts) sa tu nemení:
  * payMult je v Fáze 1 len náhľad, do výplat sa zapojí až vo Fáze 2.
  */
-import { BETS, PAY_SYMBOLS, type PayId } from "./symbols.ts";
+import { CLASSIC_MAX_BET, PAY_SYMBOLS, type PayId } from "./symbols.ts";
 
 /* ───────────────────────── Sloty ───────────────────────── */
 
@@ -51,7 +51,7 @@ export const SLOT_SCALE: Readonly<Record<SlotNo, number>> = (() => {
  * z BETS (1000 €), medzi nimi zaokrúhlená geometrická krivka (×≈5,6 → hodnoty z BETS), nad ňou pokojnejšie ×2.
  * Úroveň 10 je rezervovaná pre ďalší tier, ktorý Martin pridá.
  */
-export const MAX_BET_NOW = Math.max(...BETS);
+export const MAX_BET_NOW = CLASSIC_MAX_BET;
 export const BET_ANCHOR_LEVEL = 5;
 export const BET_LADDER: readonly number[] = [1, 5, 40, 200, MAX_BET_NOW, MAX_BET_NOW * 2, MAX_BET_NOW * 4, MAX_BET_NOW * 8, MAX_BET_NOW * 16, MAX_BET_NOW * 32];
 
@@ -687,4 +687,232 @@ export function packRevealItems(loot: PackLoot, owned: DeckState["owned"]): Reve
   const items: RevealItem[] = bagEntries(loot.parts).map((e) => ({ kind: "part", id: e.id, n: e.n }));
   if (loot.blueprint) items.push({ kind: "blueprint", id: loot.blueprint, duplicate: !!owned[loot.blueprint] });
   return items;
+}
+
+/* ═════════════════════════ TIER REMAKE (2026-12-13): stávky, výplaty, dropy, exekúcia ═════════════════════════ */
+
+/** Tier id → id RP ligy pre staré perky (ante, buy, 4KA TV točenia…). 4-FTTB používa perky NEKONEČNA. */
+export function perkRankOfTier(tierId: string): string {
+  return tierId === "fttb4" ? "nekonecno" : tierId;
+}
+
+/** Strop stávky = stávka aktívneho Tieru (KREDIT 1 € … 4-FTTB 16 000 €). */
+export function tierMaxBet(state: DeckState): number {
+  return deckTier(state).tier.bet;
+}
+
+/** Index najvyššej povolenej stávky v rebríčku (bets = BETS zo symbols.ts). */
+export function maxBetIndexFor(bets: readonly number[], tierBet: number): number {
+  let idx = 0;
+  bets.forEach((b, i) => {
+    if (b <= tierBet + 1e-9) idx = i;
+  });
+  return idx;
+}
+
+/** Násobič výplaty každého symbolu valcov podľa vybavenej karty v jeho slote (tier + level). */
+export function deckPayBoost(state: DeckState): Record<PayId, number> {
+  const out = {} as Record<PayId, number>;
+  equippedDefs(state).forEach((def) => {
+    out[def.payId] = symbolPayMult(def, levelOf(state, def.id) || 1);
+  });
+  return out;
+}
+
+/** Art vybavených kariet vyššieho tieru (KREDIT karty nevracajú nič → pôvodný art automatu). */
+export function deckReelArt(state: DeckState): Partial<Record<PayId, string>> {
+  const out: Partial<Record<PayId, string>> = {};
+  equippedDefs(state).forEach((def) => {
+    if (def.tierIndex > 0) out[def.payId] = symbolArt(def, levelOf(state, def.id) || 1);
+  });
+  return out;
+}
+
+/* ───────── Dropy z hrania ───────── */
+
+export type DropSource = "ticket" | "kontrola" | "koleso" | "zbox" | "zasah";
+
+export interface DeckDrop {
+  source: DropSource;
+  parts: PartBag;
+  tokens: number;
+}
+
+/** Pravidlá dropov: garantovaný dielik zdroja (null = tiket, váhy 40/26/15/11/5/3), šanca na 2. kus, šanca na token. */
+export const DROP_RULES: Readonly<Record<DropSource, { part: PartId | null; extraChance: number; tokenChance: number }>> = {
+  ticket: { part: null, extraChance: 0.25, tokenChance: 0.18 },
+  kontrola: { part: "paas", extraChance: 0.5, tokenChance: 0.25 },
+  koleso: { part: "pokuta", extraChance: 0.5, tokenChance: 0.25 },
+  zbox: { part: "zlaty_rj45", extraChance: 0.4, tokenChance: 0.3 },
+  zasah: { part: "pervitin", extraChance: 0.35, tokenChance: 1 },
+};
+
+export function rollDrop(source: DropSource, rng: () => number): DeckDrop {
+  const rule = DROP_RULES[source];
+  const parts = emptyParts();
+  const pick = () => rule.part ?? rollTicketPart(rng);
+  parts[pick()] += 1;
+  if (rng() < rule.extraChance) parts[pick()] += 1;
+  const tokens = rule.tokenChance >= 1 || rng() < rule.tokenChance ? 1 : 0;
+  return { source, parts, tokens };
+}
+
+export function applyDrop(state: DeckState, drop: Pick<DeckDrop, "parts" | "tokens">): DeckState {
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] = Math.min(1_000_000, parts[id] + Math.max(0, Math.floor(drop.parts[id] ?? 0)));
+  return { ...state, parts, tokens: Math.min(1_000_000, state.tokens + Math.max(0, Math.floor(drop.tokens))) };
+}
+
+/* ───────── EXEKÚCIA (bankrot) ───────── */
+
+export type PunishKind = "parts_half" | "parts_all" | "card_reset_one" | "cards_halve_multi" | "tokens_confiscate" | "empty";
+
+export const PUNISH_NAMES: Readonly<Record<PunishKind, string>> = {
+  parts_half: "Exekútor zhabal polovicu dielikov",
+  parts_all: "Exekútor vybral všetky dieliky",
+  card_reset_one: "Karta spadla na Lv 1",
+  cards_halve_multi: "Karty stratili polovicu levelov",
+  tokens_confiscate: "Zabavený Jebalgin 400",
+  empty: "Prázdne vrecká",
+};
+
+/** Punish Points za 1 kus dielika = 40 / váha v tiketoch (Čip 1,00 … Pervitin 13,33). */
+export function partPunishValue(id: PartId): number {
+  return 40 / DECK_PARTS[id].ticketWeight;
+}
+export function bagPunishValue(bag: PartBag): number {
+  return PART_IDS.reduce((a, id) => a + Math.max(0, bag[id]) * partPunishValue(id), 0);
+}
+/** Kredit → Punish Points (20 € kreditu vylepšenia = 1 PP). */
+export const PP_CREDIT_UNIT = 20;
+
+/** Hodnota levelov from → to (to < from): súčet cien vylepšení (kredit / 20 + dieliky v PP) za stratené levely. */
+export function levelLossPunishValue(def: SymbolDef, from: number, to: number): number {
+  let pp = 0;
+  for (let l = clampLevel(to); l < clampLevel(from); l++) {
+    const c = upgradeCost(def, l);
+    pp += c.credits / PP_CREDIT_UNIT + bagPunishValue(c.parts);
+  }
+  return pp;
+}
+
+/** 1 Jebalgin 400 = očakávaná hodnota KREDIT balíčka (dieliky + šanca na blueprint ako duplicitné dieliky) / cena. */
+export const TOKEN_PUNISH_VALUE: number = (() => {
+  const pack = DECK_PACKS[0]!;
+  const total = PART_IDS.reduce((a, id) => a + DECK_PARTS[id].ticketWeight, 0);
+  const avgPart = PART_IDS.reduce((a, id) => a + (DECK_PARTS[id].ticketWeight / total) * partPunishValue(id), 0);
+  const pool = packBlueprintPool(pack.tierIndex);
+  const avgBp = pool.length ? pool.reduce((a, d) => a + bagPunishValue(duplicateParts(d)), 0) / pool.length : 0;
+  return round((pack.parts * avgPart + pack.blueprintChance * avgBp) / pack.price, 2);
+})();
+
+export const BAILOUT_MIN_SPINS = 200;
+export const BAILOUT_MAX_SPINS = 600;
+/** PP, pri ktorých bonus dosiahne +100 otočov (log krivka: 25 → +100, 75 → +200, 175 → +300, 375+ → +400). */
+export const BAILOUT_PP_SCALE = 25;
+
+/** Otočky kreditu po exekúcii: 200 + min(400, round(100 × log2(1 + PP / 25))). */
+export function bailoutSpins(punishPoints: number): number {
+  const pp = Math.max(0, Number.isFinite(punishPoints) ? punishPoints : 0);
+  return Math.min(BAILOUT_MAX_SPINS, BAILOUT_MIN_SPINS + Math.round(100 * Math.log2(1 + pp / BAILOUT_PP_SCALE)));
+}
+export function bailoutCredit(punishPoints: number, postTierBet: number): number {
+  return round(bailoutSpins(punishPoints) * postTierBet, 2);
+}
+
+export interface CardLoss {
+  id: string;
+  from: number;
+  to: number;
+}
+
+export interface BankruptcyResult {
+  state: DeckState;
+  punishment: PunishKind;
+  title: string;
+  parts: PartBag;
+  tokens: number;
+  cards: CardLoss[];
+  punishPoints: number;
+  preTier: TierDef;
+  postTier: TierDef;
+  spins: number;
+  bailoutCredit: number;
+}
+
+/** Ktoré tresty sa dajú reálne použiť (nikdy „zober tokeny“ pri 0 tokenoch). */
+export function applicablePunishments(state: DeckState): PunishKind[] {
+  const out: PunishKind[] = [];
+  if (PART_IDS.some((id) => state.parts[id] > 0)) out.push("parts_half", "parts_all");
+  if (Object.values(state.owned).some((o) => o.level > 1)) out.push("card_reset_one", "cards_halve_multi");
+  if (state.tokens > 0) out.push("tokens_confiscate");
+  return out;
+}
+
+function pickIdx(rng: () => number, n: number): number {
+  return Math.min(n - 1, Math.max(0, Math.floor(rng() * n)));
+}
+
+/**
+ * EXEKÚCIA: náhodný trest z použiteľných (alebo vynútený force, ak je použiteľný), Punish Points z reálne zabavenej
+ * hodnoty, Tier PO treste a kredit na ďalšie hranie: vždy aspoň 200 × stávka tieru po exekúcii. Nemutuje vstup.
+ */
+export function executeBankruptcy(state: DeckState, rng: () => number = Math.random, force?: PunishKind): BankruptcyResult {
+  const preTier = deckTier(state).tier;
+  const pool = applicablePunishments(state);
+  const punishment: PunishKind = pool.length === 0 ? "empty" : force && pool.includes(force) ? force : pool[pickIdx(rng, pool.length)]!;
+  const lost = emptyParts();
+  let tokens = 0;
+  const cards: CardLoss[] = [];
+  const parts = { ...state.parts };
+  const owned = { ...state.owned };
+  let tokenLeft = state.tokens;
+  const leveled = () => Object.keys(state.owned).filter((id) => state.owned[id]!.level > 1 && symbolDef(id)).sort();
+
+  if (punishment === "parts_half" || punishment === "parts_all") {
+    for (const id of PART_IDS) {
+      const have = state.parts[id];
+      if (have <= 0) continue;
+      lost[id] = punishment === "parts_all" ? have : Math.ceil(have * 0.5);
+      parts[id] = have - lost[id];
+    }
+  } else if (punishment === "card_reset_one") {
+    const ids = leveled();
+    const id = ids[pickIdx(rng, ids.length)]!;
+    cards.push({ id, from: state.owned[id]!.level, to: 1 });
+  } else if (punishment === "cards_halve_multi") {
+    const left = leveled();
+    const want = 2 + pickIdx(rng, 3);
+    const chosen: string[] = [];
+    while (chosen.length < want && left.length) chosen.push(left.splice(pickIdx(rng, left.length), 1)[0]!);
+    for (const id of chosen.sort()) {
+      const from = state.owned[id]!.level;
+      cards.push({ id, from, to: Math.max(1, Math.floor(from / 2)) });
+    }
+  } else if (punishment === "tokens_confiscate") {
+    tokens = Math.min(state.tokens, Math.max(1, Math.ceil(state.tokens * (0.5 + 0.5 * rng()))));
+    tokenLeft = state.tokens - tokens;
+  }
+  for (const c of cards) owned[c.id] = { level: c.to };
+  const next: DeckState = { ...state, parts, owned, tokens: tokenLeft };
+
+  const punishPoints = round(
+    bagPunishValue(lost) + tokens * TOKEN_PUNISH_VALUE + cards.reduce((a, c) => a + levelLossPunishValue(symbolDef(c.id)!, c.from, c.to), 0),
+    2,
+  );
+  const postTier = deckTier(next).tier;
+  const spins = bailoutSpins(punishPoints);
+  return {
+    state: next,
+    punishment,
+    title: PUNISH_NAMES[punishment],
+    parts: lost,
+    tokens,
+    cards,
+    punishPoints,
+    preTier,
+    postTier,
+    spins,
+    bailoutCredit: bailoutCredit(punishPoints, postTier.bet),
+  };
 }

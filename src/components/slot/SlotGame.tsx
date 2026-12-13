@@ -3,7 +3,7 @@ import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard"
 import { Volume2, VolumeX, Info, RefreshCw, Menu, Settings as SettingsIcon, Trophy, BarChart3, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState } from "./CarPlayDeck";
 import { deckBadgeCount } from "@/lib/slot/deck";
-import { START_BALANCE, BETS, PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier } from "@/lib/slot/symbols";
+import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier } from "@/lib/slot/symbols";
 import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
 import { TargetHud } from "./TargetReticle";
@@ -35,7 +35,7 @@ import { CanValue } from "./Can";
 import { Paytable } from "./Paytable";
 import { PickBonus } from "./PickBonus";
 import { CountUp } from "./CountUp";
-import { RankBadge } from "./RankBadge";
+import { TierBar, DeckDropPill, ExekuciaCard } from "./TierHud";
 import { BootScreen } from "./BootScreen";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { AddToHome } from "./AddToHome";
@@ -47,7 +47,6 @@ import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
 import { MachineFrame } from "./MachineFrame";
 import { RankPanel } from "./RankPanel";
-import { RankToast } from "./RankToast";
 import { RpTag, SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
 import { BonusIcon, BonusNote, BonusPill, LegCounters, TicketGoals } from "./TicketBonus";
@@ -70,7 +69,6 @@ import "./zasah-battery.css";
 import "./zasah-form.css";
 import "./koleso.css";
 import "./rp-ui.css";
-import { SuchoChip } from "./SuchoChip";
 import { OnlineMeter } from "./OnlineMeter";
 
 const AUTO_OPTS = [10, 25, 50, 100] as const;
@@ -226,6 +224,7 @@ export function SlotGame() {
   const [portOpen, setPortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
+  const [deckTab, setDeckTab] = useState<"zostava" | "tiery">("zostava");
   const [manFocus, setManFocus] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [boardCard, setBoardCard] = useState<"tabula" | "event">("tabula");
@@ -247,7 +246,7 @@ export function SlotGame() {
     if (g.stale || noticeDismissed()) return;
     setPortOpen(true);
   }, [g.stale]);
-  const ego = useSmrtEga({ deviceId: g.deviceId, nick: g.nick, rp: g.rank.rp, rankTick: g.rankTick, egoProgress: g.egoProgress, egoPay: g.egoPay });
+  const ego = useSmrtEga({ deviceId: g.deviceId, nick: g.nick, rp: g.legacyRank.rp, rankTick: g.rankTick, egoProgress: g.egoProgress, egoPay: g.egoPay });
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const apply = () => setReducedMotion(mq.matches);
@@ -354,7 +353,10 @@ export function SlotGame() {
           }}
           nocnaPrice={entryPrice(g.balance)}
           nocnaBlock={!g.saveReady ? "NAČÍTAVAM ÚČET" : entryBlock(g.balance)}
-          onRank={() => g.setRankOpen(true)}
+          onRank={() => {
+            setDeckTab("tiery");
+            setDeckOpen(true);
+          }}
           onTransfer={() => setPortOpen(true)}
         />
       )}
@@ -363,17 +365,11 @@ export function SlotGame() {
         <SpektrumDock hud={g.specHud} />
         <div className="table-head">
           <div className="head-rank">
-            <RankBadge stand={g.rank} perkTitle={g.perk.title} plain onOpen={() => g.setRankOpen(true)} />
-            <SuchoChip
-              idle={g.rpIdle}
-              league={g.suchoLeague}
-              shield={g.ticketShield}
-              on={g.suchoOn}
-              mul={g.suchoMul}
-              rp={g.rank.rp}
+            <TierBar
+              info={g.tier}
               onOpen={() => {
-                setManFocus("sucho");
-                g.setPaytableOpen(true);
+                setDeckTab("tiery");
+                setDeckOpen(true);
               }}
             />
             <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" />
@@ -419,7 +415,7 @@ export function SlotGame() {
             {!EGO_ENABLED || g.inFs ? null : (
               <EgoDock
                 state={ego.state}
-                rp={g.rank.rp}
+                rp={g.legacyRank.rp}
                 now={ego.now}
                 live={ego.live}
                 onOpen={() => {
@@ -610,7 +606,6 @@ export function SlotGame() {
                 <CanValue mult={f.mult} />
               </span>
             ))}
-            <RankToast flash={resolving || g.inFs ? null : g.rankFlash} />
             </div>
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""}`}>
               {(liveJob || seal) && (
@@ -718,7 +713,10 @@ export function SlotGame() {
             <button
               type="button"
               className="icon-btn is-gear is-deck"
-              onClick={() => setDeckOpen(true)}
+              onClick={() => {
+                setDeckTab("zostava");
+                setDeckOpen(true);
+              }}
               aria-label={deckBadge > 0 ? "Zostava, pripravené: " + deckBadge : "Zostava"}
               title="ZOSTAVA"
             >
@@ -796,7 +794,7 @@ export function SlotGame() {
               type="button"
               className="round-btn"
               onClick={() => g.changeBet(1)}
-              disabled={g.busy || g.inFs || Boolean(g.job) || Boolean(g.duel) || Boolean(g.duelLink) || Boolean(g.chase) || g.betIndex >= BETS.length - 1}
+              disabled={g.busy || g.inFs || Boolean(g.job) || Boolean(g.duel) || Boolean(g.duelLink) || Boolean(g.chase) || g.betIndex >= g.maxBetIndex}
               aria-label={g.job || g.duel || g.duelLink ? "Stávka zamknutá" : "Zvýšiť stávku"}
             >
               +
@@ -947,9 +945,9 @@ export function SlotGame() {
       {g.bustAsk && (
         <div className="buy-ask bust-ask" role="dialog" aria-label="Exekúcia">
           <p>EXEKÚCIA</p>
-          <strong>Rank sa vráti na KREDIT IV</strong>
-          <span>RP, štít, séria, hlásenie a daň zmiznú. Klienti, štatistiky, tikety a sezónne maximum ostanú.</span>
-          <em>Kredit {formatMoney(START_BALANCE)}</em>
+          <strong>Exekútor siahne na Zostavu</strong>
+          <span>Náhodne zoberie polovicu alebo všetky dieliky, zhodí level karty, alebo zabaví Jebalgin 400. Za Punish Points dostaneš kredit.</span>
+          <em>Kredit aspoň na 200 otočov v tvojom tieri</em>
           <div className="buy-ask-btns">
             <button type="button" className="buy-x" onClick={g.cancelBust} aria-label="Zrušiť">
               ✕
@@ -960,17 +958,7 @@ export function SlotGame() {
           </div>
         </div>
       )}
-      {g.exekucia && (
-        <button type="button" className="exekucia" onClick={g.dismissExekucia} aria-label="Zavrieť exekúciu">
-          <span className="exekucia-card">
-            <p>EXEKÚCIA</p>
-            <b className="ex-from">{g.exekucia.from}</b>
-            <b className="ex-to">KREDIT IV</b>
-            {g.exekucia.infinite ? <em>BOL SOM NEKONEČNO</em> : <em>sezóna {g.exekucia.peak}</em>}
-            <span>kredit {formatMoney(START_BALANCE)}</span>
-          </span>
-        </button>
-      )}
+      {g.exekucia && <ExekuciaCard ex={g.exekucia.ex} onClose={g.dismissExekucia} />}
       {g.buyAsk && (
         <div className="buy-ask" role="dialog" aria-label="Kúpiť 4KA TV">
           <p>KÚPIŤ 4KA TV</p>
@@ -1196,7 +1184,7 @@ export function SlotGame() {
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
-      <CarPlayDeck open={deckOpen} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} />
+      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />
       <MoveTargetLayer busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
@@ -1237,13 +1225,13 @@ export function SlotGame() {
           </div>
         </div>
       ) : null}
-      <Leaderboard open={boardOpen} card={boardCard} nick={g.nick} deviceId={g.deviceId} onClose={() => setBoardOpen(false)} onSave={g.setNickName} ego={ego} rp={g.rank.rp} />
+      <Leaderboard open={boardOpen} card={boardCard} nick={g.nick} deviceId={g.deviceId} onClose={() => setBoardOpen(false)} onSave={g.setNickName} ego={ego} rp={g.legacyRank.rp} />
       <StatsSheet
         open={g.statsOpen}
         onClose={g.closeStats}
         stats={g.stats}
         nick={g.nick}
-        rp={g.rank.rp}
+        rp={g.legacyRank.rp}
         balance={g.balance}
         winStreak={g.winStreak}
         playerId={g.deviceId}
@@ -1320,11 +1308,7 @@ export function SlotGame() {
           </strong>
         </div>
       )}
-      {g.rpNotice && !g.jpHit && !g.jobToast && (
-        <div className="job-toast rp-notice" aria-live="polite">
-          {g.rpNotice}
-        </div>
-      )}
+      <DeckDropPill drop={g.deckDrop} onClose={g.dismissDeckDrop} />
       {g.jobToast && !g.jpHit && (
         <div className="job-toast" aria-live="polite">
           {g.jobToast}
@@ -1333,7 +1317,7 @@ export function SlotGame() {
       <RankPanel onOpenStats={g.openStats}
         open={g.rankOpen}
         onClose={() => g.setRankOpen(false)}
-        stand={g.rank}
+        stand={g.legacyRank}
         peak={g.rankPeak}
         shield={g.rankShield}
         streak={g.winStreak}

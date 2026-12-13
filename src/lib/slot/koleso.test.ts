@@ -220,7 +220,7 @@ describe("KOLESO under autospin: the player picks, autospin stops at the bonus s
     assert.ok(kill > 0, "killAuto on KOLESO");
     assert.ok(kill < body.indexOf("setModeStrip("), "before the mode strip");
     assert.ok(kill < body.indexOf("runKoleso("), "before the wheel");
-    assert.match(body, /\[runPick, runZbox, runKoleso, noteStat, persistNow, killAuto\]/);
+    assert.match(body, /\[runPick, runZbox, runKoleso, noteStat, persistNow, killAuto(, grantDrop)?\]/);
   });
   it("KONTROLA / Ž-BOX keep the queue (they skip nothing under autospin)", () => {
     const body = hook.slice(hook.indexOf("const runBonus = useCallback"), hook.indexOf("const runSequence = useCallback"));
