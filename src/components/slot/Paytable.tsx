@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BarChart3, Gauge, Info, Settings as SettingsIcon, Siren, Sparkles, Swords, Ticket, Trophy, Volume2 } from "lucide-react";
 import {
   ANTE_COST,
@@ -25,6 +25,8 @@ import {
   fsTriggerSpins,
 } from "@/lib/slot/symbols";
 import { formatMoney } from "@/lib/slot/format";
+import { levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import type { DeskDay } from "@/lib/slot/desk-api";
 import { HEAT_MAX } from "@/lib/slot/heat";
@@ -131,6 +133,7 @@ function canStats() {
  */
 export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props) {
   const [, names] = useState(0);
+  const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
   const cardRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const [here, setHere] = useState("zaklady");
@@ -263,29 +266,33 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
 
         <Sec id="tabulka" lead="Výplata podľa počtu rovnakých symbolov na mriežke: 8 až 9, 10 až 11, alebo 12 a viac.">
           <div className="pay-list">
-            {[...PAY_SYMBOLS].reverse().map((s) => (
-              <div key={s.id} className="pay-row">
-                <img src={s.src} alt="" className="pay-ico" />
-                <div>
-                  <div className="pay-name">{s.name}</div>
-                  <div className="man-pays">
-                    <span>
-                      <i>8–9</i>
-                      {formatMoney(s.pays[0] * bet)}
-                    </span>
-                    <span>
-                      <i>10–11</i>
-                      {formatMoney(s.pays[1] * bet)}
-                    </span>
-                    <span>
-                      <i>12+</i>
-                      {formatMoney(s.pays[2] * bet)}
-                    </span>
+            {[...PAY_SYMBOLS].reverse().map((s) => {
+              // Zostava: názov, art a výplata patria karte vybavenej v slote symbolu (KREDIT karta = pôvodný symbol).
+              const card = symbolDef(deck.equipped[SLOT_PAY_IDS.indexOf(s.id)] ?? "") as SymbolDef | undefined;
+              const lvl = card ? levelOf(deck, card.id) || 1 : 1;
+              const pay = card ? symbolTierPayouts(card, lvl, bet) : null;
+              const custom = !!card && card.tierIndex > 0;
+              return (
+                <div key={s.id} className="pay-row">
+                  <img src={custom ? card!.src : s.src} alt="" className="pay-ico" />
+                  <div>
+                    <div className="pay-name">
+                      {card?.name ?? s.name}
+                      {card ? <small> · Lv {lvl}{pay && pay.mult !== 1 ? " · ×" + pay.mult.toFixed(2).replace(".", ",") : ""}</small> : null}
+                    </div>
+                    <div className="man-pays">
+                      {(pay?.rows ?? [{ label: "8–9", eur: s.pays[0] * bet }, { label: "10–11", eur: s.pays[1] * bet }, { label: "12+", eur: s.pays[2] * bet }]).map((row) => (
+                        <span key={row.label}>
+                          <i>{row.label}</i>
+                          {formatMoney(row.eur)}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="pay-quip">{card?.quip || s.quip}</div>
                   </div>
-                  <div className="pay-quip">{s.quip}</div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Sec>
 

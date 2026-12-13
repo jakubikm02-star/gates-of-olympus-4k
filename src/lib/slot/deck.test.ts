@@ -725,3 +725,172 @@ describe("TIER REMAKE: EXEKÚCIA", () => {
     if (drop.postTier.index < drop.preTier.index) assert.equal(drop.bailoutCredit, T.bailoutCredit(drop.punishPoints, drop.postTier.bet));
   });
 });
+
+
+/* ═════════════ 2026-12-13: červené bodky, výplata pri tieri, názvy podľa Zostavy, sila v tabuli ═════════════ */
+import { cleanBoardPower, MAX_BOARD_POWER } from "./board-api.ts";
+import { jobShownGoal, sayCluster, type JobCard } from "./spend.ts";
+import { defaultPayName, equippedPayName, payName, resolveSymbolText, setDeckPayNames, symbolName } from "./symbols.ts";
+
+describe("červené bodky: staré a nevybavené karty nikdy nesvietia", () => {
+  const withBp = (ids: string[]): T.DeckState => ({ ...T.starterDeck(), blueprints: Object.fromEntries(ids.map((i) => [i, 1])) });
+  it("blueprint nižšieho alebo rovnakého tieru, než čo v slote vlastníš, nesvieti (ani do odznaku Zostavy / Blueprintov)", () => {
+    const s = withBp(["rj45-t2", "rj45-sc-patchcord"]);
+    s.owned["rj45-sc-patchcord"] = { level: 1 }; // 4KA TV (tier index 3) už vlastníš
+    const a = T.deckAttention(s, RICH);
+    assert.equal(T.blueprintAttention(s, "rj45-t2", RICH), false, "SLOBODA je starší než vlastnený 4KA TV");
+    assert.equal(T.blueprintAttention(s, "rj45-sc-patchcord", RICH), false, "vlastnená karta (duplicita) nesvieti");
+    assert.equal(a.blueprints, 0);
+    assert.equal(T.slotBadgeCount(s, 1, RICH, true), T.swapAttentionIds(s, 1).length);
+  });
+  it("blueprint prísne vyššieho tieru svieti len keď stačí kredit", () => {
+    const s = withBp(["rj45-t2"]);
+    assert.equal(T.blueprintAttention(s, "rj45-t2", 0), false);
+    assert.equal(T.blueprintAttention(s, "rj45-t2", RICH), true);
+    assert.equal(T.deckAttention(s, RICH).blueprints, 1);
+    assert.equal(T.deckAttention(s, 0).blueprints, 0);
+    // blueprint bez kusu nikdy
+    assert.equal(T.blueprintAttention(T.starterDeck(), "rj45-t2", RICH), false);
+  });
+  it("upgrade bodka len na vybavenej karte slotu; nevybavená vylepšiteľná karta nesvieti", () => {
+    const s = T.starterDeck();
+    s.parts = { cip: 99, gastrace: 99, paas: 99, pokuta: 99, zlaty_rj45: 99, pervitin: 99 };
+    s.owned["rj45-t2"] = { level: 1 };
+    assert.equal(T.upgradeAttention(s, 1, RICH), true, "vybavený RJ45 sa dá vylepšiť");
+    s.equipped[0] = "rj45-t2";
+    s.owned.rj45 = { level: 3 };
+    // KREDIT RJ45 (nevybavený, vylepšiteľný) nesmie pridať bodku, upgrade sa počíta len za vybavenú kartu
+    const a = T.slotAttention(s, 1, RICH);
+    assert.equal(a.upgrade, 1);
+    assert.equal(T.canUpgradeSymbol(s, "rj45", RICH), true);
+  });
+  it("stlmenie bodiek upgradu vynuluje upgrade všade, odomknutia a výmeny ostávajú", () => {
+    const s = T.starterDeck();
+    s.parts = { cip: 99, gastrace: 99, paas: 99, pokuta: 99, zlaty_rj45: 99, pervitin: 99 };
+    s.blueprints["rj45-t2"] = 1;
+    const on = T.deckAttention(s, RICH, false);
+    const off = T.deckAttention(s, RICH, true);
+    assert.equal(on.upgrades, 9);
+    assert.equal(off.upgrades, 0);
+    assert.equal(off.blueprints, on.blueprints);
+    assert.equal(off.total, on.total - 9);
+    assert.equal(T.deckBadgeCount(s, RICH, true), off.total);
+    assert.equal(T.deckBadgeCount(s, RICH), on.total);
+  });
+  it("výmena svieti len na prísne silnejšiu vlastnenú kartu", () => {
+    const s = T.starterDeck();
+    s.owned["rj45-t2"] = { level: 1 };
+    assert.deepEqual(T.swapAttentionIds(s, 1), ["rj45-t2"]);
+    s.equipped[0] = "rj45-t2";
+    assert.deepEqual(T.swapAttentionIds(s, 1), [], "starý KREDIT nesvieti");
+  });
+});
+
+describe("symbolTierPayouts = výplaty engine.ts pri stávke tieru", () => {
+  const gridOf = (id: string, n: number) => {
+    const others = T.SLOT_PAY_IDS.filter((x) => x !== id);
+    return Array.from({ length: 5 }, (_, r) => Array.from({ length: 6 }, (_, c) => {
+      const i = r * 6 + c;
+      return { kind: "pay" as const, payId: (i < n ? id : others[(i - n) % others.length]) as never, uid: i };
+    }));
+  };
+  it("pre každú kartu, level a tier sedí s evaluate()", () => {
+    for (const def of T.DECK_SYMBOLS) {
+      for (const level of [1, 5, 10]) {
+        for (const tier of T.DECK_TIERS) {
+          const p = T.symbolTierPayouts(def, level, tier.bet);
+          assert.equal(p.bet, tier.bet);
+          setDeckPayBoost({ [def.payId]: T.symbolPayMult(def, level) });
+          for (const [i, n] of ([8, 10, 12] as const).entries()) {
+            const w = evaluate(gridOf(def.payId, n) as never).wins.find((x) => x.payId === def.payId)!;
+            assert.equal(p.rows[i]!.count, n);
+            assert.ok(Math.abs(p.rows[i]!.x - w.payX) < 1e-9, def.id + " L" + level + " " + n);
+            assert.equal(p.rows[i]!.eur, +(w.payX * tier.bet).toFixed(2));
+          }
+        }
+      }
+    }
+    setDeckPayBoost(null);
+  });
+  it("KREDIT Lv 1 pri 1 € = pôvodná tabuľka a rozsah sa formátuje kompaktne", () => {
+    const rj = T.symbolDef("rj45")!;
+    const p = T.symbolTierPayouts(rj, 1, 1);
+    assert.deepEqual(p.rows.map((r) => r.eur), [0.25, 0.75, 2]);
+    assert.equal(T.formatPayRange(p), "0,25–2 €");
+    assert.equal(T.formatPayCompact(10), "10");
+    assert.equal(T.formatPayCompact(12.5), "12,5");
+    assert.equal(T.formatPayCompact(48000), "48 tis.");
+    assert.equal(T.formatPayCompact(2_400_000), "2,4 mil.");
+    assert.ok(T.symbolTierPayouts(rj, 10, 16000).max > T.symbolTierPayouts(rj, 1, 16000).max);
+  });
+});
+
+describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
+  const equipped = () => {
+    const s = T.starterDeck();
+    s.owned["dacia-lambo-777"] = { level: 1 };
+    s.owned["rj45-t2"] = { level: 1 };
+    s.owned["pdf-excel"] = { level: 1 };
+    s.equipped[8] = "dacia-lambo-777";
+    s.equipped[0] = "rj45-t2";
+    s.equipped[7] = "pdf-excel";
+    return s;
+  };
+  it("helpery vrátia názov a art vybavenej karty; KREDIT = pôvodný názov", () => {
+    const s = equipped();
+    assert.equal(T.equippedSymbolName(s, "dacia"), "Lamborghini 777");
+    assert.equal(T.equippedSymbolName(s, "rj45"), "Rozstrapený RJ45 (kábel v zásuvke)");
+    assert.equal(T.equippedSymbolName(s, "router"), defaultPayName("router"));
+    assert.equal(T.equippedSymbolArt(s, "dacia"), "/deck/symbols/lambo-777.webp");
+    assert.ok(T.equippedSymbolArt(s, "router").startsWith("/symbols/"));
+    assert.equal(T.deckPayNames(s).pdf, "Excel");
+  });
+  it("šablóna nahradí pôvodné názvy v tiketoch a je idempotentná", () => {
+    const s = equipped();
+    const t = "3× výhier Dacia Jogger dokopy · PDF 4K 5G 8+ · Hrdzavý RJ45 + Krytina";
+    const out = T.resolveSymbolLabel(s, t);
+    assert.equal(out, "3× výhier Lamborghini 777 dokopy · Excel 8+ · Rozstrapený RJ45 (kábel v zásuvke) + Krytina");
+    assert.equal(T.resolveSymbolLabel(s, out), out);
+    assert.equal(T.resolveSymbolLabel(T.starterDeck(), t), t, "štartovacia zostava nič nemení");
+    assert.equal(T.resolveSymbolLabel(T.starterDeck(), "PDF aspoň 8"), "PDF aspoň 8");
+    assert.equal(T.resolveSymbolLabel(s, "PDF aspoň 8 na jednom spine"), "Excel aspoň 8 na jednom spine");
+  });
+  it("tikety, payName a symbolName žijú z vybavenej Zostavy; ID symbolov ostávajú", () => {
+    const s = equipped();
+    setDeckPayNames(T.deckPayNames(s));
+    try {
+      assert.equal(payName("dacia"), "Lamborghini 777");
+      assert.equal(equippedPayName("rj45"), "Rozstrapený RJ45 (kábel v zásuvke)");
+      assert.equal(symbolName({ kind: "pay", payId: "dacia", uid: 1 } as never), "Lamborghini 777");
+      const job = { id: "x", floor: "stred", template: "t", title: "PDF 8+", detail: "d", stake: 1, payout: 2, need: 4, have: 0, limit: 20, spun: 0, kind: "symbol", lockBet: 1, payId: "dacia" } as JobCard;
+      assert.equal(jobShownGoal(job), "4× výhier Lamborghini 777 dokopy");
+      const baked = { ...job, kind: "wins", goal: "5× PDF 4K 5G aspoň 8 + 2× nevýherných Dacia Jogger dokopy", kindB: "collect" } as JobCard;
+      assert.equal(jobShownGoal(baked), "5× Excel aspoň 8 + 2× nevýherných Lamborghini 777 dokopy");
+      assert.equal(sayCluster(job.title), "Excel 8+");
+      assert.equal(resolveSymbolText("×PDF"), "×Excel");
+    } finally {
+      setDeckPayNames(null);
+    }
+    assert.equal(payName("dacia"), "Dacia Jogger");
+  });
+});
+
+describe("tabuľa hráčov: sila bez DB migrácie", () => {
+  it("cleanBoardPower zahodí RP-čísla, smetie a staré riadky; platné číslo prejde", () => {
+    assert.equal(cleanBoardPower(1850), 1850);
+    assert.equal(cleanBoardPower("2450"), 2450);
+    assert.equal(cleanBoardPower(0), null);
+    assert.equal(cleanBoardPower(-5), null);
+    assert.equal(cleanBoardPower(50_000), null, "staré RP (desaťtisíce) sa nezobrazí ako falošný tier");
+    assert.equal(cleanBoardPower(MAX_BOARD_POWER), MAX_BOARD_POWER);
+    assert.equal(cleanBoardPower(undefined), null);
+    assert.equal(cleanBoardPower(null), null);
+    assert.equal(cleanBoardPower(""), null);
+    assert.equal(cleanBoardPower("abc"), null);
+  });
+  it("sila hráča → tier cez tierForPower (vlastný riadok)", () => {
+    const s = deckAtTier(4);
+    assert.equal(T.tierForPower(T.deckPower(s)).id, T.deckTier(s).tier.id);
+    assert.equal(T.tierForPower(0).id, "kredit");
+  });
+});

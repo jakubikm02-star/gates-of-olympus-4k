@@ -50,33 +50,7 @@
   transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.deck-drop {
-  position: fixed;
-  left: 50%;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
-  z-index: 70;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: calc(100vw - 24px);
-  padding: 5px 12px 5px 8px;
-  border-radius: 999px;
-  border: 1px solid rgb(255 214 102 / 0.45);
-  background: linear-gradient(180deg, rgb(28 24 14 / 0.94), rgb(10 9 6 / 0.94));
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 18px rgb(255 196 60 / 0.25);
-  transform: translateX(-50%);
-  animation: deck-drop-in 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-  cursor: pointer;
-  overflow: hidden;
-}
-.deck-drop .cpd-pis { flex-wrap: nowrap; }
-.dd-plus { font-family: var(--font-display); font-size: 16px; color: #ffd666; text-shadow: 0 0 8px rgb(255 196 60 / 0.7); }
-@keyframes deck-drop-in {
-  from { opacity: 0; transform: translate(-50%, -14px) scale(0.85); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .deck-drop { animation: none; }
   .tb-track i { transition: none; }
 }
 
@@ -102,3 +76,163 @@
 .ex2-tier { color: var(--tb, #fff) !important; }
 .ex2-credit strong { font-family: var(--font-display); font-size: 24px; color: #7dffa8; text-shadow: 0 0 12px rgb(80 255 150 / 0.45); }
 .ex-v2 .ex2-credit em { font-style: normal; font-size: 11px; opacity: 0.8; }
+
+/* Tabuľa hráčov: Tier + Sila Zostavy pod menom */
+.fb-tier {
+  --tb: #8d939b;
+  --tb-ink: #e8eaee;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  justify-self: start;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tb) 70%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tb) 26%, #0b0f18), #0b0f18);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tb) 28%, transparent);
+  color: var(--tb-ink);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fb-tier b { font-weight: 900; letter-spacing: 0.08em; }
+.fb-tier em { font-style: normal; font-weight: 700; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.fb-tier.is-unknown { --tb: #5b6270; opacity: 0.65; box-shadow: none; }
+.fb-row .fb-grade { flex-wrap: wrap; row-gap: 5px; }
+.fb-tierline { flex: 0 0 100%; min-width: 0; padding-left: 44px; display: flex; }
+
+/* ── Drop → kufor: veľké symboly +N vyskočia, podržia sa, oblúkom letia na tlačidlo Zostava ── */
+.dfly {
+  position: fixed;
+  left: 50%;
+  top: clamp(96px, 22vh, 220px);
+  z-index: 75;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: min(94vw, 560px);
+  pointer-events: none;
+}
+.dfly-tag {
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #2a1c00;
+  background: linear-gradient(180deg, #ffe58a, #ffb52e);
+  box-shadow: 0 0 18px rgb(255 196 60 / 0.7), 0 3px 8px rgb(0 0 0 / 0.5);
+  animation: dfly-tag-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.dfly.is-flying .dfly-tag { animation: dfly-tag-out 0.3s ease forwards; }
+.dfly-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 16px; }
+.dfly-slot { display: inline-grid; will-change: transform, opacity; }
+.dfly-item {
+  --rar: #ffd666;
+  position: relative;
+  display: inline-grid;
+  width: 74px;
+  height: 74px;
+  animation: dfly-pop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(var(--k, 0) * 70ms);
+}
+.dfly.is-flying .dfly-item { animation: none; }
+.dfly-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 22%;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--rar) 80%, #fff), 0 6px 16px rgb(0 0 0 / 0.55), 0 0 26px color-mix(in srgb, var(--rar) 75%, transparent), 0 0 54px color-mix(in srgb, var(--rar) 40%, transparent);
+}
+.dfly-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 28%;
+  border: 3px solid var(--rar);
+  opacity: 0;
+  animation: dfly-ring 0.8s ease-out both;
+  animation-delay: calc(var(--k, 0) * 70ms + 80ms);
+}
+.dfly-n {
+  position: absolute;
+  right: -10px;
+  bottom: -9px;
+  min-width: 34px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.25;
+  text-align: center;
+  color: #1c1300;
+  background: linear-gradient(180deg, #fff1a8, #ffc13a);
+  box-shadow: 0 0 0 2px #1c1300, 0 0 16px rgb(255 196 60 / 0.8), 0 3px 8px rgb(0 0 0 / 0.5);
+}
+@keyframes dfly-pop {
+  0% { opacity: 0; transform: translateY(26px) scale(0.2); }
+  60% { opacity: 1; transform: translateY(-6px) scale(1.22); }
+  80% { transform: translateY(2px) scale(0.95); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes dfly-ring {
+  0% { opacity: 0.95; transform: scale(0.7); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+@keyframes dfly-tag-in { from { opacity: 0; transform: translateY(-10px) scale(0.8); } }
+@keyframes dfly-tag-out { to { opacity: 0; transform: translateY(-6px); } }
+
+/* Pristátie na tlačidle Zostava */
+.dfly-land {
+  position: fixed;
+  z-index: 76;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  border: 3px solid #ffd666;
+  box-shadow: 0 0 22px rgb(255 196 60 / 0.9), inset 0 0 10px rgb(255 196 60 / 0.6);
+  pointer-events: none;
+  animation: dfly-land 0.8s ease-out both;
+}
+@keyframes dfly-land {
+  0% { opacity: 1; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(4.2); }
+}
+.icon-btn.is-deck.is-trunk-hit { animation: trunk-bounce 0.9s cubic-bezier(0.2, 1.3, 0.4, 1) both; box-shadow: 0 0 0 2px #ffd666, 0 0 22px rgb(255 196 60 / 0.9); z-index: 5; }
+.icon-btn.is-deck.is-trunk-hit::before,
+.icon-btn.is-deck.is-trunk-soft::before {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: -4px;
+  height: 6px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #ffe58a, #ffb52e);
+  box-shadow: 0 0 10px rgb(255 196 60 / 0.9);
+  transform-origin: 0 100%;
+  animation: trunk-lid 0.9s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.icon-btn.is-deck.is-trunk-soft { box-shadow: 0 0 0 2px #ffd666, 0 0 22px rgb(255 196 60 / 0.9); }
+@keyframes trunk-bounce {
+  0% { transform: scale(1); }
+  22% { transform: scale(1.38) rotate(-6deg); }
+  44% { transform: scale(0.92) rotate(3deg); }
+  66% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes trunk-lid {
+  0% { transform: rotate(0); opacity: 0; }
+  20% { transform: rotate(-52deg); opacity: 1; }
+  70% { transform: rotate(-52deg); opacity: 1; }
+  100% { transform: rotate(0); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dfly-tag, .dfly-item, .dfly-ring, .dfly-land { animation: none !important; }
+  .dfly-ring, .dfly-land { display: none; }
+  .icon-btn.is-deck.is-trunk-hit, .icon-btn.is-deck.is-trunk-hit::before, .icon-btn.is-deck.is-trunk-soft::before { animation: none !important; }
+  .icon-btn.is-deck.is-trunk-hit::before, .icon-btn.is-deck.is-trunk-soft::before { opacity: 1; transform: rotate(-30deg); }
+}

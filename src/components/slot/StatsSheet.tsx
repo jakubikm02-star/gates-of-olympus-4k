@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RankFrame } from "./RankFrame";
 import { formatMoney } from "@/lib/slot/format";
-import { PAY_SYMBOLS, type PayId } from "@/lib/slot/symbols";
+import { PAY_SYMBOLS, equippedPayName, equippedPaySrc, type PayId } from "@/lib/slot/symbols";
 import { recipeSentence } from "@/lib/slot/win-recipe";
 import { standing, RANKS } from "@/lib/slot/ranks";
 import {
@@ -92,7 +92,7 @@ function xVal(n: number): string {
 }
 
 function payName(id: PayId): string {
-  return PAY_SYMBOLS.find((s) => s.id === id)?.name ?? id;
+  return PAY_SYMBOLS.some((s) => s.id === id) ? equippedPayName(id) : id;
 }
 
 interface Props {
@@ -227,17 +227,17 @@ export function StatsSheet({
               const jogger = id === "dacia";
               return (
                 <div key={id} className={`st-sym ${jogger ? "is-jogger" : ""}`}>
-                  <img src={PAY_SYMBOLS.find((p) => p.id === id)?.src} alt="" />
+                  <img src={equippedPaySrc(id)} alt="" />
                   <strong>{payName(id)}</strong>
                   <span>{num(wins)} výhier</span>
                   <span>{num(cells)} ks</span>
                   <span>12+ · {num(hi12)}</span>
-                  {jogger ? <em>Sedem miest, nula hanby</em> : null}
+                  {jogger && payName(id) === "Dacia Jogger" ? <em>Sedem miest, nula hanby</em> : null}
                 </div>
               );
             })}
           </div>
-          <Row name="PDF 4K 5G 8+" value={num(cget(s, "pdf.8"))} />
+          <Row name={`${payName("pdf")} 8+`} value={num(cget(s, "pdf.8"))} />
           <Row
             name="Najčastejší výherný symbol"
             value={(() => {
@@ -571,7 +571,7 @@ export function StatsSheet({
       { k: "bust", name: "Prvá exekúcia" },
       { k: "duel.win", name: "Prvá vyhraná VERSUS hra" },
       { k: "can.500", name: "Prvá plechovka 500×" },
-      { k: "pdf.12", name: "Prvé PDF 12+" },
+      { k: "pdf.12", name: `Prvé ${payName("pdf")} 12+` },
     ];
     const timeline = firsts
       .map((f) => ({ ...f, ts: s.first[f.k] }))

@@ -1,4 +1,4 @@
-import { FS_SYMBOL, PAY_SYMBOLS } from "@/lib/slot/symbols";
+import { FS_SYMBOL, PAY_SYMBOLS, equippedPayName, equippedPaySrc } from "@/lib/slot/symbols";
 import type { ChaseAim } from "@/hooks/use-chase-aim";
 import { fsSymName, fsSymSrc, ZASAH, type FsSymId } from "@/lib/slot/zasah";
 
@@ -14,7 +14,8 @@ export function TargetHud({
   fsSym: FsSymId | null | undefined;
   turbo?: boolean;
 }) {
-  const target = aim.id ? PAY_SYMBOLS.find((p) => p.id === aim.id) : undefined;
+  const base = aim.id ? PAY_SYMBOLS.find((p) => p.id === aim.id) : undefined;
+  const target = base ? { src: equippedPaySrc(base.id), name: equippedPayName(base.id) } : undefined;
   const hits = Math.min(ZASAH.HITS, aim.hits);
   const fsName = fsSym ? fsSymName(fsSym) : null;
   return (

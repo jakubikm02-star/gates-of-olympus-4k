@@ -345,14 +345,65 @@ export function symbolSrc(cell: Cell): string {
   return s?.src ?? PAY_SYMBOLS[0].src;
 }
 
+/* ───── Zostava → názvy a art symbolov pre hráča (ID symbolov ostávajú nezmenené) ───── */
+
+let payNames: Partial<Record<PayId, string>> = {};
+
+/** Názvy vybavených kariet zo Zostavy pre každý pay symbol (prázdne = pôvodné názvy automatu). */
+export function setDeckPayNames(map: Partial<Record<PayId, string>> | null): void {
+  payNames = map ? { ...map } : {};
+}
+/** Pôvodný (KREDIT) názov pay symbolu, ktorý je aj zapečený v starých textoch tiketov. */
+export function defaultPayName(id: PayId): string {
+  return PAY_SYMBOLS.find((p) => p.id === id)?.name ?? id;
+}
+/** Zobrazený názov pay symbolu = názov karty, ktorá je práve vybavená v jeho slote. */
+export function equippedPayName(id: PayId): string {
+  return payNames[id] ?? defaultPayName(id);
+}
+/** Zobrazený art pay symbolu: art vybavenej karty, inak pôvodný. */
+export function equippedPaySrc(id: PayId): string {
+  return payArt[id] ?? PAY_SYMBOLS.find((p) => p.id === id)?.src ?? PAY_SYMBOLS[0].src;
+}
+
+const NAME_ALIASES: readonly [string, PayId][] = [["PDF", "pdf"]];
+let nameRe: RegExp | null = null;
+const NAME_TO_PAY = new Map<string, PayId>();
+function nameRegex(): RegExp {
+  if (!nameRe) {
+    const names: [string, PayId][] = [...PAY_SYMBOLS.map((p) => [p.name, p.id] as [string, PayId]), ...NAME_ALIASES];
+    for (const [n, id] of names) NAME_TO_PAY.set(n, id);
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    nameRe = new RegExp(names.map(([n]) => n).sort((a, b) => b.length - a.length).map(esc).join("|"), "g");
+  }
+  return nameRe;
+}
+/**
+ * Nahradí pôvodné názvy symbolov v texte (staré aj nové tikety majú zapečené pôvodné názvy) názvami práve
+ * vybavených kariet. Idempotentné: ak už v texte stojí názov vybavenej karty, nič sa nezmení.
+ * Holé „PDF“ sa mení len keď v slote 8 nie je pôvodná karta.
+ */
+export function resolveSymbolText(text: string, names: Partial<Record<PayId, string>> = payNames): string {
+  if (!text) return text;
+  const re = nameRegex();
+  re.lastIndex = 0;
+  return text.replace(re, (m: string, offset: number, full: string) => {
+    const id = NAME_TO_PAY.get(m)!;
+    const now = names[id] ?? defaultPayName(id);
+    if (now === m || full.startsWith(now, offset)) return m;
+    if (m === "PDF" && now === defaultPayName(id)) return m;
+    return now;
+  });
+}
+
 export function symbolName(cell: Cell): string {
   if (cell.kind === "scatter") return SCATTER.name;
   if (cell.kind === "park") return `LÍSTOK ${TICKETS[cell.ticket ?? "stat"].name}`;
   if (cell.kind === "mult") return `x${cell.mult ?? 2}`;
-  return PAY_SYMBOLS.find((p) => p.id === cell.payId)?.name ?? "";
+  return cell.payId ? equippedPayName(cell.payId) : "";
 }
 
 export function payName(id: PayId | "scatter"): string {
   if (id === "scatter") return SCATTER.name;
-  return PAY_SYMBOLS.find((p) => p.id === id)?.name ?? id;
+  return equippedPayName(id);
 }

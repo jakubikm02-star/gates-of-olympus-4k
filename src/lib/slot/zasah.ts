@@ -1,4 +1,4 @@
-import { COLS, FS_SYMBOL, PAY_SYMBOLS, SCATTER, type Cell, type PayId } from "./symbols.ts";
+import { COLS, FS_SYMBOL, PAY_SYMBOLS, SCATTER, equippedPayName, equippedPaySrc, type Cell, type PayId } from "./symbols.ts";
 
 /** Chase boost is 2×: every ZÁSAH spin win (tumble/cascade included) pays double. */
 export const ZASAH = {
@@ -40,12 +40,12 @@ export function rollFsSymbol(rng: () => number): FsSymId {
 
 export function fsSymName(id: FsSymId): string {
   if (id === "scatter") return SCATTER.name;
-  return PAY_SYMBOLS.find((p) => p.id === id)?.name ?? id;
+  return PAY_SYMBOLS.some((p) => p.id === id) ? equippedPayName(id as PayId) : id;
 }
 
 export function fsSymSrc(id: FsSymId): string {
   if (id === "scatter") return SCATTER.src;
-  return PAY_SYMBOLS.find((p) => p.id === id)?.src ?? FS_SYMBOL.src;
+  return PAY_SYMBOLS.some((p) => p.id === id) ? equippedPaySrc(id as PayId) : FS_SYMBOL.src;
 }
 
 /** True when this cell is the symbol Finančná správa holds this ZÁSAH. */

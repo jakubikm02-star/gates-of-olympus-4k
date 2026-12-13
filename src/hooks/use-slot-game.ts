@@ -93,10 +93,11 @@ import { suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/slot/sucho-rtp"
 import { applyRankDelta, applyWeeklyDecay, bannerFromX, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, rpFromDead, rpFromSpin, settleBuyRank, standing, RANKS, RELOAD_STABILIZE, WEEK_MS, type RankBreakdown, type RankFlash, type Standing } from "@/lib/slot/ranks";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
-import { setDeckPayBoost, setDeckReelArt } from "@/lib/slot/symbols";
+import { setDeckPayBoost, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import {
   applyDrop,
   deckPayBoost,
+  deckPayNames,
   deckReelArt,
   deckTier,
   executeBankruptcy,
@@ -390,26 +391,33 @@ export function useSlotGame() {
   const maxBetIndexRef = useRef(maxBetIndex);
   maxBetIndexRef.current = maxBetIndex;
   const prevTierRef = useRef<number | null>(null);
-  const [deckDrop, setDeckDrop] = useState<{ id: number; at: number; parts: PartBag; tokens: number; source: DropSource } | null>(null);
-  /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + nerušivá pilulka s ikonami. */
+  /** Fronta dropov na animáciu „padá do kufra“ (DeckDropFly ich odoberie cez consumeDeckDrops). */
+  const [deckDrops, setDeckDrops] = useState<{ id: number; parts: PartBag; tokens: number; source: DropSource }[]>([]);
+  const dropSeq = useRef(0);
+  const pushDeckDrop = useCallback((d: { parts: PartBag; tokens: number; source: DropSource }) => {
+    dropSeq.current += 1;
+    const item = { id: dropSeq.current, parts: d.parts, tokens: d.tokens, source: d.source };
+    setDeckDrops((q) => [...q, item].slice(-12));
+  }, []);
+  /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + veľká animácia do kufra. */
   const grantDrop = useCallback((source: DropSource) => {
     const d = rollDrop(source, Math.random);
     updateDeck((st) => applyDrop(st, d));
-    const now = Date.now();
-    setDeckDrop((prev) => {
-      if (prev && now - prev.at < 2200) {
-        const parts = { ...prev.parts };
-        for (const k of Object.keys(parts) as (keyof PartBag)[]) parts[k] += d.parts[k];
-        return { id: prev.id, at: now, parts, tokens: prev.tokens + d.tokens, source };
-      }
-      return { id: now, at: now, parts: d.parts, tokens: d.tokens, source };
-    });
+    pushDeckDrop(d);
+  }, [pushDeckDrop]);
+  const consumeDeckDrops = useCallback((ids: number[]) => {
+    setDeckDrops((q) => q.filter((d) => !ids.includes(d.id)));
   }, []);
+  /** Len vývoj: CustomEvent "parkizmus:deck-drop" {parts, tokens} spustí animáciu bez zásahu do stavu zostavy (overenie v prehliadači). */
   useEffect(() => {
-    if (!deckDrop) return;
-    const t = window.setTimeout(() => setDeckDrop(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [deckDrop]);
+    if (!import.meta.env.DEV) return;
+    const on = (e: Event) => {
+      const det = (e as CustomEvent<{ parts?: Partial<PartBag>; tokens?: number }>).detail ?? {};
+      pushDeckDrop({ parts: { cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0, ...(det.parts ?? {}) }, tokens: det.tokens ?? 0, source: "ticket" });
+    };
+    window.addEventListener("parkizmus:deck-drop", on);
+    return () => window.removeEventListener("parkizmus:deck-drop", on);
+  }, [pushDeckDrop]);
   const [rankPeak, setRankPeak] = useState(0);
   const [rankShield, setRankShield] = useState(false);
   const [rankDelta, setRankDelta] = useState(0);
@@ -5240,10 +5248,12 @@ export function useSlotGame() {
   useEffect(() => {
     setDeckPayBoost(duel || duelLink ? null : deckPayBoost(deckNow));
     setDeckReelArt(deckReelArt(deckNow));
+    setDeckPayNames(deckPayNames(deckNow));
   }, [deckNow, duel, duelLink]);
   useEffect(() => () => {
     setDeckPayBoost(null);
     setDeckReelArt(null);
+    setDeckPayNames(null);
   }, []);
   /* Stávka podľa Tieru: nový vyšší Tier → stávka tieru; nižší Tier (exekúcia) → strop. Počas spinu, 4KA TV, tiketu a VERSUS sa nemení. */
   useEffect(() => {
@@ -5420,8 +5430,8 @@ export function useSlotGame() {
     tier: tierInfo,
     tierRankId,
     maxBetIndex,
-    deckDrop,
-    dismissDeckDrop: () => setDeckDrop(null),
+    deckDrops,
+    consumeDeckDrops,
     rankPeak,
     rankShield,
     rankDelta,

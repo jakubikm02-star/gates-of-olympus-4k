@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { Volume2, VolumeX, Info, RefreshCw, Menu, Settings as SettingsIcon, Trophy, BarChart3, LayoutGrid } from "lucide-react";
-import { CarPlayDeck, useDeckState } from "./CarPlayDeck";
-import { deckBadgeCount } from "@/lib/slot/deck";
-import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier } from "@/lib/slot/symbols";
+import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
+import { deckBadgeCount, deckPayNames, deckReelArt } from "@/lib/slot/deck";
+import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
 import { TargetHud } from "./TargetReticle";
@@ -35,7 +35,7 @@ import { CanValue } from "./Can";
 import { Paytable } from "./Paytable";
 import { PickBonus } from "./PickBonus";
 import { CountUp } from "./CountUp";
-import { TierBar, DeckDropPill, ExekuciaCard } from "./TierHud";
+import { TierBar, DeckDropFly, ExekuciaCard } from "./TierHud";
 import { BootScreen } from "./BootScreen";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { AddToHome } from "./AddToHome";
@@ -211,7 +211,11 @@ function FsChip({ sym, full }: { sym: FsSymId; full?: boolean }) {
 export function SlotGame() {
   const g = useSlotGame();
   const deckState = useDeckState();
-  const deckBadge = deckBadgeCount(deckState, g.balance);
+  // Názvy a art vybavených kariet musia byť v symbols.ts platné už pri tomto renderi (nie až po efekte).
+  setDeckPayNames(deckPayNames(deckState));
+  setDeckReelArt(deckReelArt(deckState));
+  const muteUpgradeDots = useMuteUpgradeDots();
+  const deckBadge = deckBadgeCount(deckState, g.balance, muteUpgradeDots);
   useEffect(() => {
     registerInstallSw();
   }, []);
@@ -713,6 +717,7 @@ export function SlotGame() {
             <button
               type="button"
               className="icon-btn is-gear is-deck"
+              data-deck-trunk=""
               onClick={() => {
                 setDeckTab("zostava");
                 setDeckOpen(true);
@@ -980,7 +985,8 @@ export function SlotGame() {
           {(() => {
             const chase = g.chase;
             if (!chase) return null;
-            const target = PAY_SYMBOLS.find((s) => s.id === aim.id);
+            const targetBase = PAY_SYMBOLS.find((s) => s.id === aim.id);
+            const target = targetBase ? { src: equippedPaySrc(targetBase.id), name: equippedPayName(targetBase.id) } : null;
             return (
               <>
                 {target ? (
@@ -1308,7 +1314,7 @@ export function SlotGame() {
           </strong>
         </div>
       )}
-      <DeckDropPill drop={g.deckDrop} onClose={g.dismissDeckDrop} />
+      <DeckDropFly drops={g.deckDrops} onConsume={g.consumeDeckDrops} />
       {g.jobToast && !g.jpHit && (
         <div className="job-toast" aria-live="polite">
           {g.jobToast}

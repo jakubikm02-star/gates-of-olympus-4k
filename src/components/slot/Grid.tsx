@@ -4,7 +4,7 @@ import { nextFrame, onFrame } from "@/lib/slot/frame-loop";
 import { predecode } from "@/lib/slot/predecode";
 import { reportSpinFrames } from "@/lib/slot/perf-guard";
 import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter-sfx";
-import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, type Cell, type PayId } from "@/lib/slot/symbols";
+import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, equippedPayName, equippedPaySrc, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
@@ -798,7 +798,7 @@ export function SlotGrid({
             {pinned
               .filter((k) => k.c >= stoppedCols)
               .map((k) => {
-                const art = k.evidence ? PAY_SYMBOLS.find((p) => p.id === k.sym)?.src : FS_SYMBOL.src;
+                const art = k.evidence ? (PAY_SYMBOLS.some((p) => p.id === k.sym) ? equippedPaySrc(k.sym as PayId) : undefined) : FS_SYMBOL.src;
                 return (
                   <span
                     key={`${k.r}-${k.c}`}
@@ -825,7 +825,7 @@ export function SlotGrid({
                   key={`${w.cell}-${i}`}
                   w={w}
                   state={hackState(i, activeWindow, windowPhase)}
-                  target={target ? { src: target.src, name: target.name } : null}
+                  target={target ? { src: equippedPaySrc(target.id), name: equippedPayName(target.id) } : null}
                 />
               );
             })}

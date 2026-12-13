@@ -7,7 +7,7 @@
  * have no recipe mode, so they only live in the text. Every label bumpToday() writes is built here and every one
  * maps to a BOARD_KIND entry (win-label.test.ts checks both, and greps use-slot-game.ts for the callers).
  */
-import { WIN_POP_X } from "./symbols.ts";
+import { WIN_POP_X, resolveSymbolText } from "./symbols.ts";
 import type { WinRecipe } from "./win-recipe.ts";
 
 export type BoardKind = "base" | "zasah" | "fs" | "buy" | "duel" | "ticket" | "share" | "kontrola" | "zbox" | "koleso" | "unknown";
@@ -122,7 +122,7 @@ export function winHow(opts: {
     if ((opts.pops ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pops} Cluster tumble`);
   } else {
     if ((opts.signal ?? 0) > 1) bits.push(`SIGNÁL ${Math.round(opts.signal!)}×`);
-    if ((opts.pdf ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pdf}× PDF`);
+    if ((opts.pdf ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pdf}× ${resolveSymbolText("PDF")}`);
     if ((opts.mult ?? 0) > 1 && bits.length < cap) bits.push(`${Math.round(opts.mult!)}×`);
     if ((opts.spins ?? 0) > 0 && bits.length < cap) bits.push(`${opts.spins} točení`);
   }

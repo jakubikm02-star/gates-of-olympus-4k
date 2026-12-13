@@ -1,4 +1,4 @@
-import { PAY_SYMBOLS, payName, type PayId } from "./symbols.ts";
+import { PAY_SYMBOLS, defaultPayName, payName, resolveSymbolText, type PayId } from "./symbols.ts";
 import { formatMoney } from "./format.ts";
 import type { TierId } from "./jackpot";
 
@@ -358,7 +358,7 @@ export function jobClock(job: JobCard, inLive = false): string {
 
 /** Old tickets and board lines still say pop. Show the new name without rewriting saves. */
 export function sayCluster(text: string): string {
-  return text
+  return resolveSymbolText(text)
     .replaceAll("CLUSTER POP", "CLUSTER TUMBLE")
     .replaceAll("REŤAZ POP", "REŤAZ CLUSTER TUMBLE")
     .replaceAll("SÚČET POP", "SÚČET CLUSTER TUMBLE")
@@ -755,11 +755,11 @@ function makeJob(
   const plainPay = Math.max(stake * payMul, stake * 1.4 * extraPay);
   const line =
     t.kind === "hydra" && payId && payIdB && needB
-      ? `${payName(payId)} ${needNow}× + ${payName(payIdB)} ${needB}× výhier dokopy`
+      ? `${defaultPayName(payId)} ${needNow}× + ${defaultPayName(payIdB)} ${needB}× výhier dokopy`
       : t.kind === "collect" && payId
-        ? `nevýherných ${payName(payId)} dokopy`
+        ? `nevýherných ${defaultPayName(payId)} dokopy`
         : t.kind === "symbol" && payId
-          ? `výhier ${payName(payId)} dokopy`
+          ? `výhier ${defaultPayName(payId)} dokopy`
           : t.line;
   const tag = t.feat ? ` · ${FEATURE_TAG[t.feat]}` : t.scope === "live" ? " · 4KA TV" : t.scope === "any" ? " · BASE+4KA TV" : "";
   const goal = t.feat
@@ -804,8 +804,8 @@ const OTRS_SKIP = new Set(["sucho", "hydra", "retaz"]);
 
 function otrsLine(job: JobCard): string {
   if (job.kind === "cash") return `nazbierať ${formatMoney(job.need)} € vo výhrach`;
-  if (job.kind === "symbol" && job.payId) return `${job.need}× výhier ${payName(job.payId)}`;
-  if (job.kind === "collect" && job.payId) return `${job.need}× nevýherných ${payName(job.payId)}`;
+  if (job.kind === "symbol" && job.payId) return `${job.need}× výhier ${defaultPayName(job.payId)}`;
+  if (job.kind === "collect" && job.payId) return `${job.need}× nevýherných ${defaultPayName(job.payId)}`;
   return `${job.need}× ${job.goal?.replace(/^\d+× /, "") ?? ""}`.replace(/\s+·.*/, "");
 }
 

@@ -26,6 +26,40 @@ export function updateDeck(fn: (s: DeckState) => DeckState): DeckState {
   setDeck(next);
   return next;
 }
+/* ───── Stlmenie červených bodiek upgradu („nechcem upgrade“): len UI preferencia, nie stav hry ───── */
+
+export const MUTE_UPGRADES_KEY = "parkizmus.deck.muteUpgradeDots.v1";
+let muteCache: boolean | null = null;
+const muteSubs = new Set<() => void>();
+export function getMuteUpgrades(): boolean {
+  if (muteCache === null) {
+    try {
+      muteCache = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage?.getItem(MUTE_UPGRADES_KEY) === "1";
+    } catch {
+      muteCache = false;
+    }
+  }
+  return muteCache;
+}
+export function getServerMuteUpgrades(): boolean {
+  return false;
+}
+export function setMuteUpgrades(v: boolean): void {
+  muteCache = v;
+  try {
+    (globalThis as { localStorage?: { setItem(k: string, v: string): void } }).localStorage?.setItem(MUTE_UPGRADES_KEY, v ? "1" : "0");
+  } catch {
+    /* bez úložiska ostane len v pamäti */
+  }
+  muteSubs.forEach((f) => f());
+}
+export function subscribeMuteUpgrades(f: () => void): () => void {
+  muteSubs.add(f);
+  return () => {
+    muteSubs.delete(f);
+  };
+}
+
 export function subscribeDeck(f: () => void): () => void {
   subs.add(f);
   return () => {

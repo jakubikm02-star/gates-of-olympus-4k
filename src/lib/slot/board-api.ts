@@ -34,6 +34,22 @@ export interface BoardRow {
   stake: number;
   /** Structured max-win recipe (v2), else best effort from `how`, else null. */
   recipe: WinRecipe | null;
+  /**
+   * Sila Zostavy hráča. Tabuľa v databáze zatiaľ nemá stĺpec pre ňu (žiadna migrácia), takže je null,
+   * kým server nezačne posielať `deck_power`. Vlastný riadok sa dopĺňa z živej Zostavy v Leaderboard.tsx.
+   */
+  power: number | null;
+}
+
+/** Strop sily, nad ktorým je hodnota zjavne cudzia/stará (9 kariet × Lv 10 je rádovo tisíce) a nezobrazí sa. */
+export const MAX_BOARD_POWER = 20_000;
+
+/** Bezpečné čítanie sily zo servera: len celé číslo 1..MAX_BOARD_POWER, inak null (staré riadky, RP-čísla, smetie). */
+export function cleanBoardPower(v: unknown): number | null {
+  const x = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  if (!Number.isFinite(x)) return null;
+  const p = Math.round(x);
+  return p >= 1 && p <= MAX_BOARD_POWER ? p : null;
 }
 
 /** Board text of a win; built in win-label.ts next to the display map so every label has an entry. */
@@ -159,6 +175,7 @@ function rows(raw: unknown): BoardRow[] {
       how,
       stake: n(o.best_stake),
       recipe: cleanRecipe(o.best_recipe) ?? recipeFromHow(how),
+      power: cleanBoardPower(o.deck_power),
     };
   });
 }

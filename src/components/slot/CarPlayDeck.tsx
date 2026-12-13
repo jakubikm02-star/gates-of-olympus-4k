@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
   DECK_PARTS,
@@ -17,18 +17,24 @@ import {
   bagEntries,
   bandOfSlot,
   canUpgradeSymbol,
+  blueprintAttention,
+  deckAttention,
   deckTier,
   duplicateParts,
   evolutionStageForLevel,
   levelOf,
   openPack,
   packRevealItems,
-  slotBadgeCount,
+  formatPayCompact,
+  formatPayRange,
+  slotAttention,
+  swapAttentionIds,
   swapSlotSymbol,
   symbolArt,
   symbolDef,
   symbolPayMult,
   symbolPower,
+  symbolTierPayouts,
   symbolsForSlot,
   unlockCredits,
   upgradeCost,
@@ -44,13 +50,18 @@ import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import "./carplay-deck.css";
-import { getDeck, getServerDeck, setDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
 
 /* ───────── Store (localStorage parkizmus.deck.v1, zdieľaný medzi SlotGame a CarPlayDeck) ───────── */
 
 export { setDeck } from "@/lib/slot/deck-store";
 export function useDeckState(): DeckState {
   return useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+}
+
+/** Hráč si vypol červené bodky upgradu („nechcem upgrade“); odznaky odomknutí a výmen ostávajú. */
+export function useMuteUpgradeDots(): boolean {
+  return useSyncExternalStore(subscribeMuteUpgrades, getMuteUpgrades, getServerMuteUpgrades);
 }
 
 /* ───────── UI ───────── */
@@ -98,6 +109,8 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
   const [pulse, setPulse] = useState<string | null>(null);
   const clock = useClock(open);
   const info = useMemo(() => deckTier(deck), [deck]);
+  const mute = useMuteUpgradeDots();
+  const attn = useMemo(() => deckAttention(deck, credits, mute), [deck, credits, mute]);
 
   useEffect(() => {
     if (!open) return;
@@ -208,6 +221,16 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
             <span className="cpd-credit">
               KREDIT <b>{formatMoney(credits)}</b>
             </span>
+            <button
+              type="button"
+              className={"cpd-mute" + (mute ? " is-muted" : "")}
+              onClick={() => setMuteUpgrades(!mute)}
+              aria-pressed={mute}
+              aria-label={mute ? "Bodky upgradu sú stlmené, zapnúť" : "Stlmiť bodky upgradu"}
+              title={mute ? "Bodky upgradu: VYP (ťuk zapne)" : "Bodky upgradu: ZAP (ťuk stlmí)"}
+            >
+              {mute ? <BellOff size={13} /> : <Bell size={13} />}
+            </button>
           </header>
 
           <main className="cpd-main">
@@ -217,6 +240,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
                   deck={deck}
                   slot={slot}
                   credits={credits}
+                  bet={tier.bet}
                   pulse={pulse}
                   onBack={() => setSlot(null)}
                   onUpgrade={upgrade}
@@ -224,11 +248,11 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
                   onUnlock={unlock}
                 />
               ) : tab === "zostava" ? (
-                <Lineup deck={deck} credits={credits} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
+                <Lineup deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
               ) : tab === "dieliky" ? (
                 <PartsView deck={deck} />
               ) : tab === "blueprinty" ? (
-                <BlueprintView deck={deck} credits={credits} onUnlock={unlock} onOpen={setSlot} />
+                <BlueprintView deck={deck} credits={credits} bet={tier.bet} onUnlock={unlock} onOpen={setSlot} />
               ) : tab === "balicky" ? (
                 <PackView deck={deck} tierIndex={tier.index} onBuy={buyPack} />
               ) : (
@@ -264,9 +288,9 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
               <small>JEBALGIN 400</small>
             </button>
             <nav className="cpd-tabs">
-              <DockTab icon={<LayoutGrid size={20} />} label="Zostava" on={!slot && tab === "zostava"} onClick={() => go("zostava")} />
-              <DockTab icon={<Puzzle size={20} />} label="Dieliky" on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
-              <DockTab icon={<ScrollText size={20} />} label="Blueprinty" on={!slot && tab === "blueprinty"} onClick={() => go("blueprinty")} />
+              <DockTab icon={<LayoutGrid size={20} />} label="Zostava" badge={attn.total} on={!slot && tab === "zostava"} onClick={() => go("zostava")} />
+              <DockTab icon={<Puzzle size={20} />} label="Dieliky" badge={attn.upgrades} on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
+              <DockTab icon={<ScrollText size={20} />} label="Blueprinty" badge={attn.blueprints} on={!slot && tab === "blueprinty"} onClick={() => go("blueprinty")} />
               <DockTab icon={<Package size={20} />} label="Balíčky" on={!slot && tab === "balicky"} onClick={() => go("balicky")} />
             </nav>
             <button type="button" className="cpd-home" onClick={onClose} aria-label="Späť do automatu">
@@ -285,10 +309,13 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
   );
 }
 
-function DockTab({ icon, label, on, onClick }: { icon: ReactNode; label: string; on: boolean; onClick: () => void }) {
+function DockTab({ icon, label, on, onClick, badge = 0 }: { icon: ReactNode; label: string; on: boolean; onClick: () => void; badge?: number }) {
   return (
-    <button type="button" className={"cpd-tab" + (on ? " is-on" : "")} onClick={onClick} aria-pressed={on}>
-      <span className="cpd-tab-ic">{icon}</span>
+    <button type="button" className={"cpd-tab" + (on ? " is-on" : "")} onClick={onClick} aria-pressed={on} aria-label={badge > 0 ? label + ", pripravené: " + badge : label}>
+      <span className="cpd-tab-ic">
+        {icon}
+        {badge > 0 ? <i className="cpd-tab-dot" aria-hidden="true">{badge > 9 ? "9+" : badge}</i> : null}
+      </span>
       <small>{label}</small>
     </button>
   );
@@ -305,13 +332,14 @@ function SymbolArt({ def, level, big }: { def: SymbolDef; level: number; big?: b
   );
 }
 
-function Lineup({ deck, credits, pulse, onOpen, onPacks }: { deck: DeckState; credits: number; pulse: string | null; onOpen: (s: SlotNo) => void; onPacks: () => void }) {
+function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: DeckState; credits: number; mute: boolean; bet: number; pulse: string | null; onOpen: (s: SlotNo) => void; onPacks: () => void }) {
   return (
     <div className="cpd-grid">
       {SLOTS.map((s, i) => {
         const def = symbolDef(deck.equipped[i]!)!;
         const lvl = levelOf(deck, def.id) || 1;
-        const badge = slotBadgeCount(deck, s, credits);
+        const badge = slotAttention(deck, s, credits, mute).total;
+        const pay = symbolTierPayouts(def, lvl, bet);
         return (
           <button key={s} type="button" className={"cpd-tile" + (pulse === def.id ? " is-pulse" : "")} onClick={() => onOpen(s)} style={{ "--i": i } as CSSProperties}>
             <span className="cpd-tile-ic">
@@ -324,6 +352,11 @@ function Lineup({ deck, credits, pulse, onOpen, onPacks }: { deck: DeckState; cr
               </span>
             </span>
             <span className="cpd-tile-name">{def.name}</span>
+            <span className="cpd-tile-pow" title={"Sila " + symbolPower(def, lvl) + " · výplata 8–9 až 12+ pri stávke " + formatMoney(bet) + " €"}>
+              <b>Sila {symbolPower(def, lvl)}</b>
+              <em className="cpd-pay-full">{formatPayRange(pay)}</em>
+              <em className="cpd-pay-top">až {formatPayCompact(pay.max)} €</em>
+            </span>
           </button>
         );
       })}
@@ -346,6 +379,7 @@ function SlotDetail({
   deck,
   slot,
   credits,
+  bet,
   pulse,
   onBack,
   onUpgrade,
@@ -355,6 +389,7 @@ function SlotDetail({
   deck: DeckState;
   slot: SlotNo;
   credits: number;
+  bet: number;
   pulse: string | null;
   onBack: () => void;
   onUpgrade: (id: string) => void;
@@ -370,6 +405,9 @@ function SlotDetail({
   const stage = evolutionStageForLevel(lvl);
   const nextStage = maxed ? stage : evolutionStageForLevel(lvl + 1);
   const ready = canUpgradeSymbol(deck, def.id, credits);
+  const pay = symbolTierPayouts(def, lvl, bet);
+  const payNext = maxed ? null : symbolTierPayouts(def, lvl + 1, bet);
+  const swapDots = new Set(swapAttentionIds(deck, slot));
   const short = PART_IDS.some((id) => deck.parts[id] < cost.parts[id]);
   const why = maxed ? "MAX" : short ? "Chýbajú dieliky" : credits < cost.credits ? "Málo kreditu" : "";
   return (
@@ -424,13 +462,21 @@ function SlotDetail({
               <dd>
                 {symbolPower(def, lvl)}
                 {maxed ? null : <small className="cpd-up"> → {symbolPower(def, lvl + 1)}</small>}
+                <small className="cpd-sub">{formatPayRange(pay)}</small>
               </dd>
             </div>
-            <div className="is-wide">
-              <dt>Výplata slotu (Fáza 2)</dt>
-              <dd>
-                {fmtX(symbolPayMult(def, lvl))}
-                {maxed ? null : <small className="cpd-up"> → {fmtX(symbolPayMult(def, lvl + 1))}</small>}
+            <div className="is-wide cpd-payrow">
+              <dt>
+                Výplata pri stávke {formatMoney(bet)} € <small>· {fmtX(symbolPayMult(def, lvl))}{maxed ? "" : " → " + fmtX(symbolPayMult(def, lvl + 1))}</small>
+              </dt>
+              <dd className="cpd-pays">
+                {pay.rows.map((r, i) => (
+                  <span key={r.label}>
+                    <i>{r.label}</i>
+                    <b>{formatPayCompact(r.eur)} €</b>
+                    {payNext ? <small className="cpd-up">→ {formatPayCompact(payNext.rows[i]!.eur)} €</small> : null}
+                  </span>
+                ))}
               </dd>
             </div>
           </dl>
@@ -468,14 +514,18 @@ function SlotDetail({
             const l = levelOf(deck, d.id);
             const on = d.id === def.id;
             const bp = deck.blueprints[d.id] ?? 0;
+            const dot = swapDots.has(d.id) || blueprintAttention(deck, d.id, credits);
+            const dpay = symbolTierPayouts(d, l || 1, bet);
             return (
               <div key={d.id} className={"cpd-swapcard" + (on ? " is-on" : "") + (l ? "" : " is-locked")} style={{ "--acc": tierOf(d.tierIndex).color } as CSSProperties}>
+                {dot ? <i className="cpd-dot" aria-label="Pripravené" /> : null}
                 <SymbolArt def={d} level={l || 1} />
                 <span className="cpd-swap-meta">
                   <b>{d.name}</b>
                   <small>
                     {tierOf(d.tierIndex).name} · {l ? "Lv " + l + " · sila " + symbolPower(d, l) : "sila od " + d.basePower}
                   </small>
+                  <small className="cpd-swap-pay">{formatPayRange(dpay)}</small>
                 </span>
                 {on ? (
                   <span className="cpd-pill is-on">
@@ -536,7 +586,7 @@ function PartsView({ deck }: { deck: DeckState }) {
   );
 }
 
-function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; credits: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void }) {
+function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckState; credits: number; bet: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void }) {
   const list = [...DECK_SYMBOLS.filter((d) => d.tierIndex > 0)].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
   return (
     <div className="cpd-page">
@@ -548,8 +598,11 @@ function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; c
           const owned = levelOf(deck, d.id) > 0;
           const bp = deck.blueprints[d.id] ?? 0;
           const t = tierOf(d.tierIndex);
+          const dot = blueprintAttention(deck, d.id, credits);
+          const bpay = symbolTierPayouts(d, levelOf(deck, d.id) || 1, bet);
           return (
             <div key={d.id} className={"cpd-bp" + (owned ? " is-owned" : bp ? " is-ready" : " is-locked")} style={{ "--acc": t.color, "--i": i } as CSSProperties}>
+              {dot ? <i className="cpd-dot" aria-label="Nový blueprint pripravený" /> : null}
               <button type="button" className="cpd-bp-art" onClick={() => onOpen(d.slot)} aria-label={"Slot " + d.slot}>
                 <SymbolArt def={d} level={levelOf(deck, d.id) || 1} />
               </button>
@@ -558,6 +611,7 @@ function BlueprintView({ deck, credits, onUnlock, onOpen }: { deck: DeckState; c
                 <small>
                   Slot {d.slot} · {t.name} · sila {d.basePower}+{d.powerStep}/Lv
                 </small>
+                <small className="cpd-swap-pay">{formatPayRange(bpay)}</small>
               </div>
               {owned ? (
                 bp > 0 ? (

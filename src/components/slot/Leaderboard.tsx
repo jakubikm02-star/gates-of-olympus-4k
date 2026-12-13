@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { fetchBoard, publicId, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
+import { deckPower, tierForPower } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import "./tier-hud.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
 import { SmrtEgaCard, useSmrtEga } from "./SmrtEga";
 import { EGO_ENABLED } from "@/lib/slot/smrtega";
-import { canSrc, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
+import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
 import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
 import { ZASAH } from "@/lib/slot/zasah";
@@ -116,7 +119,7 @@ function stakeText(n: number): string {
 /* ---------- recipe strip ---------- */
 
 const PAY_BY_ID = new Map(PAY_SYMBOLS.map((s) => [s.id, s]));
-const payLabel = (id: PayId) => PAY_BY_ID.get(id)?.name ?? id;
+const payLabel = (id: PayId) => (PAY_BY_ID.has(id) ? equippedPayName(id) : id);
 
 function ModeIcon({ mode }: { mode: BoardKind }) {
   // Small inline glyphs, drawn here so they match the board ink.
@@ -359,6 +362,27 @@ export function RecipeStrip({
 
 /* ---------- board ---------- */
 
+/** Tier + Sila hráča. Vlastný riadok = živá Zostava; cudzí = hodnota zo servera (ak ju pošle), inak „—“. */
+function TierChip({ row, mine }: { row: BoardRow; mine: boolean }) {
+  const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const power = mine ? Math.round(deckPower(deck)) : row.power;
+  if (power === null) {
+    return (
+      <div className="fb-tier is-unknown" title="Tier a sila ostatných hráčov sa zatiaľ na tabuľu neposielajú">
+        <b>TIER</b>
+        <em>—</em>
+      </div>
+    );
+  }
+  const tier = tierForPower(power);
+  return (
+    <div className="fb-tier" style={{ "--tb": tier.color, "--tb-ink": tier.ink } as CSSProperties} title={`Tier ${tier.name} · sila Zostavy ${power}`}>
+      <b>{tier.name}</b>
+      <em>Sila {power.toLocaleString("sk-SK")}</em>
+    </div>
+  );
+}
+
 function Grade({ row, rank, mine }: { row: BoardRow; rank: number; mine: boolean }) {
   const rawX = row.stake > 0 && row.best > 0 ? row.best / row.stake : 0;
   // A slot round tops out at 5000x (x1.23 bonus). Above that the stored stake is wrong — old clients saved
@@ -377,6 +401,9 @@ function Grade({ row, rank, mine }: { row: BoardRow; rank: number; mine: boolean
           <RibbonTag playerId={row.id} nick={row.nick} mine={mine} size={18} />
         </span>
         {mine ? <em className="fb-me">TY</em> : null}
+        <div className="fb-tierline">
+          <TierChip row={row} mine={mine} />
+        </div>
       </div>
       <div className="fb-price">
         <SegLed text={row.best > 0 ? ledText(row.best) : "-"} label={`Najväčšia výhra ${plain(row.best)}`} />

@@ -4,7 +4,7 @@
  * neskôr 1:1 použiť na serverovú validáciu. Klasická matematika automatu (symbols.ts, engine.ts) sa tu nemení:
  * payMult je v Fáze 1 len náhľad, do výplat sa zapojí až vo Fáze 2.
  */
-import { CLASSIC_MAX_BET, PAY_SYMBOLS, type PayId } from "./symbols.ts";
+import { CLASSIC_MAX_BET, PAY_SYMBOLS, payForCount, resolveSymbolText, type PayId } from "./symbols.ts";
 
 /* ───────────────────────── Sloty ───────────────────────── */
 
@@ -577,25 +577,166 @@ export function swapSlotSymbol(state: DeckState, slot: SlotNo, symbolId: string)
   return { ok: true, state: { ...state, equipped }, creditCost: 0 };
 }
 
-/** Červený badge slotu: pripravené upgrady + odomknuteľné blueprinty + silnejšia vlastnená karta na výmenu. */
-export function slotBadgeCount(state: DeckState, slot: SlotNo, credits: number): number {
-  let n = 0;
-  const eq = symbolDef(state.equipped[slot - 1] ?? "") ?? symbolDef(SLOT_PAY_IDS[slot - 1]!)!;
-  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1);
-  for (const def of symbolsForSlot(slot)) {
-    const lvl = levelOf(state, def.id);
-    if (lvl > 0) {
-      if (canUpgradeSymbol(state, def.id, credits)) n += 1;
-      if (def.id !== eq.id && symbolPower(def, lvl) > eqPower) n += 1;
-    } else if ((state.blueprints[def.id] ?? 0) > 0 && credits + 1e-9 >= unlockCredits(def)) {
-      n += 1;
-    }
-  }
-  return n;
+/* ───────── Červené bodky (pozornosť): čisté pravidlá ───────── */
+
+function equippedDef(state: DeckState, slot: SlotNo): SymbolDef {
+  return symbolDef(state.equipped[slot - 1] ?? "") ?? symbolDef(SLOT_PAY_IDS[slot - 1]!)!;
 }
 
-export function deckBadgeCount(state: DeckState, credits: number): number {
-  return SLOTS.reduce((a, s) => a + slotBadgeCount(state, s, credits), 0);
+/** Najvyšší tier, ktorý v slote už vlastníš (vybavená karta je vždy vlastnená, takže je to aspoň jej tier). */
+export function bestOwnedTier(state: DeckState, slot: SlotNo): number {
+  let best = equippedDef(state, slot).tierIndex;
+  for (const def of symbolsForSlot(slot)) if (levelOf(state, def.id) > 0 && def.tierIndex > best) best = def.tierIndex;
+  return best;
+}
+
+/**
+ * Blueprint svieti červeno IBA keď je reálne použiteľný a nový: ešte ho nevlastníš, máš ho, stačí kredit
+ * na odomknutie a jeho tier je prísne VYŠŠÍ než čokoľvek, čo v slote už vlastníš. Staré, nižšie aj rovnaké
+ * tiery a duplicity vlastnených kariet nikdy nesvietia.
+ */
+export function blueprintAttention(state: DeckState, symbolId: string, credits: number): boolean {
+  const def = symbolDef(symbolId);
+  if (!def || levelOf(state, def.id) > 0) return false;
+  if ((state.blueprints[def.id] ?? 0) < 1) return false;
+  if (credits + 1e-9 < unlockCredits(def)) return false;
+  return def.tierIndex > bestOwnedTier(state, def.slot);
+}
+
+/** Upgrade bodka: len VYBAVENÁ karta slotu a len keď sa dá reálne vylepšiť (nevybavené karty nikdy). */
+export function upgradeAttention(state: DeckState, slot: SlotNo, credits: number): boolean {
+  return canUpgradeSymbol(state, equippedDef(state, slot).id, credits);
+}
+
+/** Vlastnené nevybavené karty slotu, ktoré sú prísne silnejšie než vybavená (výmena sa oplatí). */
+export function swapAttentionIds(state: DeckState, slot: SlotNo): string[] {
+  const eq = equippedDef(state, slot);
+  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1);
+  return symbolsForSlot(slot)
+    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && symbolPower(d, levelOf(state, d.id)) > eqPower)
+    .map((d) => d.id);
+}
+
+export interface SlotAttention {
+  upgrade: number;
+  swap: number;
+  blueprint: number;
+  total: number;
+}
+
+/** muteUpgrades = hráč si vypol bodky upgradu („nechcem upgrade“): upgrade sa nepočíta nikde. */
+export function slotAttention(state: DeckState, slot: SlotNo, credits: number, muteUpgrades = false): SlotAttention {
+  const upgrade = !muteUpgrades && upgradeAttention(state, slot, credits) ? 1 : 0;
+  const swap = swapAttentionIds(state, slot).length;
+  const blueprint = symbolsForSlot(slot).filter((d) => blueprintAttention(state, d.id, credits)).length;
+  return { upgrade, swap, blueprint, total: upgrade + swap + blueprint };
+}
+
+export interface DeckAttention {
+  /** Spodná lišta + karta Zostava. */
+  total: number;
+  /** Karta Dieliky: pripravené upgrady vybavených kariet. */
+  upgrades: number;
+  /** Karta Blueprinty: nové, vyššie, odomknuteľné blueprinty. */
+  blueprints: number;
+  swaps: number;
+  bySlot: Record<SlotNo, SlotAttention>;
+}
+
+export function deckAttention(state: DeckState, credits: number, muteUpgrades = false): DeckAttention {
+  const bySlot = {} as Record<SlotNo, SlotAttention>;
+  let upgrades = 0;
+  let blueprints = 0;
+  let swaps = 0;
+  for (const s of SLOTS) {
+    const a = slotAttention(state, s, credits, muteUpgrades);
+    bySlot[s] = a;
+    upgrades += a.upgrade;
+    blueprints += a.blueprint;
+    swaps += a.swap;
+  }
+  return { total: upgrades + blueprints + swaps, upgrades, blueprints, swaps, bySlot };
+}
+
+/** Červený badge slotu (pozri slotAttention). */
+export function slotBadgeCount(state: DeckState, slot: SlotNo, credits: number, muteUpgrades = false): number {
+  return slotAttention(state, slot, credits, muteUpgrades).total;
+}
+
+export function deckBadgeCount(state: DeckState, credits: number, muteUpgrades = false): number {
+  return deckAttention(state, credits, muteUpgrades).total;
+}
+
+/* ───────── Výplata symbolu pri stávke aktívneho Tieru ───────── */
+
+export interface TierPayRow {
+  /** 8 / 10 / 12 symbolov. */
+  count: 8 | 10 | 12;
+  label: "8–9" | "10–11" | "12+";
+  /** Násobok stávky presne ako v engine.ts (základ × násobič karty). */
+  x: number;
+  /** Výplata v € pri stávke tieru (rovnako zaokrúhlená ako výhra v hre). */
+  eur: number;
+}
+export interface SymbolTierPayouts {
+  bet: number;
+  mult: number;
+  rows: [TierPayRow, TierPayRow, TierPayRow];
+  min: number;
+  max: number;
+}
+
+/** Presne ako engine.ts: payX = základ × násobič (zaokrúhlené na 4 desatinné), výhra = payX × stávka (na 2 desatinné). */
+export function symbolTierPayouts(def: SymbolDef, level: number, tierBet: number): SymbolTierPayouts {
+  const sym = paySymbol(def.payId);
+  const mult = symbolPayMult(def, level);
+  const bet = Math.max(0, Number.isFinite(tierBet) ? tierBet : 0);
+  const mk = (count: 8 | 10 | 12, label: TierPayRow["label"]): TierPayRow => {
+    const base = payForCount(sym.pays, count);
+    const x = mult === 1 ? base : Math.round(base * mult * 10000) / 10000;
+    return { count, label, x, eur: +(x * bet).toFixed(2) };
+  };
+  const rows: [TierPayRow, TierPayRow, TierPayRow] = [mk(8, "8–9"), mk(10, "10–11"), mk(12, "12+")];
+  return { bet, mult, rows, min: rows[0].eur, max: rows[2].eur };
+}
+
+/** Kompaktný zápis € pre malé dlaždice: 0,25 · 12,5 · 4 800 · 12,5 tis. · 1,2 mil. */
+export function formatPayCompact(n: number): string {
+  const v = Math.max(0, n);
+  const trim = (x: number, d: number) => x.toFixed(d).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace(".", ",");
+  if (v >= 1e6) return trim(v / 1e6, 1) + " mil.";
+  if (v >= 1e5) return trim(v / 1e3, 0) + " tis.";
+  if (v >= 1e4) return trim(v / 1e3, 1) + " tis.";
+  if (v >= 1000) return Math.round(v).toLocaleString("sk-SK");
+  return trim(v, v >= 10 ? 1 : 2) || "0";
+}
+export function formatPayRange(p: SymbolTierPayouts): string {
+  return formatPayCompact(p.min) + "–" + formatPayCompact(p.max) + " €";
+}
+
+/* ───────── Názvy a art symbolov podľa vybavenej karty (placeholder → aktuálny symbol) ───────── */
+
+/** Názov vybavenej karty v slote pay symbolu; pôvodný KREDIT názov, ak je vybavená štartovacia karta. */
+export function equippedSymbolName(state: DeckState, payId: PayId): string {
+  const i = SLOT_PAY_IDS.indexOf(payId);
+  return i < 0 ? paySymbol(payId).name : equippedDef(state, (i + 1) as SlotNo).name;
+}
+/** Art vybavenej karty pre daný level (štádiá), inak pôvodný art symbolu automatu. */
+export function equippedSymbolArt(state: DeckState, payId: PayId): string {
+  const i = SLOT_PAY_IDS.indexOf(payId);
+  if (i < 0) return paySymbol(payId).src;
+  const def = equippedDef(state, (i + 1) as SlotNo);
+  return def.tierIndex > 0 ? symbolArt(def, levelOf(state, def.id) || 1) : paySymbol(payId).src;
+}
+/** Text s pôvodnými názvami symbolov → názvy kariet vybavených v danom stave (šablóna pre tikety, hlášky, tabuľky). */
+export function resolveSymbolLabel(state: DeckState, text: string): string {
+  return resolveSymbolText(text, deckPayNames(state));
+}
+/** Mapa pay symbol → názov vybavenej karty (pre symbols.ts setDeckPayNames). */
+export function deckPayNames(state: DeckState): Record<PayId, string> {
+  const out = {} as Record<PayId, string>;
+  for (const id of SLOT_PAY_IDS) out[id] = equippedSymbolName(state, id);
+  return out;
 }
 
 /* ───────────────────────── Balíčky (Jebalgin 400) ───────────────────────── */
