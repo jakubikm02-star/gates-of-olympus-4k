@@ -254,6 +254,53 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     assert.equal(shield.s.bonusBlock, 0);
   });
 
+
+  it("REŤAZOVKA: po premene sa plocha znova vyhodnotí — 8 rovnakých symbolov zaplatí a príde tumble", () => {
+    // Plocha bez výhry; okolo plechovky (2,2) nie je žiadny HAP a mimo okolia tiež nie.
+    const base = [
+      "rj45 router case roof arris case",
+      "dacia meter pdf rj45 router dacia",
+      "roof arris CAN case dacia meter",
+      "pdf rj45 router meter roof arris",
+      "case dacia meter pdf rj45 router",
+    ];
+    let uid = 100;
+    const grid: SpecCell[][] = base.map((line) =>
+      line.split(" ").map((id) => (id === "CAN" ? { kind: "mult", uid: 7 } : { kind: "pay", payId: id, uid: uid++ })),
+    );
+    assert.equal(evaluate(grid as unknown as Cell[][]).winX, 0, "settled board has no win");
+    const s = fresh();
+    const fx = applySpectrum(
+      s,
+      spin({ tumbles: 0, colors: [5], grid }),
+      createRng(1),
+      ctx,
+      { forceFace: "good" },
+      flat,
+    );
+    assert.equal(fx.morph?.payId, "hap");
+    const run = fx.morphRun;
+    assert.ok(run, "REŤAZOVKA ran a chain");
+    const hapAfter = run!.morphed.flat().filter((c) => c.kind === "pay" && c.payId === "hap").length;
+    assert.equal(hapAfter, 8, "the transform made 8 identical symbols");
+    // Win paid with the normal rules (evaluate: 8–9 tier of the paytable + equipped-card boost).
+    const expectX = evaluate(run!.morphed).wins.find((w) => w.payId === "hap")!.payX;
+    assert.ok(expectX > 0);
+    assert.equal(run!.frames.length >= 1, true, "the new cluster is shown");
+    assert.equal(run!.frames[0].wins[0].count, 8);
+    close(run!.frames[0].winX, expectX);
+    close(run!.winX, expectX);
+    // A tumble happened: winners popped and the board was refilled.
+    assert.ok(run!.tumbles >= 1, "tumble after the REŤAZOVKA win");
+    assert.notDeepEqual(
+      run!.board.map((row) => row.map((c) => c.payId ?? c.kind)),
+      run!.morphed.map((row) => row.map((c) => c.payId ?? c.kind)),
+    );
+    assert.equal(evaluate(run!.board).wins.filter((w) => w.payId !== "scatter").length, 0, "chain ends on a board without a cluster win");
+    // Paid exactly once, multiplied by the can sum like the rest of the spin: (10 + 0,5) × 6,75.
+    close(fx.paidX, (10 + expectX) * fx.appliedSum);
+  });
+
   it("6 VERNOSŤ: ZRKADLO mirror + cashback / ROZCHOD wipes the store and ×0,8", () => {
     const { s, fx } = one(6, "good");
     close(s.mirror, 1.75);

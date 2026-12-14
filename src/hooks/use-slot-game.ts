@@ -3439,6 +3439,7 @@ export function useSlotGame() {
             colors: spinPaint ? boardOrbs.map((o) => paintCan(spinPaint!, o.uid)) : undefined,
             grid: board,
             fsTrigger: pendingFs && !fsNow,
+            ante: fillAnte,
           },
           side,
           { day, playerId: playerIdRef.current || "hrac" },
@@ -3487,6 +3488,55 @@ export function useSlotGame() {
           // A combo / ECHO / ZRKADLO banner carries a one-line explanation: keep it up long enough to read.
           const long = combo != null || specFx.echo != null || specFx.mirrorUsed > 0;
           await wait(long ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
+        }
+        // REŤAZOVKA: the swapped board is evaluated again. A new 8+ cluster lights up, pays, pops and tumbles,
+        // and the chain goes on until the board has no win (its win is already inside specFx.paidX).
+        const chain = specFx.morphRun;
+        if (chain && chain.frames.length) {
+          await wait(dur(420), abort.current);
+          let chainX = 0;
+          for (const fr of chain.frames) {
+            setPhase("win");
+            setWinMask(fr.mask);
+            chainX += fr.winX;
+            const main = [...fr.wins].sort((a, b) => b.payX - a.payX)[0];
+            if (main && main.payId !== "scatter") {
+              setWinLog((log) => [...log, ...fr.wins.map((w) => ({ count: w.count, src: PAY_SYMBOLS.find((p) => p.id === w.payId)?.src ?? PAY_SYMBOLS[0].src, amount: formatMoney(+(w.payX * currentBet).toFixed(2)) }))]);
+            }
+            setTopLine("REŤAZOVKA" + (main && main.payId !== "scatter" ? " " + main.count + "×" : "") + " +" + formatMoney(+(chainX * currentBet).toFixed(2)));
+            setSpinWin(+((sequenceX + chainX) * currentBet).toFixed(2));
+            sfx.playCoin();
+            await wait(dur(fr.kind === "scatter" ? 520 : 620), abort.current);
+            if (fr.kind === "scatter") {
+              setWinMask(null);
+              break;
+            }
+            setPhase("pop");
+            sfx.playPop();
+            await wait(dur(240), abort.current);
+            setGrid(punchHoles(fr.before, fr.mask));
+            setWinMask(null);
+            setSpecMark((cur) => (cur ? { ...cur, morph: null } : cur));
+            await wait(dur(60), abort.current);
+            setPhase("tumble");
+            sfx.playTumble(tumbleN);
+            setGrid(cloneGrid(fr.after));
+            tumbleN += 1;
+            await wait(280);
+            setGrid((g) => g.map((row) => row.map((c) => (c.fall || c.gone ? { ...c, fall: 0, gone: false } : c))));
+            await wait(dur(80), abort.current);
+          }
+          board = chain.board.map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
+          sequenceX += chain.winX;
+          // Scatters that fell in during the REŤAZOVKA chain count for 4KA TV like in a normal tumble.
+          if (chain.fsTrigger && !pendingFs && !specFx.blockBonus) {
+            pendingFs = true;
+            triggerScatterRef.current = Math.max(triggerScatterRef.current, chain.scatterPeak);
+            sfx.playThunder();
+            setTopLine(chain.scatterPeak + "× 4KA TV");
+          }
+        } else if (chain) {
+          board = chain.board.map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
         }
         // ČISTIČ: a real extra tumble. The 2 most common symbols light up and pop, the board drops,
         // new symbols fall in and every new 8+ cluster pops too (its win is already inside specFx.paidX).
@@ -3569,7 +3619,7 @@ export function useSlotGame() {
       }
 
       // ČISTIČ moved the cans (gravity): read their new cells, same uids and values.
-      const orbs = specFx?.clean ? listOrbs(board) : boardOrbs;
+      const orbs = specFx?.clean || specFx?.morphRun?.tumbles ? listOrbs(board) : boardOrbs;
       const orbSum = boardOrbSum;
       const willThrow = sequenceX > 0 && orbSum > 0;
       let applied = 1;

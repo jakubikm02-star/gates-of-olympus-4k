@@ -26,8 +26,8 @@
  * Only colours and their colour combos exist (12. 12. 2026: ČIERNA DIERA and ŽIVÁ VODA were removed).
  */
 
-import { cloneGrid, createRng, evaluate, tumble, withoutScatterPay } from "./engine.ts";
-import { MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, type Cell } from "./symbols.ts";
+import { cloneGrid, createRng, countScatters, evaluate, tumble, withoutScatterPay } from "./engine.ts";
+import { FS_TRIGGER_SCATTERS, MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, scatterPay, type Cell } from "./symbols.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
 /** Kill switch. Default on. Off with ?spektrum=0 or localStorage park-flag-spektrum=0. */
@@ -475,6 +475,8 @@ export interface SpectrumInput {
   grid?: readonly (readonly SpecCell[])[];
   /** This spin reached the 4KA TV trigger (SOLIDARITA bad blocks it). */
   fsTrigger?: boolean;
+  /** Ante bet on this spin: the REŤAZOVKA refill uses the same strip as the normal tumble. */
+  ante?: boolean;
 }
 
 export interface SpectrumHooks {
@@ -561,6 +563,8 @@ export interface SpectrumFx {
   boost: { r: number; c: number }[];
   /** Cells SOLIDARITA turned into one symbol. */
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
+  /** REŤAZOVKA: the tumble chain after the swap (wins, pops, refills). null = no morph. */
+  morphRun: MorphChain | null;
   /** SIGNÁL lock after this spin. */
   lock: SpectrumLock | null;
   /** Lock value used on this win. */
@@ -642,6 +646,7 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     yellowArm: false,
     boost: [],
     morph: null,
+    morphRun: null,
     lock: state.lock,
     lockUsed: 0,
     drain: 0,
@@ -765,7 +770,7 @@ function boostRing(can: SpectrumCan, bag: Bag, a: number): number {
   return pays;
 }
 
-/** SOLIDARITA good: every pay symbol around the can turns into one random symbol; a new 8+ cluster pays. */
+/** SOLIDARITA good: every pay symbol around the can turns into one random symbol; a new 8+ cluster pays and tumbles (morphChain). */
 function morphRing(can: SpectrumCan, bag: Bag): void {
   const at = bag.ctx.pos.get(can.uid);
   const grid = bag.ctx.grid;
@@ -774,11 +779,90 @@ function morphRing(can: SpectrumCan, bag: Bag): void {
   if (!cells.length) return;
   const ids = PAY_SYMBOLS.map((p) => p.id);
   const payId = ids[Math.floor(bag.ctx.rng() * ids.length)] ?? ids[0];
-  const next = grid.map((row) => row.map((cell) => ({ ...cell }))) as unknown as Cell[][];
-  for (const p of cells) next[p.r][p.c] = { ...next[p.r][p.c], payId: payId as Cell["payId"] };
-  const ev = withoutScatterPay(evaluate(next));
-  bag.seqAdd += Math.max(0, ev.winX);
   bag.morph = { cells, payId };
+}
+
+export interface MorphFrame {
+  /** "win" = the morphed (or refilled) board shows an 8+ cluster: winners light up, then pop and tumble. "scatter" = only a scatter pay, nothing pops. */
+  kind: "win" | "scatter";
+  mask: boolean[][];
+  before: Cell[][];
+  after: Cell[][];
+  /** Win of this step in bet multiples (cluster pays + any new scatter pay), before the cans multiply it. */
+  winX: number;
+  wins: { payId: string; count: number; payX: number }[];
+}
+
+export interface MorphChain {
+  /** Board right after the REŤAZOVKA swap, before any pop. */
+  morphed: Cell[][];
+  frames: MorphFrame[];
+  /** Cluster + scatter wins of the chain (bet multiples, before the cans multiply it). */
+  winX: number;
+  board: Cell[][];
+  /** Highest scatter count seen during the chain. */
+  scatterPeak: number;
+  /** Scatters that dropped in during the chain reached the 4KA TV trigger. */
+  fsTrigger: boolean;
+  tumbles: number;
+}
+
+/**
+ * REŤAZOVKA (SOLIDARITA good): after the swap the board is evaluated again with the normal win rules. Every 8+
+ * cluster pays (paytable + equipped-card boost, exactly like evaluate), pops and tumbles; new symbols fall in and the
+ * chain goes on until the board has no win. Scatter pays only the increase over what the spin already paid.
+ * No new cans drop in (the can sum of this spin is already settled), same as ČISTIČ.
+ */
+export function morphChain(
+  grid: readonly (readonly SpecCell[])[],
+  morph: { cells: { r: number; c: number }[]; payId: string },
+  rng: () => number,
+  opts: { ante?: boolean; blockScatter?: boolean; fsTrigger?: number } = {},
+): MorphChain {
+  const morphed = cloneGrid(grid as unknown as Cell[][]).map((row, r) =>
+    row.map((cell, c) => {
+      const x = { ...cell, fall: 0, gone: false };
+      return morph.cells.some((m) => m.r === r && m.c === c) && x.kind === "pay" ? { ...x, payId: morph.payId as Cell["payId"] } : x;
+    }),
+  );
+  let b: Cell[][] = morphed;
+  const frames: MorphFrame[] = [];
+  let winX = 0;
+  let tumbles = 0;
+  let scatterLocked = scatterPay(countScatters(grid as unknown as Cell[][]));
+  let scatterPeak = countScatters(b);
+  for (let k = 0; k < 48; k++) {
+    const ev = opts.blockScatter ? withoutScatterPay(evaluate(b)) : evaluate(b);
+    scatterPeak = Math.max(scatterPeak, ev.scatterCount);
+    const sPay = opts.blockScatter ? 0 : scatterPay(ev.scatterCount);
+    const clusterX = ev.winX - sPay;
+    const scatterDelta = Math.max(0, sPay - scatterLocked);
+    scatterLocked = Math.max(scatterLocked, sPay);
+    const stepX = clusterX + scatterDelta;
+    if (stepX <= 0) break;
+    const mask = ev.winMask.map((row, r) => row.map((v, c) => v && b[r][c].kind !== "scatter" && b[r][c].kind !== "park"));
+    const pops = mask.some((row) => row.some(Boolean));
+    winX += stepX;
+    const wins = ev.wins.filter((w) => w.payId !== "scatter" || scatterDelta > 0).map((w) => ({ payId: w.payId as string, count: w.count, payX: w.payId === "scatter" ? scatterDelta : w.payX }));
+    if (!pops) {
+      frames.push({ kind: "scatter", mask: ev.winMask.map((row) => [...row]), before: b, after: b, winX: stepX, wins });
+      break;
+    }
+    const after = tumble(b, mask, rng, Boolean(opts.ante));
+    frames.push({ kind: "win", mask, before: b, after, winX: stepX, wins });
+    b = after;
+    tumbles += 1;
+  }
+  const trigger = opts.fsTrigger ?? 4;
+  return {
+    morphed,
+    frames,
+    winX,
+    board: b.map((row) => row.map((c) => ({ ...c, fall: 0, gone: false }))),
+    scatterPeak,
+    fsTrigger: !opts.blockScatter && scatterPeak >= trigger,
+    tumbles,
+  };
 }
 
 export interface CleanFrame {
@@ -1321,16 +1405,23 @@ export function applySpectrum(
   for (const p of bag.plain) sum += p.val;
   sum *= bag.sumMul;
   const seq = input.sequenceX;
-  // ČISTIČ: real extra tumbles on the final board (after a SOLIDARITA morph), paid by what actually falls.
+  // REŤAZOVKA: the swapped board is evaluated again with the normal rules; new 8+ clusters pay and tumble on.
+  let chain: MorphChain | null = null;
+  if (bag.morph && input.grid?.length) {
+    chain = morphChain(input.grid, bag.morph, bag.ctx.rng, { ante: input.ante, fsTrigger: FS_TRIGGER_SCATTERS });
+  }
+  // ČISTIČ: real extra tumbles on the final board (after the REŤAZOVKA chain), paid by what actually falls.
   let clean: SpectrumClean | null = null;
   if (bag.steps > 0 && input.grid?.length) {
     const m = bag.morph;
-    const g = m
-      ? input.grid.map((row, r) => row.map((cell, c) => (m.cells.some((x) => x.r === r && x.c === c) ? { ...cell, payId: m.payId } : cell)))
-      : input.grid;
+    const g = chain
+      ? chain.board
+      : m
+        ? input.grid.map((row, r) => row.map((cell, c) => (m.cells.some((x) => x.r === r && x.c === c) ? { ...cell, payId: m.payId } : cell)))
+        : input.grid;
     clean = cleanTumble(g, bag.ctx.rng, bag.steps);
   }
-  const seqEff = seq + (clean?.winX ?? 0) + bag.seqAdd;
+  const seqEff = seq + (chain?.winX ?? 0) + (clean?.winX ?? 0) + bag.seqAdd;
   // Cans never pay below the raw tumble win: a crushed can is 0, the spin still pays ×1.
   const applied = Math.max(1, sum);
   let paid = seqEff * applied * bag.winMul;
@@ -1373,6 +1464,7 @@ export function applySpectrum(
   fx.yellowArm = bag.yellowArm;
   fx.boost = bag.boost;
   fx.morph = bag.morph;
+  fx.morphRun = chain;
   fx.drain = bag.drain;
   fx.echo = echo;
   fx.takeShare = takeShare;
