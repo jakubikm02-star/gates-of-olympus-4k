@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { fetchBoard, publicId, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
-import { deckPower, tierForPower } from "@/lib/slot/deck";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { fetchBoard, publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
+import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import "./tier-hud.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
@@ -362,10 +362,14 @@ export function RecipeStrip({
 
 /* ---------- board ---------- */
 
+/** Najnižšia možná sila: štartovacia zostava 9/9 KREDIT. Server uloží 0, kým hráč silu nepošle → „—“. */
+const MIN_DECK_POWER = Math.max(1, Math.round(deckPower(starterDeck())));
+
 /** Tier + Sila hráča. Vlastný riadok = živá Zostava; cudzí = hodnota zo servera (ak ju pošle), inak „—“. */
 function TierChip({ row, mine }: { row: BoardRow; mine: boolean }) {
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
-  const power = mine ? Math.round(deckPower(deck)) : row.power;
+  const serverPower = row.power !== null && row.power >= MIN_DECK_POWER ? row.power : null;
+  const power = mine ? Math.round(deckPower(deck)) : serverPower;
   if (power === null) {
     return (
       <div className="fb-tier is-unknown" title="Tier a sila ostatných hráčov sa zatiaľ na tabuľu neposielajú">
@@ -662,6 +666,23 @@ export function Leaderboard({
       stop = true;
     };
   }, [open, scope]);
+  // ULT-30: vlastná sila Zostavy na server, aby ostatní videli tvoj tier. Po zmene Zostavy s odstupom 4 s,
+  // a pri každom otvorení tabule. Kým server RPC nemá, putBoardPower to po prvom 404 už neskúša.
+  const deckNow = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const powerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!deviceId || boardPowerSyncMissing()) return;
+    const power = Math.round(deckPower(deckNow));
+    if (powerTimer.current) clearTimeout(powerTimer.current);
+    powerTimer.current = setTimeout(() => void putBoardPower(deviceId, power), 4000);
+    return () => {
+      if (powerTimer.current) clearTimeout(powerTimer.current);
+    };
+  }, [deviceId, deckNow]);
+  useEffect(() => {
+    if (!open || !deviceId || boardPowerSyncMissing()) return;
+    void putBoardPower(deviceId, Math.round(deckPower(getDeck())));
+  }, [open, deviceId]);
   if (!open) return null;
   const isMine = (row: BoardRow) => Boolean(deviceId) && (row.id === deviceId || (Boolean(pub) && row.id === pub));
   const eventOn = EGO_ENABLED && card === "event";

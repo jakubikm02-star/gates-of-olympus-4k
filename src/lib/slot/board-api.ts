@@ -232,6 +232,59 @@ export async function putBoard(
 }
 
 
+/* ───── ULT-30: sila Zostavy na tabuľu (čaká na schválenie SQL notes/ult30-migration.sql) ───── */
+
+type BoardFetcher = (url: string, init?: RequestInit) => Promise<Response>;
+let boardFetcher: BoardFetcher = (url, init) => fetch(url, init);
+/** Test hook: podstrčený fetch, nikdy produkčný Supabase. */
+export function setBoardFetcher(fn: BoardFetcher | null): void {
+  boardFetcher = fn ?? ((url, init) => fetch(url, init));
+  powerRpc = null;
+  lastPowerSent = "";
+}
+
+/** null = ešte neskúšané; false = server board_power_put ešte nemá (SQL neschválené). */
+let powerRpc: boolean | null = null;
+let lastPowerSent = "";
+
+export function boardPowerSyncMissing(): boolean {
+  return powerRpc === false;
+}
+
+/**
+ * Pošle vlastnú silu Zostavy na server (board_power_put). Kým SQL nie je schválené a spustené,
+ * RPC neexistuje (404 / PGRST202): klient si to zapamätá a do konca návštevy to už neskúša.
+ * Rovnaká sila sa druhýkrát neposiela. Nikdy nevyhodí chybu.
+ */
+export async function putBoardPower(id: string, power: number): Promise<"ok" | "same" | "missing" | "fail"> {
+  if (powerRpc === false) return "missing";
+  const p = cleanBoardPower(power);
+  if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id) || p === null) return "fail";
+  const key = `${id}|${p}`;
+  if (key === lastPowerSent) return "same";
+  try {
+    const res = await boardFetcher(`${SUPA_URL}/rest/v1/rpc/board_power_put`, {
+      method: "POST",
+      headers: {
+        apikey: SUPA_ANON,
+        Authorization: `Bearer ${SUPA_ANON}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_id: id, p_power: p }),
+    });
+    if (res.status === 404) {
+      powerRpc = false;
+      return "missing";
+    }
+    if (!res.ok) return "fail";
+    powerRpc = true;
+    lastPowerSent = key;
+    return "ok";
+  } catch {
+    return "fail";
+  }
+}
+
 export async function fetchBoard(scope: "today" | "all"): Promise<BoardRow[]> {
   const res = await rpc(scope === "today" ? "board_today" : "board_all", {});
   if (!res.ok) throw new Error("board");
