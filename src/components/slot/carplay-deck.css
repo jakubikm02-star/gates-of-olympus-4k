@@ -566,7 +566,7 @@
   border: 1px solid rgb(255 255 255 / 0.1);
   min-width: 0;
 }
-.cpd-part img { width: 46px; height: 46px; border-radius: 22%; object-fit: cover; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--rar, #9fb4d6) 75%, #fff), 0 3px 8px rgb(0 0 0 / 0.5), 0 0 12px color-mix(in srgb, var(--rar, #9fb4d6) 40%, transparent); }
+.cpd-part img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.55)) drop-shadow(0 0 8px color-mix(in srgb, var(--rar, #9fb4d6) 45%, transparent)); }
 .cpd-part-pill { display: inline-flex; align-items: baseline; gap: 2px; padding: 1px 10px; border-radius: 99px; background: rgb(0 0 0 / 0.4); border: 1px solid rgb(255 255 255 / 0.16); font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.5; }
 .cpd-part-pill i { font-style: normal; opacity: 0.45; }
 .cpd-part-pill strong { color: #fff; }
@@ -578,12 +578,12 @@
 
 /* Dielik ako obrázkový symbol s odznakom ×N */
 .cpd-pis { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding-right: 4px; }
-.cpd-pi { --s: 34px; --rar: #9fb4d6; position: relative; display: inline-grid; width: var(--s); height: var(--s); flex: 0 0 auto; }
-.cpd-pi.is-xs { --s: 22px; }
-.cpd-pi.is-sm { --s: 32px; }
-.cpd-pi.is-md { --s: 44px; }
-.cpd-pi.is-lg { --s: 76px; }
-.cpd-pi img { width: 100%; height: 100%; border-radius: 22%; object-fit: cover; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--rar) 75%, #fff), 0 2px 6px rgb(0 0 0 / 0.5), 0 0 10px color-mix(in srgb, var(--rar) 40%, transparent); }
+.cpd-pi { --s: 44px; --rar: #9fb4d6; position: relative; display: inline-grid; width: var(--s); height: var(--s); flex: 0 0 auto; }
+.cpd-pi.is-xs { --s: 28px; }
+.cpd-pi.is-sm { --s: 42px; }
+.cpd-pi.is-md { --s: 58px; }
+.cpd-pi.is-lg { --s: 96px; }
+.cpd-pi img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.55)) drop-shadow(0 0 6px color-mix(in srgb, var(--rar) 45%, transparent)); }
 .cpd-pi-n {
   position: absolute;
   right: -6px;
@@ -603,11 +603,11 @@
 }
 .cpd-pi.is-lg .cpd-pi-n { right: -8px; bottom: -7px; font-size: 20px; padding: 0 0.5em; box-shadow: 0 0 14px color-mix(in srgb, var(--rar) 55%, transparent), 0 3px 8px rgb(0 0 0 / 0.5); }
 .cpd-bandparts { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
-.cpd-bandparts .cpd-pi { --s: 18px; }
+.cpd-bandparts .cpd-pi { --s: 24px; }
 .cpd-slotchip { display: inline-flex; align-items: center; }
 .cpd-pill { gap: 6px; display: inline-flex; align-items: center; }
 .cpd-pill-parts { display: inline-flex; gap: 3px; }
-.cpd-pill-parts .cpd-pi { --s: 18px; }
+.cpd-pill-parts .cpd-pi { --s: 24px; }
 .cpd-pill b { font-size: 11px; }
 .cpd-flash .cpd-pis { gap: 3px 7px; }
 
@@ -759,7 +759,7 @@
 .cpd-pack small { font-size: 10.5px; color: rgb(220 232 255 / 0.7); }
 .cpd-pack-loot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .cpd-stack { display: inline-flex; padding-left: 6px; }
-.cpd-stack img { width: 20px; height: 20px; margin-left: -6px; border-radius: 22%; object-fit: cover; box-shadow: 0 0 0 1.5px rgb(8 16 32 / 0.9), 0 1px 4px rgb(0 0 0 / 0.5); }
+.cpd-stack img { width: 26px; height: 26px; margin-left: -8px; object-fit: contain; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.7)); }
 .cpd-pack-loot > b { font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .cpd-bpchance { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: rgb(255 190 80 / 0.16); border: 1px solid rgb(255 190 80 / 0.4); color: #ffe3a1; }
 .cpd-pack-buy {
@@ -888,7 +888,7 @@
   .cpd-hero .cpd-art { width: 120px; }
   .cpd-stats dd { font-size: 13px; }
   .cpd-part { padding: 5px 3px 4px; gap: 3px; }
-  .cpd-part img { width: 34px; height: 34px; }
+  .cpd-part img { width: 48px; height: 48px; }
   .cpd-part-pill { font-size: 12px; padding: 0 8px; }
   .cpd-cta { min-height: 38px; }
 }
@@ -1096,7 +1096,7 @@
 .pk-cfront::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 36%, rgb(255 255 255 / 0.4) 49%, transparent 62%); translate: -120% 0; mix-blend-mode: overlay; pointer-events: none; }
 .pk-card.is-flipped .pk-cfront::before { animation: pk-shine 0.9s 0.35s ease-out both; }
 @keyframes pk-shine { to { translate: 120% 0; } }
-.pk-pimg { position: absolute; left: 7%; top: 6%; width: 86%; aspect-ratio: 1; border-radius: 20%; object-fit: cover; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--rar) 70%, #fff), 0 6px 14px rgb(0 0 0 / 0.6); }
+.pk-pimg { position: absolute; left: 2%; top: 1%; width: 96%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.6)) drop-shadow(0 0 10px color-mix(in srgb, var(--rar) 50%, transparent)); }
 .pk-n {
   position: absolute; left: 50%; bottom: 3%; translate: -50% 0; padding: 0 0.5em; border-radius: 99px; white-space: nowrap;
   font-size: clamp(15px, 21cqw, 26px); font-weight: 900; line-height: 1.4; font-variant-numeric: tabular-nums; color: #07111f;

@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-15", text: "KONTRABAND má jednotný vzhľad: všetkých 6 kusov (Čip od vchodu, Gastráče, PAAS lístok, Blok na pokutu, Zlatý RJ45, OTNS Pervitin) je vyrezaných ako predmety na priehľadnom pozadí, bez bieleho pozadia a rámikov, rovnako ako symboly v automate. V Zostave, pri vylepšení, v balíčkoch aj pri drope sú väčšie a majú jemný tieň a žiaru podľa vzácnosti." },
   { day: "2026-12-14", text: "REBRÍČEK (Tabuľa) teraz ukazuje tier a silu Zostavy pri každom hráčovi, nielen pri tebe. Tvoj telefón pošle tvoju silu na server pri otvorení hry, po zmene Zostavy a pri otvorení tabule, takže tier ostatných sa doplní, keď každý z nich otvorí hru s touto verziou. Kto hru odvtedy ešte neotvoril, má pri tieri zatiaľ pomlčku." },
   { day: "2026-12-14", text: "REŤAZOVKA (SOLIDARITA, dobrá strana) po premene symbolov znova vyhodnotí plochu: keď po zmene vznikne 8 a viac rovnakých symbolov, výhra sa normálne vyplatí (aj s násobičom vybavenej karty a plechoviek), symboly prasknú a príde tumble, a reťaz pokračuje, kým je na ploche výhra. Predtým sa plocha po premene už nevyhodnotila ani netočila ďalej. Výplata sa ráta len raz." },
   { day: "2026-12-13", text: "JEBALGIN 400 už nemá biele pozadie: krabička je vyrezaná na priehľadné pozadie, takže v Zostave, Blueprintoch aj Balíčkoch sedí priamo na tmavom displeji. Pozície existujúcich symbolov sú zamknuté: žiadna karta sa pri pridávaní nových symbolov nepresunie do iného slotu ani tieru a hráč neuvidí zrazu iný symbol." },

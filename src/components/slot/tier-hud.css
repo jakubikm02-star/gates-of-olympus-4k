@@ -134,8 +134,8 @@
   --rar: #ffd666;
   position: relative;
   display: inline-grid;
-  width: 74px;
-  height: 74px;
+  width: 92px;
+  height: 92px;
   animation: dfly-pop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both;
   animation-delay: calc(var(--k, 0) * 70ms);
 }
@@ -143,9 +143,8 @@
 .dfly-item img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: 22%;
-  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--rar) 80%, #fff), 0 6px 16px rgb(0 0 0 / 0.55), 0 0 26px color-mix(in srgb, var(--rar) 75%, transparent), 0 0 54px color-mix(in srgb, var(--rar) 40%, transparent);
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.55)) drop-shadow(0 0 16px color-mix(in srgb, var(--rar) 75%, transparent));
 }
 .dfly-ring {
   position: absolute;

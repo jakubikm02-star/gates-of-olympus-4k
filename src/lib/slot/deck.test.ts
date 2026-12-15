@@ -1010,4 +1010,15 @@ describe("ZÁMOK POZÍCIÍ: existujúce symboly nikdy necestujú do iného slotu
     assert.equal(buf.readUIntLE(24, 3) + 1, 320);
     assert.equal(buf.readUIntLE(27, 3) + 1, 320);
   });
+
+  it("Kontraband: všetkých 6 kusov je priehľadný výrez 512×512 bez bieleho pozadia a rámika", () => {
+    for (const id of PART_IDS) {
+      const buf = readFileSync(new URL("../../../public" + DECK_PARTS[id].src, import.meta.url));
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP", id);
+      assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X", id + " nesie alfa kanál");
+      assert.ok((buf[20]! & 0x10) !== 0, id + " príznak alfa");
+      assert.equal(buf.readUIntLE(24, 3) + 1, 512, id + " šírka");
+      assert.equal(buf.readUIntLE(27, 3) + 1, 512, id + " výška");
+    }
+  });
 });
