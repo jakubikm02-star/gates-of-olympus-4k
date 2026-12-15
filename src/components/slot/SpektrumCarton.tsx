@@ -171,6 +171,20 @@ export function SpektrumCarton({
                     {l.hex ? <i style={{ background: l.hex }} aria-hidden="true" /> : <i className="is-plain" aria-hidden="true" />}
                     <span>
                       <strong>{l.lead}</strong> {l.text}
+                      {l.good && l.bad ? (
+                        <span className="spk-faces">
+                          <span className="spk-face is-good">
+                            <em>▲ DOBRÁ</em>
+                            <b>{l.good.name}</b>
+                            <small>{l.good.does}</small>
+                          </span>
+                          <span className="spk-face is-bad">
+                            <em>▼ ZLÁ</em>
+                            <b>{l.bad.name}</b>
+                            <small>{l.bad.does}</small>
+                          </span>
+                        </span>
+                      ) : null}
                     </span>
                   </li>
                 ))}

@@ -103,3 +103,25 @@ describe("retired ČIERNA DIERA boost leaves no chip or popover line", () => {
     assert.doesNotMatch(spektrumSummary(h).foot, /ŽIVÁ|ČIERN/);
   });
 });
+
+describe("ULT-34: plechovky jasne – dobrá a zlá strana v pár slovách", async () => {
+  const { CAN_FACES } = await import("./spektrum-faces.ts");
+  const { FACE_NAME } = await import("./spectrum.ts");
+  it("každá zo 7 farieb má pomenovanú dobrú aj zlú stranu, účinok max 6 slov", () => {
+    assert.equal(CAN_FACES.length, 7);
+    for (const f of CAN_FACES) {
+      assert.equal(f.good.name, FACE_NAME[f.id]!.good);
+      assert.equal(f.bad.name, FACE_NAME[f.id]!.bad);
+      for (const t of [f.good.does, f.bad.does, f.echo]) {
+        assert.ok(t.split(/\s+/).length <= 6, t);
+        assert.ok(t.length <= 36, t);
+      }
+    }
+  });
+  it("kartón ukáže pri farbe obe strany", () => {
+    const s = spektrumSummary(hud());
+    const c = s.lines.filter((l) => l.key.startsWith("c"));
+    assert.ok(c.length >= 3);
+    for (const l of c) assert.ok(l.good && l.bad, l.lead);
+  });
+});

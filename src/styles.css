@@ -12027,3 +12027,12 @@ html:-webkit-full-screen {
 @media (prefers-reduced-motion: reduce) {
   .cell.is-kontra::before, .kontra-piece, .cell.is-kontra.is-struck .kontra-piece { animation: none !important; }
 }
+
+/* ULT-34: dobrá strana svieti rovnako výrazne ako zlá (zelená žiara), štítok má šípku ▲ / ▼. */
+.cell.is-mult.is-spec-good .spec-aura { background: radial-gradient(circle, rgb(60 255 160 / 0.55) 0%, transparent 68%); }
+.cell.is-spec .spec-tag.is-good {
+  background: linear-gradient(180deg, #6dffc0 0%, #12a865 55%, #04361f 100%);
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.55), 0 0 10px rgb(40 255 150 / 0.75);
+}
+.cell.is-spec .spec-tag.is-good::before { content: "▲ "; }
+.cell.is-spec .spec-tag.is-bad::before { content: "▼ "; }

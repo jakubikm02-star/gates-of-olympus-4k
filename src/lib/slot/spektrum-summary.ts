@@ -5,6 +5,7 @@
 import { COLORS, ECHO_FRAC, ECHO_NAME, ROLE_MOOD, ROLE_OPPONENT, ROLE_SUPPORT, type SpectrumHud } from "./spectrum.ts";
 import { formatMoney } from "./format.ts";
 import { cashbackLabel } from "./cashback.ts";
+import { CAN_FACES, SPEKTRUM_RULES, type FaceText } from "./spektrum-faces.ts";
 
 /** What each colour does to the slot, without its name. Same facts as COLOR_TIP in spectrum.ts. */
 export const COLOR_DOES: Readonly<Record<number, string>> = {
@@ -60,6 +61,9 @@ export interface SummaryLine {
   /** Bold lead (name). */
   lead: string;
   text: string;
+  /** Colour lines: the two faces, labelled DOBRÁ / ZLÁ (short name + effect). */
+  good?: FaceText;
+  bad?: FaceText;
 }
 
 /** What the last combo did, kept for the popover after the banner is gone. */
@@ -150,7 +154,9 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
       key: `c${r.id}`,
       hex: c.hex,
       lead: c.name,
-      text: `${COLOR_DOES[r.id] ?? ""}${how ? ` (${how})` : ""}. ${when}`,
+      text: `${how ? `${how}. ` : ""}${when}`,
+      good: CAN_FACES[r.id]?.good,
+      bad: CAN_FACES[r.id]?.bad,
     });
   }
   const wi = Math.min(2, Math.max(0, hud.weather | 0));
@@ -173,7 +179,7 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
       key: `e${id}`,
       hex: c.hex,
       lead: `ODRAZ ${c.name}`,
-      text: `Zlá strana svieti: najbližšia plechovka prenesie jej skutočný účinok na ${Math.round(ECHO_FRAC * 100)} % sily (${ECHO_NAME[id] ?? ""}). Nová plechovka si hádže vlastnú stranu 50 / 50.`,
+      text: `ďalšia plechovka dostane ${Math.round(ECHO_FRAC * 100)} % zlej strany: ${CAN_FACES[id]?.echo ?? ECHO_NAME[id] ?? ""}.`,
     });
   }
   if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na 1-FTTB.` });
@@ -181,8 +187,8 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
     title: "DNES V AUTOMATE",
     kicker: "Čo ti automat dnes namiešal",
     lines,
-    foot: "Len v základnej hre. Dobrá a zlá strana 50 / 50. 2 farby REAKCIA, rovnaké FÚZIA, opačné SKRATOVÝ VÝBUCH.",
-    legend: "Číslo „sp“ pod plechovkou = koľko spinov farba ešte svieti. Svietiaca zlá plechovka nenúti ďalšiu byť zlá: len jej skutočný účinok prenesie na 45 % sily (ODRAZ).",
+    foot: `${SPEKTRUM_RULES.odds} ${SPEKTRUM_RULES.combos}`,
+    legend: `„sp“ = koľko spinov farba ešte svieti. ${SPEKTRUM_RULES.echo}`,
     last,
   };
 }
