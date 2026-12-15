@@ -422,6 +422,23 @@ export function useSlotGame() {
     window.addEventListener("parkizmus:deck-drop", on);
     return () => window.removeEventListener("parkizmus:deck-drop", on);
   }, [pushDeckDrop]);
+  /** Len vývoj: CustomEvent "parkizmus:kontra-can" položí na plochu 2 Kontraband nosiče (overenie vzhľadu v prehliadači, stav hry sa nemení). */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const on = () => {
+      setGrid((g) =>
+        g.map((row, r) =>
+          row.map((c, ci) =>
+            (r === 1 && ci === 1) || (r === 3 && ci === 4)
+              ? { uid: c.uid, kind: "mult" as const, mult: r === 1 ? 25 : 5, kontra: r === 1 ? ("gastrace" as const) : ("zlaty_rj45" as const) }
+              : c,
+          ),
+        ),
+      );
+    };
+    window.addEventListener("parkizmus:kontra-can", on);
+    return () => window.removeEventListener("parkizmus:kontra-can", on);
+  }, []);
   /** Len vývoj: CustomEvent "parkizmus:fttb-rip" {amount} a "parkizmus:mirror-fx" {amount, base, used} spustia animáciu bez zásahu do uložených stavov (overenie v prehliadači). */
   useEffect(() => {
     if (!import.meta.env.DEV) return;

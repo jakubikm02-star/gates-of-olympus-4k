@@ -149,7 +149,7 @@
 .dfly-ring {
   position: absolute;
   inset: -4px;
-  border-radius: 28%;
+  border-radius: 50%;
   border: 3px solid var(--rar);
   opacity: 0;
   animation: dfly-ring 0.8s ease-out both;
