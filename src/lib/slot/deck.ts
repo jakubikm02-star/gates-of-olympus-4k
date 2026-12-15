@@ -243,13 +243,13 @@ export interface DriveSymbolDef {
 }
 
 const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
-  ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozstrapený RJ45 (kábel v zásuvke)"],
+  ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozjebaný Keystone (kábel v zásuvke)"],
   ["sc-patchcord", 1, 3, "rj45-sc-patchcord", "SC/APC patchcord (zelené konektory)"],
   ["sfp-modul", 2, 2, "router-sfp-modul", "SFP+ 10G LR modul"],
   ["hlavny-uzaver-tabula", 3, 1, "hap-t2", "Tabuľa HLAVNÝ UZÁVER PLYNU"],
   ["securoserv", 3, 3, "hap-securoserv", "SecuroServ (oko v pyramíde)"],
   ["pozostalost-komoda", 4, 2, "roof-pozostalost-komoda", "Komoda s pozostalosťou"],
-  ["mcdonalds-bag", 5, 1, "arris-t2", "McDonald’s tašky + hranolky"],
+  ["mcdonalds-bag", 5, 1, "arris-t2", "McKokot"],
   ["heny-kuracie", 5, 2, "arris-heny-kuracie", "Heny kuracie prsia"],
   ["santa-wolt", 5, 4, "arris-santa-wolt", "Mikuláš na bicykli s Wolt boxom"],
   ["izopropyl-nicolaus", 6, 1, "case-t2", "Izopropyl alkohol Nicolaus 4+"],
@@ -292,7 +292,7 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "doktor-magneto": "Pritiahne signál aj stratené skrutky.",
   "felicia-slimak": "Pomaly, ale s istotou dôjde.",
   "lambo-777": "Sedmičky. A pokuta za rýchlosť.",
-  "malobolo-gold": "Fajčenie zvyšuje riziko slepoty. Zlato aspoň svieti.",
+  "malobolo-gold": "Fajčenie zvyšuje riziko slepoty. Ideme na jednu?",
   c4: "Kód 7355608. Nedotýkať sa, ani keď router nejde.",
   fejkita: "Káva na aku. Vydrží dlhšie než zmluva.",
   clubcard: "Body za nákup. Battle Pass za tvoje nervy.",
@@ -523,7 +523,7 @@ export function applyUpgrade(state: DeckState, symbolId: string, credits: number
   if (lvl < 1) return { ok: false, reason: "Symbol nevlastníš" };
   if (lvl >= MAX_LEVEL) return { ok: false, reason: "Maximálny level" };
   const cost = upgradeCost(def, lvl);
-  if (!hasParts(state.parts, cost.parts)) return { ok: false, reason: "Chýbajú dieliky" };
+  if (!hasParts(state.parts, cost.parts)) return { ok: false, reason: "Chýba kontraband" };
   if (credits + 1e-9 < cost.credits) return { ok: false, reason: "Málo kreditu" };
   const parts = { ...state.parts };
   for (const id of PART_IDS) parts[id] -= cost.parts[id];
@@ -926,8 +926,8 @@ export function applyDrop(state: DeckState, drop: Pick<DeckDrop, "parts" | "toke
 export type PunishKind = "parts_half" | "parts_all" | "card_reset_one" | "cards_halve_multi" | "tokens_confiscate" | "empty";
 
 export const PUNISH_NAMES: Readonly<Record<PunishKind, string>> = {
-  parts_half: "Exekútor zhabal polovicu dielikov",
-  parts_all: "Exekútor vybral všetky dieliky",
+  parts_half: "Exekútor zhabal polovicu kontrabandu",
+  parts_all: "Exekútor vybral všetok kontraband",
   card_reset_one: "Karta spadla na Lv 1",
   cards_halve_multi: "Karty stratili polovicu levelov",
   tokens_confiscate: "Zabavený Jebalgin 400",

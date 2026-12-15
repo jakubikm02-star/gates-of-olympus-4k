@@ -42,8 +42,8 @@ const WEATHER_DOES = [
 ];
 
 function fmtX(n: number): string {
-  const t = Math.round(n * 10) / 10;
-  return Number.isInteger(t) ? String(t) : t.toFixed(1).replace(".", ",");
+  const t = Math.round(n * 100) / 100;
+  return String(t).replace(".", ",");
 }
 
 /** 1 spin, 2–4 spiny, 5+ spinov. */

@@ -94,7 +94,7 @@ import { shields, ticketShield, type TicketShield } from "@/lib/slot/sucho-guard
 import { suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/slot/sucho-rtp";
 import { applyRankDelta, applyWeeklyDecay, bannerFromX, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, rpFromDead, rpFromSpin, settleBuyRank, standing, RANKS, RELOAD_STABILIZE, WEEK_MS, type RankBreakdown, type RankFlash, type Standing } from "@/lib/slot/ranks";
 import * as sfx from "@/lib/slot/audio";
-import { formatMoney } from "@/lib/slot/format";
+import { formatDec, formatMoney } from "@/lib/slot/format";
 import { setDeckPayBoost, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import {
   applyDrop,
@@ -137,12 +137,20 @@ import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
 import { canBoltKey, canLandDelay } from "@/lib/slot/can-sfx";
-import { taxCueFor } from "@/lib/slot/tax-cue";
+import { pickTaxCueSpin, taxCueAllowed, taxCueFor } from "@/lib/slot/tax-cue";
 
 /** DAŇOVÝ ÚRAD / BEZ DANE changed a win: its own sound slot (silent until Martin uploads one). */
-function playTaxCue(delta: number): void {
+/** Zostávajúce spiny obdobia, na ktorých zaznie daňový zvuk (1 náhodný spin z obdobia). */
+const taxCuePickRef = { current: null as number | null };
+function armTaxCue(left: number): void {
+  taxCuePickRef.current = pickTaxCueSpin(left);
+}
+function playTaxCue(delta: number, left: number | null | undefined): void {
   const cue = taxCueFor(delta);
-  if (cue) sfx.playTaxMod(cue);
+  if (!cue) return;
+  if (taxCuePickRef.current == null && left != null) armTaxCue(left);
+  if (!taxCueAllowed(left, taxCuePickRef.current)) return;
+  sfx.playTaxMod(cue);
 }
 
 function reducedMotion(): boolean {
@@ -2061,6 +2069,7 @@ export function useSlotGame() {
     let line = "Unikol si len tak-tak";
     if (outcome === "escape") {
       const next = { kind: "bezDane" as const, left: ZASAH.MOD_SPINS };
+      armTaxCue(ZASAH.MOD_SPINS);
       modRef.current = next;
       setChaseMod(next);
       rp = ZASAH.RP.escape;
@@ -2069,6 +2078,7 @@ export function useSlotGame() {
       sfx.playEscape();
     } else if (outcome === "unik") {
       const next = { kind: "danUrad" as const, left: ZASAH.MOD_SPINS };
+      armTaxCue(ZASAH.MOD_SPINS);
       modRef.current = next;
       setChaseMod(next);
       rp = ZASAH.RP.unik;
@@ -2597,7 +2607,7 @@ export function useSlotGame() {
         await wait(520);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: pickDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cash, delta: pickDelta });
-        playTaxCue(pickDelta);
+        playTaxCue(pickDelta, pickMod?.left);
         sfx.playMult();
         await wait(260);
       }
@@ -3834,7 +3844,7 @@ export function useSlotGame() {
         await wait(dur(520), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
-        playTaxCue(taxDelta);
+        playTaxCue(taxDelta, modRef.current?.left);
         sfx.playMult();
         await wait(dur(260), abort.current);
       } else if (isFree && cash0 > 0 && Math.abs(taxDelta) >= 0.01) {
@@ -3843,7 +3853,7 @@ export function useSlotGame() {
         await wait(dur(240), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
-        playTaxCue(taxDelta);
+        playTaxCue(taxDelta, modRef.current?.left);
         sfx.playMult();
       }
       if (suchoShown) {
@@ -3861,7 +3871,7 @@ export function useSlotGame() {
       lastPaidXRef.current = currentBet > 0 ? cash / currentBet : 0;
       if (!isFree) roundCashRef.current = cash;
       if (cash > 0) {
-        setSpinTape((t) => [{ label: `${Math.round(lastPaidXRef.current * 100) / 100}×`, amount: formatMoney(cash) }, ...t].slice(0, 8));
+        setSpinTape((t) => [{ label: `${formatDec(lastPaidXRef.current)}×`, amount: formatMoney(cash) }, ...t].slice(0, 8));
       } else {
         setSpinTape((t) => [{ label: "0×", amount: DEAD[Math.floor(Math.random() * DEAD.length)] }, ...t].slice(0, 8));
       }

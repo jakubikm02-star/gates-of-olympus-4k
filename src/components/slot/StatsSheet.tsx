@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RankFrame } from "./RankFrame";
-import { formatMoney } from "@/lib/slot/format";
+import { formatDec, formatMoney } from "@/lib/slot/format";
 import { PAY_SYMBOLS, equippedPayName, equippedPaySrc, type PayId } from "@/lib/slot/symbols";
 import { recipeSentence } from "@/lib/slot/win-recipe";
 import { standing, RANKS } from "@/lib/slot/ranks";
@@ -168,7 +168,7 @@ export function StatsSheet({
           <Row name="Celkovo vsadené" value={money(wagered)} />
           <Row name="Celkovo vyhrané" value={money(paid)} />
           <Row name="Čistý výsledok" value={`${net >= 0 ? "+" : "−"}${formatMoney(Math.abs(net))} €`} />
-          <Row name="RTP osobné" value={rtp == null ? "—" : `${(rtp * 100).toFixed(1)} %`} bar={rtp} />
+          <Row name="RTP osobné" value={rtp == null ? "—" : `${formatDec(rtp * 100)} %`} bar={rtp} />
           <Row name="Výherné spiny" value={num(winSpins)} />
           <Row name="Mŕtve spiny" value={num(dead)} />
           <Row name="Hit rate" value={pct(winSpins, winSpins + dead)} bar={hit} />
@@ -302,7 +302,7 @@ export function StatsSheet({
             }
           />
           <Row name="Prázdne 4KA TV" value={num(cget(s, "fs.empty"))} />
-          <Row name="Spiny medzi 4KA TV — priemer" value={natural + cget(s, "fs.ante") > 0 ? (spins / (natural + cget(s, "fs.ante"))).toFixed(1) : "—"} />
+          <Row name="Spiny medzi 4KA TV — priemer" value={natural + cget(s, "fs.ante") > 0 ? formatDec(spins / (natural + cget(s, "fs.ante"))) : "—"} />
           <Row name="Sucho od 4KA TV" value={num(s.run.fsDry)} />
           <Row name="Prerušené 4KA TV (obnova)" value={num(cget(s, "fs.resume"))} />
           <Row name="KONTROLA spustená" value={num(cget(s, "pick.start"))} />
@@ -518,7 +518,7 @@ export function StatsSheet({
           <Row name="Posledná hra" value={formatBratislava(s.first["play.last"] ?? s.updatedAt)} />
           <Row name="Čas v 4KA TV" value={formatDuration(cget(s, "fsMs"))} />
           <Row name="Čas v ZÁSAHU" value={formatDuration(cget(s, "chaseMs"))} />
-          <Row name="Spiny za hodinu" value={playMs > 0 ? (spins / (playMs / 3_600_000)).toFixed(1) : "—"} />
+          <Row name="Spiny za hodinu" value={playMs > 0 ? formatDec(spins / (playMs / 3_600_000)) : "—"} />
           <Row name="Hrané ako aplikácia (PWA)" value={num(cget(s, "pwa"))} />
           <Row name="Aktualizácie hry" value={num(cget(s, "build"))} />
           <Sec title="HEATMAPA · HODINA × DEŇ" />

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties,
 import { ArrowRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
+  DROP_RULES,
   DECK_PARTS,
   DECK_SYMBOLS,
   DECK_TIERS,
@@ -289,7 +290,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
             </button>
             <nav className="cpd-tabs">
               <DockTab icon={<LayoutGrid size={20} />} label="Zostava" badge={attn.total} on={!slot && tab === "zostava"} onClick={() => go("zostava")} />
-              <DockTab icon={<Puzzle size={20} />} label="Dieliky" badge={attn.upgrades} on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
+              <DockTab icon={<Puzzle size={20} />} label="Kontraband" badge={attn.upgrades} on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
               <DockTab icon={<ScrollText size={20} />} label="Blueprinty" badge={attn.blueprints} on={!slot && tab === "blueprinty"} onClick={() => go("blueprinty")} />
               <DockTab icon={<Package size={20} />} label="Balíčky" on={!slot && tab === "balicky"} onClick={() => go("balicky")} />
             </nav>
@@ -409,7 +410,7 @@ function SlotDetail({
   const payNext = maxed ? null : symbolTierPayouts(def, lvl + 1, bet);
   const swapDots = new Set(swapAttentionIds(deck, slot));
   const short = PART_IDS.some((id) => deck.parts[id] < cost.parts[id]);
-  const why = maxed ? "MAX" : short ? "Chýbajú dieliky" : credits < cost.credits ? "Málo kreditu" : "";
+  const why = maxed ? "MAX" : short ? "Chýba kontraband" : credits < cost.credits ? "Málo kreditu" : "";
   return (
     <div className="cpd-detail" style={{ "--acc": t.color } as CSSProperties}>
       <div className="cpd-detail-head">
@@ -419,7 +420,7 @@ function SlotDetail({
         <h2>{def.name}</h2>
         <span className="cpd-slotchip">
           SLOT {slot}
-          <span className="cpd-bandparts" role="img" aria-label={"Dieliky pásma: " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")} title={band.name + ": " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")}>
+          <span className="cpd-bandparts" role="img" aria-label={"Kontraband pásma: " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")} title={band.name + ": " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")}>
             {band.parts.map((id, i) => (
               <PartIcon key={id} id={id} size="xs" index={i} />
             ))}
@@ -558,7 +559,7 @@ function PartsView({ deck }: { deck: DeckState }) {
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
-        Dieliky <small>tikety dávajú všetkých 6, každý režim má svoj bonusový</small>
+        Kontraband <small>tikety dávajú všetkých 6, každý režim má svoj bonusový</small>
       </h2>
       <div className="cpd-parts">
         {PART_IDS.map((id, i) => {
@@ -591,7 +592,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
-        Blueprinty <small>vyšší tier v tom istom slote · duplicita = dieliky</small>
+        Blueprinty <small>vyšší tier v tom istom slote · duplicita = kontraband</small>
       </h2>
       <div className="cpd-bps">
         {list.map((d, i) => {
@@ -619,8 +620,8 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
                     type="button"
                     className="cpd-pill is-gold"
                     onClick={() => onUnlock(d.id)}
-                    aria-label={"Duplicitný blueprint na dieliky: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
-                    title={"Duplicitný blueprint na dieliky: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
+                    aria-label={"Duplicitný blueprint na kontraband: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
+                    title={"Duplicitný blueprint na kontraband: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
                   >
                     <ArrowRight size={12} />
                     <span className="cpd-pill-parts" aria-hidden="true">
@@ -670,6 +671,11 @@ function PackView({ deck, tierIndex, onBuy }: { deck: DeckState; tierIndex: numb
       <h2 className="cpd-h">
         Balíčky <small>platí sa tokenom Jebalgin 400 · máš {deck.tokens}</small>
       </h2>
+      <p className="cpd-jeb-src">
+        <b>Jebalgin 400</b> padá z hrania: splnený tiket {Math.round(DROP_RULES.ticket.tokenChance * 100)} %, Kontrola{" "}
+        {Math.round(DROP_RULES.kontrola.tokenChance * 100)} %, Koleso nešťastia {Math.round(DROP_RULES.koleso.tokenChance * 100)} %, Z-BOX{" "}
+        {Math.round(DROP_RULES.zbox.tokenChance * 100)} %, ZÁSAH vždy. Zaň kupuješ balíčky.
+      </p>
       <div className="cpd-packs">
         {DECK_PACKS.map((p, i) => {
           const t = tierOf(p.tierIndex);
@@ -684,8 +690,8 @@ function PackView({ deck, tierIndex, onBuy }: { deck: DeckState; tierIndex: numb
               <span
                 className="cpd-pack-loot"
                 role="img"
-                aria-label={p.parts + " dielikov, šanca na blueprint " + Math.round(p.blueprintChance * 100) + " %"}
-                title={p.parts + " dielikov · blueprint " + Math.round(p.blueprintChance * 100) + " %"}
+                aria-label={p.parts + " kontrabandu, šanca na blueprint " + Math.round(p.blueprintChance * 100) + " %"}
+                title={p.parts + " kontrabandu · blueprint " + Math.round(p.blueprintChance * 100) + " %"}
               >
                 <span className="cpd-stack" aria-hidden="true">
                   {PART_IDS.map((id) => (

@@ -252,8 +252,8 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
               {WIN_POP_X.massive}×. MAX WIN {MAX_WIN_X}× je strop a ukončí 4KA TV.
             </li>
             <li>
-              <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), exekútor náhodne siahne na Zostavu: polovica alebo všetky
-              dieliky, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Jebalgin 400. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
+              <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), exekútor náhodne siahne na Zostavu: polovica alebo všetok
+              kontraband, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Jebalgin 400. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
               = (200 + min(400, 100 × log2(1 + PP / 25))) otočov × stávka tvojho tieru po exekúcii, teda vždy aspoň 200 otočov.
             </li>
             <li>
@@ -316,7 +316,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
                 <p className="man-p">
                   Hodí ju rampa, nepadá z valca. Plechovky sa sčítajú, nenásobia (50 + 100 = 150×, nie {"5\u00a0000×"}). Zapnú sa až na konci tumble
                   reťaze a len vtedy, keď bola výhra; bez výhry ostanú na mieste a nič nespravia. V základnej hre platí súčet plechoviek × celá
-                  reťaz. Hodnoty 2–5× tvoria asi {pct(cs.low)} plechoviek, priemer je asi {n(+cs.mean.toFixed(1))}×.
+                  reťaz. Hodnoty 2–5× tvoria asi {pct(cs.low)} plechoviek, priemer je asi {n(+cs.mean.toFixed(2))}×.
                   Farebné plechovky SPEKTRUM majú dobrú a zlú stranu 50 / 50, pozri <a onClick={() => go("spektrum")}>Plechovky</a>.
                 </p>
               </div>

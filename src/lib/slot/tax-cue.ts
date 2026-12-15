@@ -81,3 +81,18 @@ export function createTaxPlayer(deps: TaxPlayerDeps) {
     },
   };
 }
+
+/**
+ * Daňové zvuky (+ / −) hrajú najviac na 1 náhodnom spine z obdobia (max 15 spinov po ZÁSAHU).
+ * `pickTaxCueSpin(left)` vyberie hodnotu `left` (zostávajúce spiny vrátane aktuálneho), na ktorej zvuk zaznie.
+ */
+export function pickTaxCueSpin(left: number, rng: () => number = Math.random): number {
+  const n = Math.max(1, Math.floor(left));
+  return 1 + Math.floor(Math.min(0.999999, Math.max(0, rng())) * n);
+}
+
+/** true, keď je tento spin (podľa zostávajúcich spinov obdobia) ten vybraný. */
+export function taxCueAllowed(left: number | null | undefined, picked: number | null): boolean {
+  if (picked == null || left == null) return false;
+  return left === picked;
+}

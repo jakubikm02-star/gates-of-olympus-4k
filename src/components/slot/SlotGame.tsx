@@ -11,7 +11,7 @@ import { useChaseAim } from "@/hooks/use-chase-aim";
 import { BedVisualizer } from "./BedVisualizer";
 import { TaxChip } from "./TaxChip";
 import { PoliceSmog } from "./PoliceSmog";
-import { formatMoney } from "@/lib/slot/format";
+import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, type JobCard } from "@/lib/slot/spend";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
@@ -566,7 +566,7 @@ export function SlotGame() {
                   TUMBLE
                   <strong>
                     <CountUp value={g.taxFly ? g.spinWin : g.seqMult > 1 && g.baseWin > 0 ? g.baseWin : g.spinWin} glide={Boolean(g.taxFly)} ms={g.taxFly ? 850 : undefined} />
-                    {g.seqMult > 1 && !g.taxFly ? <em className="ticker-x"> ×{g.seqMult}</em> : null}
+                    {g.seqMult > 1 && !g.taxFly ? <em className="ticker-x"> ×{formatDec(g.seqMult)}</em> : null}
                   </strong>
                   {g.taxFly ? <TaxChip key={g.taxKey} tax={g.taxFly} className="is-ticker" /> : null}
                 </>
@@ -644,7 +644,7 @@ export function SlotGame() {
             <span className={`led-sign ${g.inFs || g.seqMult > 1 || g.flies.length ? "is-multi" : ""}`}>
               {g.inFs || g.seqMult > 1 || g.flies.length ? (
                 <>
-                  Mbps <b>{Math.max(0, g.globalMult || (g.inFs ? 0 : g.seqMult))}×</b>
+                  Mbps <b>{formatDec(Math.max(0, g.globalMult || (g.inFs ? 0 : g.seqMult)))}×</b>
                 </>
               ) : (
                 <>
@@ -933,7 +933,7 @@ export function SlotGame() {
         <div className="buy-ask bust-ask" role="dialog" aria-label="Exekúcia">
           <p>EXEKÚCIA</p>
           <strong>Exekútor siahne na Zostavu</strong>
-          <span>Náhodne zoberie polovicu alebo všetky dieliky, zhodí level karty, alebo zabaví Jebalgin 400. Za Punish Points dostaneš kredit.</span>
+          <span>Náhodne zoberie polovicu alebo všetok kontraband, zhodí level karty, alebo zabaví Jebalgin 400. Za Punish Points dostaneš kredit.</span>
           <em>Kredit aspoň na 200 otočov v tvojom tieri</em>
           <div className="buy-ask-btns">
             <button type="button" className="buy-x" onClick={g.cancelBust} aria-label="Zrušiť">

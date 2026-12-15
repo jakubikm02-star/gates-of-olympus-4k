@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { noteReelSpin } from "@/lib/slot/debug-hud";
 import { nextFrame, onFrame } from "@/lib/slot/frame-loop";
+import { formatDec } from "@/lib/slot/format";
 import { predecode } from "@/lib/slot/predecode";
 import { reportSpinFrames } from "@/lib/slot/perf-guard";
 import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter-sfx";
@@ -794,7 +795,7 @@ export function SlotGrid({
             style={{ ["--x" as string]: String(specLock.c), ["--y" as string]: String(specLock.r), ["--spec-hex" as string]: COLORS[specLock.color]?.hex ?? "#3dde6a" } as CSSProperties}
             aria-label={`Zámok: plechovka ×${specLock.val}, ešte ${specLock.spins} spinov`}
           >
-            <b>×{Math.round(specLock.val * 10) / 10}</b>
+            <b>×{formatDec(specLock.val)}</b>
             <i>🔒 {specLock.spins}</i>
           </span>
         ) : null}

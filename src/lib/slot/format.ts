@@ -12,6 +12,11 @@ export function formatMoney(n: number): string {
 
 export function formatX(n: number): string {
   if (n >= 100) return `${Math.round(n)}×`;
-  if (n >= 10) return `${n.toFixed(1)}×`;
-  return `${n.toFixed(2)}×`;
+  return `${formatDec(n)}×`;
+}
+
+/** Desatinný výsledok (násobič, ×): najviac 2 desatinné miesta, slovenská čiarka, bez zbytočných núl. */
+export function formatDec(n: number): string {
+  const r = Math.round(n * 100) / 100;
+  return String(r).replace(".", ",");
 }

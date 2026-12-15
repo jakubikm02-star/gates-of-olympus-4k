@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { fetchBoard, publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
+import { formatDec } from "@/lib/slot/format";
 import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import "./tier-hud.css";
@@ -421,7 +422,7 @@ function Grade({ row, rank, mine }: { row: BoardRow; rank: number; mine: boolean
         </div>
         <div title="Najväčšia výhra delená stávkou">
           <dt>× stávky</dt>
-          <dd>{x > 0 ? `${x >= 100 ? plain(x) : x.toFixed(1).replace(".", ",")}×` : "—"}</dd>
+          <dd>{x > 0 ? `${x >= 100 ? plain(x) : formatDec(x)}×` : "—"}</dd>
         </div>
         <div title="Koľko kreditu hráč spolu stavil">
           <dt>stavené</dt>

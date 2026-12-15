@@ -2689,8 +2689,22 @@ export function playZboxScan(): void {
   });
 }
 
-/** Echo of the last shot. Every scan wave ends on this slot, after the last locker's own sound. */
+/**
+ * Ozvena poslednej schránky vlny sa nesmie vrstviť: kým predošlá (aj tá ešte naplánovaná o 160 ms)
+ * úplne nedohrá, ďalšia sa nespustí. Pri spame klikania v Ž-BOXe tak neznie viackrát cez seba.
+ */
+let zboxTailBusyUntil = 0;
+function bufSeconds(key: string): number | null {
+  const b = bufs[key];
+  return b && b.duration > 0 ? b.duration : null;
+}
 export function playZboxScanTail(): void {
+  const now = performance.now();
+  if (now < zboxTailBusyUntil) return;
+  const own = bufSeconds("zbox_scan4");
+  const beep = bufSeconds("zbox_beep");
+  const secs = own ?? (beep != null ? beep / 0.55 : 0.25);
+  zboxTailBusyUntil = now + 160 + secs * 1000 + 40;
   window.setTimeout(() => {
     wake();
     withCue("zbox_scan4", () => {
@@ -2721,7 +2735,11 @@ export function playZboxOpen(): void {
 }
 
 /** NEDORUČENÉ: "mimo prevádzky" buzzer. Own upload, else a synth buzzer. */
+let zboxMissBusyUntil = 0;
 export function playZboxMiss(): void {
+  const now = performance.now();
+  if (now < zboxMissBusyUntil) return;
+  zboxMissBusyUntil = now + (bufSeconds("zbox_miss") ?? 0.34) * 1000 + 40;
   wake();
   withCue("zbox_miss", () => {
     if (playOwn("zbox_miss", { gain: 0.8 })) return;

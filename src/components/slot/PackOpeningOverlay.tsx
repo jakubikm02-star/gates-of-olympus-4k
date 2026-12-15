@@ -287,7 +287,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
                   </span>
                 </button>
                 {preview ? (
-                  <div className={"pk-conv" + (converted ? " is-done" : "")} role="img" aria-label={converted ? "Premenené na dieliky" : "Duplicita sa premení na dieliky"} title={converted ? "Premenené na dieliky" : "Duplicita sa premení na dieliky"}>
+                  <div className={"pk-conv" + (converted ? " is-done" : "")} role="img" aria-label={converted ? "Premenené na kontraband" : "Duplicita sa premení na kontraband"} title={converted ? "Premenené na kontraband" : "Duplicita sa premení na kontraband"}>
                     <ArrowRight size={14} />
                     <span key={converted ? "done" : "pre"} className="pk-conv-chips">
                       <PartChips bag={converted ?? preview} size="sm" />
@@ -321,7 +321,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
           <>
             {bp?.duplicate && !converted ? (
               <button type="button" className="pk-btn is-gold" onClick={convert}>
-                <ArrowRight size={16} /> Premeniť na dieliky
+                <ArrowRight size={16} /> Premeniť na kontraband
               </button>
             ) : null}
             <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={finish}>
