@@ -109,7 +109,9 @@ describe("ticket paused for a duel: restore", () => {
 
 describe("ticket paused for a duel: reserve", () => {
   it("one spin at the locked bet, or the buy for a buy-only ticket", () => {
-    const base = { ...someJobs().find((j) => j.kind === "wins")!, lockBet: 4 };
+    // A plain single card: the deal also yields OTRS duals whose first leg is "wins" and whose second leg is a
+    // bought 4KA TV (kindB "buy"), and those correctly reserve the buy, not one spin.
+    const base = { ...someJobs().find((j) => j.kind === "wins" && !j.kindB)!, lockBet: 4 };
     assert.equal(ticketReserve(base, 100), 4);
     assert.equal(ticketReserve({ ...base, kind: "buy", scope: "live" }, 100), 400);
     assert.equal(ticketReserve({ ...base, kind: "live", scope: "base" }, 100), 4);
