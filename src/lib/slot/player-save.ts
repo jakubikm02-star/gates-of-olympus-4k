@@ -55,6 +55,8 @@ export interface PlayerSave {
   globalMult: number;
   playerId: string;
   job: JobCard | null;
+  /** Second ticket running in parallel (Vedúcko). Only next to a primary job. */
+  job2: JobCard | null;
   pendingLiveTicket: TierId | null;
   dailyDay: string;
   dailyCards: JobCard[];
@@ -142,6 +144,7 @@ export function emptyPlayerSave(): PlayerSave {
     globalMult: 0,
     playerId: "",
     job: null,
+    job2: null,
     pendingLiveTicket: null,
     dailyDay: "",
     dailyCards: [],
@@ -236,6 +239,7 @@ const KINDS: JobCard["kind"][] = [
   "bar",
   "bonus",
   "bonusBest",
+  "bet",
 ];
 /** Feature tickets: the goal is not one-per-spin, so the window is not stretched to the goal. */
 const LOOSE_KINDS: JobCard["kind"][] = ["collect", "bar", "zasahBest", "bonus", "bonusBest", "zasah"];
@@ -309,6 +313,27 @@ function jobSave(raw: unknown): JobCard | null {
       if (!kindB || r.tries == null) return {};
       const tries = Math.min(20, Math.max(1, Math.floor(num(r.tries, 1))));
       return { tries, triesUsed: Math.min(tries, Math.max(0, Math.floor(num(r.triesUsed, 0)))) };
+    })(),
+    ...(r.diff == null ? {} : { diff: Math.min(5, Math.max(1, Math.round(num(r.diff, 3)))) }),
+    ...(r.veducko === "swap" || r.veducko === "gift" ? { veducko: r.veducko } : {}),
+    ...(() => {
+      if (kind !== "bet") return {};
+      const b = r.bet as Record<string, unknown> | null | undefined;
+      if (!b || typeof b !== "object") return {};
+      const mode = b.mode === "tutovka" || b.mode === "poistka" || b.mode === "urok" ? b.mode : null;
+      if (!mode) return {};
+      const net = num(b.net, 0, -1_000_000_000, 1_000_000_000);
+      return {
+        bet: {
+          mode,
+          goal: num(b.goal, 1, -1_000_000_000, 1_000_000_000),
+          goalX: num(b.goalX, 1, -1000, 1000),
+          net,
+          low: Math.min(net, num(b.low, 0, -1_000_000_000, 0)),
+          prev: num(b.prev, net, -1_000_000_000, 1_000_000_000),
+          p: num(b.p, 0.5, 0, 1),
+        },
+      };
     })(),
   };
 }
@@ -416,6 +441,8 @@ export function sanitizePlayerSave(raw: unknown): PlayerSave {
   s.globalMult = num(r.globalMult, 0, 0, 1_000_000);
   s.playerId = typeof r.playerId === "string" && r.playerId.length >= 8 ? r.playerId.slice(0, 64) : "";
   s.job = jobSave(r.job);
+  s.job2 = s.job ? jobSave(r.job2) : null;
+  if (s.job2 && s.job && s.job2.id === s.job.id) s.job2 = null;
   s.pendingLiveTicket = ticketSave(r.pendingLiveTicket);
   s.dailyDay = typeof r.dailyDay === "string" ? r.dailyDay.slice(0, 16) : "";
   s.dailyCards = dailyCards(r.dailyCards);

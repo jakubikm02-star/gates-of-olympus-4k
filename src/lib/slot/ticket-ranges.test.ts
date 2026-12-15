@@ -25,7 +25,7 @@ const lcg = (seed: number) => {
 };
 
 const FIXED_NEED = new Set(["siet", "pot", "vynos", "retaz"]);
-const DERIVED = new Set(["vyherne", "nevyherne", "hydra", "odpis"]);
+const DERIVED = new Set(["vyherne", "nevyherne", "hydra", "odpis", "mrtve"]);
 
 test("every dealt single ticket draws need and window from its od–do range", () => {
   const rng = lcg(3);

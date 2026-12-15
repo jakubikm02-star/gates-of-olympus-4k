@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import { tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
+import { freshVeducko, sanitizeVeducko, veduckoEffect, veduckoLine, veduckoSpin, veduckoTicket, type VeduckoClock, type VeduckoEffect } from "@/lib/slot/veducko";
 import {
   BETS,
   FS_RETRIGGER,
@@ -182,6 +183,8 @@ import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, 
 import { duelForfeitIf, duelLeave, duelPoll, duelRematch, duelTick, duelVote, voteOutcome, type DuelSnap, type SeatVote } from "@/lib/slot/duel-api";
 import {
   canSpend,
+  dealVeducko,
+  roundStake,
   dealJobs,
   freshDaily,
   jobParknetBroke,
@@ -316,6 +319,36 @@ function scriptedSpinRng(): (() => number) | null {
   const q = new URLSearchParams(window.location.search).get("spinSeed");
   if (!q || !/^\d+$/.test(q)) return null;
   return createRng(Number(q));
+}
+
+const VEDUCKO_KEY = "parkizmus.veducko.v1";
+
+/** Vedúcko's WhatsApp bubble: what he said and what he did with the tickets. */
+export interface VeduckoMsg {
+  key: number;
+  text: string;
+  effect: VeduckoEffect;
+  card: JobCard;
+  /** Ticket that left (swap). */
+  gone: JobCard | null;
+  at: string;
+}
+
+function readVeducko(): VeduckoClock {
+  try {
+    if (typeof window === "undefined") return freshVeducko(Math.random);
+    return sanitizeVeducko(JSON.parse(window.localStorage.getItem(VEDUCKO_KEY) ?? "null"), Math.random);
+  } catch {
+    return freshVeducko(Math.random);
+  }
+}
+
+function writeVeducko(c: VeduckoClock): void {
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(VEDUCKO_KEY, JSON.stringify(c));
+  } catch {
+    /* storage full or blocked: the clock just restarts next load */
+  }
 }
 
 export function useSlotGame() {
@@ -520,6 +553,17 @@ export function useSlotGame() {
   const [ticketFx, setTicketFx] = useState<{ id: number; kind: "pay" | "payout"; job: JobCard } | null>(null);
   const clearTicketFx = useCallback(() => setTicketFx(null), []);
   const jobRef = useRef<JobCard | null>(null);
+  /** Second ticket next to the first one (Vedúcko). Never set without jobRef. */
+  const [job2, setJob2] = useState<JobCard | null>(null);
+  const job2Ref = useRef<JobCard | null>(null);
+  /** Last resolved tickets (newest first), so Tiket spin knows how each tracked ticket ended. */
+  const sealLogRef = useRef<{ id: string; verdict: "ok" | "fail" }[]>([]);
+  const rememberSeal = useCallback((id: string, verdict: "ok" | "fail") => {
+    sealLogRef.current = [{ id, verdict }, ...sealLogRef.current.filter((x) => x.id !== id)].slice(0, 4);
+  }, []);
+  const tiketSpinId2Ref = useRef<string | null>(null);
+  const veduckoRef = useRef<VeduckoClock>(readVeducko());
+  const [veduckoMsg, setVeduckoMsg] = useState<VeduckoMsg | null>(null);
   /** Ticket paused for a duel (persisted): locked bet + ante to restore when the duel is over. */
   const [ticketPause, setTicketPauseState] = useState<TicketPause | null>(null);
   const ticketPauseRef = useRef<TicketPause | null>(null);
@@ -938,6 +982,12 @@ export function useSlotGame() {
     }
     setJob(dead ? null : loaded);
     jobRef.current = dead ? null : loaded;
+    {
+      const l2 = !dead && loaded && s.job2 && !(s.inFs && s.fsLeft > 0) ? { ...s.job2, lockBet: loaded.lockBet } : null;
+      const ok2 = l2 && !l2.seal && jobStatus(l2) === "run" ? l2 : null;
+      job2Ref.current = ok2;
+      setJob2(ok2);
+    }
     // A reload during a duel: the duel itself is gone (its kaucia is settled below), the paused ticket
     // stays paused until the resume effect puts the locked bet + ante back.
     ticketPauseRef.current = s.ticketPause ?? null;
@@ -1091,6 +1141,7 @@ export function useSlotGame() {
       rankPeak: rankRef.current.peak,
       rankShield: rankRef.current.shield,
       job: jobRef.current,
+      job2: job2Ref.current,
       ticketPause: ticketPauseRef.current,
       pendingLiveTicket: pendingLiveTicketRef.current,
       dailyDay: dailyRef.current?.day ?? "",
@@ -1385,6 +1436,7 @@ export function useSlotGame() {
       fsTriggerCash: fsSessionRef.current.triggerCash,
       globalMult: globalMultRef.current,
       job: jobRef.current,
+      job2: job2Ref.current,
       ticketPause: ticketPauseRef.current,
       pendingLiveTicket: pendingLiveTicketRef.current,
       dailyDay: dailyRef.current?.day ?? "",
@@ -1699,6 +1751,7 @@ export function useSlotGame() {
     autoLeftRef.current = 0;
     tiketSpinRef.current = false;
     tiketSpinIdRef.current = null;
+    tiketSpinId2Ref.current = null;
     setTiketSpin(false);
     setAutoOn(false);
     setAutoLeft(0);
@@ -1931,12 +1984,9 @@ export function useSlotGame() {
   const killAuto = useCallback((reason: string | null) => {
     // A failed ticket stops AUTO silently; Tiket spin says why.
     if (tiketSpinRef.current && reason == null) {
-      const seal = ticketSealRef.current;
-      const gone = !jobRef.current || jobRef.current.id !== tiketSpinIdRef.current;
-      if (gone) reason =
-        seal && seal.job.id === tiketSpinIdRef.current && seal.verdict === "ok"
-          ? tiketSpinReason("ticket_won")
-          : tiketSpinReason("ticket_lost");
+      const ids = [tiketSpinIdRef.current, tiketSpinId2Ref.current].filter(Boolean);
+      const hit = sealLogRef.current.find((x) => ids.includes(x.id));
+      reason = hit?.verdict === "ok" ? tiketSpinReason("ticket_won") : tiketSpinReason("ticket_lost");
     }
     autoHoldRef.current = false;
     autoHoldLeftRef.current = 0;
@@ -1944,6 +1994,7 @@ export function useSlotGame() {
     autoLeftRef.current = 0;
     tiketSpinRef.current = false;
     tiketSpinIdRef.current = null;
+    tiketSpinId2Ref.current = null;
     setTiketSpin(false);
     setAutoOn(false);
     setAutoLeft(0);
@@ -2224,26 +2275,14 @@ export function useSlotGame() {
     setDaily(next);
   }, []);
 
-  const settleJob = useCallback((ev: JobEvent) => {
-    const cur = jobRef.current;
-    if (!cur) return;
-    // Paused ticket: nothing from a duel (its lobby, its rounds, a round that started in it) counts,
-    // so no progress, no spin off the clock, no payout and no fail.
-    const gate = {
-      duel: Boolean(duelRef.current),
-      lobby: Boolean(duelLinkRef.current),
-      roundInDuel: roundEscrowRef.current,
-      paused: Boolean(ticketPauseRef.current),
-    };
-    if (!ticketCounts(gate)) return;
-    const next = tickUnlessPaused(cur, ev, gate);
-    const st = jobStatus(next);
+  /** One resolved ticket (either slot): payout or loss, RP, seal, stats. The caller clears the slot. */
+  const finishJob = useCallback((next: JobCard, st: "ok" | "fail") => {
+    const gift = next.veducko === "gift";
+    rememberSeal(next.id, st);
     if (st === "ok") {
-      jobRef.current = null;
-      setJob(null);
       setBalance((b) => +(b + next.payout).toFixed(2));
       noteHeat(next.payout, next.stake || BETS[betIndexRef.current] || 0);
-      const profit = ticketProfit(next.payout, next.stake);
+      const profit = ticketProfit(next.payout, gift ? 0 : next.stake);
       noteTicket(profit.won, profit.lost);
       const tr = ticketRp(next, tierRankRef.current);
       grantDrop("ticket");
@@ -2274,13 +2313,11 @@ export function useSlotGame() {
         },
       });
       sfx.playTicketOk();
-    } else if (st === "fail") {
-      jobRef.current = null;
-      setJob(null);
-      noteTicket(0, next.stake);
+    } else {
+      noteTicket(0, gift ? 0 : next.stake);
       const tr = ticketRp(next, tierRankRef.current);
-      if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
-      setSpinTape((t) => [{ label: "TIKET", amount: `−${formatMoney(next.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
+      if (tr.fail && !gift) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
+      setSpinTape((t) => [{ label: "TIKET", amount: gift ? "VEDÚCKO · 0 €" : `−${formatMoney(next.stake)} · −${Math.abs(tr.fail)} RP` }, ...t].slice(0, 8));
       setTicketSeal({ job: next, verdict: "fail" });
       killAuto(null);
       setLcdFlash({ job: next, verdict: "fail" });
@@ -2303,16 +2340,50 @@ export function useSlotGame() {
         reason: "clock",
       });
       sfx.playThunder();
-    } else {
-      jobRef.current = next;
-      setJob(next);
     }
   }, [pushRank, rollRpDayNow, stampDailyJob, noteTicket, noteHeat, noteStat, killAuto, grantDrop]);
 
+  const settleJob = useCallback((ev: JobEvent) => {
+    const cur = jobRef.current;
+    const cur2 = job2Ref.current;
+    if (!cur && !cur2) return;
+    // Paused ticket: nothing from a duel (its lobby, its rounds, a round that started in it) counts,
+    // so no progress, no spin off the clock, no payout and no fail.
+    const gate = {
+      duel: Boolean(duelRef.current),
+      lobby: Boolean(duelLinkRef.current),
+      roundInDuel: roundEscrowRef.current,
+      paused: Boolean(ticketPauseRef.current),
+    };
+    if (!ticketCounts(gate)) return;
+    // Both tickets (Vedúcko can run two) see the same event.
+    const nextA = cur ? tickUnlessPaused(cur, ev, gate) : null;
+    const nextB = cur2 ? tickUnlessPaused(cur2, ev, gate) : null;
+    const stA = nextA ? jobStatus(nextA) : null;
+    const stB = nextB ? jobStatus(nextB) : null;
+    let keepA = stA === "run" ? nextA : null;
+    let keepB = stB === "run" ? nextB : null;
+    // The second ticket moves up when the first one is done.
+    if (!keepA && keepB) {
+      keepA = keepB;
+      keepB = null;
+    }
+    jobRef.current = keepA;
+    setJob(keepA);
+    job2Ref.current = keepB;
+    setJob2(keepB);
+    if (nextB && stB && stB !== "run") finishJob(nextB, stB);
+    if (nextA && stA && stA !== "run") finishJob(nextA, stA);
+  }, [finishJob]);
+
   const failParknetJob = useCallback((cur: JobCard, line = "NEÚSPEŠNÝ TIKET · MÁLO KREDITU NA 4KA TV") => {
     const burned = { ...cur, seal: false, spun: cur.limit };
-    jobRef.current = null;
-    setJob(null);
+    const up = job2Ref.current && job2Ref.current.id !== cur.id ? job2Ref.current : null;
+    jobRef.current = up;
+    setJob(up);
+    job2Ref.current = null;
+    setJob2(null);
+    rememberSeal(burned.id, "fail");
     noteTicket(0, burned.stake);
     const tr = ticketRp(burned, tierRankRef.current);
     if (tr.fail) pushRank(tr.fail, rpParts(tr.fail, "fromTicket"), "ticket");
@@ -2341,6 +2412,88 @@ export function useSlotGame() {
     });
     sfx.playThunder();
   }, [pushRank, stampDailyJob, noteTicket, noteStat, killAuto]);
+
+  /**
+   * VEDÚCKO: called at the start of every paid base spin, before its result exists. The clock only counts
+   * taken tickets and paid spins (veducko.ts), so wins, payouts and ticket progress never trigger it.
+   */
+  const maybeVeducko = useCallback(() => {
+    const cur = jobRef.current;
+    const ready =
+      Boolean(cur) &&
+      !cur!.seal &&
+      !(job2Ref.current?.seal) &&
+      !duelRef.current &&
+      !duelLinkRef.current &&
+      !ticketPauseRef.current &&
+      !inFsRef.current;
+    const step = veduckoSpin(veduckoRef.current, Math.random, ready);
+    veduckoRef.current = step.clock;
+    writeVeducko(step.clock);
+    if (!step.fire || !cur) return;
+    const rng = createRng(Math.floor(Math.random() * 2 ** 31));
+    const second = job2Ref.current;
+    const effect = veduckoEffect(Math.random, Boolean(second));
+    const credit = balanceRef.current;
+    let card: JobCard;
+    let gone: JobCard | null = null;
+    if (effect === "swap") {
+      const target = second && Math.random() < 0.5 ? second : cur;
+      const other = target === cur ? second : cur;
+      const fresh = dealVeducko(rng, credit, target.lockBet, target.floor, [target.template, other?.template ?? ""]);
+      const gift = target.veducko === "gift";
+      // Same stake already paid; the new ticket keeps its own payout ratio.
+      const ratio = fresh.stake > 0 ? fresh.payout / fresh.stake : 1.7;
+      const payout = gift
+        ? Math.max(roundStake(target.stake * 0.4), roundStake(target.stake * (ratio - 1)))
+        : Math.max(roundStake(target.stake * 1.4), roundStake(target.stake * ratio));
+      card = {
+        ...fresh,
+        id: `ved-${fresh.id}`.slice(0, 64),
+        stake: target.stake,
+        payout,
+        lockBet: target.lockBet,
+        veducko: gift ? "gift" : "swap",
+      };
+      gone = target;
+      if (target === cur) {
+        jobRef.current = card;
+        setJob(card);
+      } else {
+        job2Ref.current = card;
+        setJob2(card);
+      }
+    } else {
+      const fresh = dealVeducko(rng, credit, cur.lockBet, cur.floor, [cur.template]);
+      card = {
+        ...fresh,
+        id: `ved-${fresh.id}`.slice(0, 64),
+        lockBet: cur.lockBet,
+        payout: Math.max(roundStake(fresh.stake * 0.4), roundStake(fresh.payout - fresh.stake)),
+        veducko: "gift",
+      };
+      job2Ref.current = card;
+      setJob2(card);
+    }
+    // A running Tiket spin follows the new pair instead of stopping on the change.
+    if (tiketSpinRef.current) {
+      tiketSpinIdRef.current = jobRef.current?.id ?? null;
+      tiketSpinId2Ref.current = job2Ref.current?.id ?? null;
+    }
+    const now = new Date();
+    setVeduckoMsg({
+      key: Date.now(),
+      text: veduckoLine(effect, Math.random),
+      effect,
+      card,
+      gone,
+      at: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+    });
+    sfx.playClick();
+    persistNow();
+  }, []);
+
+  const dismissVeducko = useCallback(() => setVeduckoMsg(null), []);
 
   /** ZÁSAH that can no longer be paid ends quietly: no outcome, no RP, no klienti. */
   const voidChase = useCallback(() => {
@@ -3057,6 +3210,7 @@ export function useSlotGame() {
         return "skip";
       }
       skipDuelTick.current = false;
+      if (!isFree && !opts?.buy && !chasing && !duelRef.current && !roundEscrowRef.current) maybeVeducko();
       if (chasing) sfx.startChaseBed();
       if (chasing && chaseRef.current && (!chaseRef.current.fsSym || (chaseRef.current.spin === 0 && !chaseRef.current.target))) {
         // FS takes its symbol once per chase. A save from before this rule draws one on the next spin.
@@ -3993,6 +4147,7 @@ export function useSlotGame() {
           shown: shownCount,
           shownBy,
           cash: cashTax,
+          cost,
           chasing: Boolean(chasing),
           chaseStart: chaseStartSpin,
           chaseHits: chasing ? chaseHitsNow : undefined,
@@ -4149,7 +4304,7 @@ export function useSlotGame() {
       if (pendingPick) return "pick";
       return "ok";
     },
-    [dur, waitForBanner, pushRank, noteResult, feedPool, runTicket, settleJob, armChase, endChase, noteHeat, persistNow, showFsReveal, pauseAutoForCeremony],
+    [maybeVeducko, dur, waitForBanner, pushRank, noteResult, feedPool, runTicket, settleJob, armChase, endChase, noteHeat, persistNow, showFsReveal, pauseAutoForCeremony],
   );
 
   /** Credit a finished duel once per duel and seat, show the result and record it. */
@@ -5040,6 +5195,10 @@ export function useSlotGame() {
     setBalance((b) => +(b - taken.stake).toFixed(2));
     jobRef.current = taken;
     setJob(taken);
+    job2Ref.current = null;
+    setJob2(null);
+    veduckoRef.current = veduckoTicket(veduckoRef.current);
+    writeVeducko(veduckoRef.current);
     setTicketSeal(null);
     setSpendOpen(Boolean(taken.mystery));
     setTicketFx({ id: Date.now(), kind: "pay", job: taken });
@@ -5079,6 +5238,7 @@ export function useSlotGame() {
     }
     tiketSpinRef.current = false;
     tiketSpinIdRef.current = null;
+    tiketSpinId2Ref.current = null;
     setTiketSpin(false);
     autoFloorRef.current = balanceRef.current * 0.5;
     autoHoldRef.current = false;
@@ -5100,7 +5260,10 @@ export function useSlotGame() {
     return tiketSpinDecide({
       trackedId: tiketSpinIdRef.current,
       activeId: cur ? cur.id : null,
-      sealed: seal ? { id: seal.job.id, verdict: seal.verdict } : null,
+      trackedB: tiketSpinId2Ref.current,
+      activeB: job2Ref.current ? job2Ref.current.id : null,
+      sealedB: sealLogRef.current.find((x) => x.id === tiketSpinId2Ref.current) ?? null,
+      sealed: sealLogRef.current.find((x) => x.id === tiketSpinIdRef.current) ?? (seal ? { id: seal.job.id, verdict: seal.verdict } : null),
       balance: balanceRef.current,
       stake,
       freeSpin: inFsRef.current || fsSessionRef.current.left > 0,
@@ -5131,6 +5294,7 @@ export function useSlotGame() {
       return;
     }
     tiketSpinIdRef.current = cur.id;
+    tiketSpinId2Ref.current = job2Ref.current ? job2Ref.current.id : null;
     const d = tiketSpinCheck();
     if (!d.go) {
       tiketSpinIdRef.current = null;
@@ -5872,6 +6036,9 @@ export function useSlotGame() {
     setSpendOpen,
     openSpend,
     takeJob,
+    job2,
+    veduckoMsg,
+    dismissVeducko,
     job,
     ticketSeal,
     ticketFx,

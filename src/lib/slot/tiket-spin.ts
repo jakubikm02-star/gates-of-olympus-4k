@@ -23,6 +23,11 @@ export interface TiketSpinInput {
   freeSpin: boolean;
   /** Smallest bet in the game. EXEKÚCIA opens only below this. */
   minBet: number;
+  /** Second ticket (Vedúcko) tracked by this Tiket spin, and the second ticket active now. */
+  trackedB?: string | null;
+  activeB?: string | null;
+  /** Last sealed second ticket, if any. */
+  sealedB?: { id: string; verdict: "ok" | "fail" } | null;
 }
 
 const EPS = 1e-9;
@@ -43,8 +48,34 @@ export function tiketSpinDry(balance: number, stake: number): boolean {
   return left + EPS < s;
 }
 
+/** Did a tracked ticket leave its slot? Null = still running. */
+function leftSlot(
+  tracked: string,
+  active: string | null,
+  others: (string | null | undefined)[],
+  seals: ({ id: string; verdict: "ok" | "fail" } | null | undefined)[],
+): TiketSpinStop | null {
+  if (active === tracked) return null;
+  // Promoted from the second slot to the first: still the same ticket running.
+  if (others.includes(tracked)) return null;
+  const seal = seals.find((x) => x && x.id === tracked);
+  if (seal) return seal.verdict === "ok" ? "ticket_won" : "ticket_lost";
+  if (active) return "ticket_changed";
+  return "ticket_lost";
+}
+
+/** With two tickets running it stops as soon as either one resolves (or changes). */
 export function tiketSpinDecide(i: TiketSpinInput): TiketSpinDecision {
   if (!i.trackedId) return { go: false, stop: "no_ticket" };
+  if (i.trackedB) {
+    const seals = [i.sealed, i.sealedB];
+    const a = leftSlot(i.trackedId, i.activeId, [i.activeB], seals);
+    if (a) return { go: false, stop: a };
+    const b = leftSlot(i.trackedB, i.activeB ?? null, [i.activeId], seals);
+    if (b) return { go: false, stop: b };
+    if (!i.freeSpin && tiketSpinDry(i.balance, i.stake)) return { go: false, stop: "low_balance" };
+    return { go: true };
+  }
   if (i.activeId !== i.trackedId) {
     if (i.activeId) return { go: false, stop: "ticket_changed" };
     if (i.sealed && i.sealed.id === i.trackedId) {

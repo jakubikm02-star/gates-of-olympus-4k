@@ -1,6 +1,7 @@
 import { PAY_SYMBOLS, defaultPayName, payName, resolveSymbolText, type PayId } from "./symbols.ts";
 import { formatMoney } from "./format.ts";
 import type { TierId } from "./jackpot";
+import { betVerdict, FLOOR_RATE, BET_SPIN_DIST, planBet, urokRate, type BetMode } from "./bet-ticket.ts";
 
 /** Reference credit for sizing a ticket; tickets open at any credit (below it the stake follows the real credit). */
 export const JOB_BANK = 100;
@@ -41,7 +42,9 @@ export interface JobCard {
     | "zasahBest"
     | "bar"
     | "bonus"
-    | "bonusBest";
+    | "bonusBest"
+    // BURZA (ULT-33): TUTOVKA / POISTKA / ÚROKOVÁ SADZBA bet on the net result over the window.
+    | "bet";
   scope?: "base" | "live" | "any";
   /** Bet locked for the life of the job. */
   lockBet: number;
@@ -63,6 +66,25 @@ export interface JobCard {
    */
   tries?: number;
   triesUsed?: number;
+  /** Difficulty 1–5 (hazard triangles). Older saves: derived from the floor. */
+  diff?: number;
+  /** BURZA ticket state (kind "bet"). goal and net in €, at lockBet. */
+  bet?: BetState;
+  /** Dealt by Vedúcko. gift: added next to the running ticket for free (nothing paid, nothing lost on fail). */
+  veducko?: "swap" | "gift";
+}
+
+export interface BetState {
+  mode: BetMode;
+  /** TUTOVKA: + target. POISTKA: loss limit (positive). ÚROK: final net (signed). In €. */
+  goal: number;
+  goalX: number;
+  /** Net € so far (wins − paid spins), lowest point and the value before the last spin. */
+  net: number;
+  low: number;
+  prev: number;
+  /** Clear chance the ticket was priced on. */
+  p: number;
 }
 
 /** Share of bank → stake band. Spins-at-bet is the other axis. */
@@ -97,6 +119,10 @@ const TEMPLATES: {
   { id: "plechovky", titles: ["PLECHOVKY", "RAMPA HUČÍ", "PLECH NA PLECH"], kind: "tumbles", scope: "live", need: [3, 9], until: [25, 30], line: "plechoviek dokopy v 4KA TV" },
   { id: "pot", titles: ["POT", "SIVÝ LÍSTOK", "ULICA PADÁ"], kind: "ticket", scope: "base", need: [1, 1], until: [30, 50], line: "sivý lístok 1-FTTB" },
   { id: "sucho", titles: ["SUCHO", "TICHÁ ZÓNA", "RAMPA STOJÍ"], kind: "deads", scope: "base", need: [1, 3], until: [10, 15], line: "mŕtvych spinov po sebe, výhra končí" },
+  { id: "mrtve", titles: ["MŔTVE SPINY", "ZBER SUCHA", "PRÁZDNY CHOD"], kind: "deads", scope: "base", need: [8, 40], until: [15, 60], line: "mŕtvych spinov dokopy" },
+  { id: "tutovka", titles: ["TUTOVKA"], kind: "bet", scope: "any", need: [1, 1], until: [40, 120], line: "buď v pluse" },
+  { id: "poistka", titles: ["POISTKA"], kind: "bet", scope: "any", need: [1, 1], until: [15, 60], line: "neklesni pod limit" },
+  { id: "urok", titles: ["ÚROKOVÁ SADZBA"], kind: "bet", scope: "any", need: [1, 1], until: [15, 60], line: "sadzba na konci" },
   { id: "vynos", titles: ["VÝNOS", "PDF 8+", "PAPIER PLATÍ"], kind: "pdf", scope: "base", need: [1, 1], until: [50, 180], line: "PDF aspoň 8 na jednom spine" },
   { id: "duo", titles: ["DUO", "DVA CLUSTER", "DVOJIČKA"], kind: "wins", scope: "base", need: [4, 7], until: [55, 90], line: "spinov s 2 cluster dokopy" },
   {
@@ -380,6 +406,7 @@ export function jobShownGoal(job: JobCard): string {
 }
 
 export function jobMeter(job: JobCard): string {
+  if (job.bet) return `${signedMoney(job.bet.net)} €`;
   if (job.kind === "hydra" && job.payId && job.payIdB) {
     return `${payName(job.payId)} ${job.have}/${job.need} · ${payName(job.payIdB)} ${job.haveB ?? 0}/${job.needB ?? 0}`;
   }
@@ -578,6 +605,12 @@ export const JOB_RANGES: Record<string, Record<JobFloor, { need: Span; window: S
   plechovky: { lacna: { need: [3, 6], window: [25, 40] }, stred: { need: [4, 8], window: [25, 30] }, draha: { need: [7, 10], window: [25, 30] } },
   pot: { lacna: { need: [1, 1], window: [35, 55] }, stred: { need: [1, 1], window: [30, 50] }, draha: { need: [1, 1], window: [25, 45] } },
   sucho: { lacna: { need: [1, 2], window: [10, 20] }, stred: { need: [1, 3], window: [10, 20] }, draha: { need: [2, 3], window: [10, 20] } },
+  // ULT-33 MŔTVE SPINY: need comes from the binomial of the base dead rate (bet-ticket BET_SPIN_DIST.dead) over the drawn window.
+  mrtve: { lacna: { need: [0, 0], window: [15, 35] }, stred: { need: [0, 0], window: [25, 45] }, draha: { need: [0, 0], window: [40, 60] } },
+  // BURZA: windows are drawn inside bet-ticket.ts (TUTOVKA_N / POISTKA_N / UROK_N); listed here for the catalog.
+  tutovka: { lacna: { need: [1, 1], window: [40, 80] }, stred: { need: [1, 1], window: [50, 90] }, draha: { need: [1, 1], window: [60, 120] } },
+  poistka: { lacna: { need: [1, 1], window: [15, 30] }, stred: { need: [1, 1], window: [20, 40] }, draha: { need: [1, 1], window: [30, 60] } },
+  urok: { lacna: { need: [1, 1], window: [15, 30] }, stred: { need: [1, 1], window: [20, 40] }, draha: { need: [1, 1], window: [30, 60] } },
   vynos: { lacna: { need: [1, 1], window: [120, 200] }, stred: { need: [1, 1], window: [85, 145] }, draha: { need: [1, 1], window: [50, 105] } },
   duo: { lacna: { need: [3, 6], window: [65, 110] }, stred: { need: [4, 7], window: [60, 90] }, draha: { need: [5, 8], window: [45, 75] } },
   vyherne: { lacna: { need: [1, 3], window: [20, 150] }, stred: { need: [1, 4], window: [20, 150] }, draha: { need: [1, 5], window: [20, 150] } },
@@ -709,6 +742,8 @@ function makeJob(
   let needB: number | undefined;
   let haveB: number | undefined;
   let needNow = need;
+  let betPlan: ReturnType<typeof planBet> | null = null;
+  let payScale = 1;
   if (t.kind === "symbol" && payId) {
     // Asked wins drawn around the floor default, window re-fitted to it and stretched by a drawn factor.
     const kn = JOB_KNOBS.vyherne;
@@ -742,6 +777,18 @@ function makeJob(
     needB = split.needB;
     haveB = 0;
     hards.push(hard.hard);
+  } else if (t.kind === "bet") {
+    const plan = planBet(t.id as BetMode, floor, rng);
+    limit = plan.n;
+    needNow = 1;
+    betPlan = plan;
+    payScale = plan.payScale;
+    hards.push(plan.hard);
+  } else if (t.id === "mrtve") {
+    const plan = deadPlan(floor, winD.v);
+    needNow = plan.need;
+    limit = plan.limit;
+    hards.push(winD.hard);
   } else if (t.kind === "cash") {
     const rate = drawReal(rng, JOB_KNOBS.odpis.rate[floor]);
     limit = winD.v;
@@ -751,8 +798,8 @@ function makeJob(
     if (range.need[0] !== range.need[1]) hards.push(needD.hard);
     if (range.window[0] !== range.window[1] && t.kind !== "deads") hards.push(winD.hard);
   }
-  const payout = Math.max(roundStake(stake * payMul * payTilt(hards, floor)), roundStake(stake * 1.4 * extraPay));
-  const plainPay = Math.max(stake * payMul, stake * 1.4 * extraPay);
+  const payout = Math.max(roundStake(stake * payMul * payTilt(hards, floor) * payScale), roundStake(stake * 1.4 * extraPay));
+  const plainPay = Math.max(stake * payMul * payScale, stake * 1.4 * extraPay);
   const line =
     t.kind === "hydra" && payId && payIdB && needB
       ? `${defaultPayName(payId)} ${needNow}× + ${defaultPayName(payIdB)} ${needB}× výhier dokopy`
@@ -762,7 +809,20 @@ function makeJob(
           ? `výhier ${defaultPayName(payId)} dokopy`
           : t.line;
   const tag = t.feat ? ` · ${FEATURE_TAG[t.feat]}` : t.scope === "live" ? " · 4KA TV" : t.scope === "any" ? " · BASE+4KA TV" : "";
-  const goal = t.feat
+  const betState: BetState | undefined = betPlan
+    ? {
+        mode: betPlan.mode,
+        goalX: betPlan.goalX,
+        goal: +(betPlan.goalX * b).toFixed(2),
+        net: 0,
+        low: 0,
+        prev: 0,
+        p: betPlan.p,
+      }
+    : undefined;
+  const goal = betState
+    ? betGoal(betState, limit)
+    : t.feat
     ? featureGoal(t.id, needNow)
     : t.kind === "cash"
       ? `Nazbieraj ${formatMoney(needNow)} € vo výhrach do ${limit} ${spinWord(limit)}`
@@ -774,7 +834,7 @@ function makeJob(
     floor,
     template: t.id,
     title,
-    detail: t.kind === "cash" ? goal : `${goal} · ${limit} ${spinWord(limit)}${tag}`,
+    detail: t.kind === "cash" || betState ? goal : `${goal} · ${limit} ${spinWord(limit)}${tag}`,
     goal,
     stake,
     payout,
@@ -790,6 +850,8 @@ function makeJob(
     payIdB,
     needB,
     haveB,
+    ...(betState ? { bet: betState } : {}),
+    diff: difficultyOf(floor, hards, mystery),
   };
   legMeta.set(card, { hards, plainPay });
   return card;
@@ -800,7 +862,7 @@ const FEATURE_TAG: Record<FeatureId, string> = { zasah: "ZÁSAH", kontrola: "KON
 /** Drawn difficulty and untilted payout of a dealt goal, so OTRS can tilt the whole ticket once. */
 const legMeta = new WeakMap<JobCard, { hards: number[]; plainPay: number }>();
 
-const OTRS_SKIP = new Set(["sucho", "hydra", "retaz"]);
+const OTRS_SKIP = new Set(["sucho", "hydra", "retaz", "mrtve", "tutovka", "poistka", "urok"]);
 
 function otrsLine(job: JobCard): string {
   if (job.kind === "cash") return `nazbierať ${formatMoney(job.need)} € vo výhrach`;
@@ -890,6 +952,7 @@ function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
     needB: second.need,
     haveB: 0,
     ...(budget ? { tries: budget.tries, triesUsed: 0 } : {}),
+    diff: Math.min(5, difficultyOf(floor, hards, true) + 1),
   };
 }
 
@@ -1045,6 +1108,8 @@ export interface JobEvent {
   bonus?: BonusResult;
   /** PARKVOLT SPEKTRUM: orange PRÍPLATOK adds one step on a unit-count ticket. */
   spectrumStep?: boolean;
+  /** What this paid spin cost (bet, ante or ZÁSAH price). BURZA counts it; missing = the ticket's locked bet. */
+  cost?: number;
 }
 
 /** One finished bar bonus, as feature tickets read it. */
@@ -1292,6 +1357,7 @@ function comboHops(job: JobCard): boolean {
 }
 
 export function tickJob(job: JobCard, ev: JobEvent): JobCard {
+  if (job.kind === "bet") return tickBet(job, ev);
   if (isFeatureKind(job.kind) && !job.kindB) return tickFeature(job, ev);
   // A bar bonus result is only for feature tickets: the classic ones never saw KONTROLA (no spin, no win).
   if (ev.bonus) return job;
@@ -1352,6 +1418,7 @@ export function tickJob(job: JobCard, ev: JobEvent): JobCard {
 /** Max progress one future spin can still add. Null = no ceiling, fail only when the clock hits zero. */
 export function jobCap(job: JobCard): number | null {
   const id = job.template;
+  if (job.kind === "bet") return null;
   if (id === "retaz" || id === "balik" || id === "siet" || id === "pot" || id === "signal" || id === "noc" || id === "odpis") return null;
   if (isFeatureKind(job.kind)) return null;
   if (id === "plechovky") return 6;
@@ -1417,6 +1484,7 @@ export function jobParknetBroke(job: JobCard, credit: number, spinCost: number, 
 /** 0..1 for the compact ticket bar. Two-goal tickets average both legs. */
 export function jobProgress(job: JobCard): number {
   const part = (have: number, need: number) => (need > 0 ? Math.min(1, Math.max(0, have / need)) : 0);
+  if (job.bet) return job.bet.mode === "tutovka" ? part(job.bet.net, job.bet.goal) : part(job.spun, job.limit);
   const a = part(job.have, job.need);
   if (job.kind === "hydra" || job.kindB) return (a + part(job.haveB ?? 0, job.needB ?? 1)) / 2;
   return a;
@@ -1476,6 +1544,11 @@ export function jobLcd(job: JobCard, verdict: "run" | "ok" | "fail"): { header: 
       value: verdict === "fail" ? `−${lcdInt(job.stake)}` : `${lcdInt(job.stake)} → ${lcdInt(job.payout)}`,
     },
   ];
+  if (job.bet) {
+    rows[2] = { pin: 3, label: "BILANCIA", value: `${signedMoney(job.bet.net)} €` };
+    rows[3] = { pin: 4, label: job.bet.mode === "poistka" ? "LIMIT" : "CIEĽ", value: betTarget(job.bet, job.limit) };
+    rows[4] = { pin: 5, label: "MAX", value: "----" };
+  }
   if (verdict === "fail") {
     for (const row of rows) {
       if (row.pin === 6 || row.pin === 7) continue;
@@ -1488,4 +1561,129 @@ export function jobLcd(job: JobCard, verdict: "run" | "ok" | "fail"): { header: 
 /** Any credit can open tickets; takeJob still needs the stake plus one spin at the locked bet. */
 export function canSpend(credit: number, _bet = 0): boolean {
   return credit > 0;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// ULT-33: MŔTVE SPINY, BURZA (TUTOVKA / POISTKA / ÚROKOVÁ SADZBA), difficulty, Vedúcko deals.
+// ---------------------------------------------------------------------------------------------
+
+/** MŔTVE SPINY: the most dead spins (base game, no win) the window still gives with the floor's clear rate. */
+export function deadPlan(floor: JobFloor, window: number, deadRate: number = BET_SPIN_DIST.dead): { need: number; limit: number } {
+  const target = FLOOR_RATE[floor];
+  const limit = Math.max(5, Math.round(window));
+  let need = 1;
+  for (let k = limit; k >= 1; k--) {
+    if (binomAtLeast(limit, deadRate, k) >= target) {
+      need = k;
+      break;
+    }
+  }
+  return { need, limit };
+}
+
+/** Clear chance of a MŔTVE SPINY card (binomial of the base dead rate). */
+export function deadOdds(need: number, limit: number, deadRate: number = BET_SPIN_DIST.dead): number {
+  return binomAtLeast(limit, deadRate, need);
+}
+
+const DIFF_BASE: Record<JobFloor, number> = { lacna: 1.2, stred: 2.6, draha: 3.9 };
+
+/** Difficulty 1–5 from the floor and where the drawn numbers sit in their ranges (0 easy … 1 hard). */
+export function difficultyOf(floor: JobFloor, hards: number[], mystery = false): number {
+  const d = hards.length ? hards.reduce((a, b) => a + b, 0) / hards.length : 0.5;
+  const v = DIFF_BASE[floor] + (d - 0.5) * 1.6 + (mystery ? 0.4 : 0);
+  return Math.max(1, Math.min(5, Math.round(v)));
+}
+
+export function jobDifficulty(job: Pick<JobCard, "diff" | "floor">): number {
+  if (job.diff != null && Number.isFinite(job.diff)) return Math.max(1, Math.min(5, Math.round(job.diff)));
+  return job.floor === "lacna" ? 2 : job.floor === "stred" ? 3 : 4;
+}
+
+export function signedMoney(n: number): string {
+  const v = Math.round(n * 100) / 100;
+  if (v > 0) return `+${formatMoney(v)}`;
+  if (v < 0) return `−${formatMoney(-v)}`;
+  return formatMoney(0);
+}
+
+/** Short target of a BURZA card (meter end label). */
+export function betTarget(b: BetState, limit: number): string {
+  if (b.mode === "tutovka") return `+${formatMoney(b.goal)} €`;
+  if (b.mode === "poistka") return `−${formatMoney(b.goal)} €`;
+  return `${urokRate(b.goalX, limit)} %`;
+}
+
+/** One-line goal of a BURZA card. */
+export function betGoal(b: BetState, limit: number): string {
+  if (b.mode === "tutovka") return `Buď +${formatMoney(b.goal)} € v pluse do ${limit} ${spinWord(limit)}`;
+  if (b.mode === "poistka") return `${limit} ${spinWord(limit)} bez straty nad ${formatMoney(b.goal)} €`;
+  return `Po ${limit} ${spinWord(limit)} vráť aspoň ${urokRate(b.goalX, limit)} % vsadeného`;
+}
+
+/**
+ * BURZA tick. Net = wins − what the paid spins cost, at the ticket's bet:
+ * paid base spin −cost + its win; natural 4KA TV spins + their win (no clock). Bar bonuses stay outside.
+ * A bought 4KA TV is outside the bet (neither the price nor its win counts).
+ * A window that ends on a 4KA TV trigger waits (seal) for that 4KA TV to close before the verdict.
+ */
+function tickBet(job: JobCard, ev: JobEvent): JobCard {
+  const b = job.bet;
+  if (!b) return job;
+  if (ev.bought || ev.buyOver) {
+    if (job.seal && ev.featureOver) return settleBet({ ...job, seal: false }, b);
+    return job;
+  }
+  let net = b.net;
+  let spun = job.spun;
+  const lock = job.lockBet || 0;
+  // Like every classic ticket, a bar bonus result (KONTROLA / Ž-BOX / KOLESO) is not part of the bet.
+  if (ev.bonus) return job;
+  if (ev.liveSpin) net += Math.max(0, ev.cash ?? 0);
+  else if (ev.spun !== false) {
+    net += Math.max(0, ev.cash ?? 0) - Math.max(0, ev.cost ?? lock);
+    spun += 1;
+  }
+  net = Math.round(net * 100) / 100;
+  const nb: BetState = { ...b, prev: b.net, net, low: Math.min(b.low, net) };
+  let next: JobCard = { ...job, bet: nb, spun: Math.min(spun, job.limit) };
+  if (job.seal) {
+    if (!ev.featureOver) {
+      // TUTOVKA can still be reached inside the 4KA TV.
+      return nb.mode === "tutovka" && betVerdict("tutovka", net, nb.goal, 0, 1) === "ok" ? { ...next, seal: false, have: next.need } : next;
+    }
+    return settleBet({ ...next, seal: false }, nb);
+  }
+  if (ev.live && !ev.featureOver && spun >= job.limit) {
+    const early = betVerdict(nb.mode, net, nb.goal, spun, job.limit, nb.low);
+    if (!(nb.mode === "tutovka" && early === "ok") && !(nb.mode === "poistka" && early === "fail")) return { ...next, seal: true };
+  }
+  return settleBet(next, nb);
+}
+
+function settleBet(job: JobCard, b: BetState): JobCard {
+  const v = betVerdict(b.mode, b.net, b.goal, job.spun, job.limit, b.low);
+  if (v === "ok") return { ...job, have: job.need, seal: false };
+  if (v === "fail") return { ...job, spun: job.limit, seal: false };
+  return job;
+}
+
+/** Base-game single templates Vedúcko can hand out (no feature, 4KA TV-only or buy goals). */
+export const VEDUCKO_TEMPLATES: readonly string[] = TEMPLATES.filter(
+  (t) => t.scope !== "live" && t.kind !== "buy" && t.kind !== "live" && t.id !== "sucho",
+).map((t) => t.id);
+
+/** One fresh single card for Vedúcko (never the template in `avoid`). */
+export function dealVeducko(rng: () => number, credit: number, bet: number, floor: JobFloor, avoid: string[] = []): JobCard {
+  const pool = TEMPLATES.filter((t) => VEDUCKO_TEMPLATES.includes(t.id) && !avoid.includes(t.id));
+  const t = pickOne(pool.length ? pool : TEMPLATES.filter((x) => VEDUCKO_TEMPLATES.includes(x.id)), rng);
+  return makeJob(t, floor, credit, bet, rng);
+}
+
+/** Test hook: one classic single card of a template. */
+export function dealTemplate(id: string, floor: JobFloor, rng: () => number, credit: number, bet: number): JobCard {
+  const t = TEMPLATES.find((x) => x.id === id);
+  if (!t) throw new Error(`no template ${id}`);
+  return makeJob(t, floor, credit, bet, rng);
 }
