@@ -1,0 +1,371 @@
+/* ULT-33 ticket face: hazard triangles, symbol icons instead of names, BURZA center-zero meter. */
+
+.tf-hazard {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+.tf-hazard svg path:first-child {
+  fill: rgb(255 255 255 / 0.06);
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.tf-hazard svg.on path:first-child {
+  stroke: #1a1003;
+  stroke-width: 1.2;
+  fill: #f0c419;
+}
+.tf-hazard svg.on .ex {
+  fill: #1a1003;
+}
+.tf-hazard.is-l1 svg.on path:first-child,
+.tf-hazard.is-l2 svg.on path:first-child {
+  fill: #f6d24a;
+}
+.tf-hazard.is-l3 svg.on path:first-child {
+  fill: #f6a623;
+}
+.tf-hazard.is-l4 svg.on path:first-child {
+  fill: #f27a2a;
+}
+.tf-hazard.is-l5 svg.on path:first-child {
+  fill: #ef4b3a;
+}
+.tf-hazard.is-l5 svg.on {
+  filter: drop-shadow(0 0 3px rgb(239 75 58 / 0.6));
+}
+.tf-hazard.is-l4 svg.on {
+  filter: drop-shadow(0 0 2px rgb(242 122 42 / 0.45));
+}
+
+.tf-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.tf-goal.is-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.tf-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.tf-ico {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  flex: 0 0 auto;
+}
+.tf-ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+.tf-ico.is-miss img {
+  filter: grayscale(0.85) brightness(0.8) drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+.tf-ico.is-miss::after {
+  content: "";
+  position: absolute;
+  inset: 8% 8%;
+  border-radius: 50%;
+  border: 2px solid #ff5d4d;
+  background: linear-gradient(135deg, transparent 45%, #ff5d4d 45%, #ff5d4d 57%, transparent 57%);
+  box-shadow: 0 0 6px rgb(255 93 77 / 0.55);
+}
+.tf-ico.is-glyph svg {
+  fill: none;
+  stroke: #f6e7a8;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tf-ico.is-win svg {
+  fill: #f0c419;
+  stroke: #fff3b8;
+  stroke-width: 1;
+}
+.tf-ico.is-dead svg rect {
+  fill: rgb(255 255 255 / 0.05);
+  stroke: #9fb3c2;
+}
+.tf-ico.is-dead svg path {
+  stroke: #ff7a6a;
+  stroke-width: 2.6;
+}
+.tf-ico.is-cash svg {
+  stroke: #8af5c4;
+}
+.tf-n {
+  font: 700 0.86em/1 "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 0 8px rgb(240 196 25 / 0.35);
+}
+.tf-tag {
+  font: 600 0.62em/1 Oswald, sans-serif;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fb3c2;
+}
+.tf-plus {
+  font-style: normal;
+  color: #3ec6e0;
+  font-weight: 700;
+}
+.tf-mode {
+  font: 700 0.64em/1 Oswald, sans-serif;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  padding: 2px 5px 2px;
+  border-radius: 3px;
+  color: #071015;
+  background: linear-gradient(180deg, #9be8f6, #3ec6e0);
+}
+.tf-mode.is-tutovka {
+  background: linear-gradient(180deg, #ffe56a, #f0a419);
+  color: #1a1208;
+}
+.tf-mode.is-poistka {
+  background: linear-gradient(180deg, #8af5c4, #2ec484);
+  color: #04150d;
+}
+
+/* BURZA meter: center zero, needle walks right toward the goal. */
+.tf-meter {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 3.5rem;
+  gap: 3px;
+}
+.tf-track {
+  position: relative;
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, rgb(239 75 58 / 0.32), rgb(239 75 58 / 0.06) 48%, rgb(46 196 132 / 0.06) 52%, rgb(46 196 132 / 0.32)),
+    rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.tf-meter.is-big .tf-track {
+  height: 12px;
+  border-radius: 6px;
+}
+.tf-zero {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: rgb(255 255 255 / 0.55);
+}
+.tf-fill {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ef4b3a, #f27a2a);
+  transition: left 0.35s ease-out, width 0.35s ease-out;
+}
+.tf-meter.is-good .tf-fill {
+  background: linear-gradient(90deg, #2ec484, #8af5c4);
+}
+.tf-needle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.8);
+  transition: left 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.tf-flag {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: repeating-linear-gradient(180deg, #f0c419 0 2px, transparent 2px 4px);
+}
+.tf-flag.is-poistka {
+  background: repeating-linear-gradient(180deg, #ef4b3a 0 2px, transparent 2px 4px);
+}
+.tf-meter.trend-1 .tf-needle {
+  box-shadow: 0 0 8px #8af5c4;
+}
+.tf-meter.trend--1 .tf-needle {
+  box-shadow: 0 0 8px #ff7a6a;
+}
+.tf-scale {
+  display: flex;
+  justify-content: space-between;
+  font: 600 0.7rem/1 "IBM Plex Mono", ui-monospace, monospace;
+  color: #9fb3c2;
+}
+.tf-scale em {
+  font-style: normal;
+}
+
+/* Two tickets at once (Vedúcko): two half-width strips. */
+.stage .board-job.is-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.stage .board-job.is-duo .job-chip.is-compact {
+  padding: 4px 7px 5px;
+  min-width: 0;
+}
+.stage .board-job.is-duo .job-chip.is-compact + .job-chip.is-compact {
+  border-left: 1px solid rgb(240 196 25 / 0.35);
+}
+.stage .board-job.is-duo .jc-more,
+.stage .board-job.is-duo .jc-meter {
+  display: none;
+}
+.job-chip.is-compact .tf-goal {
+  font-size: 0.82rem;
+}
+.jc-ved {
+  flex: 0 0 auto;
+  font: 700 0.56rem/1 Oswald, sans-serif;
+  letter-spacing: 0.1em;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: #04150d;
+  background: #25d366;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-needle,
+  .tf-fill {
+    transition: none;
+  }
+}
+
+/* Detail sheet and picker. */
+.job-sheet .job-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.job-sheet-face {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 2px;
+  font-size: 1.45rem;
+}
+.job-sheet-face .tf-goal {
+  flex: 0 1 auto;
+  gap: 10px;
+}
+.job-sheet-line {
+  display: block;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #9fb3c2;
+}
+.job-sheet-line.is-ved {
+  color: #25d366;
+}
+.spend-title {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.spend-face {
+  display: flex;
+  font-size: 1.15rem;
+  padding: 2px 0;
+}
+.spend-goal {
+  font-size: 0.74rem;
+  opacity: 0.7;
+}
+
+/* Sheet: the BURZA meter spans the card. */
+.job-sheet .tf-meter.is-big {
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 4px;
+}
+
+/* Landscape phones: the strip sits in the narrow left column, so two tickets stack. */
+.stage.is-land .board-job.is-duo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: none;
+  height: auto;
+  overflow: visible;
+}
+.stage.is-land .board-job.is-duo .job-chip.is-compact {
+  padding: 0;
+}
+.stage.is-land .board-job.is-duo .job-chip.is-compact + .job-chip.is-compact {
+  border-left: 0;
+  border-top: 1px solid rgb(240 196 25 / 0.35);
+  padding-top: 4px;
+}
+.stage.is-land .job-chip.is-compact .jc-goal:has(.tf-goal) {
+  display: flex;
+  -webkit-line-clamp: unset;
+}
+.stage.is-land .job-chip.is-compact .tf-goal {
+  font-size: 0.72rem;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.stage.is-land .job-chip.is-compact .tf-meter {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.stage.is-land .job-chip.is-compact .tf-hazard svg {
+  width: 9px;
+  height: 8px;
+}
+/* Landscape: beat the 7.2rem cap from layouts.css so the second ticket is not clipped. */
+.stage.is-land .board-job.has-job.is-duo:has(.job-chip + .job-chip),
+.stage.is-land .board-job.has-job.has-job:has(.job-chip .tf-meter) {
+  display: flex;
+  height: auto;
+  min-height: 4.5rem;
+  max-height: 7.4rem;
+  overflow: hidden;
+}
+.stage.is-land .board-job.is-duo .jc-meter { display: none; }
+.stage.is-land .job-chip.is-compact .jc-meter {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.stage.is-land .job-chip.is-compact .jc-clock {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}

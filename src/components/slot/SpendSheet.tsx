@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { formatMoney } from "@/lib/slot/format";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { BonusNote } from "./TicketBonus";
+import { GoalFace, Hazard } from "./TicketFace";
 import "./rp-ui.css";
 import { TYPE_MULT, ticketRp } from "@/lib/slot/rp-tickets";
 import { jobClock, jobLeft, jobMeter, jobScopeLabel, jobShownGoal, sayCluster, spinWord, type DailyBoard, type JobCard } from "@/lib/slot/spend";
@@ -135,10 +136,16 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                   >
                     <span className="spend-body">
                       {bonus.need ? <BonusNote info={bonus} buyCost={buyCost(card)} /> : null}
-                      <em>{sayCluster(card.title)}</em>
-                      <span>{jobScopeLabel(card)} · {jobShownGoal(card)}</span>
+                      <em className="spend-title">
+                        {sayCluster(card.title)}
+                        <Hazard job={card} size={12} />
+                      </em>
+                      <span className="spend-face" title={jobShownGoal(card)}>
+                        <GoalFace job={card} />
+                      </span>
+                      <span className="spend-goal">{jobShownGoal(card)}</span>
                       <strong className="spend-dead">
-                        do {card.limit} {spinWord(card.limit)} · stávka {formatMoney(card.lockBet)}
+                        {card.limit} {spinWord(card.limit)} · {jobScopeLabel(card)} · stávka {formatMoney(card.lockBet)}
                       </strong>
                       <b>
                         {formatMoney(card.stake)} → {formatMoney(card.payout)}

@@ -14,6 +14,8 @@ import { PoliceSmog } from "./PoliceSmog";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, type JobCard } from "@/lib/slot/spend";
+import { BetMeter, GoalFace, Hazard } from "./TicketFace";
+import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
 import { BonusModeStrip } from "./BonusModeStrip";
 import { cashbackLabel } from "@/lib/slot/cashback";
@@ -246,6 +248,7 @@ export function SlotGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, [autoMenu]);
   const [jobOpen, setJobOpen] = useState(false);
+  const [jobPick, setJobPick] = useState<0 | 1>(0);
   const [, names] = useState(0);
   useEffect(() => subscribeTicketNames(() => names((n) => n + 1)), []);
   useEffect(() => {
@@ -621,13 +624,17 @@ export function SlotGame() {
               </span>
             ))}
             </div>
-            <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""}`}>
+            <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (
                 <JobCardCompact
                   job={liveJob ?? seal!.job}
-                  seal={seal?.verdict ?? null}
+                  duo={Boolean(liveJob && g.job2)}
+                  seal={liveJob ? null : (seal?.verdict ?? null)}
                   inFs={g.inFs}
-                  onOpen={() => setJobOpen(true)}
+                  onOpen={() => {
+                    setJobPick(0);
+                    setJobOpen(true);
+                  }}
                   ante={g.ante}
                   canBuy={g.canBuy}
                   canAnte={g.canAnteOff && !g.chase}
@@ -635,6 +642,23 @@ export function SlotGame() {
                   onAnte={() => g.setAnte(true)}
                 />
               )}
+              {liveJob && g.job2 ? (
+                <JobCardCompact
+                  job={g.job2}
+                  duo
+                  seal={null}
+                  inFs={g.inFs}
+                  onOpen={() => {
+                    setJobPick(1);
+                    setJobOpen(true);
+                  }}
+                  ante={g.ante}
+                  canBuy={g.canBuy}
+                  canAnte={g.canAnteOff && !g.chase}
+                  onBuy={() => void g.buyBonus()}
+                  onAnte={() => g.setAnte(true)}
+                />
+              ) : null}
             </div>
             </div>
             </div>
@@ -1005,7 +1029,7 @@ export function SlotGame() {
       ) : null}
       {jobOpen && (liveJob || seal) ? (
         <JobSheet
-          job={liveJob ?? seal!.job}
+          job={jobPick === 1 && liveJob && g.job2 ? g.job2 : (liveJob ?? seal!.job)}
           seal={seal?.verdict ?? null}
           inFs={g.inFs}
           onClose={() => setJobOpen(false)}
@@ -1249,6 +1273,7 @@ export function SlotGame() {
         buyX={g.buyX}
         rankId={g.rank.id}
       />
+      <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} />
       <TicketFx fx={g.ticketFx} reduced={reducedMotion} onDone={g.clearTicketFx} current={g.job} />
       <DuelSheet
         open={g.duelOpen}
@@ -1350,6 +1375,7 @@ function JobCardCompact({
   canAnte,
   onBuy,
   onAnte,
+  duo = false,
 }: {
   job: JobCard;
   seal: "ok" | "fail" | null;
@@ -1360,6 +1386,8 @@ function JobCardCompact({
   canAnte: boolean;
   onBuy: () => void;
   onAnte: () => void;
+  /** Two tickets side by side: shorter clock. */
+  duo?: boolean;
 }) {
   const left = job.limit - job.spun;
   const pct = Math.round(jobProgress(job) * 100);
@@ -1380,10 +1408,15 @@ function JobCardCompact({
         <span className="jc-row">
           {flag ? (
             <BonusPill info={bonus} live={live} />
+          ) : seal ? (
+            <span className="job-kicker">{seal === "ok" ? "ÚSPEŠNÝ" : "NEÚSPEŠNÝ"}</span>
           ) : (
-            <span className="job-kicker">{seal ? (seal === "ok" ? "ÚSPEŠNÝ" : "NEÚSPEŠNÝ") : "TIKET"}</span>
+            <Hazard job={job} />
           )}
-          <span className="jc-goal">{goal}</span>
+          {job.veducko ? <span className="jc-ved" title="Od Vedúcka">{job.veducko === "gift" ? "ZADARMO" : "VEDÚCKO"}</span> : null}
+          <span className="jc-goal">
+            <GoalFace job={job} />
+          </span>
           <span className="jc-more" aria-hidden="true">▴</span>
         </span>
         <span className="jc-row">
@@ -1391,14 +1424,18 @@ function JobCardCompact({
             <LegCounters info={bonus} compact />
           ) : (
             <>
-              <span className="jc-bar" aria-hidden="true">
-                <i style={{ transform: `scaleX(${pct / 100})` }} />
-              </span>
+              {job.bet ? (
+                <BetMeter job={job} />
+              ) : (
+                <span className="jc-bar" aria-hidden="true">
+                  <i style={{ transform: `scaleX(${pct / 100})` }} />
+                </span>
+              )}
               <b className="jc-meter">{jobMeter(job)}</b>
             </>
           )}
           {flag && bonus.split ? null : (
-            <em className="jc-clock">{flag && bonus.dual ? jobClock(job, inFs).replace(/^ešte /, "") : jobClock(job, inFs)}</em>
+            <em className="jc-clock">{duo && /^ešte \d+ /.test(jobClock(job, inFs)) ? `↻ ${left}` : flag && bonus.dual ? jobClock(job, inFs).replace(/^ešte /, "") : jobClock(job, inFs)}</em>
           )}
         </span>
       </button>
@@ -1461,8 +1498,15 @@ function JobSheet({
     <div className="job-sheet-scrim" onClick={onClose}>
       <div className="job-sheet" role="dialog" aria-label="Detail tiketu" onClick={(e) => e.stopPropagation()}>
         <span className="job-sheet-grip" aria-hidden="true" />
-        <p className="job-kicker">{seal ? (seal === "ok" ? "ÚSPEŠNÝ TIKET" : "NEÚSPEŠNÝ TIKET") : `TIKET · ${sayCluster(job.title)}`}</p>
-        {two ? null : jobGoalLines(job).map((line, i) => <strong key={i}>{line}</strong>)}
+        <p className="job-kicker">
+          {seal ? (seal === "ok" ? "ÚSPEŠNÝ TIKET" : "NEÚSPEŠNÝ TIKET") : sayCluster(job.title)}
+          {seal ? null : <Hazard job={job} size={13} />}
+        </p>
+        <span className="job-sheet-face">
+          <GoalFace job={job} />
+        </span>
+        {two ? null : jobGoalLines(job).map((line, i) => <small className="job-sheet-line" key={i}>{line}</small>)}
+        {job.veducko ? <small className="job-sheet-line is-ved">{job.veducko === "gift" ? "Od Vedúcka · zadarmo, neúspech nič nestojí" : "Od Vedúcka · vymenený za rovnaký vklad"}</small> : null}
         {!seal && bonus.need ? (
           <BonusNote info={bonus} buyCost={buyCost} rows={!two}>
             {inFs ? null : (
@@ -1481,7 +1525,9 @@ function JobSheet({
             )}
           </BonusNote>
         ) : null}
-        {two ? (
+        {job.bet ? (
+          <BetMeter job={job} big />
+        ) : two ? (
           <TicketGoals info={bonus} say={sayGoal} />
         ) : (
           <span className="jc-bar is-big" aria-hidden="true">
