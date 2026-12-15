@@ -1147,9 +1147,12 @@ describe("ZRKADLO (VERNOSŤ good): stored mirror pays on the next win, visibly",
     assert.match(rip, /export function MirrorArmed/);
     assert.match(read("../../components/slot/SlotGame.tsx"), /<MirrorArmed mirror=/);
     const pay = read("../../components/slot/Paytable.tsx");
-    assert.match(pay, /ZRKADLO \(dobrá VERNOSŤ\) odloží 35 %/);
+    assert.match(pay, /<RulesSpektrum \/>/);
     assert.match(pay, /50 \/ 50/);
-    assert.match(pay, /ECHO_NAME/);
+    const cards = read("../../components/slot/RulesCards.tsx");
+    assert.match(cards, /title="ZRKADLO"/);
+    assert.match(cards, /title="ODRAZ"/);
+    assert.match(cards, /CAN_FACES/);
     assert.doesNotMatch(pay, /SPÄTNÝ ÚDER[^.]*zlú stranu ďalšej/);
   });
 });

@@ -25,7 +25,7 @@ import {
   fsTriggerSpins,
 } from "@/lib/slot/symbols";
 import { formatMoney } from "@/lib/slot/format";
-import { ECHO_NAME } from "@/lib/slot/spectrum";
+import { RulesKontraCan, RulesQuick, RulesSpektrum, RulesTiketSpin, RulesZostava } from "./RulesCards";
 import { levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
@@ -77,14 +77,17 @@ const n = (v: number) => String(v).replace(".", ",");
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d).replace(".", ",")} %`;
 
 const SECTIONS: { id: string; chip: string; title: string; icon: ReactNode }[] = [
+  { id: "prehlad", chip: "Prehľad", title: "Prehľad v 6 kartách", icon: <Sparkles size={15} /> },
   { id: "zaklady", chip: "Základy", title: "Základy", icon: <Info size={15} /> },
   { id: "tabulka", chip: "Výherná tabuľka", title: "Výherná tabuľka", icon: <img src={PAY_SYMBOLS[PAY_SYMBOLS.length - 1].src} alt="" /> },
   { id: "symboly", chip: "Symboly", title: "Symboly", icon: <img src={canSrc(2)} alt="" /> },
+  { id: "spektrum", chip: "Plechovky", title: "Plechovky SPEKTRUM · dobrá a zlá strana", icon: <img src={canSrc(10)} alt="" /> },
   { id: "fs", chip: "4KA TV", title: "4KA TV · voľné točenia", icon: <img src={SCATTER.src} alt="" /> },
   { id: "zasah", chip: "ZÁSAH", title: "ZÁSAH", icon: <Siren size={15} /> },
   { id: "bar", chip: "Cashback bonus: KONTROLA, Ž-BOX, KOLESO", title: "Cashback bonus: KONTROLA, Ž-BOX a KOLESO NEŠŤASTIA", icon: <Gauge size={15} /> },
   { id: "jackpoty", chip: "Jackpoty", title: "Jackpoty", icon: <img src={TICKETS.stat.src} alt="" /> },
   { id: "tikety", chip: "Tikety", title: "Tikety", icon: <Ticket size={15} /> },
+  { id: "zostava", chip: "Zostava", title: "Zostava · tiery, Kontraband, Jebalgin", icon: <Gauge size={15} /> },
   { id: "ranky", chip: "Ranky", title: "Ranky", icon: <Trophy size={15} /> },
   { id: "rp", chip: "RP z tiketov", title: "RP z tiketov · SUCHO · denný pokles", icon: <Sparkles size={15} /> },
   { id: "sucho", chip: "SUCHO · RTP 96 %", title: "SUCHO · RTP 96 %", icon: <Gauge size={15} /> },
@@ -137,7 +140,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
   const cardRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const [here, setHere] = useState("zaklady");
+  const [here, setHere] = useState("prehlad");
   useEffect(() => subscribeTicketNames(() => names((v) => v + 1)), []);
   useEffect(() => {
     if (!open) return;
@@ -223,6 +226,10 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
             </button>
           ))}
         </nav>
+
+        <Sec id="prehlad" lead="To najdôležitejšie. Podrobnosti a čísla sú nižšie.">
+          <RulesQuick />
+        </Sec>
 
         <Sec id="zaklady" lead={`Mriežka ${COLS} × ${ROWS}. Výhra je 8 a viac rovnakých symbolov kdekoľvek na mriežke, nemusia byť vedľa seba.`}>
           <ul className="man-list">
@@ -310,7 +317,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
                   Hodí ju rampa, nepadá z valca. Plechovky sa sčítajú, nenásobia (50 + 100 = 150×, nie {"5\u00a0000×"}). Zapnú sa až na konci tumble
                   reťaze a len vtedy, keď bola výhra; bez výhry ostanú na mieste a nič nespravia. V základnej hre platí súčet plechoviek × celá
                   reťaz. Hodnoty 2–5× tvoria asi {pct(cs.low)} plechoviek, priemer je asi {n(+cs.mean.toFixed(1))}×.
-                  Od ranku NEKONEČNO dostane plechovka farbu hneď pri dopade (PARKVOLT SPEKTRUM, chémia plechoviek): tri farby dňa, občas iná, počasie a krúžok. Každá farba má silnú dobrú aj zlú stranu a šanca na dobrú a zlú je rovnaká, 50 / 50 (napr. REKLAMÁCIA ×2 a okolie +25 %, alebo pokrčená plechovka 0×; PRÍPLATOK môže poslať celú výhru do 1-FTTB; UPOMIENKA je hlásenie, ale ZÁSAH po nej má plechovky ako 4KA TV; SIGNÁL zamkne plechovku na toľko spinov, koľko si predtým prehral; ČAKAČKA (ČISTIČ) odpáli 2 najpočetnejšie symboly na ploche, ktoré sa hneď vyplatia, a potom príde skutočný tumble, alebo vyprázdni Cashback bar; SOLIDARITA premení okolie na jeden symbol, alebo zablokuje bonus); dve farby reagujú (FÚZIA, REAKCIA, SPÄTNÝ ÚDER), opačné farby môžu spraviť SKRATOVÝ VÝBUCH ×2. ZRKADLO (dobrá VERNOSŤ) odloží 35 % hodnoty plechovky (najviac +50×) a pri najbližšej výhre ho pripočíta k súčtu plechoviek, takže spin vyplatí o toľko násobiteľov viac (súčet 20× a zrkadlo +3,5× = 23,5×); keď sa to stane, pri výhre uvidíš „ZRKADLO +€“ s presným rozpisom. Svietiaca zlá plechovka nenúti ďalšiu byť zlá: nová plechovka si hádže stranu 50 / 50 a stará na ňu prenesie svoj skutočný účinok na 45 % sily (ODRAZ): {Object.values(ECHO_NAME).join("; ")}. Výhra vytrhnutá do 1-FTTB (PRÍPLATOK, EXEKÚCIA) sa na cent presne pripíše do 1-FTTB potu v hlavičke a vyplatí sa s ním. Existujú len farby a ich kombá, nič iné. Nepridáva nový symbol a nemení RP. V ZÁSAHU, 4KA TV, kúpe bonusu a VERSUS je vypnutá.
+                  Farebné plechovky SPEKTRUM majú dobrú a zlú stranu 50 / 50, pozri <a onClick={() => go("spektrum")}>Plechovky</a>.
                 </p>
               </div>
             </div>
@@ -358,6 +365,10 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
           </div>
         </Sec>
 
+        <Sec id="spektrum">
+          <RulesSpektrum />
+        </Sec>
+
         <Sec id="fs" lead={`${FS_TRIGGER_SCATTERS} a viac scatterov ${SCATTER.name} kdekoľvek na mriežke, aj počas tumble.`}>
           <Facts
             rows={[
@@ -378,6 +389,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
               4KA TV spustená spinom ZÁSAHU platí každú výhru ×{ZASAH_FS_MUL} (nie pri kúpe).
             </li>
           </ul>
+          <RulesKontraCan />
         </Sec>
 
         <Sec id="zasah" lead={`HLÁSENIE plnia výhry (väčší násobok stávky = rýchlejšie, mŕtvy spin nič). Pri ${HEAT_MAX} začne na ďalšom platenom spine ZÁSAH.`}>
@@ -496,6 +508,11 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
             </li>
             <li>Kým beží tiket, stávka je zamknutá. Vo VERSUS sa tikety neberú.</li>
           </ul>
+          <RulesTiketSpin />
+        </Sec>
+
+        <Sec id="zostava">
+          <RulesZostava />
         </Sec>
 
         <Sec id="ranky" lead={`Liga: ${RANKS.map((r) => r.name).join(" → ")}. Hlavný zdroj RP sú splnené tikety (pozri RP z tiketov). Výhry v eurách pridávajú, mŕtve spiny a prehratá kúpa berú.`}>
