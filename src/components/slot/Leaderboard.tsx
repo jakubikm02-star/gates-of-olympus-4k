@@ -3,6 +3,8 @@ import { fetchBoard, publicId, putBoardPower, boardPowerSyncMissing, boardNickLa
 import { formatDec } from "@/lib/slot/format";
 import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import { readBestDeck, snapArtFor, snapNameFor, snapshotDeck, type DeckSnap } from "@/lib/slot/board-deck";
+import { deskToday } from "@/lib/slot/desk-api";
 import "./tier-hud.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
 import { SmrtEgaCard, useSmrtEga } from "./SmrtEga";
@@ -282,11 +284,14 @@ export function RecipeStrip({
   how = "",
   best = 0,
   stake = 0,
+  deck = null,
 }: {
   recipe: WinRecipe | null;
   how?: string;
   best?: number;
   stake?: number;
+  /** ULT-35: Zostava hráča v čase najväčšej výhry; ak je, symboly sa ukážu tak, ako ich hráč naozaj mal. */
+  deck?: DeckSnap | null;
 }) {
   const mark = boardMark(how, recipe, best, stake);
   if (!recipe && mark.kind === "unknown") {
@@ -332,10 +337,10 @@ export function RecipeStrip({
       {r.pays.map((p) => (
         <Icon
           key={p.id}
-          src={PAY_BY_ID.get(p.id)?.src ?? ""}
-          alt={payLabel(p.id)}
+          src={snapArtFor(deck, p.id) ?? PAY_BY_ID.get(p.id)?.src ?? ""}
+          alt={snapNameFor(deck, p.id) ?? payLabel(p.id)}
           badge={r.legacy ? undefined : `${p.n}×`}
-          title={r.legacy ? payLabel(p.id) : `${p.n}× ${payLabel(p.id)}`}
+          title={r.legacy ? (snapNameFor(deck, p.id) ?? payLabel(p.id)) : `${p.n}× ${snapNameFor(deck, p.id) ?? payLabel(p.id)}`}
         />
       ))}
       {r.cans?.slice(0, showFs ? 3 : 4).map((c, i) => <Can key={`${c}-${i}`} value={c} />)}
@@ -388,7 +393,20 @@ function TierChip({ row, mine }: { row: BoardRow; mine: boolean }) {
   );
 }
 
-function Grade({ row, rank, mine }: { row: BoardRow; rank: number; mine: boolean }) {
+/**
+ * ULT-35: snímka Zostavy pre riadok. Server (ak raz pošle best_recipe.deck) má prednosť.
+ * Vlastný riadok: lokálna snímka z času denného maxima; ak chýba (staršia výhra), aktuálna Zostava.
+ * Cudzí riadok bez dát zo servera: null → pôvodný art ako doteraz.
+ */
+function deckFor(row: BoardRow, mine: boolean, scope: "today" | "all" = "today"): DeckSnap | null {
+  if (row.deck) return row.deck;
+  // lokálna snímka platí len pre dnešný deň; CELKOVO môže byť maximum z iného dňa → aktuálna Zostava
+  if (!mine) return null;
+  if (scope !== "today") return snapshotDeck(getDeck());
+  return readBestDeck(deskToday()) ?? snapshotDeck(getDeck());
+}
+
+function Grade({ row, rank, mine, scope = "today" }: { row: BoardRow; rank: number; mine: boolean; scope?: "today" | "all" }) {
   const rawX = row.stake > 0 && row.best > 0 ? row.best / row.stake : 0;
   // A slot round tops out at 5000x (x1.23 bonus). Above that the stored stake is wrong — old clients saved
   // a stale bet for base-game wins — so don't print a fake multiple.
@@ -414,7 +432,7 @@ function Grade({ row, rank, mine }: { row: BoardRow; rank: number; mine: boolean
         <SegLed text={row.best > 0 ? ledText(row.best) : "-"} label={`Najväčšia výhra ${plain(row.best)}`} />
         <span className="fb-unit">kredit</span>
       </div>
-      {row.best > 0 ? <RecipeStrip recipe={row.recipe} how={row.how} best={row.best} stake={row.stake} /> : <RecipeStrip recipe={null} />}
+      {row.best > 0 ? <RecipeStrip recipe={row.recipe} how={row.how} best={row.best} stake={row.stake} deck={deckFor(row, mine, scope)} /> : <RecipeStrip recipe={null} />}
       <dl className="fb-meta">
         <div title={badStake ? "Starý záznam: stávka sa pri tejto výhre uložila chybne" : "Stávka na spin, pri ktorom padla najväčšia výhra"}>
           <dt>stávka</dt>
@@ -475,7 +493,7 @@ export function PriceBoard({
       {note ? <p className="fb-note">{note}</p> : null}
       <ol className="fb-list">
         {rows.map((row, i) => (
-          <Grade key={row.id || row.nick} row={row} rank={i + 1} mine={isMine(row)} />
+          <Grade key={row.id || row.nick} row={row} rank={i + 1} mine={isMine(row)} scope={scope} />
         ))}
       </ol>
       <details className="fb-legend">

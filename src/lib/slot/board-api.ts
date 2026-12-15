@@ -1,4 +1,6 @@
 import { cleanRecipe, recipeFromHow, type WinRecipe } from "./win-recipe.ts";
+import { cleanDeckSnap, readBestDeck, type DeckSnap } from "./board-deck.ts";
+import { deskToday } from "./desk-api.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
 const SUPA_ANON =
@@ -39,6 +41,8 @@ export interface BoardRow {
    * kým server nezačne posielať `deck_power`. Vlastný riadok sa dopĺňa z živej Zostavy v Leaderboard.tsx.
    */
   power: number | null;
+  /** ULT-35: snímka Zostavy pri najväčšej výhre (best_recipe.deck). Server ju zatiaľ neukladá → null. */
+  deck: DeckSnap | null;
 }
 
 /** Strop sily, nad ktorým je hodnota zjavne cudzia/stará (9 kariet × Lv 10 je rádovo tisíce) a nezobrazí sa. */
@@ -176,6 +180,7 @@ function rows(raw: unknown): BoardRow[] {
       stake: n(o.best_stake),
       recipe: cleanRecipe(o.best_recipe) ?? recipeFromHow(how),
       power: cleanBoardPower(o.deck_power),
+      deck: o.best_recipe && typeof o.best_recipe === "object" ? cleanDeckSnap((o.best_recipe as Record<string, unknown>).deck) : null,
     };
   });
 }
@@ -218,7 +223,10 @@ export async function putBoard(
     p_stake: stake,
   };
   if (put2 !== false) {
-    const res = await rpc("board_put2", { ...body, p_recipe: recipe });
+    // ULT-35: priloží snímku Zostavy z času dnešného maxima. Server ju zatiaľ zahodí (board_recipe_clean),
+    // po schválení návrhu SQL ju uloží do best_recipe.deck. Starý server tým nič nestráca.
+    const snap = recipe ? readBestDeck(deskToday()) : null;
+    const res = await rpc("board_put2", { ...body, p_recipe: snap && recipe ? { ...recipe, deck: snap } : recipe });
     if (res.ok) {
       put2 = true;
       return;

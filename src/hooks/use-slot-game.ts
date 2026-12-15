@@ -116,6 +116,7 @@ import {
 } from "@/lib/slot/deck";
 import { collectKontra, markKontraCans } from "@/lib/slot/kontra-can";
 import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
+import { snapshotDeck, writeBestDeck } from "@/lib/slot/board-deck";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
 import { MIRROR_MS, RIP_MS, ripTimes, type FttbRipFx, type MirrorFx } from "@/lib/slot/fttb-rip";
 import { emptyPlayerSave, readLocalSave, writeLocalSave, type PlayerSave } from "@/lib/slot/player-save";
@@ -1106,6 +1107,8 @@ export function useSlotGame() {
     if (win > prevBest && win > 0) {
       bestRecipeRef.current = recipe;
       writeBestRecipe(day, recipe);
+      // ULT-35: zapamätaj si Zostavu v čase nového denného maxima (vlastný riadok Tabule).
+      writeBestDeck(day, snapshotDeck(getDeck()));
     }
     const nextMine = bumpLocalDesk(mineRef.current, wager, win);
     mineRef.current = nextMine;
