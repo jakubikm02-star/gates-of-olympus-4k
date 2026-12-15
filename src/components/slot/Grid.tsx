@@ -10,6 +10,9 @@ import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
+import { DECK_PARTS } from "@/lib/slot/deck";
+
+const KONTRA_CAN_SRC = "/symbols/can-kontra.webp";
 
 export interface ClusterPay {
   x: number;
@@ -131,6 +134,8 @@ const CellView = memo(function CellView({
   const crushed = own?.good === false && own.color === 0;
   // Colour can art replaces the CSS tint. Same <img> box, so the cell size cannot change.
   const specArt = specOn ? spekCanSrc(specColor) : null;
+  // 4KA TV KONTRABAND NOSIČ: own can art (hazard tape plate for the multiplier) + the carried piece.
+  const kontra = cell.kind === "mult" && !specOn && cell.kontra ? cell.kontra : null;
   const fsCell = isFsCell(cell, fsSym);
   const ticketId = cell.ticket ?? "stat";
   const ticketCustom = cell.kind === "park" && ticketLabel(ticketId) !== TICKETS[ticketId].name;
@@ -160,6 +165,7 @@ const CellView = memo(function CellView({
         boosted ? "is-spec-boost" : "",
         morphed ? "is-spec-morph" : "",
         specArt ? "has-spec-art" : "",
+        kontra && !cell.gone ? "is-kontra" : "",
         ticketLock && cell.kind !== "park" ? "is-dim" : "",
         ticketLock && cell.kind === "park" ? "is-lock" : "",
         hot ? "is-struck" : "",
@@ -178,7 +184,7 @@ const CellView = memo(function CellView({
     >
       {!cell.gone && (
         <img
-          src={specArt ?? (fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
+          src={specArt ?? (kontra ? KONTRA_CAN_SRC : fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
           alt=""
           draggable={false}
           className="cell-img"
@@ -200,6 +206,11 @@ const CellView = memo(function CellView({
       )}
       {!cell.gone && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
       {!cell.gone && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
+      {!cell.gone && kontra ? (
+        <span className="kontra-piece" role="img" aria-label={"Kontraband: " + DECK_PARTS[kontra].name + " (zoberieš pri výhre)"} title={"Kontraband: " + DECK_PARTS[kontra].name}>
+          <img src={DECK_PARTS[kontra].src} alt="" draggable={false} />
+        </span>
+      ) : null}
       {specOn ? <span className="spec-aura" aria-hidden="true" /> : null}
       {boosted ? <span className="spec-boost" aria-hidden="true">+25 %</span> : null}
       {morphed ? <span className="spec-morph" aria-hidden="true" /> : null}

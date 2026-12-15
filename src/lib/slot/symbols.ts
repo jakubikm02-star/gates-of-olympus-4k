@@ -1,3 +1,4 @@
+import type { PartId } from "./deck.ts";
 export const COLS = 6;
 export const ROWS = 5;
 
@@ -30,6 +31,8 @@ export interface Cell {
   evidence?: boolean;
   /** ZÁSAH sticky: held in place from the last chase spin (does not respin, holds its row in a tumble). */
   pin?: boolean;
+  /** 4KA TV: this plain can carries one Kontraband piece (collected only when the spin wins). */
+  kontra?: PartId;
 }
 
 export interface PaySymbol {

@@ -110,6 +110,7 @@ import {
   type DropSource,
   type PartBag,
 } from "@/lib/slot/deck";
+import { collectKontra, markKontraCans } from "@/lib/slot/kontra-can";
 import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
 import { MIRROR_MS, RIP_MS, ripTimes, type FttbRipFx, type MirrorFx } from "@/lib/slot/fttb-rip";
@@ -3067,6 +3068,12 @@ export function useSlotGame() {
         spinPaint = paintPlan(spectrumRef.current, playerIdRef.current || "hrac", pday);
       }
       setSpecPaint(spinPaint);
+      // 4KA TV KONTRABAND NOSIČ: an uncoloured can that lands in the bonus may carry a Kontraband piece
+      // (own Math.random stream, so the spin math and its rng are untouched). Never in VERSUS.
+      const kontraMark = (g: Cell[][], drops: { r: number; c: number }[]): Cell[][] => {
+        const active = Boolean((isFree || inFsRef.current) && !(duelRef.current && duelRef.current.phase !== "done"));
+        return markKontraCans(g, drops, Math.random, active, (cell) => (spinPaint ? paintCan(spinPaint, cell.uid) != null : false)).grid;
+      };
       const paintedOf = (cells: { r: number; c: number }[], g: Cell[][]): number[] => {
         if (!spinPaint) return [];
         const out: number[] = [];
@@ -3232,7 +3239,7 @@ export function useSlotGame() {
         playCanCue("land");
         setTopLine("RAMPA PÚŠŤA NÁSOBIČE");
         const dropped = zeusDrop(board, rng, landN, isFree || inFsRef.current);
-        board = dropped.grid;
+        board = kontraMark(dropped.grid, dropped.drops);
         setGrid(cloneGrid(board));
         const landCols = paintedOf(dropped.drops, board);
         if (landCols.length) window.setTimeout(() => sfx.playSpekLand(landCols.length), canLandDelay(reducedMotion()));
@@ -3375,7 +3382,7 @@ export function useSlotGame() {
           setThrowBolt(true);
           playCanCue("tumble");
           const dropped = zeusDrop(board, rng, moreN, isFree || inFsRef.current);
-          board = dropped.grid;
+          board = kontraMark(dropped.grid, dropped.drops);
           const tumbleCols = paintedOf(dropped.drops, board);
           if (tumbleCols.length) window.setTimeout(() => sfx.playSpekLand(tumbleCols.length), canLandDelay(reducedMotion()));
         }
@@ -3628,6 +3635,11 @@ export function useSlotGame() {
       if (willThrow) tally.cans = orbs.map((o) => o.mult);
       lastTallyRef.current = tally;
 
+      // 4KA TV KONTRABAND NOSIČ: no win → the can is dead and its piece is lost.
+      if (!willThrow && (isFree || inFsRef.current)) {
+        const lost = collectKontra(board, false).lost;
+        if (lost > 0) setTopLine(lost > 1 ? "KONTRABAND ×" + lost + " PREPADOL · BEZ VÝHRY" : "KONTRABAND PREPADOL · BEZ VÝHRY");
+      }
       if (willThrow) {
         setPhase("mult");
         setActivatingMult(true);
@@ -3645,6 +3657,15 @@ export function useSlotGame() {
           await wait(dur(280), abort.current);
           setStrike(null);
           await wait(dur(40), abort.current);
+        }
+        // 4KA TV KONTRABAND NOSIČ: the can fired (win + multiplier), so its piece is collected.
+        if (isFree || inFsRef.current) {
+          const kontra = collectKontra(board, true);
+          if (kontra.n > 0) {
+            updateDeck((st) => applyDrop(st, { parts: kontra.bag, tokens: 0 }));
+            pushDeckDrop({ parts: kontra.bag, tokens: 0, source: "katv" });
+            setTopLine(kontra.n > 1 ? "KONTRABAND ×" + kontra.n + " DO KUFRA" : "KONTRABAND DO KUFRA");
+          }
         }
         if (isFree || inFsRef.current) {
           const gm = globalMultRef.current + orbSum;

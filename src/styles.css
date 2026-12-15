@@ -11976,3 +11976,54 @@ html:-webkit-full-screen {
   .spec-chem.is-volt .spec-banner.has-sub { animation: spec-banner-fade 3.6s linear both; }
   @keyframes spec-banner-fade { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
 }
+
+/* ULT-34 · 4KA TV KONTRABAND NOSIČ: hazard-tape can, multiplier sits on the torn plate,
+   the carried piece peeks out of the bottom corner. Transform/opacity only. */
+.cell.is-kontra { --can-ink: #ffb020; --can-glow: rgb(255 176 32 / 0.6); }
+.cell.is-kontra .can-val { top: 56%; color: #ffe9b8; font-size: 30cqmin; }
+.cell.is-kontra .can-val.is-d2 { font-size: 27cqmin; }
+.cell.is-kontra .can-val.is-d3 { font-size: 22cqmin; }
+.cell.is-kontra::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  z-index: 0;
+  border-radius: 22%;
+  background: radial-gradient(closest-side, rgb(255 170 30 / 0.42), rgb(255 120 0 / 0.12) 62%, transparent);
+  animation: kontra-breathe 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.kontra-piece {
+  position: absolute;
+  right: 2%;
+  bottom: 3%;
+  z-index: 4;
+  width: 42%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: kontra-peek 0.5s cubic-bezier(0.22, 1.5, 0.36, 1) both;
+}
+.kontra-piece::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(20 14 4 / 0.9) 0 55%, rgb(255 176 32 / 0.0) 72%);
+  box-shadow: 0 0 0 1.5px rgb(255 190 60 / 0.9), 0 0 10px rgb(255 170 30 / 0.7);
+}
+.kontra-piece img {
+  position: relative;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.7));
+}
+.cell.is-kontra.is-struck .kontra-piece { animation: kontra-grab 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes kontra-breathe { 0%, 100% { opacity: 0.55; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+@keyframes kontra-peek { 0% { opacity: 0; transform: scale(0.2) rotate(-20deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes kontra-grab { 0% { transform: scale(1); } 40% { transform: scale(1.45) rotate(8deg); } 100% { transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .cell.is-kontra::before, .kontra-piece, .cell.is-kontra.is-struck .kontra-piece { animation: none !important; }
+}

@@ -885,7 +885,8 @@ export function deckReelArt(state: DeckState): Partial<Record<PayId, string>> {
 
 /* ───────── Dropy z hrania ───────── */
 
-export type DropSource = "ticket" | "kontrola" | "koleso" | "zbox" | "zasah";
+/** katv = 4KA TV Kontraband nosič (plechovka, src/lib/slot/kontra-can.ts). */
+export type DropSource = "ticket" | "kontrola" | "koleso" | "zbox" | "zasah" | "katv";
 
 export interface DeckDrop {
   source: DropSource;
@@ -900,6 +901,8 @@ export const DROP_RULES: Readonly<Record<DropSource, { part: PartId | null; extr
   koleso: { part: "pokuta", extraChance: 0.5, tokenChance: 0.25 },
   zbox: { part: "zlaty_rj45", extraChance: 0.4, tokenChance: 0.3 },
   zasah: { part: "pervitin", extraChance: 0.35, tokenChance: 1 },
+  /** 4KA TV nosič: 1 kus podľa tiketových váh, bez 2. kusu a bez Jebalginu (reálne sa zbiera cez collectKontra). */
+  katv: { part: null, extraChance: 0, tokenChance: 0 },
 };
 
 export function rollDrop(source: DropSource, rng: () => number): DeckDrop {
