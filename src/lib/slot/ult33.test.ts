@@ -14,7 +14,7 @@ import {
   type JobFloor,
 } from "./spend.ts";
 import { BET_SPIN_DIST, FLOOR_RATE, betMeter, simBet, type BetMode } from "./bet-ticket.ts";
-import { freshVeducko, veduckoEffect, veduckoLead, veduckoLine, veduckoSpin, veduckoTicket, VEDUCKO_DONE, VEDUCKO_FAIL, VEDUCKO_GIFT, VEDUCKO_IDLE, VEDUCKO_SWAP, type VeduckoClock } from "./veducko.ts";
+import { fillNick, freshVeducko, veduckoEffect, veduckoLead, veduckoLine, veduckoSpin, veduckoTicket, VEDUCKO_DONE, VEDUCKO_FAIL, VEDUCKO_GIFT, VEDUCKO_IDLE, VEDUCKO_SWAP, type VeduckoClock } from "./veducko.ts";
 import { tiketSpinDecide, type TiketSpinInput } from "./tiket-spin.ts";
 import { sanitizePlayerSave } from "./player-save.ts";
 
@@ -336,4 +336,23 @@ test("both tickets tick on the same event; the save keeps the pair and drops a l
   assert.equal(s.job2?.veducko, "gift");
   const lone = sanitizePlayerSave({ job: null, job2: b1 });
   assert.equal(lone.job2, null);
+});
+
+test("Vedúcko fills the board nick into his lines and drops it cleanly without one", () => {
+  const all = [...VEDUCKO_SWAP, ...VEDUCKO_GIFT, ...VEDUCKO_DONE, ...VEDUCKO_FAIL, ...VEDUCKO_IDLE];
+  assert.ok(all.filter((l) => l.includes("{nick}")).length >= 3);
+  for (const l of all) assert.doesNotMatch(l, /matko/i);
+  assert.equal(fillNick("ahoj {nick}, ako to ide?", "Daňovník"), "ahoj Daňovník, ako to ide?");
+  assert.equal(fillNick("{nick}, jazdíte tak rýchlo? 😂", "  Kráľ   Parkoviska "), "Kráľ Parkoviska, jazdíte tak rýchlo? 😂");
+  assert.equal(fillNick("ahoj {nick}, ako to ide?", ""), "ahoj, ako to ide?");
+  assert.equal(fillNick("{nick}, nechaj to, toto je teraz dôležitejšie.", null), "Nechaj to, toto je teraz dôležitejšie.");
+  assert.equal(fillNick("{nick}, jazdíte tak rýchlo? 😂", "   "), "Jazdíte tak rýchlo? 😂");
+  assert.equal(fillNick("ok super 👍", "Daňovník"), "ok super 👍");
+  for (const l of all) {
+    for (const nick of [undefined, "", "Daňovník"]) {
+      const out = fillNick(l, nick);
+      assert.doesNotMatch(out, /\{nick\}|undefined|null|^[,\s]|\s,|,,/);
+      assert.ok(out.length > 0);
+    }
+  }
 });

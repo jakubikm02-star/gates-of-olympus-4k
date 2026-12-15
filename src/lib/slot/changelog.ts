@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-15", text: "VEDÚCKO ťa oslovuje tvojím menom z TABULE (prezývka, ako ju máš nastavenú), nie pevným „matko“. Keď prezývku nemáš, meno jednoducho vynechá: „ahoj, ako to ide?“." },
   { day: "2026-12-15", text: "VEDÚCKO píše ako skutočný vedúci: nové krátke hlášky podľa jeho štýlu (bez mien a čísel), občas najprv len tak napíše „ahoj matko, ako to ide?“ a po konci tiketu, ktorý ti dal, sa ozve znova (TIKET SPLNENÝ / NESPLNENÝ). Ako často chodí a čo robí s tiketmi sa nemení." },
   { day: "2026-12-15", text: "TIKETY majú nový, čistejší vzhľad. Obťažnosť 1 až 5 ukazujú výstražné trojuholníky, ciele sú namiesto viet obrázky: pri zbere symbolu vidíš rovno jeho ikonu a počet (nevýherný kus je preškrtnutý), mŕtvy spin, 4KA TV, 1-FTTB, plechovky aj PDF majú vlastnú značku. Celé znenie cieľa ostáva v detaile tiketu." },
   { day: "2026-12-15", text: "NOVÝ TIKET MŔTVE SPINY: nazbieraj daný počet spinov bez výhry v základnej hre. Na rozdiel od SUCHA nemusia ísť po sebe a výhra ich nenuluje. Počet je nastavený podľa skutočnej šance na mŕtvy spin, takže tiket je rovnako férový ako ostatné." },

@@ -2,18 +2,21 @@ import { useEffect } from "react";
 import type { VeduckoMsg } from "@/hooks/use-slot-game";
 import { formatMoney } from "@/lib/slot/format";
 import { GoalFace, Hazard } from "./TicketFace";
+import { fillNick } from "@/lib/slot/veducko";
 import "./veducko.css";
 
 const SHOW_MS = 7000;
 
 /** WhatsApp-style message from Vedúcko. Tap closes it; it also leaves on its own. */
-export function VeduckoBubble({ msg, onClose, reduced }: { msg: VeduckoMsg | null; onClose: () => void; reduced: boolean }) {
+export function VeduckoBubble({ msg, onClose, reduced, nick }: { msg: VeduckoMsg | null; onClose: () => void; reduced: boolean; nick?: string }) {
   useEffect(() => {
     if (!msg) return;
     const t = window.setTimeout(onClose, SHOW_MS);
     return () => window.clearTimeout(t);
   }, [msg, onClose]);
   if (!msg) return null;
+  const text = fillNick(msg.text, nick);
+  const lead = msg.lead ? fillNick(msg.lead, nick) : "";
   const fx = msg.effect;
   const label = fx === "swap" ? "TIKET VYMENENÝ" : fx === "gift" ? "+ DRUHÝ TIKET" : fx === "done" ? "TIKET SPLNENÝ" : "TIKET NESPLNENÝ";
   const gift = msg.card.veducko === "gift";
@@ -29,7 +32,7 @@ export function VeduckoBubble({ msg, onClose, reduced }: { msg: VeduckoMsg | nul
           : "→ " + formatMoney(msg.card.payout);
   return (
     <div className={`ved-wrap ${reduced ? "is-still" : ""}`} role="status" aria-live="polite">
-      <button type="button" key={msg.key} className="ved-card" onClick={onClose} aria-label={`Správa od Vedúcko: ${msg.text}. Ťukni pre zavretie.`}>
+      <button type="button" key={msg.key} className="ved-card" onClick={onClose} aria-label={`Správa od Vedúcko: ${text}. Ťukni pre zavretie.`}>
         <span className="ved-head">
           <span className="ved-ava" aria-hidden="true">
             V
@@ -44,9 +47,9 @@ export function VeduckoBubble({ msg, onClose, reduced }: { msg: VeduckoMsg | nul
             </svg>
           </span>
         </span>
-        {msg.lead ? <span className="ved-msg is-lead">{msg.lead}</span> : null}
+        {lead ? <span className="ved-msg is-lead">{lead}</span> : null}
         <span className="ved-msg">
-          {msg.text}
+          {text}
           <i className="ved-time" aria-hidden="true">
             {msg.at} ✓✓
           </i>

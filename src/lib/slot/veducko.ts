@@ -77,16 +77,15 @@ export function sanitizeVeducko(raw: unknown, rng: () => number): VeduckoClock {
 }
 
 /**
- * Vedúcko's lines. Written to the brief (the WhatsApp sample on Drive was a 585 MB export and could not be
- * read): short, bossy, a plan where you go here, he goes there and you meet somewhere, a "while you are at it",
- * work-van slang, the odd emoji. No real names, numbers or addresses.
+ * Vedúcko's lines, paraphrased from a real work chat. "{nick}" is filled with the player's board nick
+ * when the bubble shows (fillNick).
  */
 // Lines paraphrased from a real work chat (style, words and habits only; no names, numbers or addresses).
-// Short, lowercase-ish, "matko", "nerieš", "ok super 👍", a lot of 😂 and 🤣.
+// Short, lowercase-ish, "{nick}" where he would use a name, "nerieš", "ok super 👍", a lot of 😂 and 🤣.
 
 /** He swaps your ticket for another one. */
 export const VEDUCKO_SWAP: readonly string[] = [
-  "Matko nechaj to, toto je teraz dôležitejšie. Ten tvoj počká do pondelka.",
+  "{nick}, nechaj to, toto je teraz dôležitejšie. Ten tvoj počká do pondelka.",
   "ok zmena, ty ideš sem a ten druhý tam. nerieš, ja to zatvorím 👍",
   "volal zákazník, je doma len do pol jednej. tak toto ako prvé",
   "toto som ti dohodol. ten starý tiket som prehodil inému",
@@ -129,9 +128,9 @@ export const VEDUCKO_FAIL: readonly string[] = [
 
 /** Small talk he sometimes sends first, before the actual order. */
 export const VEDUCKO_IDLE: readonly string[] = [
-  "ahoj matko, ako to ide?",
+  "ahoj {nick}, ako to ide?",
   "kde si, malčik? 🤣",
-  "matko, jazdíte tak rýchlo? 😂",
+  "{nick}, jazdíte tak rýchlo? 😂",
   "ahoj, koľko je pred tebou?",
   "zajtra choďte všade skôr a pomaly",
   "si ešte tam?",
@@ -153,4 +152,26 @@ export function veduckoLine(note: VeduckoNote, rng: () => number, avoid?: string
 export function veduckoLead(rng: () => number): string | null {
   if (rng() >= 0.35) return null;
   return VEDUCKO_IDLE[Math.min(VEDUCKO_IDLE.length - 1, Math.floor(rng() * VEDUCKO_IDLE.length))] ?? null;
+}
+
+/** Placeholder in Vedúcko's lines for the player's board nick. */
+export const NICK_SLOT = "{nick}";
+
+/**
+ * Puts the board nick into a line, as typed (no vocative). Without a nick the placeholder goes away with its
+ * comma and space: "ahoj {nick}, ako to ide?" -> "ahoj, ako to ide?", "{nick}, nechaj to" -> "Nechaj to".
+ */
+export function fillNick(line: string, nick?: string | null): string {
+  const name = (nick ?? "").replace(/\s+/g, " ").trim();
+  if (!line.includes(NICK_SLOT)) return line;
+  if (name) return line.split(NICK_SLOT).join(name);
+  const lead = line.startsWith(NICK_SLOT);
+  let out = line
+    .replace(/^\{nick\},?\s*/, "")
+    .replace(/\s+\{nick\}/g, "")
+    .replace(/\{nick\},?\s*/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (lead && out) out = out.charAt(0).toLocaleUpperCase("sk") + out.slice(1);
+  return out;
 }

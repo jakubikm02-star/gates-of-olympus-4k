@@ -1273,7 +1273,7 @@ export function SlotGame() {
         buyX={g.buyX}
         rankId={g.rank.id}
       />
-      <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} />
+      <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} nick={g.nick} />
       <TicketFx fx={g.ticketFx} reduced={reducedMotion} onDone={g.clearTicketFx} current={g.job} />
       <DuelSheet
         open={g.duelOpen}
