@@ -603,7 +603,8 @@ export const JOB_RANGES: Record<string, Record<JobFloor, { need: Span; window: S
   signal: { lacna: { need: [10, 27], window: [20, 45] }, stred: { need: [24, 43], window: [20, 30] }, draha: { need: [38, 58], window: [25, 45] } },
   retaz: { lacna: { need: [3, 3], window: [70, 115] }, stred: { need: [3, 3], window: [35, 95] }, draha: { need: [3, 3], window: [10, 60] } },
   plechovky: { lacna: { need: [3, 6], window: [25, 40] }, stred: { need: [4, 8], window: [25, 30] }, draha: { need: [7, 10], window: [25, 30] } },
-  pot: { lacna: { need: [1, 1], window: [35, 55] }, stred: { need: [1, 1], window: [30, 50] }, draha: { need: [1, 1], window: [25, 45] } },
+  // ULT-32 (15. 12. 2026): 1-FTTB padá ~1× za 700 spinov, okno 25–55 dávalo úspešnosť 3–7 %. Nové okná ~ lacná 75 %, stredná 60 %, drahá 40 % (potcurve sim).
+  pot: { lacna: { need: [1, 1], window: [650, 850] }, stred: { need: [1, 1], window: [480, 600] }, draha: { need: [1, 1], window: [280, 400] } },
   sucho: { lacna: { need: [1, 2], window: [10, 20] }, stred: { need: [1, 3], window: [10, 20] }, draha: { need: [2, 3], window: [10, 20] } },
   // ULT-33 MŔTVE SPINY: need comes from the binomial of the base dead rate (bet-ticket BET_SPIN_DIST.dead) over the drawn window.
   mrtve: { lacna: { need: [0, 0], window: [15, 35] }, stred: { need: [0, 0], window: [25, 45] }, draha: { need: [0, 0], window: [40, 60] } },
@@ -680,7 +681,7 @@ export const PAY_RANGES = {
 export const COMBO_RANGES = {
   same: { lacna: [0.45, 0.65], stred: [0.48, 0.68], draha: [0.52, 0.72] } as Record<JobFloor, Span>,
   cross: { lacna: [0.7, 0.9], stred: [0.73, 0.93], draha: [0.77, 0.97] } as Record<JobFloor, Span>,
-  rareCap: { siet: [90, 110], vynos: [80, 100], pot: [50, 60], signal: [35, 45] } as Record<string, Span>,
+  rareCap: { siet: [90, 110], vynos: [80, 100], pot: [450, 600], signal: [35, 45] } as Record<string, Span>,
 };
 
 /** Uniform draw from a range. `hard` = 0 at the easy end, 1 at the hard end. */
@@ -798,6 +799,8 @@ function makeJob(
     if (range.need[0] !== range.need[1]) hards.push(needD.hard);
     if (range.window[0] !== range.window[1] && t.kind !== "deads") hards.push(winD.hard);
   }
+  // ULT-32: drahá POHOTOVOSŤ paid back 0.84 per € of stake; with the buy and its return the ticket lost ~2–5 %.
+  if (t.id === "noc" && floor === "draha") payScale *= NOC_DRAHA_PAY;
   const payout = Math.max(roundStake(stake * payMul * payTilt(hards, floor) * payScale), roundStake(stake * 1.4 * extraPay));
   const plainPay = Math.max(stake * payMul * payScale, stake * 1.4 * extraPay);
   const line =
@@ -829,6 +832,7 @@ function makeJob(
       : t.kind === "hydra"
         ? line
         : `${needNow}× ${line}`;
+  if (t.id === "pot") limit = potLowBetLimit(limit, b);
   const card: JobCard = {
     id: `${t.id}-${floor}-${mystery ? "rnd" : "pick"}-${Math.floor(rng() * 1e6)}`,
     floor,
@@ -840,7 +844,7 @@ function makeJob(
     payout,
     need: needNow,
     have: 0,
-    limit,
+    limit: limit,
     spun: 0,
     kind: t.kind,
     scope: t.scope,
@@ -925,6 +929,7 @@ function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
   const plain = Math.max(mA?.plainPay ?? first.payout, mB?.plainPay ?? second.payout);
   const tilt = payTilt(hards, floor, budget ? "dual" : "combo");
   const payout = Math.max(roundStake(stake * 1.7), roundStake(plain * tilt));
+  const limitLow = first.template === "pot" || second.template === "pot" ? potLowBetLimit(limit, bet) : limit;
   return {
     ...first,
     id: `otrs-${floor}-${Math.floor(rng() * 1e6)}`,
@@ -932,14 +937,14 @@ function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
     templateB: second.template,
     title: pickOne(["OTRS", "KOMBINÁCIA", "DVE ÚLOHY", "ZMES"], rng),
     detail: budget
-      ? `${goal} · ${limit} ${spinWord(limit)} v hre + ${budget.tries} ${triesWord(budget.tries)} 4KA TV`
-      : `${goal} · ${limit} ${spinWord(limit)}`,
+      ? `${goal} · ${limitLow} ${spinWord(limitLow)} v hre + ${budget.tries} ${triesWord(budget.tries)} 4KA TV`
+      : `${goal} · ${limitLow} ${spinWord(limitLow)}`,
     goal,
     stake,
     payout,
     need: first.need,
     have: 0,
-    limit,
+    limit: limitLow,
     spun: 0,
     kind: first.kind,
     kindB: second.kind,
@@ -972,7 +977,7 @@ export const DUAL_BASE_X: Record<JobFloor, Record<string, Span>> = {
   stred: { noc: [0.85, 1.16], signal: [0.91, 1.23], plechovky: [0.9, 1.22] },
   draha: { noc: [0.82, 1.14], signal: [0.91, 1.24], plechovky: [0.87, 1.2] },
 };
-export const DUAL_RARE_CAP: Record<string, Span> = { siet: [90, 110], vynos: [80, 100], pot: [50, 60] };
+export const DUAL_RARE_CAP: Record<string, Span> = { siet: [90, 110], vynos: [80, 100], pot: [450, 600] };
 
 export function dualBudget(
   base: JobCard,
@@ -991,7 +996,9 @@ export function dualBudget(
   const x = drawReal(rng, DUAL_BASE_X[floor][bonus.template] ?? [0.85, 1.15], false);
   const m = drawInt(rng, DUAL_TRIES[floor][bonus.template] ?? [2, 4], false);
   hard.push(x.hard, m.hard);
-  return { spins: Math.min(400, snapFive(window * x.v)), tries: m.v, hard };
+  // ULT-32: POT (1-FTTB ~1/700) needs its long window; other dual tickets keep the 400 cap.
+  const cap = base.template === "pot" ? 1200 : 400;
+  return { spins: Math.min(cap, snapFive(window * x.v)), tries: m.v, hard };
 }
 
 /** Test/sim hook: deal one OTRS card the same way dealJobs does. */
@@ -1008,6 +1015,22 @@ export function dealFeature(id: string, floor: JobFloor, rng: () => number, cred
   if (!t) throw new Error(`no feature template ${id}`);
   return makeJob(t, floor, credit, bet, rng);
 }
+
+/**
+ * ULT-32 low bet: below bet 100 only 1-FTTB can drop and its ticket chance is × bet/100 (server park_jackpot_spin),
+ * so a POT window grows by 100/bet (at most ×100) to keep the same clear chance. From 100 up nothing changes.
+ */
+export function potLowBetScale(bet: number): number {
+  if (!(bet > 0) || bet >= 100) return 1;
+  return Math.min(100, 100 / bet);
+}
+function potLowBetLimit(limit: number, bet: number): number {
+  const k = potLowBetScale(bet);
+  return k === 1 ? limit : snapFive(limit * k);
+}
+
+/** Drahá POHOTOVOSŤ payout boost (ULT-32), so the ticket no longer loses money once the bonus buy is counted. */
+export const NOC_DRAHA_PAY = 1.25;
 
 export function dealJobs(rng: () => number, credit: number, bet: number): JobCard[] {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];

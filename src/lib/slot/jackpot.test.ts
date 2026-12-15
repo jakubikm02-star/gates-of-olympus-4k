@@ -18,7 +18,7 @@ import { applyWeeklyDecay, buyTurnoverPunish, buyXOf, dropOneDivision, fsSpinsOf
 import { pityGain, rankPeekIds, type PickTile } from "./pick-bonus.ts";
 import { startDuel, tickDuel, confirmSwap, duelWinner, applyPeerTick, duelPot, duelCreditDelta, canDuelSpin, duelView, forfeitDuel } from "./duel.ts";
 import { PAY_SYMBOLS, payName, ORB_TABLE, ORB_VALUES, fsTriggerSpins } from "./symbols.ts";
-import { canSpend, dealJobs, freshDaily, hydraSplit, jobChip, jobClock, jobLcd, jobLeft, jobMeter, jobParknetBroke, jobShownGoal, jobStatus, missCollectPlan, stampDaily, symbolNeed, tickJob, spinWord, winCollectPlan, JOB_BANK, JOB_TEMPLATE_IDS, FEATURE_TEMPLATE_IDS, featureOf, type JobCard } from "./spend.ts";
+import { potLowBetScale, canSpend, dealJobs, freshDaily, hydraSplit, jobChip, jobClock, jobLcd, jobLeft, jobMeter, jobParknetBroke, jobShownGoal, jobStatus, missCollectPlan, stampDaily, symbolNeed, tickJob, spinWord, winCollectPlan, JOB_BANK, JOB_TEMPLATE_IDS, FEATURE_TEMPLATE_IDS, featureOf, type JobCard } from "./spend.ts";
 import { bumpLocalDesk, bumpTicketDesk, emptyDesk, ticketProfit } from "./desk-api.ts";
 
 describe("park jackpots", () => {
@@ -466,7 +466,7 @@ describe("míňať", () => {
     let combos = 0;
     const n = 4000;
     for (let i = 0; i < n; i++) {
-      const otrs = dealJobs(rng, 5000, 2).find((j) => j.mystery);
+      const otrs = dealJobs(rng, 5000, 100).find((j) => j.mystery);
       assert.ok(otrs);
       if (otrs.kindB && otrs.templateB) {
         combos += 1;
@@ -477,8 +477,11 @@ describe("míňať", () => {
         assert.equal(otrs.limit % 5, 0);
         if (otrs.tries != null) {
           // Split dual: limit is the base goal's own base-spin budget, tries the 4KA TV rounds.
-          assert.ok(otrs.limit >= 15 && otrs.limit <= 400, `dual base spins ${otrs.limit}`);
+          assert.ok(otrs.limit >= 15 && otrs.limit <= (otrs.template === "pot" ? 1200 : 400), `dual base spins ${otrs.limit}`);
           assert.ok(otrs.tries >= 1 && otrs.tries <= 5, `dual tries ${otrs.tries}`);
+        } else if (otrs.template === "pot" || otrs.templateB === "pot") {
+          // ULT-32: POT (1-FTTB ~1/700) has a long window, so its combos run longer.
+          assert.ok(otrs.limit >= 25 && otrs.limit <= 1700, `pot combo spins ${otrs.limit}`);
         } else assert.ok(otrs.limit >= 25 && otrs.limit <= 220, `combo spins ${otrs.limit}`);
         pairs.add([otrs.template, otrs.templateB].sort().join("+"));
       } else {
@@ -1294,5 +1297,35 @@ describe("desk tickets", () => {
     assert.equal(again.wagered, 3);
     assert.equal(again.ticketWon, 200);
     assert.equal(again.ticketLost, 100);
+  });
+});
+
+describe("ULT-32 POT ticket at low bets", () => {
+  const mk = () => {
+    let s = 11;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  };
+  it("POT is dealt from bet 1 and its window grows by 100/bet below bet 100", () => {
+    assert.equal(potLowBetScale(1), 100);
+    assert.equal(potLowBetScale(10), 10);
+    assert.equal(potLowBetScale(50), 2);
+    assert.equal(potLowBetScale(100), 1);
+    assert.equal(potLowBetScale(500), 1);
+    for (const bet of [1, 10, 50, 100]) {
+      const rng = mk();
+      let seen = 0;
+      for (let i = 0; i < 3000; i++) {
+        for (const c of dealJobs(rng, 5000, bet)) {
+          if (c.template !== "pot" || c.templateB) continue;
+          seen++;
+          const k = Math.max(1, 100 / bet);
+          assert.ok(c.limit >= 280 * k && c.limit <= 850 * k, `bet ${bet} ${c.floor} limit ${c.limit}`);
+        }
+      }
+      assert.ok(seen > 0, `POT dealt at bet ${bet}`);
+    }
   });
 });

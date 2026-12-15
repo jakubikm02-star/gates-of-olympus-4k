@@ -349,7 +349,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
                   <span>ZLATÝ {ticketLabel("stat")}</span>
                 </div>
                 <p className="man-p">
-                  Neráta sa do 8+ ani do násobiča, najviac 1 na spin. Len od stávky {POOL_ELIGIBLE_BET} (pozri <a onClick={() => go("jackpoty")}>Jackpoty</a>).
+                  Neráta sa do 8+ ani do násobiča, najviac 1 na spin. 1-FTTB už od stávky 1 € (šanca úmerná stávke), 2–4 FTTB od stávky {POOL_ELIGIBLE_BET} (pozri <a onClick={() => go("jackpoty")}>Jackpoty</a>).
                 </p>
               </div>
             </div>
@@ -476,7 +476,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
           <p className="man-p">Všetky postavy (Peter Marcipán, Jožo Pročkár, Betka Frekvencová, Lukáš Adapter, JUDr. Zabavil, Daňová Danka, Kuriér Nezastihol) sú vymyslené paródie.</p>
         </Sec>
 
-        <Sec id="jackpoty" lead={`Štyri spoločné poty pre všetkých hráčov. Padnú len cez LÍSTOK a len pri stávke od ${POOL_ELIGIBLE_BET} (kúpa 4KA TV sa ráta vždy).`}>
+        <Sec id="jackpoty" lead={`Štyri spoločné poty pre všetkých hráčov. Padnú len cez LÍSTOK. 1-FTTB môže padnúť už od stávky 1 €: pod stávkou ${POOL_ELIGIBLE_BET} prispievaš do 1-FTTB úmerne stávke a šanca na jeho lístok je stávka/${POOL_ELIGIBLE_BET} oproti plnej. 2–4 FTTB padnú len pri stávke od ${POOL_ELIGIBLE_BET} (kúpa 4KA TV sa ráta vždy). Lístok, ktorý padne, patrí len hráčovi, ktorému padol.`}>
           <div className="man-pots">
             {TIERS.map((t) => (
               <div key={t.id} className={`is-${t.id}`}>

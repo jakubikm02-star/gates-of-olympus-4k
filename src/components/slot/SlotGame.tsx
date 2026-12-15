@@ -426,7 +426,7 @@ export function SlotGame() {
                   {ticketLabel(g.jpHit.id)} · {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}
                 </em>
               ) : g.poolEligible ? null : (
-                <em>100+</em>
+                <em title="Pod stávkou 100 hráš len o 1-FTTB, so šancou úmernou stávke. 2–4 FTTB od stávky 100.">1-FTTB od 1 €</em>
               )}
             </div>
             {!EGO_ENABLED || g.inFs ? null : (
