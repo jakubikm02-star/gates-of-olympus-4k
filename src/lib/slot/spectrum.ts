@@ -1608,3 +1608,23 @@ export function takeUlicaPending(state: SpectrumState): number {
   state.pending = 0;
   return n > 0 ? n : 0;
 }
+
+/**
+ * SIGNÁL ZÁMOK vo free spinoch 4KA TV: hodnota zámku, ktorá sa pripočíta k násobiču výhry (0 = žiadny zámok).
+ * Spektrum sa vo free spinoch nepočíta, preto to rieši hook zvlášť.
+ */
+export function fsLockValue(lock: SpectrumLock | null | undefined): number {
+  return lock && lock.spins > 0 && lock.val > 0 ? lock.val : 0;
+}
+
+/** Násobič free spinu so zámkom: súčet 4KA TV násobiča (len keď je na ploche plechovka) + zámok, najmenej 1. */
+export function fsAppliedWithLock(globalSum: number, orbSum: number, lockVal: number): number {
+  if (orbSum > 0) return Math.max(1, globalSum + lockVal);
+  return lockVal > 0 ? Math.max(1, lockVal) : 1;
+}
+
+/** Jeden free spin odpočíta zámku 1 spin. */
+export function tickLock(lock: SpectrumLock | null | undefined): SpectrumLock | null {
+  if (!lock) return null;
+  return lock.spins > 1 ? { ...lock, spins: lock.spins - 1 } : null;
+}

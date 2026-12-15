@@ -8046,6 +8046,13 @@ html:-webkit-full-screen {
 .stage.shell-pc .head-center {
   display: none;
 }
+/* PC: skrytý stred hlavičky nezaberá stĺpec mriežky, takže jackpot panel (.head-end) padol do stredného
+   stĺpca „auto“ a width:100 % ho zmrštil na pár px. Držíme ho v pravom stĺpci, kde má šírku. */
+.stage.shell-pc:not(.is-land) .table-head > .head-end {
+  grid-column: 3;
+  justify-self: end;
+  width: min(560px, 100%);
+}
 
 .stage.shell-mw,
 .stage.shell-pwa {

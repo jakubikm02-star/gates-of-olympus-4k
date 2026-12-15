@@ -74,6 +74,9 @@ import {
   hash32,
   spectrumEnabled,
   spectrumHud,
+  fsLockValue,
+  fsAppliedWithLock,
+  tickLock,
   spectrumMark,
   syncSpectrumDay,
   splitUlica,
@@ -3809,7 +3812,11 @@ export function useSlotGame() {
       // ČISTIČ moved the cans (gravity): read their new cells, same uids and values.
       const orbs = specFx?.clean || specFx?.morphRun?.tumbles ? listOrbs(board) : boardOrbs;
       const orbSum = boardOrbSum;
-      const willThrow = sequenceX > 0 && orbSum > 0;
+      // SIGNÁL ZÁMOK v 4KA TV: Spektrum sa vo free spinoch nepočíta, ale zamknutá plechovka drží aj tam.
+      // Jej hodnota sa pripočíta k násobiču každej výhry (aj tumble), kým zámok trvá; každý free spin ho odpočíta.
+      const fsLockVal =
+        (isFree || inFsRef.current) && Boolean(fsLockValue(spectrumRef.current.lock)) ? fsLockValue(spectrumRef.current.lock) : 0;
+      const willThrow = sequenceX > 0 && (orbSum > 0 || fsLockVal > 0);
       let applied = 1;
       tally.scatters = scatterPeak;
       tally.tumbles = tumbleN;
@@ -3850,9 +3857,12 @@ export function useSlotGame() {
         }
         if (isFree || inFsRef.current) {
           const gm = globalMultRef.current + orbSum;
-          globalMultRef.current = gm;
-          setGlobalMult(gm);
-          applied = Math.max(1, gm);
+          if (orbSum > 0) {
+            globalMultRef.current = gm;
+            setGlobalMult(gm);
+          }
+          // Bez plechovky na ploche sa nazbieraný násobič 4KA TV nepoužije (ako doteraz); zámok sa pripočíta vždy.
+          applied = fsAppliedWithLock(gm, orbSum, fsLockVal);
         } else {
           applied = specFx?.touched ? Math.max(0, specFx.appliedSum) : orbSum;
         }
@@ -3889,6 +3899,11 @@ export function useSlotGame() {
         setSeqMult(1);
       }
 
+      if ((isFree || inFsRef.current) && spectrumRef.current.lock) {
+        const lk = spectrumRef.current.lock;
+        spectrumRef.current.lock = tickLock(lk);
+        setSpecHud(spectrumHud(spectrumRef.current, spectrumOnRef.current));
+      }
       let paidX = specFx ? specFx.paidX : sequenceX * applied;
       if (chasing) paidX *= ZASAH.BOOST;
       // 4KA TV triggered in ZÁSAH: ×2 on every free-spin win, before the MAX WIN cap and before the tax period.
