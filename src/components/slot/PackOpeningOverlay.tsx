@@ -11,7 +11,8 @@ import {
   type RevealItem,
   type TierDef,
 } from "@/lib/slot/deck";
-import { playClick, playCoin, playCollect, playZboxOpen } from "@/lib/slot/audio";
+import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
+import "./pack-premium.css";
 import { PartChips } from "./DeckParts";
 import { partColor } from "./deck-part-color";
 
@@ -22,6 +23,13 @@ import { partColor } from "./deck-part-color";
  */
 
 const CHARGE_MS = 1000;
+
+/** ULT-35: vzácne a najvzácnejšie kusy Kontrabandu dostanú pri odhalení vlastnú žiaru a zvuk. */
+const RARE: ReadonlySet<string> = new Set(["vzácny", "najvzácnejší"]);
+function rareCls(id: keyof typeof DECK_PARTS): string {
+  const r = DECK_PARTS[id].rarity;
+  return RARE.has(r) ? (r === "najvzácnejší" ? " is-rare is-ultra" : " is-rare") : "";
+}
 const BURST_MS = 520;
 const FLIP_STAGGER_MS = 85;
 const TEAR_Y = 17;
@@ -102,6 +110,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
     phaseRef.current = "charge";
     setPhase("charge");
     safe(playClick);
+    safe(() => playSoftHit("riser"));
     later(() => {
       phaseRef.current = "burst";
       setPhase("burst");
@@ -124,6 +133,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
       setStagFrom(from);
       setShown(target);
       safe(playCoin);
+      if (items.slice(from, target).some((it) => it.kind === "part" && RARE.has(DECK_PARTS[it.id].rarity))) safe(() => playSoftHit("big"));
       if (bpIndex >= from && bpIndex < target) {
         later(() => {
           bump();
@@ -205,7 +215,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
     : "";
 
   return (
-    <div className={"pk" + (hot ? " is-hot" : "") + (phase === "burst" ? " is-burst" : "") + (reduced ? " is-calm" : "")} role="dialog" aria-modal="true" aria-label="Otváranie balíčka" style={style}>
+    <div data-tier={tier.index + 1} className={"pk" + (tier.index >= 5 ? " is-luxe" : "") + (hot ? " is-hot" : "") + (phase === "burst" ? " is-burst" : "") + (reduced ? " is-calm" : "")} role="dialog" aria-modal="true" aria-label="Otváranie balíčka" style={style}>
       <i className="pk-rays" aria-hidden="true" />
       <i className="pk-vig" aria-hidden="true" />
       {reduced ? null : <Sparks color={tier.color} burstN={burstN} />}
@@ -225,6 +235,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
       <div className={"pk-stage" + (shake ? " is-shake" : "")} onClick={next}>
         {phase !== "reveal" ? (
           <div className="pk-center">
+            <i className={"pk-pedestal " + phase} aria-hidden="true" />
             <div className={"pk-packwrap " + phase} style={{ "--ty": TEAR_Y + "%", "--clip-top": CLIP_TOP, "--clip-body": CLIP_BODY } as CSSProperties}>
               <button type="button" className="pk-pack" aria-label={"Rozbaliť balíček " + tier.name} onPointerMove={tilt} onPointerLeave={untilt} onPointerCancel={untilt}>
                 <PackFace tier={tier} pack={pack} cls="pk-body" />
@@ -246,7 +257,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
                 <button
                   key={it.id}
                   type="button"
-                  className={"pk-card" + (i < shown ? " is-flipped" : "") + (i === shown - 1 && !all ? " is-latest" : "") + (i === shown ? " is-next" : "")}
+                  className={"pk-card" + rareCls(it.id) + (i < shown ? " is-flipped" : "") + (i === shown - 1 && !all ? " is-latest" : "") + (i === shown ? " is-next" : "")}
                   style={{ "--i": i, "--rar": partColor(it.id), "--d": (all ? Math.max(0, i - stagFrom) * FLIP_STAGGER_MS : 0) + "ms" } as CSSProperties}
                   aria-label={i < shown ? DECK_PARTS[it.id].name + " ×" + it.n : "Zatvorená karta, ťukni a odhaľ"}
                 >

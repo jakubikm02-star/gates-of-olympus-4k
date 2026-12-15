@@ -1,0 +1,121 @@
+/* ULT-35: prémiovejší vzhľad a odhalenie balíčka. Dopĺňa pk-* v carplay-deck.css, mechanika sa nemení. */
+
+/* hlbšie, vrstvené pozadie s jemným zrnom svetla */
+.pk {
+  background:
+    radial-gradient(ellipse 60% 42% at 50% 44%, color-mix(in srgb, var(--acc) 30%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 110% 80% at 50% 110%, color-mix(in srgb, var(--acc) 16%, #02060e) 0%, #02050c 70%),
+    linear-gradient(180deg, #050b18 0%, #02050c 100%);
+}
+.pk-rays {
+  background:
+    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--acc) 26%, transparent) 0 2.2deg, transparent 2.2deg 9deg, rgb(255 255 255 / 0.07) 9deg 10deg, transparent 10deg 18deg);
+}
+
+/* podstavec svetla pod zapečateným balíčkom */
+.pk-pedestal {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + min(47%, 176px));
+  width: min(64%, 270px);
+  height: 64px;
+  translate: -50% -50%;
+  pointer-events: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgb(255 255 255 / 0.55) 0%, color-mix(in srgb, var(--acc) 70%, transparent) 28%, transparent 68%);
+  filter: blur(6px);
+  opacity: 0.75;
+  animation: pk-ped 3.4s ease-in-out infinite;
+}
+.pk-pedestal::after {
+  content: "";
+  position: absolute;
+  inset: 22% 8%;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--acc) 55%, #fff);
+  opacity: 0.55;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 60%, transparent), inset 0 0 14px color-mix(in srgb, var(--acc) 50%, transparent);
+}
+.pk-pedestal.charge { animation: pk-ped-charge 1s ease-in both; }
+.pk-pedestal.burst { opacity: 0; transition: opacity 0.3s; }
+@keyframes pk-ped { 0%, 100% { transform: scaleX(1); opacity: 0.62; } 50% { transform: scaleX(0.9); opacity: 0.9; } }
+@keyframes pk-ped-charge { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.45); opacity: 1; filter: blur(4px) brightness(1.6); } }
+
+/* fóliový sáčok: kovový lesk, tenký svetlý rám, hlbší tieň */
+.pk-face {
+  background:
+    linear-gradient(105deg, transparent 0 38%, rgb(255 255 255 / 0.16) 46%, transparent 54%),
+    repeating-linear-gradient(100deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 9px),
+    linear-gradient(165deg, color-mix(in srgb, var(--acc) 38%, #fff) 0%, color-mix(in srgb, var(--acc) 88%, #fff) 18%, var(--acc) 42%, color-mix(in srgb, var(--acc) 62%, #000) 78%, color-mix(in srgb, var(--acc) 38%, #000) 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(255 255 255 / 0.5),
+    inset 0 0 0 4px color-mix(in srgb, var(--acc) 35%, transparent),
+    inset 0 -14px 26px rgb(0 0 0 / 0.42),
+    inset 0 10px 16px rgb(255 255 255 / 0.22);
+}
+.pk-pack {
+  filter: drop-shadow(0 22px 30px rgb(0 0 0 / 0.7)) drop-shadow(0 0 30px color-mix(in srgb, var(--acc) 62%, transparent));
+}
+/* vyššie tiery (DUO a viac): zlatý lem a výraznejšia holografia */
+.pk.is-luxe .pk-face {
+  box-shadow:
+    inset 0 0 0 1.5px #fff3c4,
+    inset 0 0 0 4px rgb(255 200 90 / 0.38),
+    inset 0 -14px 26px rgb(0 0 0 / 0.42),
+    inset 0 10px 16px rgb(255 255 255 / 0.26);
+}
+.pk.is-luxe .pk-holo { opacity: 0.72; }
+.pk.is-luxe .pk-crimp { background: repeating-linear-gradient(90deg, rgb(255 244 200 / 0.7) 0 1.5px, rgb(0 0 0 / 0.32) 1.5px 3.6px), color-mix(in srgb, var(--acc) 45%, #3a2600); }
+
+/* odhalené karty: rám s kovovým leskom a žiara podľa vzácnosti */
+.pk-card.is-flipped::after {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--rar) 55%, transparent) 0%, transparent 66%);
+  opacity: 0;
+  animation: pk-glow-in 0.7s ease-out both;
+  animation-delay: calc(var(--d, 0ms) + 0.3s);
+}
+@keyframes pk-glow-in { from { opacity: 0; transform: scale(0.6); } 45% { opacity: 1; } to { opacity: 0.7; transform: scale(1); } }
+.pk-cfront {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    inset 0 0 26px color-mix(in srgb, var(--rar) 36%, transparent),
+    0 0 22px color-mix(in srgb, var(--rar) 58%, transparent),
+    0 8px 18px rgb(0 0 0 / 0.6);
+}
+
+/* vzácny / najvzácnejší Kontraband: rotujúca aura a pulzujúci rám */
+.pk-card.is-rare::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: conic-gradient(from 0deg, transparent 0 8%, color-mix(in srgb, var(--rar) 80%, #fff) 14%, transparent 22% 33%, color-mix(in srgb, var(--rar) 70%, #fff) 40%, transparent 48% 58%, color-mix(in srgb, var(--rar) 80%, #fff) 66%, transparent 74% 84%, color-mix(in srgb, var(--rar) 70%, #fff) 91%, transparent 97%);
+  -webkit-mask-image: radial-gradient(circle, transparent 34%, #000 46%, transparent 70%);
+  mask-image: radial-gradient(circle, transparent 34%, #000 46%, transparent 70%);
+  filter: blur(2px);
+  animation: pk-spin 6s linear infinite;
+}
+.pk-card.is-rare.is-flipped::before { opacity: 0.9; transition: opacity 0.5s 0.35s; }
+.pk-card.is-ultra.is-flipped .pk-cfront {
+  animation: pk-ultra 1.8s ease-in-out infinite alternate;
+}
+@keyframes pk-ultra {
+  from { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3), inset 0 0 26px color-mix(in srgb, var(--rar) 40%, transparent), 0 0 18px color-mix(in srgb, var(--rar) 60%, transparent), 0 8px 18px rgb(0 0 0 / 0.6); }
+  to { box-shadow: inset 0 0 0 1px #fff, inset 0 0 34px color-mix(in srgb, var(--rar) 60%, transparent), 0 0 40px 6px color-mix(in srgb, var(--rar) 80%, transparent), 0 8px 18px rgb(0 0 0 / 0.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-pedestal, .pk-card.is-flipped::after, .pk-card.is-rare::before, .pk-card.is-ultra.is-flipped .pk-cfront { animation: none !important; }
+  .pk-card.is-flipped::after { opacity: 0.7; }
+}
+.pk.is-calm .pk-pedestal { display: none; }
