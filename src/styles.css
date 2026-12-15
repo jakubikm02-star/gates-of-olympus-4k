@@ -12138,3 +12138,40 @@ html:-webkit-full-screen {
   .ticker-lock { animation: none; }
   .fly-lock { animation: fly-lock-still 1.05s ease-out forwards; }
 }
+
+/* —— PC: väčší automat v rovnakom pomere ——
+   Pás tiketu pod valcami je na PC vyhradený vždy (aj prázdny). Na PC sa presunie doľava pod panel KÚPIŤ / ANTE /
+históriu, kde je voľné miesto, a valce dostanú jeho výšku. Šírka narastie v rovnakom pomere do priestoru vpravo;
+PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a landscape sa nemenia. */
+@media (min-width: 821px) and (min-height: 560px) {
+  .stage.shell-pc:not(.is-land) .board-stage {
+    padding-left: max(16px, min(200px, 15vw));
+    padding-right: max(8px, min(250px, 17vw));
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land) .board-wrap,
+  .stage.shell-pc:not(.is-land) .arena {
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner {
+    position: relative;
+    width: min(100%, calc((var(--cq-h, 100cqh) + 3.7rem) * 1.22));
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job {
+    position: fixed;
+    top: 376px;
+    left: 26px;
+    right: auto;
+    width: min(168px, 15vw);
+    margin: 0;
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job {
+    height: auto;
+    max-height: 40vh;
+    min-height: var(--job-h);
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land) .ramp-col {
+    width: min(250px, 17vw);
+  }
+}
