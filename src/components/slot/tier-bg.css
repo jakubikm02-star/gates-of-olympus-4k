@@ -1,0 +1,68 @@
+/* ULT-35: pozadie automatu podľa tieru Zostavy. Nad pôvodnou garážou (z-index -2), pod žiarou (-1). */
+.tier-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+  transform: scale(1.02);
+}
+
+.tier-bg-layer {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 1.1s ease-in-out;
+  filter: saturate(0.92) contrast(1.02);
+}
+
+.tier-bg-layer.is-on {
+  opacity: 1;
+}
+
+/* Stmavenie + vineta: symboly a HUD ostávajú čitateľné, scéna je len jemná atmosféra. */
+.tier-bg-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 62% 52% at 50% 50%, rgb(4 6 9 / 0.62) 0%, rgb(4 6 9 / 0.5) 55%, rgb(4 6 9 / 0.3) 100%),
+    linear-gradient(180deg, rgb(6 8 11 / 0.42) 0%, rgb(6 8 11 / 0.18) 35%, rgb(6 8 11 / 0.28) 70%, rgb(4 6 8 / 0.6) 100%);
+}
+
+/* Na šírku je pôvodná garáž takmer čierna; tier pozadie ostáva jemne viditeľné. */
+.stage.is-land .tier-bg-layer {
+  filter: saturate(0.8) brightness(0.7) contrast(1.02);
+}
+
+/* 4KA TV free spiny: rovnaký farebný posun ako pôvodné pozadie. */
+.stage.in-fs .tier-bg-layer {
+  filter: saturate(1.3) brightness(0.5) hue-rotate(168deg) contrast(1.12);
+}
+
+/* ZÁSAH: stmavenie ako pri pôvodnom pozadí, bez celoplošného filtra (výkon). */
+.stage.in-chase .tier-bg-layer {
+  filter: none;
+}
+.stage.in-chase .tier-bg-shade {
+  background: rgb(0 0 0 / 0.62);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tier-bg-layer {
+    transition: none;
+  }
+}
+
+/* Na šírku sú bočné panely nepriehľadné modré mriežky; s tier pozadím sú mierne priesvitné,
+   aby bola scéna tieru viditeľná aj okolo valcov. Mriežka a rám ostávajú. */
+.stage.is-land:has(.tier-bg) .table::before,
+.stage.is-land:has(.tier-bg) .table::after {
+  background:
+    linear-gradient(rgb(140 210 255 / 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(140 210 255 / 0.2) 1px, transparent 1px),
+    linear-gradient(180deg, rgb(22 52 74 / 0.66) 0%, rgb(12 32 48 / 0.7) 52%, rgb(8 20 30 / 0.76) 100%);
+  background-size: 14px 14px, 14px 14px, auto;
+}

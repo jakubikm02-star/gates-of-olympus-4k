@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
-import { deckBadgeCount, deckPayNames, deckReelArt } from "@/lib/slot/deck";
+import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
@@ -28,6 +28,21 @@ import { useSlotGame } from "@/hooks/use-slot-game";
 import { RibbonBind, RibbonGalleryHost, RibbonToast } from "./RibbonBadge";
 import { useLayoutFlags, useShell } from "@/hooks/use-shell";
 import { useContainerVars } from "@/hooks/use-container-vars";
+import { TierBackground } from "./TierBackground";
+import { tierBgOrient } from "@/lib/slot/tier-bg";
+import "./tier-bg.css";
+
+function subscribeVpWide(cb: () => void) {
+  window.addEventListener("resize", cb);
+  window.addEventListener("orientationchange", cb);
+  return () => {
+    window.removeEventListener("resize", cb);
+    window.removeEventListener("orientationchange", cb);
+  };
+}
+function getVpWide() {
+  return window.innerWidth > window.innerHeight;
+}
 // Short-phone compaction, keyed off html[data-short-vp] / [data-phone-vp] from hooks/use-shell.
 import "./short-vp.css";
 import { SlotGrid } from "./Grid";
@@ -224,6 +239,8 @@ export function SlotGame() {
   }, []);
   const shell = useShell();
   const layout = useLayoutFlags();
+  // ULT-35: orientácia pozadia podľa pomeru okna (PC je na šírku, aj keď layout.land platí len pre mobil na šírku).
+  const vpWide = useSyncExternalStore(subscribeVpWide, getVpWide, () => true);
   // Board containers publish their size as px vars (see hooks/use-container-vars): no cq re-resolve per layout.
   const boardStageRef = useContainerVars();
   const reelHostRef = useContainerVars();
@@ -318,6 +335,7 @@ export function SlotGame() {
         </div>
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
+      <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
       <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} />
       <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null} />
