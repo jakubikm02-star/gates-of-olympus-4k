@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-15", text: "TIKET POT sa ponúka len pri stávke od 50 €, a to denný, Mystery aj ako časť OTRS. Pri nižšej stávke dostaneš namiesto neho iný tiket. Ak si denný POT dostal pri vyššej stávke a potom stávku znížiš pod 50 €, nesplnený POT sa vymení za iný tiket. Samotný 1-FTTB pot padá ďalej už od stávky 1 €." },
   { day: "2026-12-15", text: "VEDÚCKO ťa oslovuje tvojím menom z TABULE (prezývka, ako ju máš nastavenú), nie pevným „matko“. Keď prezývku nemáš, meno jednoducho vynechá: „ahoj, ako to ide?“." },
   { day: "2026-12-15", text: "VEDÚCKO píše ako skutočný vedúci: nové krátke hlášky podľa jeho štýlu (bez mien a čísel), občas najprv len tak napíše „ahoj matko, ako to ide?“ a po konci tiketu, ktorý ti dal, sa ozve znova (TIKET SPLNENÝ / NESPLNENÝ). Ako často chodí a čo robí s tiketmi sa nemení." },
   { day: "2026-12-15", text: "ZÁMOK je vidieť pri práci. Keď zamknutá zelená plechovka násobí výhru (aj tumble, aj v 4KA TV), zeleno zapulzuje, z nej vyletí štítok 🔒 ×N s jej hodnotou hore k výhre a pri sume TUMBLE sa ukáže zelený rozpis 🔒 ×N. Platí to pre zelenú zamknutú plechovku akejkoľvek hodnoty (×2, ×3, ×10 …), nielen ×5. Rozpis stojí vedľa celkového násobiča. Keď na ploche nebola žiadna iná plechovka, výhra sa doteraz len potichu prepočítala a × pri nej chýbalo, teraz sa ukáže vždy. Počítadlo spinov zámku ostáva čitateľné. Pri obmedzenom pohybe štítok len zasvieti bez letu." },

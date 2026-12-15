@@ -189,6 +189,9 @@ import {
   dealVeducko,
   roundStake,
   dealJobs,
+  dropUnplayablePot,
+  jobNeedsPot,
+  potOffered,
   freshDaily,
   jobParknetBroke,
   jobShownGoal,
@@ -5177,7 +5180,15 @@ export function useSlotGame() {
   const ensureDaily = useCallback(() => {
     const day = deskToday();
     const cur = dailyRef.current;
-    if (cur && cur.day === day && cur.cards.length === 3) return cur;
+    if (cur && cur.day === day && cur.cards.length === 3) {
+      // ULT-32: POT is offered only from bet 50; swap an unplayed POT card if the bet dropped since the deal.
+      const fixed = dropUnplayablePot(cur, balanceRef.current, BETS[betIndexRef.current], createRng());
+      if (fixed !== cur) {
+        dailyRef.current = fixed;
+        setDaily(fixed);
+      }
+      return fixed;
+    }
     const next = freshDaily(createRng(), balanceRef.current, BETS[betIndexRef.current], day);
     dailyRef.current = next;
     setDaily(next);
@@ -5215,6 +5226,15 @@ export function useSlotGame() {
       if (!board || i < 0 || board.marks[i]) return;
     }
     const betNow = BETS[betIndexRef.current];
+    // ULT-32: POT is offered only from bet 50. A card left over from a higher bet is swapped silently, never taken.
+    if (jobNeedsPot(card) && !potOffered(betNow)) {
+      ensureDaily();
+      if (card.mystery) {
+        const dealt = dealJobs(createRng(), balanceRef.current, betNow);
+        setJobOffer(dealt.filter((c) => c.mystery));
+      }
+      return;
+    }
     const taken = { ...card, lockBet: card.lockBet || betNow };
     noteStat({
       t: "job",

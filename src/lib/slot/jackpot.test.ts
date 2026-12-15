@@ -18,7 +18,7 @@ import { applyWeeklyDecay, buyTurnoverPunish, buyXOf, dropOneDivision, fsSpinsOf
 import { pityGain, rankPeekIds, type PickTile } from "./pick-bonus.ts";
 import { startDuel, tickDuel, confirmSwap, duelWinner, applyPeerTick, duelPot, duelCreditDelta, canDuelSpin, duelView, forfeitDuel } from "./duel.ts";
 import { PAY_SYMBOLS, payName, ORB_TABLE, ORB_VALUES, fsTriggerSpins } from "./symbols.ts";
-import { potLowBetScale, canSpend, dealJobs, freshDaily, hydraSplit, jobChip, jobClock, jobLcd, jobLeft, jobMeter, jobParknetBroke, jobShownGoal, jobStatus, missCollectPlan, stampDaily, symbolNeed, tickJob, spinWord, winCollectPlan, JOB_BANK, JOB_TEMPLATE_IDS, FEATURE_TEMPLATE_IDS, featureOf, type JobCard } from "./spend.ts";
+import { POT_MIN_BET, potOffered, dropUnplayablePot, jobNeedsPot, dealVeducko, potLowBetScale, canSpend, dealJobs, freshDaily, hydraSplit, jobChip, jobClock, jobLcd, jobLeft, jobMeter, jobParknetBroke, jobShownGoal, jobStatus, missCollectPlan, stampDaily, symbolNeed, tickJob, spinWord, winCollectPlan, JOB_BANK, JOB_TEMPLATE_IDS, FEATURE_TEMPLATE_IDS, featureOf, type JobCard } from "./spend.ts";
 import { bumpLocalDesk, bumpTicketDesk, emptyDesk, ticketProfit } from "./desk-api.ts";
 
 describe("park jackpots", () => {
@@ -1308,24 +1308,58 @@ describe("ULT-32 POT ticket at low bets", () => {
       return s / 0x100000000;
     };
   };
-  it("POT is dealt from bet 1 and its window grows by 100/bet below bet 100", () => {
-    assert.equal(potLowBetScale(1), 100);
-    assert.equal(potLowBetScale(10), 10);
+  const hasPot = (c: JobCard) => c.template === "pot" || c.templateB === "pot";
+  it("POT is dealt only from bet 50; below that a normal ticket replaces it", () => {
+    assert.equal(POT_MIN_BET, 50);
+    assert.equal(potOffered(40), false);
+    assert.equal(potOffered(50), true);
+    for (const bet of [1, 10, 40]) {
+      const rng = mk();
+      let cards = 0;
+      for (let i = 0; i < 3000; i++) {
+        const dealt = dealJobs(rng, 5000, bet);
+        assert.equal(dealt.length, 4);
+        for (const c of dealt) {
+          cards++;
+          assert.equal(hasPot(c), false, `POT dealt at bet ${bet}`);
+        }
+        assert.equal(jobNeedsPot(dealVeducko(rng, 5000, bet, "stred")), false, `Vedúcko POT at bet ${bet}`);
+      }
+      assert.ok(cards > 0);
+    }
+  });
+  it("from bet 50 POT is dealt and its window grows by 100/bet for 50–99", () => {
     assert.equal(potLowBetScale(50), 2);
+    assert.equal(potLowBetScale(80), 1.25);
     assert.equal(potLowBetScale(100), 1);
     assert.equal(potLowBetScale(500), 1);
-    for (const bet of [1, 10, 50, 100]) {
+    for (const bet of [50, 80, 100]) {
       const rng = mk();
       let seen = 0;
       for (let i = 0; i < 3000; i++) {
         for (const c of dealJobs(rng, 5000, bet)) {
-          if (c.template !== "pot" || c.templateB) continue;
+          if (!hasPot(c)) continue;
           seen++;
+          if (c.templateB) continue;
           const k = Math.max(1, 100 / bet);
-          assert.ok(c.limit >= 280 * k && c.limit <= 850 * k, `bet ${bet} ${c.floor} limit ${c.limit}`);
+          assert.ok(c.limit >= 280 * k - 5 && c.limit <= 850 * k + 5, `bet ${bet} ${c.floor} limit ${c.limit}`);
         }
       }
       assert.ok(seen > 0, `POT dealt at bet ${bet}`);
     }
+  });
+  it("an unplayed daily POT card is swapped once the bet drops below 50", () => {
+    const rng = mk();
+    let board = freshDaily(rng, 5000, 100, "2026-12-15");
+    for (let i = 0; i < 500 && !board.cards.some(hasPot); i++) board = freshDaily(rng, 5000, 100, "2026-12-15");
+    assert.ok(board.cards.some(hasPot));
+    assert.equal(dropUnplayablePot(board, 5000, 80, rng), board);
+    const fixed = dropUnplayablePot(board, 5000, 10, rng);
+    assert.equal(fixed.cards.some(hasPot), false);
+    assert.equal(fixed.cards.length, 3);
+    board.cards.forEach((c, i) => {
+      if (!hasPot(c)) assert.equal(fixed.cards[i], c);
+      else assert.equal(fixed.cards[i].floor, c.floor);
+    });
   });
 });

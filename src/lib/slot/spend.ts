@@ -897,7 +897,7 @@ function comboSpinLimit(a: JobCard, b: JobCard, floor: JobFloor, rng: () => numb
 function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];
   const floor = floors[Math.floor(rng() * floors.length)] ?? "stred";
-  const pool = TEMPLATES.filter((t) => !OTRS_SKIP.has(t.id));
+  const pool = withoutPot(TEMPLATES.filter((t) => !OTRS_SKIP.has(t.id)), bet);
   const firstT = pickOne(pool, rng);
   const secondT = pickOne(
     pool.filter((t) => t.id !== firstT.id),
@@ -1016,6 +1016,17 @@ export function dealFeature(id: string, floor: JobFloor, rng: () => number, cred
   return makeJob(t, floor, credit, bet, rng);
 }
 
+/** ULT-32 (21:44): TIKET POT is dealt only from bet 50. Below that 1-FTTB still drops (from 1 €), but POT cards are replaced by a normal ticket. */
+export const POT_MIN_BET = 50;
+export function potOffered(bet: number): boolean {
+  return bet >= POT_MIN_BET;
+}
+function withoutPot(pool: Template[], bet: number): Template[] {
+  if (potOffered(bet)) return pool;
+  const rest = pool.filter((t) => t.id !== "pot");
+  return rest.length ? rest : pool;
+}
+
 /**
  * ULT-32 low bet: below bet 100 only 1-FTTB can drop and its ticket chance is × bet/100 (server park_jackpot_spin),
  * so a POT window grows by 100/bet (at most ×100) to keep the same clear chance. From 100 up nothing changes.
@@ -1034,7 +1045,7 @@ export const NOC_DRAHA_PAY = 1.25;
 
 export function dealJobs(rng: () => number, credit: number, bet: number): JobCard[] {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];
-  const bag = shuffle(TEMPLATES, rng);
+  const bag = shuffle(withoutPot(TEMPLATES, bet), rng);
   const threeT = bag.slice(0, 3);
   const rest = bag.slice(3);
   const cash = TEMPLATES.find((t) => t.id === "odpis");
@@ -1054,12 +1065,36 @@ export function dealJobs(rng: () => number, credit: number, bet: number): JobCar
   }
   const three = floors.map((floor, i) => makeJob(deck[i % deck.length], floor, credit, bet, rng));
   const bonusFloor = floors[Math.floor(rng() * floors.length)] ?? "stred";
-  const single = rng() < FEATURE_DEAL.mystery ? featureFor(bonusFloor, rng) : pickOne(TEMPLATES, rng);
+  const single = rng() < FEATURE_DEAL.mystery ? featureFor(bonusFloor, rng) : pickOne(withoutPot(TEMPLATES, bet), rng);
   const bonus =
     rng() < 0.25
       ? makeOtrs(rng, credit, bet)
       : makeJob(single, bonusFloor, credit, bet, rng, drawReal(rng, PAY_RANGES.mystery).v, true);
   return [...three, bonus];
+}
+
+/** A card whose goal needs the grey 1-FTTB ticket (POT itself or an OTRS leg with POT). */
+export function jobNeedsPot(job: Pick<JobCard, "template" | "templateB">): boolean {
+  return job.template === "pot" || job.templateB === "pot";
+}
+
+/**
+ * Daily board dealt while the bet was 50+ may still hold an unplayed POT card after the bet drops below 50.
+ * Replace such an unplayed card with a normal ticket of the same floor (no toast). Played cards stay as they are.
+ */
+export function dropUnplayablePot(board: DailyBoard, credit: number, bet: number, rng: () => number): DailyBoard {
+  if (potOffered(bet)) return board;
+  let changed = false;
+  const used = new Set(board.cards.map((c) => c.template));
+  const cards = board.cards.map((c, i) => {
+    if (board.marks[i] || !jobNeedsPot(c)) return c;
+    const pool = TEMPLATES.filter((t) => t.id !== "pot" && !used.has(t.id) && t.scope !== "live");
+    const t = pickOne(pool.length ? pool : TEMPLATES.filter((x) => x.id !== "pot"), rng);
+    used.add(t.id);
+    changed = true;
+    return makeJob(t, c.floor, credit, bet, rng);
+  });
+  return changed ? { ...board, cards } : board;
 }
 
 export type DailyMark = "ok" | "fail";
@@ -1699,8 +1734,8 @@ export const VEDUCKO_TEMPLATES: readonly string[] = TEMPLATES.filter(
 
 /** One fresh single card for Vedúcko (never the template in `avoid`). */
 export function dealVeducko(rng: () => number, credit: number, bet: number, floor: JobFloor, avoid: string[] = []): JobCard {
-  const pool = TEMPLATES.filter((t) => VEDUCKO_TEMPLATES.includes(t.id) && !avoid.includes(t.id));
-  const t = pickOne(pool.length ? pool : TEMPLATES.filter((x) => VEDUCKO_TEMPLATES.includes(x.id)), rng);
+  const pool = withoutPot(TEMPLATES.filter((t) => VEDUCKO_TEMPLATES.includes(t.id) && !avoid.includes(t.id)), bet);
+  const t = pickOne(pool.length ? pool : withoutPot(TEMPLATES.filter((x) => VEDUCKO_TEMPLATES.includes(x.id)), bet), rng);
   return makeJob(t, floor, credit, bet, rng);
 }
 
