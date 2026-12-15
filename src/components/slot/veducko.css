@@ -145,3 +145,14 @@
     animation: none;
   }
 }
+
+/* Small-talk message above the order. */
+.ved-msg.is-lead {
+  margin-bottom: 4px;
+}
+.ved-fx.is-done > em {
+  color: #57e389;
+}
+.ved-fx.is-fail > em {
+  color: #ff6b6b;
+}

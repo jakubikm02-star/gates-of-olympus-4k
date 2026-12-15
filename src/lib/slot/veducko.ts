@@ -81,49 +81,76 @@ export function sanitizeVeducko(raw: unknown, rng: () => number): VeduckoClock {
  * read): short, bossy, a plan where you go here, he goes there and you meet somewhere, a "while you are at it",
  * work-van slang, the odd emoji. No real names, numbers or addresses.
  */
+// Lines paraphrased from a real work chat (style, words and habits only; no names, numbers or addresses).
+// Short, lowercase-ish, "matko", "nerieš", "ok super 👍", a lot of 😂 and 🤣.
+
+/** He swaps your ticket for another one. */
 export const VEDUCKO_SWAP: readonly string[] = [
-  "Toto som ti dohodol. 👍",
-  "Ty choď sem, on pôjde tam a potom sa tam stretnete.",
-  "Zmena plánu. Toto nechaj tak, ideš na iné.",
-  "Nechaj to tak, prehodil som ti to. Toto je dôležitejšie.",
-  "Volal zákazník. Toto má prednosť, ten tvoj počká.",
-  "Toto som ti vybavil, len tam choď a sprav to.",
-  "Prehoď sa. Ty ideš tam, kolega príde za tebou.",
-  "Pozor, mení sa to. Máš nový tiket, starý som dal preč.",
-  "Dohodol som. Ty to spravíš, ja to potom nejak podpíšem.",
-  "Ty to nechaj, toto je teraz súrne. 🔥",
-  "Toto ti sedí lepšie, je to po ceste. Prehodil som.",
-  "Nerieš, vymenil som ti to. Peniaze ostávajú, robota iná.",
-  "Ten tvoj počká do zajtra. Teraz toto.",
-  "Zrušené, nový plán: tam, potom späť, a hotovo.",
-  "Choď tam, odfoť to a pošli. Starý tiket je preč.",
-  "Šéf chce toto. Ja nič, ja len posielam. 🤷",
-  "Prehodené. Kľúče sú u vrátnika.",
-  "Toto je lepší kšeft. Daj to tam a hotovo.",
+  "Matko nechaj to, toto je teraz dôležitejšie. Ten tvoj počká do pondelka.",
+  "ok zmena, ty ideš sem a ten druhý tam. nerieš, ja to zatvorím 👍",
+  "volal zákazník, je doma len do pol jednej. tak toto ako prvé",
+  "toto som ti dohodol. ten starý tiket som prehodil inému",
+  "nechaj to tak, to bude mikrotik na 99 %. choď radšej sem 😂",
+  "nerieš to, ja už nemám na to nervy. máš nový, starý je preč",
+  "ahoj, prehodil som ti to. tam ide servis, ty ideš na toto",
+  "zasa tá UPS… nechaj tak, sprav radšej toto 🙄",
+  "jasne že máš, ale nevadí, toto má prednosť. starý zatvorím ja",
 ];
 
+/** He adds a second ticket next to yours. */
 export const VEDUCKO_GIFT: readonly string[] = [
-  "Zanes Mikrotik, to máš cestou.",
-  "Keď už si tam, zober aj toto.",
-  "Toto ti prihodím, to je na päť minút. 😉",
-  "Po ceste skoč ešte sem, to je hneď vedľa.",
-  "Zanes aj router, aj tak ideš okolo.",
-  "Máš to po ceste, sprav aj toto, nič to nie je.",
-  "Keď budeš hotový, zober aj tento, je to na tom istom poschodí.",
-  "Pribalil som ti ešte jeden. Rovno to spoj. 📦",
-  "To je tam pri tebe. Dva v jednom, nech nejazdíš dvakrát.",
-  "Zober so sebou aj ONT-čko, zákazník čaká.",
-  "Toto je zadarmo, len to sprav popri tom. 👍",
-  "Hoď tam aj patch kábel, keď už tam si.",
-  "Ešte toto, a potom môžeš ísť na obed.",
-  "Daj aj toto, vybavil som, že to máš ako bonus.",
-  "Popri tom skontroluj aj rozvádzač, je to na ceste.",
-  "Ber aj tento, zaplatené je, len to dokonči.",
+  "zanes mikrotik, to máš cestou 👍",
+  "keď už tam budeš, zober aj toto, je to hneď vedľa",
+  "ešte čakajte, veď máte čas. pribalil som vám ešte jeden",
+  "ok aspoň sa nenudíte 😁 máte tam ešte jeden navyše",
+  "dajte aj toto do toho tiketu, nech nejazdíte dvakrát",
+  "mám tam nejaké veci, čo by ste mohli urobiť, kým ste tam",
+  "kľudne aj zajtra, ale keby sa dalo, sprav aj toto popri tom",
+  "toto je navyše, zaplatené je. len na to nezabudni 😉",
 ];
 
-export function veduckoLine(effect: VeduckoEffect, rng: () => number, avoid?: string | null): string {
-  const pool = effect === "swap" ? VEDUCKO_SWAP : VEDUCKO_GIFT;
+/** His ticket got done. */
+export const VEDUCKO_DONE: readonly string[] = [
+  "ok super 👍",
+  "jasne, pekne. zatvorím to 👌",
+  "vidíš že to ide. mám to zatvorené 😄",
+  "ok dik, hotové. papiere hoď do krabice",
+  "super, konečne niečo, čo funguje ako má 💪",
+];
+
+/** His ticket failed. */
+export const VEDUCKO_FAIL: readonly string[] = [
+  "ako to dopadlo? nič nie je zatvorené 🙄",
+  "dosť dlho to riešiš na takú základnú vec 🤣",
+  "no to je na nič. nevadí, zajtra to dorieš",
+  "debilko 😂 ok nevadí, nechaj to na mňa",
+  "ach jaj. ja tomu neverím, to malo byť hotové dávno",
+];
+
+/** Small talk he sometimes sends first, before the actual order. */
+export const VEDUCKO_IDLE: readonly string[] = [
+  "ahoj matko, ako to ide?",
+  "kde si, malčik? 🤣",
+  "matko, jazdíte tak rýchlo? 😂",
+  "ahoj, koľko je pred tebou?",
+  "zajtra choďte všade skôr a pomaly",
+  "si ešte tam?",
+];
+
+/** What a bubble is about: a Vedúcko action, or the end of one of his tickets. */
+export type VeduckoNote = VeduckoEffect | "done" | "fail";
+
+const POOLS: Record<VeduckoNote, readonly string[]> = { swap: VEDUCKO_SWAP, gift: VEDUCKO_GIFT, done: VEDUCKO_DONE, fail: VEDUCKO_FAIL };
+
+export function veduckoLine(note: VeduckoNote, rng: () => number, avoid?: string | null): string {
+  const pool = POOLS[note];
   const ok = pool.filter((l) => l !== avoid);
   const bag = ok.length ? ok : pool;
   return bag[Math.min(bag.length - 1, Math.floor(rng() * bag.length))] ?? pool[0]!;
+}
+
+/** Optional small-talk message before a swap or gift (about 1 in 3). Text only; it changes nothing. */
+export function veduckoLead(rng: () => number): string | null {
+  if (rng() >= 0.35) return null;
+  return VEDUCKO_IDLE[Math.min(VEDUCKO_IDLE.length - 1, Math.floor(rng() * VEDUCKO_IDLE.length))] ?? null;
 }

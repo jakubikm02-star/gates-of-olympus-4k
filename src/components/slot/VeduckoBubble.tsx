@@ -14,7 +14,19 @@ export function VeduckoBubble({ msg, onClose, reduced }: { msg: VeduckoMsg | nul
     return () => window.clearTimeout(t);
   }, [msg, onClose]);
   if (!msg) return null;
-  const swap = msg.effect === "swap";
+  const fx = msg.effect;
+  const label = fx === "swap" ? "TIKET VYMENENÝ" : fx === "gift" ? "+ DRUHÝ TIKET" : fx === "done" ? "TIKET SPLNENÝ" : "TIKET NESPLNENÝ";
+  const gift = msg.card.veducko === "gift";
+  const amount =
+    fx === "done"
+      ? "+" + formatMoney(msg.card.payout)
+      : fx === "fail"
+        ? gift
+          ? "0 €"
+          : "−" + formatMoney(msg.card.stake)
+        : gift
+          ? "zadarmo → " + formatMoney(msg.card.payout)
+          : "→ " + formatMoney(msg.card.payout);
   return (
     <div className={`ved-wrap ${reduced ? "is-still" : ""}`} role="status" aria-live="polite">
       <button type="button" key={msg.key} className="ved-card" onClick={onClose} aria-label={`Správa od Vedúcko: ${msg.text}. Ťukni pre zavretie.`}>
@@ -32,17 +44,18 @@ export function VeduckoBubble({ msg, onClose, reduced }: { msg: VeduckoMsg | nul
             </svg>
           </span>
         </span>
+        {msg.lead ? <span className="ved-msg is-lead">{msg.lead}</span> : null}
         <span className="ved-msg">
           {msg.text}
           <i className="ved-time" aria-hidden="true">
             {msg.at} ✓✓
           </i>
         </span>
-        <span className={`ved-fx ${swap ? "is-swap" : "is-gift"}`}>
-          <em>{swap ? "TIKET VYMENENÝ" : "+ DRUHÝ TIKET"}</em>
+        <span className={"ved-fx is-" + fx}>
+          <em>{label}</em>
           <Hazard job={msg.card} size={9} />
           <GoalFace job={msg.card} />
-          <b>{msg.card.veducko === "gift" ? `zadarmo → ${formatMoney(msg.card.payout)}` : `→ ${formatMoney(msg.card.payout)}`}</b>
+          <b>{amount}</b>
         </span>
       </button>
     </div>

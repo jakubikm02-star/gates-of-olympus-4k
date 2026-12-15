@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import { tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
-import { freshVeducko, sanitizeVeducko, veduckoEffect, veduckoLine, veduckoSpin, veduckoTicket, type VeduckoClock, type VeduckoEffect } from "@/lib/slot/veducko";
+import { freshVeducko, sanitizeVeducko, veduckoEffect, veduckoLead, veduckoLine, veduckoSpin, veduckoTicket, type VeduckoClock, type VeduckoNote } from "@/lib/slot/veducko";
 import {
   BETS,
   FS_RETRIGGER,
@@ -330,7 +330,9 @@ const VEDUCKO_KEY = "parkizmus.veducko.v1";
 export interface VeduckoMsg {
   key: number;
   text: string;
-  effect: VeduckoEffect;
+  /** Small talk shown above the order, or null. */
+  lead: string | null;
+  effect: VeduckoNote;
   card: JobCard;
   /** Ticket that left (swap). */
   gone: JobCard | null;
@@ -2282,6 +2284,19 @@ export function useSlotGame() {
   const finishJob = useCallback((next: JobCard, st: "ok" | "fail") => {
     const gift = next.veducko === "gift";
     rememberSeal(next.id, st);
+    if (next.veducko) {
+      // Text only: Vedúcko comments on how his ticket ended.
+      const now = new Date();
+      setVeduckoMsg({
+        key: Date.now(),
+        text: veduckoLine(st === "ok" ? "done" : "fail", Math.random),
+        lead: null,
+        effect: st === "ok" ? "done" : "fail",
+        card: next,
+        gone: null,
+        at: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0"),
+      });
+    }
     if (st === "ok") {
       setBalance((b) => +(b + next.payout).toFixed(2));
       noteHeat(next.payout, next.stake || BETS[betIndexRef.current] || 0);
@@ -2487,6 +2502,7 @@ export function useSlotGame() {
     setVeduckoMsg({
       key: Date.now(),
       text: veduckoLine(effect, Math.random),
+      lead: veduckoLead(Math.random),
       effect,
       card,
       gone,

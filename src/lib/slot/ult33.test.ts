@@ -14,7 +14,7 @@ import {
   type JobFloor,
 } from "./spend.ts";
 import { BET_SPIN_DIST, FLOOR_RATE, betMeter, simBet, type BetMode } from "./bet-ticket.ts";
-import { freshVeducko, veduckoEffect, veduckoSpin, veduckoTicket, VEDUCKO_GIFT, VEDUCKO_SWAP, type VeduckoClock } from "./veducko.ts";
+import { freshVeducko, veduckoEffect, veduckoLead, veduckoLine, veduckoSpin, veduckoTicket, VEDUCKO_DONE, VEDUCKO_FAIL, VEDUCKO_GIFT, VEDUCKO_IDLE, VEDUCKO_SWAP, type VeduckoClock } from "./veducko.ts";
 import { tiketSpinDecide, type TiketSpinInput } from "./tiket-spin.ts";
 import { sanitizePlayerSave } from "./player-save.ts";
 
@@ -260,12 +260,26 @@ test("Vedúcko effect and lines: swap or gift (only swap when two already run), 
   for (let i = 0; i < 2000; i++) if (veduckoEffect(r, false) === "swap") swap++;
   assert.ok(swap > 850 && swap < 1150);
   for (let i = 0; i < 50; i++) assert.equal(veduckoEffect(r, true), "swap");
-  const lines = [...VEDUCKO_SWAP, ...VEDUCKO_GIFT];
-  assert.ok(lines.length >= 30);
+  const lines = [...VEDUCKO_SWAP, ...VEDUCKO_GIFT, ...VEDUCKO_DONE, ...VEDUCKO_FAIL, ...VEDUCKO_IDLE];
+  assert.ok(lines.length >= 25 && lines.length <= 40);
+  for (const pool of [VEDUCKO_SWAP, VEDUCKO_GIFT, VEDUCKO_DONE, VEDUCKO_FAIL, VEDUCKO_IDLE]) assert.ok(pool.length >= 5);
   assert.equal(new Set(lines).size, lines.length);
-  for (const l of lines) assert.doesNotMatch(l, /\d{6,}|\+421|@/);
-  assert.ok(lines.includes("Zanes Mikrotik, to máš cestou."));
-  assert.ok(lines.includes("Toto som ti dohodol. 👍"));
+  for (const l of lines) {
+    assert.doesNotMatch(l, /\d{6,}|\+421|@|\d{3} ?\d{3} ?\d{3}/);
+    assert.ok(l.length <= 80, l);
+  }
+  assert.ok(VEDUCKO_DONE.includes(veduckoLine("done", r)));
+  assert.ok(VEDUCKO_FAIL.includes(veduckoLine("fail", r)));
+  assert.ok(VEDUCKO_GIFT.includes(veduckoLine("gift", r)));
+  let leads = 0;
+  for (let i = 0; i < 2000; i++) {
+    const l = veduckoLead(r);
+    if (l) {
+      leads++;
+      assert.ok(VEDUCKO_IDLE.includes(l));
+    }
+  }
+  assert.ok(leads > 550 && leads < 850);
 });
 
 test("Vedúcko deals only base single tickets and never the one being replaced", () => {
