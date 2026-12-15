@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
   DROP_RULES,
@@ -11,6 +11,7 @@ import {
   PART_IDS,
   PAY_BANDS,
   SLOTS,
+  SLOT_COUNT,
   STAGE_NAMES,
   TOKEN,
   applyUnlockBlueprint,
@@ -116,6 +117,13 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (slot && !packFx && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+        e.preventDefault();
+        setSlot(stepSlot(slot, e.key === "ArrowRight" ? 1 : -1));
+        return;
+      }
       if (e.key !== "Escape" || packFx) return;
       if (slot) setSlot(null);
       else onClose();
@@ -244,6 +252,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
                   bet={tier.bet}
                   pulse={pulse}
                   onBack={() => setSlot(null)}
+                  onStep={(d) => setSlot((cur) => (cur ? stepSlot(cur, d) : cur))}
                   onUpgrade={upgrade}
                   onEquip={equip}
                   onUnlock={unlock}
@@ -376,6 +385,13 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
   );
 }
 
+/** Ďalší / predošlý slot dokola (1 … 9). */
+function stepSlot(slot: SlotNo, d: 1 | -1): SlotNo {
+  return ((((slot - 1 + d) % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT + 1) as SlotNo;
+}
+
+const SWIPE_MIN = 48;
+
 function SlotDetail({
   deck,
   slot,
@@ -383,12 +399,14 @@ function SlotDetail({
   bet,
   pulse,
   onBack,
+  onStep,
   onUpgrade,
   onEquip,
   onUnlock,
 }: {
   deck: DeckState;
   slot: SlotNo;
+  onStep: (d: 1 | -1) => void;
   credits: number;
   bet: number;
   pulse: string | null;
@@ -411,13 +429,62 @@ function SlotDetail({
   const swapDots = new Set(swapAttentionIds(deck, slot));
   const short = PART_IDS.some((id) => deck.parts[id] < cost.parts[id]);
   const why = maxed ? "MAX" : short ? "Chýba kontraband" : credits < cost.credits ? "Málo kreditu" : "";
+  // Swipe: vodorovné potiahnutie prstom / myšou prepne na susedný symbol. Zvislý posun ostáva scrollovaniu.
+  const swipe = useRef<{ id: number; x: number; y: number; lock: 0 | 1 | 2 } | null>(null);
+  const swiped = useRef(false);
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, lock: 0 };
+    swiped.current = false;
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const s = swipe.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (s.lock === 0 && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) s.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 1 : 2;
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s || s.id !== e.pointerId || s.lock !== 1) return;
+    const dx = e.clientX - s.x;
+    if (Math.abs(dx) < SWIPE_MIN) return;
+    swiped.current = true;
+    onStep(dx < 0 ? 1 : -1);
+  };
+  const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!swiped.current) return;
+    swiped.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const prev = stepSlot(slot, -1);
+  const next = stepSlot(slot, 1);
   return (
-    <div className="cpd-detail" style={{ "--acc": t.color } as CSSProperties}>
+    <div
+      className="cpd-detail"
+      style={{ "--acc": t.color } as CSSProperties}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (swipe.current = null)}
+      onClickCapture={onClickCapture}
+    >
       <div className="cpd-detail-head">
         <button type="button" className="cpd-back" onClick={onBack}>
           <ChevronLeft size={18} /> Zostava
         </button>
         <h2>{def.name}</h2>
+        <span className="cpd-navs" role="group" aria-label="Prechádzanie symbolov">
+          <button type="button" className="cpd-nav cpd-nav-prev" onClick={() => onStep(-1)} aria-label={`Predošlý symbol, slot ${prev}`} title="Predošlý symbol (šípka ← alebo potiahnutie)">
+            <ChevronLeft size={22} />
+          </button>
+          <span className="cpd-nav-pos" aria-live="polite">{slot} / {SLOT_COUNT}</span>
+          <button type="button" className="cpd-nav cpd-nav-next" onClick={() => onStep(1)} aria-label={`Ďalší symbol, slot ${next}`} title="Ďalší symbol (šípka → alebo potiahnutie)">
+            <ChevronRight size={22} />
+          </button>
+        </span>
         <span className="cpd-slotchip">
           SLOT {slot}
           <span className="cpd-bandparts" role="img" aria-label={"Kontraband pásma: " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")} title={band.name + ": " + band.parts.map((id) => DECK_PARTS[id].name).join(", ")}>

@@ -1238,3 +1238,28 @@
   border: 1px solid rgb(255 77 109 / 0.28);
 }
 .cpd-jeb-src b { color: #ff8aa0; font-weight: 800; }
+
+/* Detail symbolu: šípky + swipe medzi slotmi */
+.cpd-detail { touch-action: pan-y; }
+.cpd-detail-head { position: sticky; top: 0; z-index: 3; }
+.cpd-navs { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.cpd-nav {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--acc, #f0c419) 60%, transparent);
+  background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / 0.14), rgb(8 12 18 / 0.85));
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--acc, #f0c419) 35%, transparent);
+}
+.cpd-nav:hover { filter: brightness(1.2); }
+.cpd-nav:active { transform: scale(0.94); }
+.cpd-nav:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cpd-nav-pos { min-width: 2.6em; text-align: center; font-size: 12px; font-weight: 800; color: rgb(230 238 255 / 0.8); font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) {
+  .cpd-nav { width: 32px; height: 32px; }
+  .cpd-nav-pos { display: none; }
+}

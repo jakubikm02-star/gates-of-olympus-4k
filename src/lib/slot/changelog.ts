@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-15", text: "DETAIL SYMBOLU V ZOSTAVE: medzi symbolmi (slotmi 1 až 9) sa dá listovať bez návratu do Zostavy. Hore sú šípky ‹ › s počítadlom (napr. 3 / 9), na mobile funguje potiahnutie prstom doľava alebo doprava a na PC aj šípky na klávesnici. Za slotom 9 sa ide dokola na slot 1. Zvislé posúvanie detailu ostáva ako predtým." },
   { day: "2026-12-15", text: "TIKET POT sa ponúka len pri stávke od 50 €, a to denný, Mystery aj ako časť OTRS. Pri nižšej stávke dostaneš namiesto neho iný tiket. Ak si denný POT dostal pri vyššej stávke a potom stávku znížiš pod 50 €, nesplnený POT sa vymení za iný tiket. Samotný 1-FTTB pot padá ďalej už od stávky 1 €." },
   { day: "2026-12-15", text: "VÄČŠÍ AUTOMAT NA PC: na počítači je automat väčší (1920×1080 asi o 7 %, 1366×768 asi o 10 %) a drží rovnaký pomer strán. Miesto získal tak, že pás tiketu, ktorý bol pod valcami vyhradený aj prázdny, sa presunul doľava pod KÚPIŤ 4KA TV, ANTE BET a históriu, a PAAS vpravo dostal užší stĺpec, takže postava je menšia. Ovládanie, stávka ani tlačidlá sa neposunuli. Na mobile, na šírku a na Fold sa nič nemení." },
   { day: "2026-12-15", text: "VEDÚCKO ťa oslovuje tvojím menom z TABULE (prezývka, ako ju máš nastavenú), nie pevným „matko“. Keď prezývku nemáš, meno jednoducho vynechá: „ahoj, ako to ide?“." },
