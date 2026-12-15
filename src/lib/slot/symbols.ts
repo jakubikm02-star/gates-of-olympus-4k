@@ -192,7 +192,7 @@ export function canSrc(mult: number): string {
 }
 
 /** PARKVOLT cans (4 tiers) + the electric arc layer of the top tier. */
-export const CAN_ART: readonly string[] = [1, 2, 3, 4].map((t) => `/symbols/can-t${t}.webp`).concat("/symbols/can-arc.webp");
+export const CAN_ART: readonly string[] = [1, 2, 3, 4].map((t) => `/symbols/can-t${t}.webp`).concat("/symbols/can-arc.webp", "/symbols/can-kontra.webp");
 
 export const ALL_ART: readonly string[] = [
   ...PAY_SYMBOLS.map((s) => s.src),
