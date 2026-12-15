@@ -65,6 +65,8 @@ interface Props {
   specPaint?: PaintPlan | null;
   /** SIGNÁL ZÁMOK: pinned can with its spins left. */
   specLock?: SpectrumLock | null;
+  /** ZÁMOK práve násobí výhru: zamknutá plechovka pulzuje. */
+  specLockFire?: boolean;
   /** UPOMIENKA: this ZÁSAH drops cans at the 4KA TV rate. */
   yellowChase?: boolean;
 }
@@ -372,6 +374,7 @@ export function SlotGrid({
   specMark = null,
   specPaint = null,
   specLock = null,
+  specLockFire = false,
   yellowChase = false,
 }: Props) {
   const [, names] = useState(0);
@@ -791,7 +794,7 @@ export function SlotGrid({
         {specMark && !cascading ? <SpecChemistry mark={specMark} grid={grid} /> : null}
         {specLock && specLock.spins > 0 ? (
           <span
-            className="spec-lock"
+            className={`spec-lock${specLockFire ? " is-fire" : ""}`}
             style={{ ["--x" as string]: String(specLock.c), ["--y" as string]: String(specLock.r), ["--spec-hex" as string]: COLORS[specLock.color]?.hex ?? "#3dde6a" } as CSSProperties}
             aria-label={`Zámok: plechovka ×${specLock.val}, ešte ${specLock.spins} spinov`}
           >

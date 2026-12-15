@@ -601,6 +601,10 @@ export function useSlotGame() {
   const [struckUids, setStruckUids] = useState<number[]>([]);
   const [strike, setStrike] = useState<{ r: number; c: number } | null>(null);
   const [flies, setFlies] = useState<{ key: number; r: number; c: number; mult: number }[]>([]);
+  /** ZÁMOK vizuál: zamknutá zelená plechovka práve posiela svoje ×N do výhry (pulz + letiaci štítok). */
+  const [lockFire, setLockFire] = useState<{ key: number; r: number; c: number; val: number } | null>(null);
+  /** Koľko zo zobrazeného násobiča dal ZÁMOK (rozpis „🔒 ×5“ pri výhre). */
+  const [lockPart, setLockPart] = useState(0);
   const [expiredUids, setExpiredUids] = useState<number[]>([]);
   const [spinTape, setSpinTape] = useState<{ label: string; amount: string }[]>([]);
   const [clusterPay, setClusterPay] = useState<{ x: number; y: number; amount: string } | null>(null);
@@ -3253,6 +3257,8 @@ export function useSlotGame() {
         setBaseWin(0);
       }
       setSeqMult(0);
+      setLockPart(0);
+      setLockFire(null);
       setClusterPay(null);
       setPayHint(null);
       setWinLog([]);
@@ -3626,6 +3632,8 @@ export function useSlotGame() {
         await wait(dur(180), abort.current);
       }
 
+      // Pozícia zámku pred výpočtom Spektra (po ňom môže byť zámok už odpočítaný alebo skončený).
+      const lockBefore = spectrumRef.current.lock ? { ...spectrumRef.current.lock } : null;
       let specFx: SpectrumFx | null = null;
       let ripSplit: ReturnType<typeof splitUlica> | null = null;
       const boardOrbs = listOrbs(board);
@@ -3833,6 +3841,11 @@ export function useSlotGame() {
       const fsLockVal =
         (isFree || inFsRef.current) && Boolean(fsLockValue(spectrumRef.current.lock)) ? fsLockValue(spectrumRef.current.lock) : 0;
       const willThrow = sequenceX > 0 && (orbSum > 0 || fsLockVal > 0);
+      // ZÁMOK v základnej hre: keď na ploche nie je plechovka, výhra sa aj tak násobí zámkom, ale prezentácia
+      // násobiča (willThrow) sa nespustila a ticker nikdy neukázal ×5. Teraz sa zámok ukáže aj sám.
+      const lockNow = fsLockVal > 0 ? fsLockVal : specFx && specFx.lockUsed > 0 ? specFx.lockUsed : 0;
+      const lockThrow = sequenceX > 0 && lockNow > 0;
+      const lockAt = lockBefore ?? spectrumRef.current.lock;
       let applied = 1;
       tally.scatters = scatterPeak;
       tally.tumbles = tumbleN;
@@ -3844,7 +3857,14 @@ export function useSlotGame() {
         const lost = collectKontra(board, false).lost;
         if (lost > 0) setTopLine(lost > 1 ? "KONTRABAND ×" + lost + " PREPADOL · BEZ VÝHRY" : "KONTRABAND PREPADOL · BEZ VÝHRY");
       }
-      if (willThrow) {
+      if (willThrow || lockThrow) {
+        setLockPart(lockNow);
+        if (lockThrow) {
+          const lk = lockAt ?? spectrumRef.current.lock;
+          const key = flyKey.current++;
+          setLockFire({ key, r: lk?.r ?? 2, c: lk?.c ?? 2, val: lockNow });
+          window.setTimeout(() => setLockFire((cur) => (cur && cur.key === key ? null : cur)), 1100);
+        }
         setPhase("mult");
         setActivatingMult(true);
         setThrowBolt(true);
@@ -3913,6 +3933,7 @@ export function useSlotGame() {
         setActivatingMult(false);
       } else {
         setSeqMult(1);
+        setLockPart(0);
       }
 
       if ((isFree || inFsRef.current) && spectrumRef.current.lock) {
@@ -6000,6 +6021,8 @@ export function useSlotGame() {
     struckUids,
     strike,
     flies,
+    lockFire,
+    lockPart,
     clusterPay,
     payHint,
     winLog,

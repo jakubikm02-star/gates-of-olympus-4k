@@ -570,6 +570,11 @@ export function SlotGame() {
                   <strong>
                     <CountUp value={g.taxFly ? g.spinWin : g.seqMult > 1 && g.baseWin > 0 ? g.baseWin : g.spinWin} glide={Boolean(g.taxFly)} ms={g.taxFly ? 850 : undefined} />
                     {g.seqMult > 1 && !g.taxFly ? <em className="ticker-x"> ×{formatDec(g.seqMult)}</em> : null}
+                    {g.lockPart > 0 && !g.taxFly ? (
+                      <em className="ticker-lock" title="Zamknutá zelená plechovka">
+                        🔒 ×{formatDec(g.lockPart)}
+                      </em>
+                    ) : null}
                   </strong>
                   {g.taxFly ? <TaxChip key={g.taxKey} tax={g.taxFly} className="is-ticker" /> : null}
                 </>
@@ -611,6 +616,7 @@ export function SlotGame() {
               specMark={g.specMark}
               specPaint={g.specPaint}
               specLock={g.specLock}
+              specLockFire={Boolean(g.lockFire)}
               yellowChase={Boolean(g.chase && g.specHud.on && g.specHud.yellowChase)}
             />
             {g.flies.map((f) => (
@@ -623,6 +629,17 @@ export function SlotGame() {
                 <CanValue mult={f.mult} />
               </span>
             ))}
+            {g.lockFire ? (
+              <span
+                key={`lock-${g.lockFire.key}`}
+                className={`fly-lock${reducedMotion ? " is-reduced" : ""}`}
+                style={{ left: `${((g.lockFire.c + 0.5) / 6) * 100}%`, top: `${((g.lockFire.r + 0.5) / 5) * 100}%` }}
+                aria-hidden="true"
+              >
+                <b>🔒 ×{formatDec(g.lockFire.val)}</b>
+                <i>ZÁMOK</i>
+              </span>
+            ) : null}
             </div>
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (
