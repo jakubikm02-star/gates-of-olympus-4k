@@ -370,7 +370,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -389,7 +389,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12.");
     assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
   });
 
@@ -429,7 +429,7 @@ describe("16 symbolov z Google Drive", () => {
       assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
     }
     assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv"]);
-    assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-lambo-777"]);
+    assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-continental-surprise", "dacia-lambo-777"]);
   });
 
   it("ŽIADEN dizajn sa neopakuje: každá karta (aj štádiá) má unikátny art, súbor existuje a nie je to byte-kópia iného", () => {
@@ -489,8 +489,8 @@ describe("16 symbolov z Google Drive", () => {
     const v = applyUnlockBlueprint(s, "router-sfp-modul", RICH);
     assert.ok(v.ok);
     assert.ok(swapSlotSymbol(v.state, 2, "router-sfp-modul").ok);
-    assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-santa-wolt"]);
-    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-doktor-magneto"]);
+    assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt"]);
+    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-doktor-magneto"]);
 
     const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
     for (const [packTier, expectTier] of [[0, 1], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [8, 5]] as const) {

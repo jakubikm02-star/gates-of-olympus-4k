@@ -267,6 +267,16 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["clubcard", 8, 1, "pdf-t2", "Clubcard Grocery Battle Pass"],
   ["9mm-pro", 3, 2, "hap-9mm-pro", "9mm PRO"],
   ["motorak-812", 9, 2, "dacia-motorak-812", "Motorák 812"],
+  // 9 nových symbolov (16. 12. 2026): SMART slot 1, 6, 7 (SMART je tým plný 9/9), 4KA TV slot 2, 4, 5, 8, 9 (4KA TV plná 9/9), OPTIKA slot 6.
+  ["dr-fetker", 1, 2, "rj45-dr-fetker", "Dr. Fetker"],
+  ["kolegov-prasok", 6, 2, "case-kolegov-prasok", "Kolegov prášok"],
+  ["firemne-palivo", 7, 2, "meter-firemne-palivo", "Firemné palivo (Tesco kapsuly)"],
+  ["hello-kitty-prsten", 2, 3, "router-hello-kitty-prsten", "Hello Kitty prsteň"],
+  ["domaci-automat-babicky", 4, 3, "roof-domaci-automat-babicky", "Domáci automat od babičky"],
+  ["hrncek-papez", 5, 3, "arris-hrncek-papez", "Hrnček s pápežom"],
+  ["lidl-kukla", 8, 3, "pdf-lidl-kukla", "Lidl kukla"],
+  ["continental-surprise", 9, 3, "dacia-continental-surprise", "Continental Surprise"],
+  ["jingle-bills", 6, 4, "case-jingle-bills", "Jingle Bills"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -298,6 +308,15 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   clubcard: "Body za nákup. Battle Pass za tvoje nervy.",
   "9mm-pro": "Rieši reklamácie rýchlejšie než call centrum.",
   "motorak-812": "Mešká len preto, aby si stihol dopiť kávu.",
+  "dr-fetker": "Predpíše ti koláč. Recept zostáva v kancelárii.",
+  "kolegov-prasok": "Kolega hovorí, že je to cukor. Kolega klame.",
+  "firemne-palivo": "Rich & Intense. Ako smena v pondelok.",
+  "hello-kitty-prsten": "Kedy ma už požiada o ruku?",
+  "domaci-automat-babicky": "Babička točí. Výhra príde, keď sa jej zachce.",
+  "hrncek-papez": "Požehná kávu aj výjazd. Habemus espresso.",
+  "lidl-kukla": "Anonymný nákup. Zľava aj tak vidno.",
+  "continental-surprise": "V pneumatike prekvapenie. Väčšinou skrutka.",
+  "jingle-bills": "Automat MAX WIN Jingle.",
 };
 
 function buildSymbols(): SymbolDef[] {
