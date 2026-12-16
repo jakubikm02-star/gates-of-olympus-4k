@@ -31,6 +31,7 @@ import { useContainerVars } from "@/hooks/use-container-vars";
 import { TierBackground } from "./TierBackground";
 import { tierBgOrient } from "@/lib/slot/tier-bg";
 import "./tier-bg.css";
+import "./orient-fallback.css";
 
 function subscribeVpWide(cb: () => void) {
   window.addEventListener("resize", cb);

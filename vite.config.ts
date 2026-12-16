@@ -13,6 +13,8 @@ import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { parkAssetsPlugin } from "./scripts/park-assets-plugin.mjs";
+// @ts-expect-error JS plugin alongside the TS vite config
+import { orientFallbackPlugin } from "./scripts/orient-fallback-css.mjs";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -175,6 +177,7 @@ export default defineConfig(({ command, isPreview }) => {
     // virtual:park-public-sizes — byte sizes for the boot preloader's progress bar.
     parkAssetsPlugin(),
     tailwindcss(),
+    orientFallbackPlugin(),
     tanstackStart(),
     ...(command === "build" || isPreview
       ? [

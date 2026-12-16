@@ -1,0 +1,19 @@
+/* CSS fallback zámku otočenia: <body> sa otočí o 90° a dostane prehodené rozmery. */
+html[data-olock-css] {
+  overflow: hidden;
+  background: #0b0d10;
+}
+html[data-olock-css] body {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: var(--ol-w) !important;
+  height: var(--ol-h) !important;
+  max-height: none !important;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-olock-css] body {
+    transition: opacity 0.12s ease;
+  }
+}

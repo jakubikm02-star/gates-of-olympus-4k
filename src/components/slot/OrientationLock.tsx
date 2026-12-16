@@ -46,8 +46,8 @@ export function OrientationLockSetting() {
 
   if (!show) return null;
 
-  const unsupported = ios || !lockSupported() || status === "unsupported";
-  const failed = pref !== "auto" && (unsupported || status === "blocked");
+  const nativeMissing = ios || !lockSupported() || status === "unsupported" || status === "blocked";
+  const failed = pref !== "auto" && nativeMissing;
 
   const pick = (next: OrientPref) => {
     setPref(next);
@@ -84,7 +84,7 @@ export function OrientationLockSetting() {
       </div>
       {failed ? (
         <p className="olock-hint" role="status" data-testid="orient-hint">
-          {ios ? ORIENT_HINT_IOS : `${ORIENT_HINT}. Voľba je uložená a použije sa, keď to bude možné.`}
+          {ios ? ORIENT_HINT_IOS : ORIENT_HINT}
         </p>
       ) : pref !== "auto" && status === "ok" ? (
         <p className="olock-ok" role="status">
@@ -93,7 +93,7 @@ export function OrientationLockSetting() {
       ) : null}
       {failed && !ios && canFs && !fs ? (
         <button type="button" className="olock-fs" onClick={() => void fullscreenThenLock()}>
-          Prepnúť na celú obrazovku a zamknúť
+          Celá obrazovka (voliteľné)
         </button>
       ) : null}
     </section>

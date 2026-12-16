@@ -1,3 +1,9 @@
+import { nativeViewport, setFallbackMapping, type Rot } from "./orient-viewport";
+
+let cssActive: "portrait" | "landscape" | null = null;
+let nativeOk = false;
+/** Po návrate do hry: pri prvom ťuknutí skús celú obrazovku + natívny zámok. */
+let retryOnGesture = false;
 /**
  * ZÁMOK OTOČENIA OBRAZOVKY (Nastavenia → Hra).
  * Automaticky (predvolené) / Na výšku / Na šírku, uložené v localStorage.
@@ -8,8 +14,8 @@ export type OrientPref = "auto" | "portrait" | "landscape";
 export type OrientStatus = "idle" | "ok" | "blocked" | "unsupported";
 
 export const ORIENT_KEY = "parkizmus.orientLock.v1";
-export const ORIENT_HINT = "Zámok funguje v nainštalovanej aplikácii alebo na celej obrazovke";
-export const ORIENT_HINT_IOS = "iPhone a iPad zámok otočenia nepodporujú, obrazovka sa otáča automaticky";
+export const ORIENT_HINT = "Zámok je aktívny – hra ostane v zvolenej orientácii. Celá obrazovka je voliteľná.";
+export const ORIENT_HINT_IOS = "Zámok je aktívny – hra ostane v zvolenej orientácii (iPhone a iPad ju držia otočením obrazu)." ;
 
 const PREFS: readonly OrientPref[] = ["auto", "portrait", "landscape"];
 
@@ -91,26 +97,30 @@ export function subscribeOrient(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/** Aplikuje uloženú (alebo zadanú) voľbu. Nikdy nevyhodí výnimku. */
+/** Aplikuje uloženú (alebo zadanú) voľbu. Nikdy nevyhodí výnimku. Potom prepočíta CSS fallback. */
 export async function applyOrient(pref: OrientPref = readOrientPref()): Promise<OrientStatus> {
   const o = api();
+  let res: OrientStatus;
   try {
     if (pref === "auto") {
       if (o && typeof o.unlock === "function") o.unlock();
-      setStatus("ok");
-      return "ok";
+      nativeOk = false;
+      res = "ok";
+    } else if (!o || typeof o.lock !== "function") {
+      nativeOk = false;
+      res = "unsupported";
+    } else {
+      await o.lock(pref);
+      nativeOk = true;
+      res = "ok";
     }
-    if (!o || typeof o.lock !== "function") {
-      setStatus("unsupported");
-      return "unsupported";
-    }
-    await o.lock(pref);
-    setStatus("ok");
-    return "ok";
   } catch {
-    setStatus("blocked");
-    return "blocked";
+    nativeOk = false;
+    res = "blocked";
   }
+  setStatus(res);
+  reevaluateFallback();
+  return res;
 }
 
 export function fullscreenSupported(): boolean {
@@ -143,42 +153,204 @@ let started = false;
 
 /**
  * Pri štarte a po návrate do aplikácie / celej obrazovky znova použije uložený zámok.
- * Keď prehliadač vyžaduje gesto, zopakuje sa pri najbližšom ťuknutí.
+ * Keď natívny zámok nejde, hneď nastúpi CSS otočenie; pri najbližšom ťuknutí sa potichu
+ * skúsi celá obrazovka + natívny zámok.
  */
 export function startOrientationKeeper(): () => void {
   if (typeof window === "undefined" || started) return () => {};
   started = true;
-  let pendingGesture = false;
+  installMatchMediaPatch();
 
   const tryApply = async () => {
     const pref = readOrientPref();
-    if (pref === "auto" && status === "idle") return; // nič nebolo zamknuté
-    const r = await applyOrient(pref);
-    pendingGesture = pref !== "auto" && r === "blocked";
+    if (pref === "auto") {
+      reevaluateFallback();
+      return;
+    }
+    await applyOrient(pref);
   };
 
   const onGesture = () => {
-    if (!pendingGesture) return;
-    pendingGesture = false;
-    void tryApply();
+    if (!retryOnGesture) return;
+    retryOnGesture = false;
+    const pref = readOrientPref();
+    if (pref === "auto" || !cssFallbackActive()) return;
+    void (async () => {
+      try {
+        if (fullscreenSupported() && !isFullscreen()) {
+          const el = document.documentElement;
+          if (typeof el.requestFullscreen === "function") await el.requestFullscreen({ navigationUI: "hide" } as FullscreenOptions);
+        }
+      } catch {
+        /* bez celej obrazovky ostáva CSS fallback */
+      }
+      await applyOrient(pref);
+    })();
   };
   const onVisible = () => {
-    if (document.visibilityState === "visible") void tryApply();
+    if (document.visibilityState !== "visible") return;
+    const pref = readOrientPref();
+    if (pref === "auto") return;
+    nativeOk = false; // odchod z karty / celej obrazovky zámok ruší
+    reevaluateFallback(); // CSS fallback okamžite
+    retryOnGesture = true;
+    // v nainštalovanej PWA môže natívny zámok prejsť aj bez gesta
+    void applyOrient(pref);
   };
   const onFs = () => {
-    if (isFullscreen()) void tryApply();
+    if (!isFullscreen()) nativeOk = false;
+    void tryApply();
   };
+  const onResize = () => reevaluateFallback();
 
   void tryApply();
   document.addEventListener("visibilitychange", onVisible);
   document.addEventListener("fullscreenchange", onFs);
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", onResize);
+  window.addEventListener("pageshow", onResize);
+  window.visualViewport?.addEventListener("resize", onResize);
+  try { screen.orientation?.addEventListener?.("change", onResize); } catch { /* ignore */ }
   window.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
-  window.addEventListener("keydown", onGesture, { capture: true });
+  window.addEventListener("touchend", onGesture, { capture: true, passive: true });
   return () => {
     started = false;
-    document.removeEventListener("visibilitychange", onVisible);
-    document.removeEventListener("fullscreenchange", onFs);
-    window.removeEventListener("pointerdown", onGesture, { capture: true } as EventListenerOptions);
-    window.removeEventListener("keydown", onGesture, { capture: true } as EventListenerOptions);
   };
+}
+
+/** matchMedia("(orientation: …)") a rozmerové dotazy podľa efektívneho viewportu. */
+function installMatchMediaPatch() {
+  const natMM = window.matchMedia.bind(window);
+  const patched = (q: string): MediaQueryList => {
+    const mql = natMM(q);
+    if (!/(orientation|width|height)/.test(q) || /device-|segments/.test(q)) return mql;
+    const compute = () => {
+      const force = document.documentElement.dataset.olockCss;
+      if (force !== "portrait" && force !== "landscape") return mql.matches;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      return evalMedia(q, force, w, h);
+    };
+    return new Proxy(mql, {
+      get(t, prop) {
+        if (prop === "matches") return compute();
+        const v = Reflect.get(t, prop);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+  };
+  try {
+    window.matchMedia = patched as typeof window.matchMedia;
+  } catch { /* ignore */ }
+}
+
+function evalMedia(q: string, force: string, w: number, h: number): boolean {
+  return q.split(",").some((part) => {
+    let c = part.trim().toLowerCase();
+    let neg = false;
+    if (c.startsWith("not ")) { neg = true; c = c.slice(4); }
+    const feats = c.split(/\band\b/).map((x) => x.trim().replace(/^\(|\)$/g, "").trim());
+    let res = true;
+    for (const p of feats) {
+      let m: RegExpExecArray | null;
+      if ((m = /^orientation\s*:\s*(portrait|landscape)$/.exec(p))) res = res && m[1] === force;
+      else if ((m = /^(min-|max-)?(width|height)\s*:\s*([\d.]+)px$/.exec(p))) {
+        const size = m[2] === "width" ? w : h;
+        const val = parseFloat(m[3]);
+        res = res && (m[1] === "min-" ? size >= val : m[1] === "max-" ? size <= val : size === val);
+      }
+    }
+    return neg ? !res : res;
+  });
+}
+
+/* ───────────── CSS fallback ───────────── */
+
+function screenAngle(): number {
+  try {
+    const a = screen.orientation?.angle;
+    if (typeof a === "number") return ((a % 360) + 360) % 360;
+  } catch { /* ignore */ }
+  const w = (window as Window & { orientation?: number }).orientation;
+  if (typeof w === "number") return ((w % 360) + 360) % 360;
+  return 0;
+}
+
+function deviceOrient(): "portrait" | "landscape" {
+  const { w, h } = nativeViewport();
+  return h >= w ? "portrait" : "landscape";
+}
+
+let lastKey = "";
+let applying = false;
+
+function clearCss() {
+  if (!cssActive) return;
+  lastKey = "";
+  cssActive = null;
+  const html = document.documentElement;
+  html.removeAttribute("data-olock-css");
+  html.style.removeProperty("--ol-w");
+  html.style.removeProperty("--ol-h");
+  document.body.style.transform = "";
+  setFallbackMapping(0, 0, 0);
+  window.dispatchEvent(new Event("resize"));
+}
+
+function applyCss(pref: "portrait" | "landscape") {
+  const { w, h } = nativeViewport();
+  const pw = w;
+  const ph = h;
+  const effW = ph;
+  const effH = pw;
+  const angle = screenAngle();
+  let rot: Rot;
+  if (angle === 90) rot = -90;
+  else if (angle === 270 || angle === -270) rot = 90;
+  else rot = pref === "landscape" ? -90 : 90;
+  const key = [pref, pw, ph, rot].join("|");
+  if (cssActive === pref && key === lastKey) return; // nič sa nezmenilo – žiadny ďalší resize
+  lastKey = key;
+  const html = document.documentElement;
+  cssActive = pref;
+  html.dataset.olockCss = pref;
+  html.style.setProperty("--ol-w", effW + "px");
+  html.style.setProperty("--ol-h", effH + "px");
+  const t = rot === 90
+    ? "translate(" + pw + "px, 0) rotate(90deg)"
+    : "translate(0, " + ph + "px) rotate(-90deg)";
+  const b = document.body.style;
+  b.transformOrigin = "0 0";
+  b.transform = t;
+  setFallbackMapping(rot, effW, effH);
+  window.dispatchEvent(new Event("resize"));
+}
+
+/** Prepočíta, či treba CSS otočenie. */
+export function reevaluateFallback(): void {
+  if (typeof document === "undefined" || applying) return;
+  applying = true;
+  try {
+    reevaluateInner();
+  } finally {
+    applying = false;
+  }
+}
+
+function reevaluateInner(): void {
+  const pref = readOrientPref();
+  if (pref === "auto") {
+    retryOnGesture = false;
+    clearCss();
+    return;
+  }
+  if (deviceOrient() === pref) {
+    clearCss();
+    return;
+  }
+  applyCss(pref);
+}
+
+export function cssFallbackActive(): boolean {
+  return cssActive !== null;
 }
