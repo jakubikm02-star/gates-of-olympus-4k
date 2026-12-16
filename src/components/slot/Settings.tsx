@@ -1,5 +1,6 @@
 import { setZboxHelpOff, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { AddToHome } from "./AddToHome";
+import { OrientationLockSetting } from "./OrientationLock";
 import { kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import "./volume.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -733,6 +734,7 @@ export function Settings({
           <>
         <div className="settings-privacy">
           <AddToHome place="menu" />
+          <OrientationLockSetting />
           <p className="sound-note">
             Osobné štatistiky sú doživotné (prežijú EXEKÚCIU) a predvolene len na tomto zariadení.
             Cloudová záloha je vypnutá, kým ju nezapneš. Ukladajú sa herné udalosti a časy — nie IP, poloha ani nick.

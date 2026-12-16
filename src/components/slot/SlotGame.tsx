@@ -55,6 +55,7 @@ import { CountUp } from "./CountUp";
 import { TierBar, DeckDropFly, ExekuciaCard } from "./TierHud";
 import { FttbDelta, FttbRipLayer, MirrorArmed, MirrorCallout, useFttbPot } from "./FttbRip";
 import { BootScreen } from "./BootScreen";
+import { startOrientationKeeper } from "@/lib/slot/orientation-lock";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { HudMenu } from "./HudMenu";
 import { registerInstallSw } from "@/lib/slot/a2hs-client";
@@ -237,6 +238,7 @@ export function SlotGame() {
   const deckBadge = deckBadgeCount(deckState, g.balance, muteUpgradeDots);
   useEffect(() => {
     registerInstallSw();
+    startOrientationKeeper();
   }, []);
   const shell = useShell();
   const layout = useLayoutFlags();
