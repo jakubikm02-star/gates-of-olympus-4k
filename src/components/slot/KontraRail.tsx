@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { DECK_PARTS, TOKEN, type PartId } from "@/lib/slot/deck";
 import { railLayout, railSlots, railTotals, type RailDrop } from "@/lib/slot/kontra-rail";
-import { playCollect, playSoftHit } from "@/lib/slot/audio";
+import { playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
 import { partColor } from "./deck-part-color";
 import "./kontra-rail.css";
 
@@ -56,7 +56,7 @@ export function KontraRail({
     if (!el) return;
     const measure = () => {
       const w = el.getBoundingClientRect().width;
-      const slot = w < 520 ? 34 : w < 900 ? 42 : 50;
+      const slot = w < 520 ? 56 : w < 900 ? 62 : 70;
       setMaxVisible(Math.max(3, Math.floor((w * 0.86) / slot)));
     };
     measure();
@@ -93,7 +93,12 @@ export function KontraRail({
       setLandedKey(key);
       const rare = ids.some((id) => id === "token" || id === "zlaty_rj45" || id === "pervitin");
       setFx({ key, x: 50, rare });
+      playZboxSlam();
       playSoftHit("big");
+      rootRef.current?.classList.remove("is-hit");
+      void rootRef.current?.offsetWidth;
+      rootRef.current?.classList.add("is-hit");
+      window.setTimeout(() => rootRef.current?.classList.remove("is-hit"), 520);
       const host = rootRef.current?.closest(".reel-host");
       const frame = host?.querySelector(".reel-frame");
       if (frame) {
@@ -180,6 +185,8 @@ export function KontraRail({
         <div className="kr-fall" aria-hidden="true">
           {falling.ids.map((id, i) => (
             <span key={i} className="kr-falling" style={{ "--rar": colorOf(id), "--i": i, "--fall": FALL_MS + "ms" } as CSSProperties}>
+              <img className="kr-trail kr-trail-2" src={srcOf(id)} alt="" draggable={false} />
+              <img className="kr-trail kr-trail-1" src={srcOf(id)} alt="" draggable={false} />
               <img src={srcOf(id)} alt="" draggable={false} />
             </span>
           ))}
@@ -190,8 +197,10 @@ export function KontraRail({
           <i className="kr-flash" />
           <i className="kr-dust kr-dust-l" />
           <i className="kr-dust kr-dust-r" />
-          {Array.from({ length: 8 }, (_, i) => (
-            <b key={i} className="kr-spark" style={{ "--a": `${-160 + i * 20}deg`, "--d": `${18 + (i % 3) * 9}px` } as CSSProperties} />
+          <i className="kr-ring" />
+          <i className="kr-dust kr-dust-c" />
+          {Array.from({ length: 16 }, (_, i) => (
+            <b key={i} className={"kr-spark" + (i % 2 ? " is-sm" : "")} style={{ "--a": `${-170 + i * 21.5}deg`, "--d": `${30 + (i % 4) * 14}px` } as CSSProperties} />
           ))}
         </div>
       ) : null}
