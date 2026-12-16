@@ -1263,3 +1263,26 @@
   .cpd-nav { width: 32px; height: 32px; }
   .cpd-nav-pos { display: none; }
 }
+
+/* Detail symbolu: názov na vlastnom riadku pod hlavičkou, celý, bez „…“ (šípky ‹ › ho predtým stlačili). */
+.cpd-detail-name {
+  margin: 2px 0 10px;
+  font-size: clamp(17px, 2.2vw, 22px);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  color: #fff;
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--acc, #6aa8ff) 55%, transparent);
+}
+@media (orientation: portrait), (max-width: 620px) {
+  .cpd-detail-name { font-size: 18px; margin: 0 0 8px; }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .cpd-detail-name { font-size: 16px; margin: 0 0 6px; }
+}

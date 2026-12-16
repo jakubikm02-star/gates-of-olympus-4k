@@ -475,7 +475,6 @@ function SlotDetail({
         <button type="button" className="cpd-back" onClick={onBack}>
           <ChevronLeft size={18} /> Zostava
         </button>
-        <h2>{def.name}</h2>
         <span className="cpd-navs" role="group" aria-label="Prechádzanie symbolov">
           <button type="button" className="cpd-nav cpd-nav-prev" onClick={() => onStep(-1)} aria-label={`Predošlý symbol, slot ${prev}`} title="Predošlý symbol (šípka ← alebo potiahnutie)">
             <ChevronLeft size={22} />
@@ -494,6 +493,7 @@ function SlotDetail({
           </span>
         </span>
       </div>
+      <h2 className="cpd-detail-name">{def.name}</h2>
       <div className="cpd-detail-body">
         <div className={"cpd-hero" + (pulse === def.id ? " is-pulse" : "")}>
           <SymbolArt def={def} level={lvl} big />
