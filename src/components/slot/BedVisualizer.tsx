@@ -363,7 +363,9 @@ export function BedVisualizer({ muted, reduced }: Props) {
       const er = Math.round(Math.max(24, Math.min(38, w * 0.055)));
       const eoff = Math.round(er * 0.42);
       emblem.style.width = emblem.style.height = `${er * 2}px`;
-      emblem.style.left = `${w / 2}px`;
+      // ULT-36: kým na spodnom ráme leží Kontraband (alebo sa vysýpa), emblém 4KA TV ustúpi do pravého rohu rámu.
+      const railBusy = !!host.querySelector(".kr.is-live, .kr.is-sweep");
+      emblem.style.left = railBusy ? `${w - er - Math.max(6, w * 0.012)}px` : `${w / 2}px`;
       emblem.style.top = `${h + eoff}px`;
       const n = 96;
       // Background room on each side of the frame (to the fog canvas edge).
@@ -614,6 +616,16 @@ export function BedVisualizer({ muted, reduced }: Props) {
     window.addEventListener("resize", relayout);
     ro.observe(host);
     if (frame) ro.observe(frame);
+    // ULT-36: polica s Kontrabandom sa objaví / zmizne → emblém prepočíta svoju pozíciu.
+    let railWas = !!host.querySelector(".kr.is-live, .kr.is-sweep");
+    const railMo = new MutationObserver(() => {
+      const now = !!host.querySelector(".kr.is-live, .kr.is-sweep");
+      if (now !== railWas) {
+        railWas = now;
+        place();
+      }
+    });
+    railMo.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     place();
     for (let i = 0; i < STARS; i++) spawn(i, true);
 
@@ -625,6 +637,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       return () => {
         img.onload = null;
         ro.disconnect();
+        railMo.disconnect();
         window.removeEventListener("resize", relayout);
       };
     }
@@ -821,6 +834,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       stop();
       img.onload = null;
       ro.disconnect();
+        railMo.disconnect();
       window.removeEventListener("resize", relayout);
       document.removeEventListener("visibilitychange", onVis);
       bumpEl.style.transform = "";

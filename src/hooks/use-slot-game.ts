@@ -115,6 +115,7 @@ import {
   type PartBag,
 } from "@/lib/slot/deck";
 import { collectKontra, markKontraCans } from "@/lib/slot/kontra-can";
+import { RAIL_STORAGE_KEY, bagTotal, parseRail, serializeRail, type RailDrop } from "@/lib/slot/kontra-rail";
 import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
 import { snapshotDeck, writeBestDeck } from "@/lib/slot/board-deck";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
@@ -453,12 +454,106 @@ export function useSlotGame() {
     const item = { id: dropSeq.current, parts: d.parts, tokens: d.tokens, source: d.source };
     setDeckDrops((q) => [...q, item].slice(-12));
   }, []);
+  /**
+   * ULT-36 KONTRABAND NA RÁME: počas 4KA TV sa vizuálne dropy (let „ZÍSKANÉ → KUFOR“) odložia na spodný rám.
+   * Do Zostavy sú kusy už pripísané (volajúci urobil updateDeck ako doteraz), tu sa mení len prezentácia.
+   */
+  const [kontraRail, setKontraRail] = useState<RailDrop[]>([]);
+  const kontraRailRef = useRef<RailDrop[]>([]);
+  /** Drop na konci bonusu, ktorý práve letí z rámu do kufra (súhrn). */
+  const [kontraSweep, setKontraSweep] = useState<{ key: number; drops: RailDrop[] } | null>(null);
+  const railSeq = useRef(0);
+  const saveRail = (drops: RailDrop[]) => {
+    try {
+      if (drops.length) localStorage.setItem(RAIL_STORAGE_KEY, serializeRail(drops));
+      else localStorage.removeItem(RAIL_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  };
+  const parkOnRail = useCallback((d: { parts: PartBag; tokens: number; source: string }) => {
+    if (bagTotal(d.parts, d.tokens) <= 0) return;
+    railSeq.current += 1;
+    const item: RailDrop = { key: railSeq.current, parts: { ...d.parts }, tokens: d.tokens, source: d.source };
+    const next = [...kontraRailRef.current, item].slice(-40);
+    kontraRailRef.current = next;
+    setKontraRail(next);
+    saveRail(next);
+  }, []);
+  /** Koniec bonusu: všetko z rámu naraz do kufra (len animácia + súhrn). */
+  const sweepRail = useCallback(() => {
+    const drops = kontraRailRef.current;
+    saveRail([]);
+    if (!drops.length) return;
+    kontraRailRef.current = [];
+    setKontraRail([]);
+    railSeq.current += 1;
+    setKontraSweep({ key: railSeq.current, drops });
+  }, []);
+  const endSweep = useCallback(() => setKontraSweep(null), []);
+  /**
+   * Obnovenie stránky uprostred bonusu: polica sa obnoví zo zrkadla (kusy sú v Zostave už od zberu).
+   * Uložený bonus (inFs) sa obnoví neskôr, preto sa čaká, kým sa 4KA TV znova rozbehne; ak sa nerozbehne, zrkadlo sa zahodí.
+   */
+  const railRestorePending = useRef(false);
+  useEffect(() => {
+    let saved: RailDrop[] = [];
+    try {
+      saved = parseRail(localStorage.getItem(RAIL_STORAGE_KEY));
+    } catch {
+      saved = [];
+    }
+    if (!saved.length) return;
+    railRestorePending.current = true;
+    const t = window.setTimeout(() => {
+      if (!railRestorePending.current) return;
+      railRestorePending.current = false;
+      if (!inFsRef.current) saveRail([]);
+    }, 20_000);
+    if (inFsRef.current) {
+      railRestorePending.current = false;
+      railSeq.current = Math.max(railSeq.current, ...saved.map((d) => d.key));
+      kontraRailRef.current = saved;
+      setKontraRail(saved);
+    } else {
+      railRestoreRef.current = saved;
+    }
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const railRestoreRef = useRef<RailDrop[]>([]);
+  useEffect(() => {
+    if (!inFs || !railRestorePending.current) return;
+    railRestorePending.current = false;
+    const saved = railRestoreRef.current;
+    if (!saved.length || kontraRailRef.current.length) return;
+    railSeq.current = Math.max(railSeq.current, ...saved.map((d) => d.key));
+    kontraRailRef.current = saved;
+    setKontraRail(saved);
+  }, [inFs]);
+  /** Len vývoj: „parkizmus:kontra-rail“ {parts, tokens} položí drop na rám bez zásahu do Zostavy; „parkizmus:kontra-sweep“ ho vysype. */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const on = (e: Event) => {
+      const det = (e as CustomEvent<{ parts?: Partial<PartBag>; tokens?: number }>).detail ?? {};
+      parkOnRail({ parts: { cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0, ...(det.parts ?? {}) }, tokens: det.tokens ?? 0, source: "katv" });
+    };
+    const sweep = () => sweepRail();
+    window.addEventListener("parkizmus:kontra-rail", on);
+    window.addEventListener("parkizmus:kontra-sweep", sweep);
+    return () => {
+      window.removeEventListener("parkizmus:kontra-rail", on);
+      window.removeEventListener("parkizmus:kontra-sweep", sweep);
+    };
+  }, [parkOnRail, sweepRail]);
   /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + veľká animácia do kufra. */
   const grantDrop = useCallback((source: DropSource) => {
     const d = rollDrop(source, Math.random);
     updateDeck((st) => applyDrop(st, d));
-    pushDeckDrop(d);
-  }, [pushDeckDrop]);
+    // ULT-36: tiket splnený počas 4KA TV tiež odloží svoj Kontraband na rám (pripísaný je hneď, ako doteraz).
+    if (inFsRef.current) parkOnRail(d);
+    else pushDeckDrop(d);
+  }, [pushDeckDrop, parkOnRail]);
   const consumeDeckDrops = useCallback((ids: number[]) => {
     setDeckDrops((q) => q.filter((d) => !ids.includes(d.id)));
   }, []);
@@ -3893,8 +3988,9 @@ export function useSlotGame() {
           const kontra = collectKontra(board, true);
           if (kontra.n > 0) {
             updateDeck((st) => applyDrop(st, { parts: kontra.bag, tokens: 0 }));
-            pushDeckDrop({ parts: kontra.bag, tokens: 0, source: "katv" });
-            setTopLine(kontra.n > 1 ? "KONTRABAND ×" + kontra.n + " DO KUFRA" : "KONTRABAND DO KUFRA");
+            // ULT-36: kus padne na spodný rám a ostane tam do konca bonusu (do kufra letí až potom, naraz).
+            parkOnRail({ parts: kontra.bag, tokens: 0, source: "katv" });
+            setTopLine(kontra.n > 1 ? "KONTRABAND ×" + kontra.n + " NA RÁM" : "KONTRABAND NA RÁM");
           }
         }
         if (isFree || inFsRef.current) {
@@ -4784,6 +4880,8 @@ export function useSlotGame() {
         sfx.stopLiveBed();
         if (!escrow) pauseAutoForCeremony();
         await waitForBanner(escrow ? duelBannerMs("fsTotal") : "click");
+        // ULT-36: až po odkliknutí súhrnu 4KA TV sa Kontraband z rámu naraz vysype do kufra (len prezentácia).
+        sweepRail();
 
         setBannerMeta(null);
         const stashed = pendingLiveTicketRef.current;
@@ -5945,6 +6043,9 @@ export function useSlotGame() {
     maxBetIndex,
     deckDrops,
     consumeDeckDrops,
+    kontraRail,
+    kontraSweep,
+    endSweep,
     rankPeak,
     rankShield,
     rankDelta,

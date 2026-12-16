@@ -64,6 +64,7 @@ import "./layouts.css";
 import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
 import { MachineFrame } from "./MachineFrame";
+import { KontraRail } from "./KontraRail";
 import { RankPanel } from "./RankPanel";
 import { RpTag, SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
@@ -658,6 +659,7 @@ export function SlotGame() {
                 <i>ZÁMOK</i>
               </span>
             ) : null}
+              <KontraRail active={g.inFs} drops={g.kontraRail} sweep={g.kontraSweep} onSweepDone={g.endSweep} reduced={reducedMotion} />
             </div>
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (

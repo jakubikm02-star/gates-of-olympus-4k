@@ -1,0 +1,358 @@
+/* ULT-36 · KONTRABAND NA RÁME: spodný rám automatu ako kovová polica. Len transform / opacity. */
+.reel-host > .kr {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  z-index: 9;
+  pointer-events: none;
+  --kr-h: clamp(12px, 3cqw, 22px);
+  --kr-it: clamp(32px, 8.6cqw, 60px);
+}
+
+/* Polica: brúsený kov s hornou svetelnou hranou a spodným tieňom, sedí na spodnom ráme. */
+.kr-shelf {
+  position: absolute;
+  left: 2.2%;
+  right: 2.2%;
+  bottom: calc(var(--kr-h) * -1.25);
+  height: var(--kr-h);
+  border-radius: 2px 2px 5px 5px;
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.65));
+  transition: filter 0.4s ease;
+}
+.kr-top {
+  position: absolute;
+  inset: 0 0 55% 0;
+  border-radius: 2px 2px 0 0;
+  background:
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85) 18%, rgb(255 255 255 / 0.35) 50%, rgb(255 255 255 / 0.85) 82%, transparent),
+    linear-gradient(180deg, #f2f4f7 0%, #aeb6c2 45%, #6d7684 100%);
+  background-blend-mode: soft-light, normal;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.kr-face {
+  position: absolute;
+  inset: 45% 0 0 0;
+  border-radius: 0 0 5px 5px;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #5b6370 0%, #2d323b 55%, #15181d 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -1px 0 rgb(0 0 0 / 0.8),
+    0 0 0 1px rgb(0 0 0 / 0.7);
+}
+.kr-bolt {
+  position: absolute;
+  top: 50%;
+  width: calc(var(--kr-h) * 0.42);
+  height: calc(var(--kr-h) * 0.42);
+  margin-top: calc(var(--kr-h) * -0.21);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, #c9d0da 30%, #6a7280 70%, #2a2e35 100%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7);
+}
+/* Konzoly: polica je priskrutkovaná k spodnému rámu automatu. */
+.kr-shelf::before,
+.kr-shelf::after {
+  content: "";
+  position: absolute;
+  bottom: 60%;
+  width: calc(var(--kr-h) * 0.55);
+  height: calc(var(--kr-h) * 1.6);
+  background: linear-gradient(90deg, #1a1d22, #8d96a3 40%, #cfd5dd 55%, #3a404a);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+  z-index: -1;
+}
+.kr-shelf::before { left: 7%; }
+.kr-shelf::after { right: 7%; }
+.kr-bolt-l { left: 1.2%; }
+.kr-bolt-r { right: 1.2%; }
+
+/* Počas bonusu: polica sa rozsvieti teplým pásom a kusy na nej stoja. */
+.kr.is-live .kr-shelf {
+  height: calc(var(--kr-h) * 1.25);
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.65)) drop-shadow(0 0 8px rgb(240 196 25 / 0.35));
+}
+.kr.is-live .kr-top {
+  background:
+    linear-gradient(90deg, transparent, #ffe9a0 18%, #fff6d6 50%, #ffe9a0 82%, transparent),
+    linear-gradient(180deg, #f2f4f7 0%, #aeb6c2 45%, #6d7684 100%);
+}
+.kr-tag {
+  position: absolute;
+  right: 3.5%;
+  bottom: calc(100% + var(--kr-it) * 0.05);
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-family: var(--font-display, inherit);
+  font-weight: 900;
+  font-size: clamp(7px, 1.6cqw, 10px);
+  letter-spacing: 0.14em;
+  color: #ffe9a0;
+  background: linear-gradient(180deg, rgb(27 31 38 / 0.95), rgb(11 13 17 / 0.95));
+  border: 1px solid rgb(240 196 25 / 0.55);
+  white-space: nowrap;
+  box-shadow: 0 3px 6px rgb(0 0 0 / 0.5);
+}
+.kr-tag b { color: #fff; }
+
+/* Kusy stoja na polici, spodkom na jej hornej hrane, mierne zasahujú do spodného radu. */
+.kr-items {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: calc(var(--kr-h) * -0.35);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(3px, 0.8cqw, 8px);
+}
+.kr-item {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--kr-it);
+  height: var(--kr-it);
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--rar) 38%, transparent), rgb(6 8 12 / 0.55) 70%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--rar) 75%, #000),
+    0 0 10px color-mix(in srgb, var(--rar) 55%, transparent),
+    0 4px 5px rgb(0 0 0 / 0.6);
+}
+.kr-item img {
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.7));
+}
+.kr-item.is-landed { animation: kr-settle 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes kr-settle {
+  0% { transform: scale(1.22, 0.62); }
+  35% { transform: scale(0.92, 1.12) translateY(-9%); }
+  65% { transform: scale(1.04, 0.95); }
+  100% { transform: scale(1, 1); }
+}
+.kr-n,
+.kr-more {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  font-family: var(--font-display, inherit);
+  font-weight: 900;
+  font-size: clamp(9px, 2cqw, 12px);
+  line-height: 1.35;
+  text-align: center;
+  color: #0b0d11;
+  background: linear-gradient(180deg, #fff3c4, #f0c419);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+.kr-more {
+  position: relative;
+  right: auto;
+  top: auto;
+  align-self: center;
+  padding: 2px 6px;
+}
+
+/* Pád: kus začína hore nad valcami a zrýchľuje (gravitácia), pri dopade squash. */
+.kr-fall {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--kr-h) * -0.35);
+  height: 0;
+}
+.kr-falling {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--kr-it) * 1.25);
+  height: calc(var(--kr-it) * 1.25);
+  margin-left: calc(var(--kr-it) * -0.625 + var(--i) * var(--kr-it) * 0.9 - var(--kr-it) * 0.45);
+  transform-origin: 50% 100%;
+  animation: kr-drop var(--fall, 560ms) linear both;
+  animation-delay: calc(var(--i) * 70ms);
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--rar) 80%, transparent)) drop-shadow(0 6px 6px rgb(0 0 0 / 0.6));
+}
+.kr-falling img { width: 100%; height: 100%; object-fit: contain; }
+@keyframes kr-drop {
+  0% { transform: translate(calc((var(--i) - 1) * 34px), -260px) scale(0.8) rotate(-14deg); opacity: 0; animation-timing-function: ease-out; }
+  8% { opacity: 1; }
+  /* zrýchľovanie: polohy podľa t^2 */
+  30% { transform: translate(calc((var(--i) - 1) * 26px), -236px) scale(0.86) rotate(-9deg); }
+  55% { transform: translate(calc((var(--i) - 1) * 16px), -182px) scale(0.92) rotate(-4deg); }
+  78% { transform: translate(calc((var(--i) - 1) * 7px), -92px) scale(0.97) rotate(2deg); }
+  92% { transform: translate(0, -4px) scale(1, 1.08); }
+  100% { transform: translate(0, 0) scale(1.25, 0.6); }
+}
+
+/* Náraz: záblesk, prach do strán, iskry. */
+.kr-impact {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--kr-h) * -0.35);
+  width: 0;
+  height: 0;
+}
+.kr-flash {
+  position: absolute;
+  left: -60px;
+  bottom: -6px;
+  width: 120px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(255 244 200 / 0.95), rgb(240 196 25 / 0.35) 45%, transparent 72%);
+  animation: kr-flash 0.38s ease-out both;
+}
+.kr-impact.is-rare .kr-flash { background: radial-gradient(ellipse, #fff, rgb(181 124 255 / 0.55) 45%, transparent 72%); }
+@keyframes kr-flash {
+  0% { transform: scale(0.3, 0.4); opacity: 1; }
+  100% { transform: scale(1.6, 1); opacity: 0; }
+}
+.kr-dust {
+  position: absolute;
+  bottom: -4px;
+  width: 46px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(210 205 190 / 0.75), rgb(150 145 135 / 0.25) 55%, transparent 75%);
+  animation: kr-dust 0.62s ease-out both;
+}
+.kr-dust-l { left: -20px; --sx: -1; }
+.kr-dust-r { left: -26px; --sx: 1; }
+@keyframes kr-dust {
+  0% { transform: translateX(0) scale(0.4); opacity: 0.9; }
+  100% { transform: translateX(calc(var(--sx) * 54px)) translateY(-8px) scale(1.5); opacity: 0; }
+}
+.kr-spark {
+  position: absolute;
+  left: -2px;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff2b0;
+  box-shadow: 0 0 6px #ffb52e, 0 0 10px #ff7a1a;
+  animation: kr-spark 0.55s cubic-bezier(0.1, 0.7, 0.4, 1) both;
+}
+@keyframes kr-spark {
+  0% { transform: rotate(var(--a)) translateY(0) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) translateX(0) scale(0.3); opacity: 0; }
+}
+
+/* Otras rámu pri dopade. */
+.reel-frame.kr-shake { animation: kr-shake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes kr-shake {
+  0% { transform: translate(0, 0); }
+  15% { transform: translate(-2px, 5px); }
+  30% { transform: translate(3px, -3px); }
+  45% { transform: translate(-3px, 2px); }
+  60% { transform: translate(2px, -1px); }
+  80% { transform: translate(-1px, 1px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Koniec bonusu: kusy vyletia z police do kufra, súhrn. */
+.kr-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--kr-h) * -0.35);
+  height: 0;
+}
+.kr-sweep-items {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: clamp(3px, 0.8cqw, 8px);
+}
+.kr-fly {
+  animation: kr-fly 0.9s cubic-bezier(0.5, 0, 0.3, 1) both;
+  animation-delay: calc(var(--k) * 45ms);
+}
+@keyframes kr-fly {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  18% { transform: translate(0, -14px) scale(1.18); opacity: 1; }
+  100% { transform: translate(var(--tx), var(--ty)) scale(0.35); opacity: 0.2; }
+}
+.kr-summary {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(40px, 12cqw, 90px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 14px 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(28 32 40 / 0.96), rgb(8 10 14 / 0.96));
+  border: 1px solid rgb(240 196 25 / 0.7);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.6), 0 0 22px rgb(240 196 25 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  white-space: nowrap;
+  animation: kr-sum 2.3s ease both;
+}
+.kr-summary small { font-weight: 800; font-size: 9px; letter-spacing: 0.18em; color: #ffe9a0; }
+.kr-summary strong {
+  font-family: var(--font-display, inherit);
+  font-weight: 900;
+  font-size: clamp(16px, 4cqw, 24px);
+  color: #fff;
+  text-shadow: 0 0 12px rgb(240 196 25 / 0.6);
+}
+.kr-summary-row { display: flex; gap: 6px; }
+.kr-sum {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rar) 16%, rgb(0 0 0 / 0.4));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rar) 70%, transparent);
+  font-size: 10px;
+  color: #e8ecf2;
+}
+.kr-sum img { width: 18px; height: 18px; object-fit: contain; }
+.kr-sum b { color: var(--rar); }
+.kr-sum em { font-style: normal; }
+@keyframes kr-sum {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(0.9); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  18% { transform: translate(-50%, 0) scale(1); }
+  86% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+
+.kr.is-reduced .kr-item.is-landed,
+.kr.is-reduced .kr-falling { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .kr-item.is-landed,
+  .kr-falling,
+  .kr-flash,
+  .kr-dust,
+  .kr-spark,
+  .reel-frame.kr-shake,
+  .kr-fly { animation: none !important; }
+  .kr-falling,
+  .kr-impact { display: none; }
+  .kr-summary { animation: kr-fade 1.8s ease both; }
+  @keyframes kr-fade { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .kr-tag { bottom: auto; top: 50%; transform: translateY(-50%); right: 2.5%; }
+}
