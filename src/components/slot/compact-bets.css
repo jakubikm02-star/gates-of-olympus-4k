@@ -1,101 +1,194 @@
-/* ULT-53: KÚPIŤ 4KA TV a ANTE BET ako kompaktné tlačidlá na jeden riadok (nápis vľavo, suma / násobič + ON/OFF vpravo).
-   Šetrí miesto na ploche; hra, ceny ani šance sa nemenia. Tento súbor sa načítava ako posledný, aby prepísal staršie layouty. */
+/* ULT-53: KÚPIŤ 4KA TV a ANTE BET ako kompaktné tlačidlá na jeden riadok.
+   ULT-53b: obe v jednom malom spoločnom boxe (.bet-box); KÚPIŤ je buy-bonus tlačidlo so symbolom bonusu 4KA TV
+   (/symbols/tv4ka.png) a cenou, ANTE BET je k nemu pridružený malý prepínač. Tento súbor sa načítava ako posledný. */
+
+.bet-box {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgb(30 40 52 / 0.92), rgb(8 12 18 / 0.94));
+  border: 1px solid rgb(214 178 94 / 0.55);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 4px 12px rgb(0 0 0 / 0.45),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.bet-box > .parchment {
+  margin: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.08s ease;
+}
+.bet-box > .parchment:active:not(:disabled) { transform: translateY(1px); }
+@media (hover: hover) {
+  .bet-box > .parchment:hover:not(:disabled) { filter: brightness(1.1); }
+}
+
+/* BUY: symbol bonusu 4KA TV hore, pod ním KÚPIŤ + cena */
+.bet-box > .parchment.buy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 6px 4px;
+  border-radius: 10px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(120 220 255 / 0.35), transparent 65%),
+    linear-gradient(180deg, #1d93b3, #0c465e);
+  box-shadow:
+    inset 0 1px 0 rgb(190 240 255 / 0.55),
+    inset 0 -2px 0 #072c3a,
+    0 1px 3px rgb(0 0 0 / 0.4);
+}
+.bet-box .buy-sym {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  flex: 0 0 auto;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.55));
+  pointer-events: none;
+}
+.bet-box .buy-txt {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  line-height: 1;
+}
+.bet-box .parchment.buy em {
+  display: inline;
+  font-size: 0.5rem;
+  letter-spacing: 0.1em;
+  color: #bfefff;
+}
+.bet-box .parchment.buy strong {
+  display: inline;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+/* ANTE: malý pridružený prepínač – ANTE BET / násobič / ON-OFF */
+.bet-box > .parchment.ante {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 10px;
+  text-align: center;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 3px, rgb(0 0 0 / 0.06) 3px 4px),
+    linear-gradient(180deg, #f4f1e6, #d9d2c2);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 0 #8a8374,
+    0 1px 3px rgb(0 0 0 / 0.4);
+}
+.bet-box > .parchment.ante.on {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 3px, rgb(0 0 0 / 0.06) 3px 4px),
+    linear-gradient(180deg, #f1f8ec, #cfe3c4);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 0 #6f8f60,
+    0 0 0 1px rgb(60 170 90 / 0.55),
+    0 1px 3px rgb(0 0 0 / 0.4);
+}
+.bet-box .parchment.ante em {
+  display: block;
+  font-size: 0.48rem;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.bet-box .parchment.ante strong {
+  display: block;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bet-box .parchment.ante .ante-pool { display: none; }
+.bet-box .parchment.ante .ante-switch {
+  display: inline-block;
+  margin: 0;
+  padding: 1px 7px;
+  font-size: 0.5rem;
+  line-height: 1.3;
+}
 
 /* —— PC: ľavý stĺpec pod LED tabuľou DAŇOVÝ ÚRAD —— */
-.stage.shell-pc .side-left > .parchment.buy,
-.stage.shell-pc .side-left > .parchment.ante {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 10px;
-  box-sizing: border-box;
-}
-.stage.shell-pc .side-left > .parchment.buy em,
-.stage.shell-pc .side-left > .parchment.ante em {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.6rem;
-}
-.stage.shell-pc .side-left > .parchment.buy strong,
-.stage.shell-pc .side-left > .parchment.ante strong {
-  flex: 0 0 auto;
-  margin: 0;
-  font-size: 0.95rem;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.stage.shell-pc .side-left > .parchment.ante .ante-switch {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 2px 6px;
-  font-size: 0.56rem;
-}
-.stage.shell-pc .side-left > .parchment.ante .ante-pool { display: none; }
+.stage.shell-pc .side-left > .bet-box { width: 100%; }
+.stage.shell-pc .bet-box > .parchment.buy { flex: 1 1 0; height: 54px; flex-direction: column; gap: 1px; padding: 3px 6px; overflow: hidden; }
+.stage.shell-pc .bet-box > .parchment.ante { flex: 0 0 60px; height: 54px; }
+.stage.shell-pc .bet-box .buy-sym { height: 31px; }
+.stage.shell-pc .bet-box .buy-txt { flex-direction: row; align-items: baseline; gap: 4px; }
+.stage.shell-pc .bet-box .parchment.buy em { font-size: 0.48rem; }
+.stage.shell-pc .bet-box .parchment.buy strong { font-size: 0.92rem; }
 .stage.shell-pc .side-left { gap: 6px; }
-
-/* Úzke PC okno (napr. 1024×576): stĺpec má len ~154 px, menšie písmo a odsadenie, aby sa ANTE BET a 1.13× nezlepili. */
 @media (max-width: 1150px) {
-  .stage.shell-pc .side-left > .parchment.buy,
-  .stage.shell-pc .side-left > .parchment.ante { padding: 0 9px; gap: 5px; }
-  .stage.shell-pc .side-left > .parchment.buy em,
-  .stage.shell-pc .side-left > .parchment.ante em { font-size: 0.55rem; letter-spacing: 0.06em; }
-  .stage.shell-pc .side-left > .parchment.buy strong,
-  .stage.shell-pc .side-left > .parchment.ante strong { font-size: 0.88rem; }
-  .stage.shell-pc .side-left > .parchment.ante .ante-switch { padding: 2px 5px; font-size: 0.52rem; }
+  .stage.shell-pc .bet-box > .parchment.ante { flex-basis: 58px; }
+  .stage.shell-pc .bet-box .buy-sym { height: 28px; }
+  .stage.shell-pc .bet-box > .parchment.buy { gap: 1px; padding: 3px 3px; }
+  .stage.shell-pc .bet-box .parchment.buy strong { font-size: 0.84rem; }
 }
 
-/* —— Mobil na výšku (prehliadač aj PWA): rad KÚPIŤ / ANTE BET pod hlavičkou —— */
+/* —— Mobil na výšku (prehliadač aj PWA) —— */
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) {
+  --slot-side: 42px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .bet-box {
+  height: 42px;
+  padding: 2px;
+  width: min(264px, 70%);
+  margin-left: auto;
+  margin-right: auto;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box > .parchment {
+  height: 36px;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box > .parchment.buy { flex: 1.45 1 0; flex-direction: row; gap: 6px; padding: 2px 6px; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box > .parchment.ante { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 1px 5px; padding: 2px 6px; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box > .parchment.ante em { flex: 0 0 100%; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box .buy-sym { height: 32px; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box .buy-txt { flex-direction: column; align-items: flex-start; gap: 2px; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box .parchment.buy strong { font-size: 0.84rem; }
+
+/* Fold / nízky mobil na výšku: box vľavo, BONUS lišta sa presunie do voľného miesta vpravo od neho */
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) {
   --slot-side: 40px;
 }
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment {
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .bet-box {
   height: 40px;
-  min-height: 40px;
-  max-height: 40px;
-  padding: 0 10px;
-  border-radius: 10px;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
+  width: 272px;
+  margin-left: 0;
+  margin-right: auto;
 }
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.buy em {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment strong {
-  flex: 0 0 auto;
-  margin: 0;
-  white-space: nowrap;
-  font-size: 0.86rem;
-  font-variant-numeric: tabular-nums;
-}
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante em { flex: 0 0 auto; }
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante strong { margin-right: auto; }
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante .ante-switch { margin: 0; }
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box > .parchment { height: 36px; }
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .bet-box .buy-sym { height: 32px; }
 
-/* Nízky mobil na výšku (short-vp): už predtým 34 px, ponechané. */
-:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) {
-  --slot-side: 34px;
-}
-:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment {
-  height: 34px;
-  min-height: 34px;
-  max-height: 34px;
-  border-radius: 9px;
-}
-
-/* VERSUS na telefóne: pás leží cez zamknutý rad, potrebuje pôvodných 50 px (34 px na nízkom displeji bolo 44). */
+/* VERSUS na telefóne: pás leží cez zamknutý rad. */
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel {
   --slot-side: 50px;
@@ -104,44 +197,40 @@
   max-height: 50px;
   flex-basis: 50px;
 }
-.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .parchment {
+.stage .side-left.has-duel > .bet-box,
+.stage .side-left.has-versus > .bet-box {
+  visibility: hidden;
+  pointer-events: none;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .bet-box {
+  width: 100%;
   height: 50px;
-  min-height: 50px;
-  max-height: 50px;
 }
 
-/* —— Mobil na šírku: ľavý stĺpec, obe tlačidlá na jeden riadok —— */
-.stage.is-land .side-left > .parchment {
+/* —— Mobil na šírku: ľavý stĺpec —— */
+.stage.is-land .side-left > .bet-box {
+  width: 100%;
+  margin: 0;
+}
+.stage.is-land .bet-box > .parchment {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  min-height: 32px;
-  max-height: 32px;
-  padding: 0 8px;
-  border-radius: 9px;
-  box-sizing: border-box;
+  height: 48px;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
 }
-.stage.is-land .side-left > .parchment em {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.54rem;
-}
-.stage.is-land .side-left > .parchment strong {
-  flex: 0 0 auto;
-  margin: 0;
-  font-size: 0.8rem;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.stage.is-land .side-left > .parchment.ante .ante-switch {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 1px 5px;
-  font-size: 0.5rem;
-}
+.stage.is-land .bet-box > .parchment.buy { flex: 1.15 1 0; padding: 2px 3px; flex-direction: column; gap: 0; }
+.stage.is-land .bet-box > .parchment.ante { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+.stage.is-land .bet-box > .parchment.ante { padding: 2px 3px; }
+.stage.is-land .bet-box .buy-sym { height: 26px; }
+.stage.is-land .bet-box .parchment.buy em { font-size: 0.44rem; }
+.stage.is-land .bet-box .parchment.buy strong { font-size: 0.74rem; }
+.stage.is-land .bet-box .parchment.ante em { font-size: 0.42rem; letter-spacing: 0.06em; }
+.stage.is-land .bet-box .parchment.ante strong { font-size: 0.74rem; }
+.stage.is-land .bet-box .parchment.ante .ante-switch { padding: 1px 5px; font-size: 0.46rem; }
 .stage.is-land .side-left { gap: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bet-box > .parchment { transition: none; }
+  .bet-box > .parchment:active:not(:disabled) { transform: none; }
+}

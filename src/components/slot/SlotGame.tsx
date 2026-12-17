@@ -467,26 +467,34 @@ export function SlotGame() {
             className={`side-left${g.duel && g.duel.phase === "play" ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
           >
             {taxBoard("side")}
+            {/* ULT-53b: KÚPIŤ 4KA TV (so symbolom bonusu 4KA TV) a ANTE BET v jednom malom spoločnom boxe. */}
+            <div className="bet-box">
             <button
               type="button"
               className="parchment buy"
               onClick={() => void g.buyBonus()}
               disabled={!g.canBuy}
+              aria-label={"Kúpiť 4KA TV za " + formatMoney(g.bet * g.buyX)}
             >
-              <em>KÚPIŤ 4KA TV</em>
-              <strong>{formatMoney(g.bet * g.buyX)}</strong>
+              <img className="buy-sym" src="/symbols/tv4ka-buy.webp" alt="" draggable={false} decoding="async" />
+              <span className="buy-txt">
+                <em>KÚPIŤ</em>
+                <strong>{formatMoney(g.bet * g.buyX)}</strong>
+              </span>
             </button>
             <button
               type="button"
-              className={`parchment ante ${g.ante ? "on" : ""}`}
+              className={"parchment ante " + (g.ante ? "on" : "")}
               onClick={() => g.setAnte(!g.ante)}
               disabled={!g.canAnteOff || (Boolean(g.chase) && !g.ante)}
+              aria-pressed={g.ante}
             >
               <em>ANTE BET</em>
               <strong>{g.perk.anteMul.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}×</strong>
               {g.ante ? <span className="ante-pool">4KA TV ×2</span> : null}
-              <span className={`ante-switch ${g.ante ? "on" : ""}`}>{g.ante ? "ON" : "OFF"}</span>
+              <span className={"ante-switch " + (g.ante ? "on" : "")}>{g.ante ? "ON" : "OFF"}</span>
             </button>
+            </div>
             <ol className="win-log" aria-label="História výhier">
               {(() => {
                 const rows = g.spinTape.length
