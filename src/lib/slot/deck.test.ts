@@ -886,7 +886,7 @@ describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
   it("helpery vrátia názov a art vybavenej karty; KREDIT = pôvodný názov", () => {
     const s = equipped();
     assert.equal(T.equippedSymbolName(s, "dacia"), "Lamborghini 777");
-    assert.equal(T.equippedSymbolName(s, "rj45"), "Rozjebaný Keystone (kábel v zásuvke)");
+    assert.equal(T.equippedSymbolName(s, "rj45"), "Rozjebaný Keystone");
     assert.equal(T.equippedSymbolName(s, "router"), defaultPayName("router"));
     assert.equal(T.equippedSymbolArt(s, "dacia"), "/deck/symbols/lambo-777.webp");
     assert.ok(T.equippedSymbolArt(s, "router").startsWith("/symbols/"));
@@ -896,7 +896,7 @@ describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
     const s = equipped();
     const t = "3× výhier Dacia Jogger dokopy · PDF 4K 5G 8+ · Hrdzavý RJ45 + Krytina";
     const out = T.resolveSymbolLabel(s, t);
-    assert.equal(out, "3× výhier Lamborghini 777 dokopy · Excel 8+ · Rozjebaný Keystone (kábel v zásuvke) + Krytina");
+    assert.equal(out, "3× výhier Lamborghini 777 dokopy · Excel 8+ · Rozjebaný Keystone + Krytina");
     assert.equal(T.resolveSymbolLabel(s, out), out);
     assert.equal(T.resolveSymbolLabel(T.starterDeck(), t), t, "štartovacia zostava nič nemení");
     assert.equal(T.resolveSymbolLabel(T.starterDeck(), "PDF aspoň 8"), "PDF aspoň 8");
@@ -907,7 +907,7 @@ describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
     setDeckPayNames(T.deckPayNames(s));
     try {
       assert.equal(payName("dacia"), "Lamborghini 777");
-      assert.equal(equippedPayName("rj45"), "Rozjebaný Keystone (kábel v zásuvke)");
+      assert.equal(equippedPayName("rj45"), "Rozjebaný Keystone");
       assert.equal(symbolName({ kind: "pay", payId: "dacia", uid: 1 } as never), "Lamborghini 777");
       const job = { id: "x", floor: "stred", template: "t", title: "PDF 8+", detail: "d", stake: 1, payout: 2, need: 4, have: 0, limit: 20, spun: 0, kind: "symbol", lockBet: 1, payId: "dacia" } as JobCard;
       assert.equal(jobShownGoal(job), "4× výhier Lamborghini 777 dokopy");

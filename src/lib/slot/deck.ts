@@ -243,7 +243,7 @@ export interface DriveSymbolDef {
 }
 
 const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
-  ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozjebaný Keystone (kábel v zásuvke)"],
+  ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozjebaný Keystone"],
   ["sc-patchcord", 1, 3, "rj45-sc-patchcord", "SC/APC patchcord (zelené konektory)"],
   ["sfp-modul", 2, 2, "router-sfp-modul", "SFP+ 10G LR modul"],
   ["hlavny-uzaver-tabula", 3, 1, "hap-t2", "Tabuľa HLAVNÝ UZÁVER PLYNU"],
