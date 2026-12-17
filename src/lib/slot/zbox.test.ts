@@ -109,8 +109,43 @@ describe("Ž-BOX engine", () => {
 
   it("probabilities are the documented ones", () => {
     assert.equal(P_PARCEL, 0.0284);
-    assert.equal(P_MOD, 0.12);
+    // ULT-43: doubled 0.12 → 0.24
+    assert.equal(P_MOD, 0.24);
     assert.equal(P_CAN, 0.05);
+  });
+
+  it("ULT-43: special trigger chance is doubled for KURIÉR and every other special", () => {
+    const BEFORE = 0.12;
+    assert.equal(P_MOD, BEFORE * 2);
+    const total = ZBOX_MODS.reduce((a, m) => a + m.w, 0);
+    // per landed parcel: P(this special) = P_MOD × weight share; each one doubles vs P_MOD 0.12
+    const expected: Record<string, number> = { kurier: 0.3, dobierka: 0.25, presmer: 0.2, zberny: 0.08, expres: 0.07, sklad: 0.1 };
+    assert.deepEqual(ZBOX_MODS.map((m) => m.mod).sort(), Object.keys(expected).sort());
+    for (const m of ZBOX_MODS) {
+      assert.ok(Math.abs(m.w / total - expected[m.mod]) < 1e-12, m.mod);
+      const before = BEFORE * (m.w / total);
+      const after = P_MOD * (m.w / total);
+      assert.ok(Math.abs(after / before - 2) < 1e-12, `${m.mod} ${before} → ${after}`);
+    }
+    assert.ok(P_MOD <= 1);
+    // empirical: share of landed parcels that are special ≈ 0.24, and each special ≈ 2× its old rate
+    const rng = createRng(99);
+    let parcels = 0;
+    const cnt: Record<string, number> = {};
+    for (let n = 0; n < 120_000; n++) {
+      const p = playZbox(rng);
+      for (const r of p.rounds) for (const c of r.parcels) {
+        parcels++;
+        if (c.mod) cnt[c.mod] = (cnt[c.mod] ?? 0) + 1;
+      }
+    }
+    const specials = Object.values(cnt).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(specials / parcels - P_MOD) < 0.006, `special share ${specials / parcels}`);
+    for (const m of ZBOX_MODS) {
+      const rate = (cnt[m.mod] ?? 0) / parcels;
+      const want = P_MOD * (m.w / total);
+      assert.ok(Math.abs(rate / want - 1) < 0.08, `${m.mod}: ${rate.toFixed(5)} vs ${want.toFixed(5)}`);
+    }
   });
 
   it("modifiers: replaying the fx script gives the final values; every special acts", () => {
@@ -168,17 +203,30 @@ describe("Ž-BOX engine", () => {
   });
 });
 
-describe("Ž-BOX EV ≈ KONTROLA EV per rank (same RTP share)", () => {
-  const targets = kontrolaTargets();
+// ULT-43: P_MOD doubled 0.12 → 0.24 without retuning → Ž-BOX EV is now ~7–12 % above KONTROLA.
+// The test locks the new EV per rank (150 k runs, seeds as before) instead of the old ±2.5 % parity.
+describe("Ž-BOX EV per rank after ULT-43 (P_MOD 0.24, above KONTROLA)", () => {
   const N = 150_000;
-  for (const [rank, target] of Object.entries(targets)) {
-    it(`${rank}: |Ž-BOX − KONTROLA| < 2.5 %`, () => {
+  const EV_ULT43: Record<string, number> = {
+    kredit: 3.4119,
+    sloboda: 3.3989,
+    smart: 3.5497,
+    telka: 3.6929,
+    optika: 3.7989,
+    duo: 4.0208,
+    fiveg: 4.1641,
+    nekonecno: 4.7479,
+  };
+  const targets2 = kontrolaTargets();
+  for (const [rank, target] of Object.entries(targets2)) {
+    it(`${rank}: EV stays at the ULT-43 level (±1.5 %) and above KONTROLA`, () => {
       const rng = createRng(4242 + rank.length);
       const vip = zboxVipOf(rank);
       let s = 0;
       for (let i = 0; i < N; i++) s += playZbox(rng, { vip }).totalX;
       const ev = s / N;
-      assert.ok(Math.abs(ev / target - 1) < 0.025, `${rank}: ${ev.toFixed(4)} vs ${target.toFixed(4)}`);
+      assert.ok(Math.abs(ev / EV_ULT43[rank] - 1) < 0.015, `${rank}: ${ev.toFixed(4)} vs ${EV_ULT43[rank]}`);
+      assert.ok(ev > target * 1.05, `${rank}: ${ev.toFixed(4)} vs KONTROLA ${target.toFixed(4)}`);
     });
   }
   it("KONTROLA simulation policy matches the closed form", () => {

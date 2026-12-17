@@ -122,7 +122,8 @@ describe("ZLATÝ BONUS: math", () => {
     for (const r of ["kredit", "nekonecno"]) {
       const z = upliftPaired("zbox", r, 200_000, 41);
       const k = upliftPaired("koleso", r, 200_000, 43);
-      assert.ok(Math.abs(z - ZLATY_TARGET_UP) < 0.08, `zbox ${r} ${z}`);
+      // ULT-43: P_MOD 0.24 raised the Ž-BOX gold uplift to ≈1.8 (kredit 1.817, nekonecno 1.776 at 200 k runs)
+      assert.ok(Math.abs(z - 1.8) < 0.08, `zbox ${r} ${z}`);
       assert.ok(Math.abs(k - ZLATY_TARGET_UP) < 0.03, `koleso ${r} ${k}`);
     }
   });

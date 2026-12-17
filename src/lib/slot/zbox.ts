@@ -15,7 +15,8 @@
  * - Full wall (all 12): ×2 (VŠETKO DORUČENÉ). Cap ZBOX_CAP_X × bet.
  * - The whole run is decided up front by playZbox(rng) — the same createRng() the game deals KONTROLA with —
  *   the UI only animates the script. Deterministic per seed.
- * EV is tuned per rank to KONTROLA (scripts/zbox-ev.ts, zbox.test.ts): the bar's RTP share does not move.
+ * EV was tuned per rank to KONTROLA (scripts/zbox-ev.ts, zbox.test.ts): the bar's RTP share did not move.
+ * ULT-43 doubled P_MOD 0.12 → 0.24 without retuning, so Ž-BOX EV is now ~7–11 % above KONTROLA (see zbox.test.ts).
  */
 
 export type ZSize = "s" | "m" | "w" | "l";
@@ -59,8 +60,8 @@ export const ZBOX_FULL_MUL = 2;
 
 /** Chance per empty compartment per round that a parcel lands (tuned, scripts/zbox-ev.ts). */
 export const P_PARCEL = 0.0284;
-/** Chance that a hit is a special parcel (modifier). */
-export const P_MOD = 0.12;
+/** Chance that a hit is a special parcel (modifier). ULT-43: doubled 0.12 → 0.24 (KURIÉR and every other special). */
+export const P_MOD = 0.24;
 /** Chance per round that a Kuriérsky príplatok can lands on the roof. */
 export const P_CAN = 0.05;
 export const CAN_TABLE: readonly { x: number; w: number }[] = [
