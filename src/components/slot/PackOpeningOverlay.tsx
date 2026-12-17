@@ -13,6 +13,9 @@ import {
 } from "@/lib/slot/deck";
 import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
+import "./pack3d.css";
+import { Pack3D, webglAvailable } from "./Pack3D";
+import type { PackScenePhase } from "./pack3d/pack-scene";
 import { PartChips } from "./DeckParts";
 import { partColor } from "./deck-part-color";
 
@@ -23,6 +26,9 @@ import { partColor } from "./deck-part-color";
  */
 
 const CHARGE_MS = 1000;
+/** ULT-47: 3D balíček – krátke chytenie, roztrhnutie 0,15 s a výbuch; potom odhalenie nad starburstom. */
+const CHARGE_3D_MS = 300;
+const BURST_3D_MS = 760;
 
 /** ULT-35: vzácne a najvzácnejšie kusy Kontrabandu dostanú pri odhalení vlastnú žiaru a zvuk. */
 const RARE: ReadonlySet<string> = new Set(["vzácny", "najvzácnejší"]);
@@ -77,6 +83,11 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
   const [burstN, setBurstN] = useState(0);
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
+  const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || !webglAvailable() ? "off" : "loading"));
+  const [mode3d, setMode3d] = useState(false);
+  const glRef = useRef(gl);
+  glRef.current = gl;
+  const stageRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<Phase>(phase);
   const shownRef = useRef(shown);
   const timers = useRef<number[]>([]);
@@ -107,6 +118,10 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
 
   const rip = useCallback(() => {
     if (phaseRef.current !== "sealed") return;
+    const is3d = glRef.current === "ready";
+    if (is3d) setMode3d(true);
+    const charge = is3d ? CHARGE_3D_MS : CHARGE_MS;
+    const burst = is3d ? BURST_3D_MS : BURST_MS;
     phaseRef.current = "charge";
     setPhase("charge");
     safe(playClick);
@@ -114,13 +129,14 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
     later(() => {
       phaseRef.current = "burst";
       setPhase("burst");
-      bump();
+      // v 3D robí záblesk, trasenie a črepy samotná scéna
+      if (!is3d) bump();
       safe(playZboxOpen);
-    }, CHARGE_MS);
+    }, charge);
     later(() => {
       phaseRef.current = "reveal";
       setPhase("reveal");
-    }, CHARGE_MS + BURST_MS);
+    }, charge + burst);
   }, [bump, later]);
 
   const reveal = useCallback(
@@ -209,13 +225,16 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
   const cols = (n: number) => (n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
   const style = { "--acc": tier.color, "--ink": tier.ink, "--cp": cols(parts.length), "--cl": Math.max(1, parts.length) } as CSSProperties;
   const hot = phase === "charge" || phase === "burst";
+  const phase3d: PackScenePhase = phase === "sealed" ? "idle" : !mode3d ? "reveal" : phase === "charge" ? "charge" : phase === "burst" ? "tear" : "reveal";
+  const pack3d = gl === "ready" && (phase === "sealed" || mode3d);
 
   const announce = done
     ? "Odhalené: " + items.map((i) => (i.kind === "part" ? DECK_PARTS[i.id].name + " ×" + i.n : "Blueprint " + (symbolDef(i.id)?.name ?? ""))).join(", ")
     : "";
 
   return (
-    <div data-tier={tier.index + 1} className={"pk" + (tier.index >= 5 ? " is-luxe" : "") + (hot ? " is-hot" : "") + (phase === "burst" ? " is-burst" : "") + (reduced ? " is-calm" : "")} role="dialog" aria-modal="true" aria-label="Otváranie balíčka" style={style}>
+    <div data-tier={tier.index + 1} className={"pk" + (tier.index >= 5 ? " is-luxe" : "") + (hot ? " is-hot" : "") + (phase === "burst" ? " is-burst" : "") + (reduced ? " is-calm" : "") + (gl === "ready" ? " is-3d" : "") + (pack3d ? " is-3dpack" : "") + (phase === "reveal" ? " is-rev" : "")} role="dialog" aria-modal="true" aria-label="Otváranie balíčka" style={style}>
+      {gl !== "off" ? <Pack3D tier={tier} pack={pack} phase={phase3d} stageRef={stageRef} onReady={() => setGl("ready")} onFail={() => setGl("off")} /> : null}
       <i className="pk-rays" aria-hidden="true" />
       <i className="pk-vig" aria-hidden="true" />
       {reduced ? null : <Sparks color={tier.color} burstN={burstN} />}
@@ -232,7 +251,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
         ) : null}
       </header>
 
-      <div className={"pk-stage" + (shake ? " is-shake" : "")} onClick={next}>
+      <div ref={stageRef} className={"pk-stage" + (shake ? " is-shake" : "")} onClick={next}>
         {phase !== "reveal" ? (
           <div className="pk-center">
             <i className={"pk-pedestal " + phase} aria-hidden="true" />

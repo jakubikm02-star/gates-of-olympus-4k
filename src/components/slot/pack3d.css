@@ -1,0 +1,66 @@
+/* ULT-47: 3D balíček (Three.js) – plátno pod obsahom overlayu; 2D sáčok ostáva ako fallback počas načítania,
+   pri zlyhaní WebGL a pri prefers-reduced-motion (vtedy sa 3D vôbec nenačíta). */
+
+.pk-3d {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+.pk.is-3d .pk-3d { opacity: 1; transition: opacity 0.45s ease-out; }
+.pk.is-3d { background: #07020f; }
+.pk.is-3d .pk-rays,
+.pk.is-3d .pk-vig { display: none; }
+.pk.is-3d:not(.is-rev) .pk-sparks { display: none; }
+
+/* 3D balíček prevezme vizuál; DOM tlačidlo ostáva neviditeľné kvôli fokusu a čítačkám */
+.pk.is-3dpack .pk-pedestal,
+.pk.is-3dpack .pk-leak,
+.pk.is-3dpack .pk-flash,
+.pk.is-3dpack .pk-ring { display: none; }
+.pk.is-3dpack .pk-packwrap { opacity: 0; animation: none; }
+.pk.is-3dpack .pk-pack { animation: none; }
+.pk.is-3dpack .pk-stage.is-shake { animation: none; }
+
+/* text nad svetlým starburstom musí ostať čitateľný */
+.pk.is-3d .pk-bar,
+.pk.is-3d .pk-foot { text-shadow: 0 1px 6px rgb(0 0 0 / 0.75); }
+.pk.is-3d.is-rev .pk-foot { background: linear-gradient(0deg, rgb(4 1 10 / 0.72), transparent); }
+.pk.is-3d.is-rev .pk-bar { background: linear-gradient(180deg, rgb(4 1 10 / 0.6), transparent); }
+
+/* hlavná odmena: kovová hrana (hĺbka) + ostrý šikmý prebiehajúci odlesk */
+.pk-bpcard.is-flipped .pk-cfront {
+  border-color: #ffe7a3;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    inset 0 0 28px color-mix(in srgb, var(--acc) 45%, transparent),
+    0 1px 0 #f3d27a,
+    0 2px 0 #d9b04f,
+    0 3px 0 #b88c33,
+    0 4px 0 #946b22,
+    0 5px 0 #6f4f17,
+    0 0 34px color-mix(in srgb, var(--acc) 75%, transparent),
+    0 14px 26px rgb(0 0 0 / 0.6);
+}
+.pk-bpcard .pk-cfront::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 0 41%, rgb(255 255 255 / 0.05) 44%, rgb(255 255 255 / 0.92) 49%, rgb(255 240 196 / 0.98) 50.5%, rgb(255 255 255 / 0.06) 55%, transparent 58%);
+  mix-blend-mode: screen;
+  translate: -140% 0;
+}
+.pk-bpcard.is-flipped .pk-cfront::after { animation: pk3-sweep 3s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0ms) + 0.6s) infinite; }
+@keyframes pk3-sweep { 0% { translate: -140% 0; } 36%, 100% { translate: 140% 0; } }
+
+.pk.is-3d .pk-card.is-flipped .pk-cfront { outline: 1px solid rgb(255 255 255 / 0.12); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-3d { display: none; }
+  .pk-bpcard.is-flipped .pk-cfront::after { animation: none; }
+}

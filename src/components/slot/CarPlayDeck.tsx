@@ -51,6 +51,7 @@ import {
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { preloadPack3D, webglAvailable } from "./Pack3D";
 import "./carplay-deck.css";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
 
@@ -131,6 +132,20 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, slot, packFx, onClose]);
+
+  // ULT-47: 3D otváranie balíčkov – Three.js a model sa načítajú až po otvorení Zostavy (nie v úvodnom bundli)
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => {
+      try {
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      } catch {
+        /* nič */
+      }
+      if (webglAvailable()) preloadPack3D();
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     if (!open) setPackFx(null);
