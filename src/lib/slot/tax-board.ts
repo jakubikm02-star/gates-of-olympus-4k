@@ -38,6 +38,12 @@ const FONT: Record<string, readonly string[]> = {
   "8": [" ### ", "#   #", "#   #", " ### ", "#   #", "#   #", " ### "],
   "9": [" ### ", "#   #", "#   #", " ####", "    #", "   # ", " ##  "],
   D: ["#### ", "#   #", "#   #", "#   #", "#   #", "#   #", "#### "],
+  A: [" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"],
+  B: ["#### ", "#   #", "#   #", "#### ", "#   #", "#   #", "#### "],
+  E: ["#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####"],
+  N: ["#   #", "##  #", "# # #", "#  ##", "#   #", "#   #", "#   #"],
+  Z: ["#####", "    #", "   # ", "  #  ", " #   ", "#    ", "#####"],
+  "+": ["     ", "  #  ", "  #  ", "#####", "  #  ", "  #  ", "     "],
   K: ["#   #", "#  # ", "# #  ", "##   ", "# #  ", "#  # ", "#   #"],
   ">": ["#    ", " #   ", "  #  ", "   # ", "  #  ", " #   ", "#    "],
   "-": ["     ", "     ", "     ", " ### ", "     ", "     ", "     "],
@@ -78,6 +84,8 @@ export function ledAmount(delta: number): string {
   return Math.round(a / 1000) + "K";
 }
 
+export type TaxBoardTone = "red" | "green";
+
 export interface TaxBoardRow {
   /** ľavý stĺpec (poradové číslo / suma) */
   left: string;
@@ -92,15 +100,36 @@ export interface TaxBoardRow {
  * 1. "D05 > 11": poradové číslo spinu v daňovom období (MOD_SPINS − left + 1) a koľko spinov ešte zostáva.
  * 2. posledná skutočne odvedená daň v tomto období ("-2,30 €"), kým žiadna nebola, sadzba "-23 %".
  * null, keď DAŇOVÝ ÚRAD nebeží (BEZ DANE alebo nič) – tabuľa sa vôbec nevykreslí.
+ * BEZ DANE má rovnakú tabuľu so zelenými LED (t477u): "B03 > 12", pod tým "BEZ DANE",
+ * a keď už niečo pridala, posledný skutočný prídavok "+2,30 €".
  */
 export function taxBoardRows(mod: ChaseMod | null | undefined, total: number, lastTax: number | null): TaxBoardRow[] | null {
-  if (!mod || mod.kind !== "danUrad" || !(mod.left > 0)) return null;
+  return taxBoardState(mod, total, lastTax)?.rows ?? null;
+}
+
+export function taxBoardState(mod: ChaseMod | null | undefined, total: number, last: number | null): { tone: TaxBoardTone; rows: TaxBoardRow[] } | null {
+  if (!mod || !(mod.left > 0)) return null;
   const left = Math.min(99, Math.max(0, Math.round(mod.left)));
   const serial = Math.min(99, Math.max(1, Math.round(total) - left + 1));
   const pad = (n: number) => String(n).padStart(2, "0");
-  const taxed = lastTax != null && Number.isFinite(lastTax) && Math.abs(lastTax) >= 0.01;
-  return [
-    { left: "D" + pad(serial), arrow: true, right: pad(left) },
-    taxed ? { left: "-" + ledAmount(lastTax), arrow: false, right: "€" } : { left: "-23", arrow: false, right: "%" },
-  ];
+  const changed = last != null && Number.isFinite(last) && Math.abs(last) >= 0.01;
+  if (mod.kind === "danUrad") {
+    return {
+      tone: "red",
+      rows: [
+        { left: "D" + pad(serial), arrow: true, right: pad(left) },
+        changed ? { left: "-" + ledAmount(last as number), arrow: false, right: "€" } : { left: "-23", arrow: false, right: "%" },
+      ],
+    };
+  }
+  if (mod.kind === "bezDane") {
+    return {
+      tone: "green",
+      rows: [
+        { left: "B" + pad(serial), arrow: true, right: pad(left) },
+        changed && (last as number) > 0 ? { left: "+" + ledAmount(last as number), arrow: false, right: "€" } : { left: "BEZ DANE", arrow: false, right: "" },
+      ],
+    };
+  }
+  return null;
 }

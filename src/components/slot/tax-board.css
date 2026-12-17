@@ -35,6 +35,9 @@
   /* LED bloom ako na fotke (svetlo presakuje cez akryl) */
   filter: drop-shadow(0 0 2px rgba(255, 40, 135, 0.55)) saturate(1.15);
 }
+.tax-board.is-green .tax-board-canvas {
+  filter: drop-shadow(0 0 2px rgba(0, 230, 105, 0.55)) saturate(1.15);
+}
 /* PC: prvý v bočnom stĺpci, nad KÚPIŤ 4KA TV a ANTE BET */
 .tax-board.is-side {
   width: 100%;

@@ -251,7 +251,8 @@ export function SlotGame() {
   const fttbPot = useFttbPot(g.specHud.pending, g.fttbRip, reducedMotion);
   // ULT-51: DAŇOVÝ ÚRAD LED tabuľa – len počas obdobia DAŇOVÉHO ÚRADU, pod 1-FTTB potom a nad ANTE BET.
   const lastDanTax = useLastDanTax(g.chaseMod, g.taxFly);
-  const taxBoardOn = g.chaseMod?.kind === "danUrad" && g.chaseMod.left > 0;
+  // Daňový úrad = červené LED, BEZ DANE = zelené LED (nahrádzajú starý plávajúci mod-badge).
+  const taxBoardOn = !!g.chaseMod && g.chaseMod.left > 0;
   const taxBoardAt: TaxBoardWhere = shell === "pc" ? "side" : layout.land ? "rank" : "head";
   const taxBoard = (where: TaxBoardWhere) =>
     taxBoardOn && taxBoardAt === where ? <TaxBoard mod={g.chaseMod} lastTax={lastDanTax} reduced={reducedMotion} where={where} /> : null;
@@ -1056,7 +1057,9 @@ export function SlotGame() {
           })()}
         </aside>
       ) : null}
-      {g.chaseMod && !(g.duel && g.duel.phase !== "done") ? (
+      {/* Červený DAŇOVÝ ÚNIK aj zelený BEZ DANE plávajúci štítok nahradila LED tabuľa DAŇOVÝ ÚRAD
+          (TaxBoard) pod 1-FTTB potom a nad ANTE BET, aby nič neprekrývalo čísla. */}
+      {g.chaseMod && g.chaseMod.kind !== "danUrad" && g.chaseMod.kind !== "bezDane" && !(g.duel && g.duel.phase !== "done") ? (
         <div className={`mod-badge ${g.chaseMod.kind === "bezDane" ? "is-free" : "is-tax"}`}>
           {g.chaseMod.kind === "bezDane" ? "BEZ DANE" : "DAŇOVÝ ÚNIK"} · {g.chaseMod.left}
         </div>

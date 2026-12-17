@@ -1,14 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledAmount, ledDots, taxBoardRows, textWidth } from "./tax-board.ts";
+import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledAmount, ledDots, taxBoardRows, taxBoardState, textWidth } from "./tax-board.ts";
 
 describe("ULT-51 DAŇOVÝ ÚRAD tabuľa", () => {
-  it("sa ukáže len počas DAŇOVÉHO ÚRADU", () => {
+  it("sa ukáže len počas daňového obdobia", () => {
     assert.equal(taxBoardRows(null, 15, null), null);
-    assert.equal(taxBoardRows({ kind: "bezDane", left: 9 }, 15, null), null);
+    assert.equal(taxBoardRows({ kind: "bezDane", left: 0 }, 15, null), null);
     assert.equal(taxBoardRows({ kind: "danUrad", left: 0 }, 15, null), null);
     assert.ok(taxBoardRows({ kind: "danUrad", left: 1 }, 15, null));
+    it("BEZ DANE má zelenú tabuľu B.. > .. a text BEZ DANE, po prídavku +suma", () => {
+    const s = taxBoardState({ kind: "bezDane", left: 12 }, 15, null);
+    assert.equal(s?.tone, "green");
+    assert.deepEqual(s?.rows, [
+      { left: "B04", arrow: true, right: "12" },
+      { left: "BEZ DANE", arrow: false, right: "" },
+    ]);
+    assert.deepEqual(taxBoardState({ kind: "bezDane", left: 12 }, 15, 2.3)?.rows[1], { left: "+2,30", arrow: false, right: "€" });
+    assert.equal(taxBoardState({ kind: "danUrad", left: 3 }, 15, null)?.tone, "red");
+    assert.equal(2 + textWidth("BEZ DANE") < LED_COLS, true);
+    assert.ok(ledDots("BEZ DANE+", 2).length > 20);
   });
+});
   it("poradové číslo a zostávajúce spiny idú zo skutočného počítadla", () => {
     assert.deepEqual(taxBoardRows({ kind: "danUrad", left: 15 }, 15, null)?.[0], { left: "D01", arrow: true, right: "15" });
     assert.deepEqual(taxBoardRows({ kind: "danUrad", left: 11 }, 15, null)?.[0], { left: "D05", arrow: true, right: "11" });

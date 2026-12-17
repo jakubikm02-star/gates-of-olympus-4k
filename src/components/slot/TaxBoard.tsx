@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TaxFly } from "@/hooks/use-slot-game";
 import { ZASAH, type ChaseMod } from "@/lib/slot/zasah";
-import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledDots, taxBoardRows, textWidth, type TaxBoardRow } from "@/lib/slot/tax-board";
+import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledDots, taxBoardState, textWidth, type TaxBoardRow, type TaxBoardTone } from "@/lib/slot/tax-board";
 import "./tax-board.css";
 
 /**
@@ -16,23 +16,33 @@ import "./tax-board.css";
  */
 export type TaxBoardWhere = "side" | "head" | "rank";
 
-/** Posledná skutočne odvedená daň (delta z čipu DAŇOVÝ ÚNIK) v bežiacom období; mimo obdobia null. */
+/** Posledná skutočná zmena výhry (delta z čipu DAŇOVÝ ÚNIK / BEZ DANE) v bežiacom období; mimo obdobia null. */
 export function useLastDanTax(mod: ChaseMod | null | undefined, taxFly: TaxFly | null | undefined): number | null {
   const [last, setLast] = useState<number | null>(null);
-  const on = mod?.kind === "danUrad";
+  const kind = mod && mod.left > 0 ? mod.kind : null;
+  const on = kind != null;
   useEffect(() => {
     if (!on) setLast(null);
-  }, [on]);
+  }, [on, kind]);
   useEffect(() => {
-    if (on && taxFly?.kind === "danUrad" && taxFly.delta < 0) setLast(taxFly.delta);
-  }, [taxFly, on]);
+    if (!taxFly || !kind || taxFly.kind !== kind) return;
+    if (kind === "danUrad" && taxFly.delta < 0) setLast(taxFly.delta);
+    if (kind === "bezDane" && taxFly.delta > 0) setLast(taxFly.delta);
+  }, [taxFly, kind]);
   return on ? last : null;
 }
 
 const pct = (v: number) => (v * 100).toFixed(3) + "%";
 
+const LED: Record<TaxBoardTone, { off: string; glow: string; body: string; core: string }> = {
+  red: { off: "rgba(150, 30, 80, 0.2)", glow: "rgba(255, 30, 120, 0.95)", body: "#ff3d96", core: "rgba(255, 214, 236, 0.95)" },
+  green: { off: "rgba(20, 110, 55, 0.28)", glow: "rgba(0, 255, 110, 0.9)", body: "#12f06e", core: "rgba(214, 255, 228, 0.95)" },
+};
+
 export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | null | undefined; lastTax: number | null; reduced: boolean; where: TaxBoardWhere }) {
-  const rows = taxBoardRows(mod, ZASAH.MOD_SPINS, lastTax);
+  const state = taxBoardState(mod, ZASAH.MOD_SPINS, lastTax);
+  const rows = state?.rows ?? null;
+  const tone: TaxBoardTone = state?.tone ?? "red";
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState<number | null>(null);
   const [blink, setBlink] = useState(true);
@@ -75,15 +85,18 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
 
   if (!rows) return null;
   const b = TAX_BOARD.bleed;
-  const label = "Daňový úrad: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
+  const label =
+    tone === "green"
+      ? "Bez dane: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledný prídavok " + rows[1].left + " €" : "výhry +23 %")
+      : "Daňový úrad: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
   return (
     <div
       ref={ref}
-      className={"tax-board is-" + where}
+      className={"tax-board is-" + where + (tone === "green" ? " is-green" : "")}
       style={where === "side" || h == null ? undefined : { height: h + "px" }}
       role="status"
       aria-label={label}
-      title="DAŇOVÝ ÚRAD: −23 % z každej výhry, kým nezostane 0 spinov"
+      title={tone === "green" ? "BEZ DANE: +23 % ku každej výhre, kým nezostane 0 spinov" : "DAŇOVÝ ÚRAD: −23 % z každej výhry, kým nezostane 0 spinov"}
     >
       <img
         className="tax-board-chassis"
@@ -94,7 +107,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
       />
       {TAX_BOARD.windows.map((w, i) => (
         <div key={i} className="tax-board-led" style={{ left: pct(w.x), top: pct(w.y), width: pct(w.w), height: pct(w.h) }}>
-          <LedRow row={rows[i]} lit={blink} />
+          <LedRow row={rows[i]} lit={blink} tone={tone} />
         </div>
       ))}
     </div>
@@ -102,7 +115,8 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
 }
 
 /** Jeden LED modul: mriežka bodov, zhasnuté body tlmene, svietiace červeno-purpurové s jadrom a žiarou. */
-function LedRow({ row, lit }: { row: TaxBoardRow; lit: boolean }) {
+function LedRow({ row, lit, tone }: { row: TaxBoardRow; lit: boolean; tone: TaxBoardTone }) {
+  const pal = LED[tone];
   const cv = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
 
@@ -141,7 +155,7 @@ function LedRow({ row, lit }: { row: TaxBoardRow; lit: boolean }) {
     if (row.arrow && lit) put(">", 2 + textWidth(row.left) + 3);
     put(row.right, LED_RIGHT_COL);
     // zhasnuté LED body za akrylom
-    ctx.fillStyle = "rgba(150, 30, 80, 0.2)";
+    ctx.fillStyle = pal.off;
     for (let y = 0; y < LED_ROWS; y++)
       for (let x = 0; x < LED_COLS; x++) {
         if (on.has(x + "," + y)) continue;
@@ -151,9 +165,9 @@ function LedRow({ row, lit }: { row: TaxBoardRow; lit: boolean }) {
       }
     // svietiace body: žiara + červeno-ružové teleso + svetlé jadro
     ctx.save();
-    ctx.shadowColor = "rgba(255, 30, 120, 0.95)";
+    ctx.shadowColor = pal.glow;
     ctx.shadowBlur = Math.max(3, p * 2.2);
-    ctx.fillStyle = "#ff3d96";
+    ctx.fillStyle = pal.body;
     for (const k of on) {
       const [x, y] = k.split(",").map(Number);
       ctx.beginPath();
@@ -161,14 +175,14 @@ function LedRow({ row, lit }: { row: TaxBoardRow; lit: boolean }) {
       ctx.fill();
     }
     ctx.restore();
-    ctx.fillStyle = "rgba(255, 214, 236, 0.95)";
+    ctx.fillStyle = pal.core;
     for (const k of on) {
       const [x, y] = k.split(",").map(Number);
       ctx.beginPath();
       ctx.arc(ox + (x + 0.5) * p, oy + (y + 0.5) * p, p * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [size, row.left, row.right, row.arrow, lit]);
+  }, [size, row.left, row.right, row.arrow, lit, pal]);
 
   return <canvas ref={cv} className="tax-board-canvas" aria-hidden="true" />;
 }
