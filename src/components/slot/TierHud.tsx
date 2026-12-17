@@ -7,7 +7,7 @@ import "./tier-hud.css";
 
 const num = (n: number) => Math.round(n).toLocaleString("sk-SK");
 
-/** Tier bar v hlavičke: náhrada RP baru. Sila 9-slotovej zostavy, tier, progres do ďalšieho tieru; ťuk otvorí Zostavu / Tiery. */
+/** Tier bar v hlavičke. Sila 9-slotovej zostavy, tier, progres do ďalšieho tieru; ťuk otvorí Zostavu / Tiery. */
 export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => void }) {
   const t = info.tier;
   const label = "Tier " + t.name + ", sila zostavy " + num(info.power) + (info.next ? ", do " + info.next.name + " " + num(info.next.minPower - info.power) : ", maximum");

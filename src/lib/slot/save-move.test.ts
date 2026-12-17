@@ -34,8 +34,7 @@ function played(over: Partial<PlayerSave> = {}): PlayerSave {
   return {
     ...emptyPlayerSave(),
     balance: 12_345.5,
-    rp: 880,
-    rankPeak: 900,
+    bestWin: 880,
     playerId: "11111111-2222-4333-8444-555555555555",
     updatedAt: Date.parse("2026-10-10T18:00:00Z"),
     ...over,
@@ -137,7 +136,7 @@ describe("pack", () => {
     const p = readPack({ save: played(), nick: "Fero", stats: { v: 1, c: { spins: 3 } } });
     assert.ok(p);
     assert.equal(p.save.balance, 12_345.5);
-    assert.equal(p.save.rp, 880);
+    assert.equal(p.save.bestWin, 880);
     assert.equal(p.save.playerId, played().playerId);
     assert.equal(p.nick, "Fero");
   });
@@ -300,7 +299,7 @@ describe("flow B: old link opens the new link in a tab", () => {
     const target = createTarget({ peer: openerFromTab, nonce, origins: O });
     fresh.listeners.push((ev) => target.handle(ev));
     sayHello(openerFromTab, nonce, O.old);
-    assert.equal(target.offer?.save.rp, 880);
+    assert.equal(target.offer?.save.bestWin, 880);
     assert.equal(locked, false);
     target.ack();
     assert.equal(locked, true);
@@ -380,16 +379,16 @@ describe("read-only lock in player-save", () => {
     try {
       const ps = await import("./player-save.ts");
       ps.writeLocalSave(played());
-      assert.equal(ps.readLocalSave()?.rp, 880);
+      assert.equal(ps.readLocalSave()?.bestWin, 880);
       m.set(ps.MOVED_KEY, JSON.stringify({ v: 1, to: NEW_ORIGIN, at: 1, playerId: "p", updatedAt: 1 }));
-      ps.writeLocalSave(played({ rp: 1 }));
-      assert.equal(ps.readLocalSave()?.rp, 880, "moved: read-only");
+      ps.writeLocalSave(played({ bestWin: 1 }));
+      assert.equal(ps.readLocalSave()?.bestWin, 880, "moved: read-only");
       m.delete(ps.MOVED_KEY);
-      ps.writeLocalSave(played({ rp: 2 }));
-      assert.equal(ps.readLocalSave()?.rp, 2);
+      ps.writeLocalSave(played({ bestWin: 2 }));
+      assert.equal(ps.readLocalSave()?.bestWin, 2);
       ps.holdSaveWrites();
-      ps.writeLocalSave(played({ rp: 3 }));
-      assert.equal(ps.readLocalSave()?.rp, 2, "held until reload");
+      ps.writeLocalSave(played({ bestWin: 3 }));
+      assert.equal(ps.readLocalSave()?.bestWin, 2, "held until reload");
     } finally {
       delete (globalThis as { localStorage?: unknown }).localStorage;
     }

@@ -121,7 +121,7 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
             </i>
           </span>
           <span className="bs-rank-rp">
-            <b>{rank.rp.toLocaleString("sk-SK")}</b>
+            <b>{rank.power.toLocaleString("sk-SK")}</b>
             <small>SILA</small>
           </span>
           <ChevronRight className="bs-rank-go" size={18} strokeWidth={2.4} aria-hidden="true" />

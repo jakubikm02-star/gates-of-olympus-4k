@@ -89,7 +89,6 @@ describe("cashback store (VERNOSŤ)", () => {
     const fx = face(s, "bad");
     assert.equal(s.cashback, 0);
     assert.equal(fx.streak, 0);
-    assert.equal(fx.rp, 0);
     assert.ok(Math.abs(fx.paidX - 40) < 1e-9);
     assert.equal(cutCashback(0).streakReset, true);
   });

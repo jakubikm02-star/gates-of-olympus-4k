@@ -34,30 +34,13 @@ import { HEAT_MAX } from "@/lib/slot/heat";
 import { MUST_HIT_SPINS, POOL_ELIGIBLE_BET, TIERS } from "@/lib/slot/jackpot";
 import { PICK_BAYS, PITY_GOAL, pityGain } from "@/lib/slot/pick-bonus";
 import { BONUS_MODES } from "@/lib/slot/bonus-mode";
-import { RANKS, RANK_PERKS, REBATE_CAP_BETS, REBATE_WINDOW, anteMulOf, buyDeadEquiv, fsSpinsOf } from "@/lib/slot/ranks";
+import { RANKS, RANK_PERKS, REBATE_CAP_BETS, REBATE_WINDOW, anteMulOf, fsSpinsOf } from "@/lib/slot/ranks";
 import { ZASAH, ZASAH_FS_MUL } from "@/lib/slot/zasah";
 import { ZBOX_VIP } from "@/lib/slot/zbox";
 import { KOLESO_VIP } from "@/lib/slot/koleso";
 import { DUEL_DEPOSIT_MULT } from "@/lib/slot/duel-deposit";
 import { ZboxRules } from "./ZboxRules";
 import { KolesoRules } from "./KolesoRules";
-import {
-  ACTIVE_MULT,
-  DAILY_FLOOR,
-  IDLE_MULT,
-  RP_PROTECT_FLOOR,
-  SUCHO_GRACE,
-  SUCHO_MIN_ENTRY,
-  TICKET_FAIL_SHARE,
-  TICKET_RP_BASE,
-  TICKET_RP_CAP,
-  TYPE_MULT,
-  leagueMult,
-  spinGainMult,
-  stakeFactor,
-  ticketRp,
-} from "@/lib/slot/rp-tickets";
-import { SUCHO_RTP, SUCHO_RTP_MEASURED, suchoNormalRange, suchoPayMul, suchoRtpLabel } from "@/lib/slot/sucho-rtp";
 import "./rp-ui.css";
 import "./manual.css";
 import { PrimaryLink } from "./SaveMove";
@@ -65,7 +48,7 @@ import { PrimaryLink } from "./SaveMove";
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** Section to jump to on open (e.g. "rp" from the SUCHO chip). */
+  /** Section to jump to on open. */
   focus?: string | null;
   bet: number;
   desk?: DeskDay;
@@ -89,8 +72,6 @@ const SECTIONS: { id: string; chip: string; title: string; icon: ReactNode }[] =
   { id: "tikety", chip: "Tikety", title: "Tikety", icon: <Ticket size={15} /> },
   { id: "zostava", chip: "Zostava", title: "Zostava · tiery, Kontraband, Jebalgin", icon: <Gauge size={15} /> },
   { id: "ranky", chip: "Ranky", title: "Ranky", icon: <Trophy size={15} /> },
-  { id: "rp", chip: "RP z tiketov", title: "RP z tiketov · SUCHO · denný pokles", icon: <Sparkles size={15} /> },
-  { id: "sucho", chip: "SUCHO · RTP 96 %", title: "SUCHO · RTP 96 %", icon: <Gauge size={15} /> },
   { id: "duel", chip: "Versus", title: "Versus", icon: <Swords size={15} /> },
   { id: "nastavenia", chip: "Nastavenia a zvuky", title: "Nastavenia a zvuky", icon: <SettingsIcon size={15} /> },
 ];
@@ -407,18 +388,18 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
             <div className="is-good">
               <b>UNIKOL SI</b>
               <span>
-                {ZASAH.HITS} HITy · {ZASAH.MOD_SPINS} spinov BEZ DANE +{pct(ZASAH.ESCAPE_MUL - 1)} · +{ZASAH.RP.escape} RP
+                {ZASAH.HITS} HITy · {ZASAH.MOD_SPINS} spinov BEZ DANE +{pct(ZASAH.ESCAPE_MUL - 1)}
               </span>
             </div>
             <div className="is-bad">
               <b>DAŇOVÝ ÚNIK</b>
               <span>
-                {ZASAH.STRIKES} zásahy · {ZASAH.MOD_SPINS} spinov −{pct(1 - ZASAH.UNIK_MUL)} · {ZASAH.RP.unik} RP
+                {ZASAH.STRIKES} zásahy · {ZASAH.MOD_SPINS} spinov −{pct(1 - ZASAH.UNIK_MUL)}
               </span>
             </div>
             <div>
               <b>TAK-TAK</b>
-              <span>ani jedno do konca · +{ZASAH.RP.neutral} RP</span>
+              <span>ani jedno do konca · bez bonusu aj trestu</span>
             </div>
           </div>
           <ul className="man-list">
@@ -516,7 +497,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
           <RulesZostava />
         </Sec>
 
-        <Sec id="ranky" lead={`Liga: ${RANKS.map((r) => r.name).join(" → ")}. Hlavný zdroj RP sú splnené tikety (pozri RP z tiketov). Výhry v eurách pridávajú, mŕtve spiny a prehratá kúpa berú.`}>
+        <Sec id="ranky" lead={`Tiery: ${RANKS.map((r) => r.name).join(" → ")}. Tier určuje sila tvojej Zostavy (9 nasadených kariet), nie body. Každý tier má svoje výhody:`}>
           <div className="man-ranks">
             {RANKS.map((r) => {
               const p = RANK_PERKS.find((x) => x.id === r.id);
@@ -524,7 +505,6 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
                 <div key={r.id} style={{ ["--rc" as string]: r.color }}>
                   <b>
                     {r.name}
-                    <small>{r.divisions > 1 ? `${r.divisions} divízie` : "1 divízia"}</small>
                   </b>
                   <span>{p?.detail}</span>
                 </div>
@@ -532,129 +512,10 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
             })}
           </div>
           <ul className="man-list">
-            <li>Raz za 7 dní klesneš o jednu divíziu. Dlhá pauza zoberie najviac jednu skupinu.</li>
             <li>
               Cashback (od OPTIKA): z mŕtveho spinu vráti percento stávky, najviac {REBATE_CAP_BETS} stávok za {REBATE_WINDOW} spinov.
             </li>
-            <li>Prehratá kúpa ťa v ranku stojí ako {buyDeadEquiv(BUY_COST_X)} mŕtvych spinov, najviac 1 divíziu.</li>
           </ul>
-        </Sec>
-
-        <Sec
-          id="rp"
-          lead={`Splnený tiket dá pevné RP podľa ceny, ligy a typu. Výhry na spinoch RP stále dávajú, ale vo vyšších ligách bez tiketu menej. Kredit, výhry ani RTP sa tým nemenia, mení sa len RP. Výnimka je SUCHO: kým beží, hra vypláca na ${suchoRtpLabel()}.`}
-        >
-          <Facts
-            rows={[
-              ["Základ tiketu", `lacný ${TICKET_RP_BASE.lacna} · stredný ${TICKET_RP_BASE.stred} · drahý ${TICKET_RP_BASE.draha} RP`],
-              ["Liga", `× ${n(leagueMult(0))} (KREDIT) až × ${n(leagueMult(10))} (NEKONEČNO), +0,1 za každý stupeň`],
-              [
-                "Typ",
-                `2 ciele × ${n(TYPE_MULT.twoGoal)} · základ + 4KA TV × ${n(TYPE_MULT.dual)} · feature (ZÁSAH, Cashback bonus) × ${n(TYPE_MULT.feature)} · OTRS × ${n(TYPE_MULT.mystery)} · denný tiket +${Math.round((TYPE_MULT.daily - 1) * 100)} %`,
-              ],
-              ["Stávka", `× ${n(+stakeFactor(0.2).toFixed(2))} pri 0,20 € až × 1 pri 1 000 € (malé stávky dajú menej)`],
-              ["Strop", `${TICKET_RP_CAP.toLocaleString("sk-SK")} RP za jeden tiket`],
-              ["Nesplnený tiket", `−${Math.round(TICKET_FAIL_SHARE * 100)} % z RP, ktoré by dal (aj keď ho ukončí málo kreditu)`],
-            ]}
-          />
-          <div className="man-rp" role="table" aria-label="RP podľa ligy">
-            <div role="row" className="is-head">
-              <span role="columnheader">Liga</span>
-              <span role="columnheader">Denný stredný 100 €</span>
-              <span role="columnheader">Spin bez tiketu</span>
-              <span role="columnheader">Spin s tiketom</span>
-            </div>
-            {RANKS.map((r) => {
-              const ex = ticketRp({ floor: "stred", stake: 100, template: "", mystery: false }, r.id);
-              return (
-                <div role="row" key={r.id} style={{ ["--rc" as string]: r.color }}>
-                  <b role="cell">{r.name}</b>
-                  <span role="cell">
-                    +{ex.ok} <em>/ −{Math.abs(ex.fail)}</em>
-                  </span>
-                  <span role="cell">× {n(IDLE_MULT[r.id] ?? 1)}</span>
-                  <span role="cell">× {n(spinGainMult(r.id, true))}</span>
-                </div>
-              );
-            })}
-          </div>
-          <ul className="man-list">
-            <li>
-              RP sa ukáže na karte tiketu: <b>+RP</b> za splnenie a <b>−RP</b> za neúspech. Pri OTRS uvidíš presné číslo hneď po prijatí.
-            </li>
-            <li>
-              Kým beží tiket (okrem tiketu, ktorý čaká už iba na kúpu 4KA TV), výhry na spinoch dávajú najmenej × {n(ACTIVE_MULT)} RP. Strata RP za mŕtvy spin sa nemení. Každá výhra dá aspoň 1 RP.
-            </li>
-            <li>
-              <b>SUCHO</b> (od ligy {RANKS.find((r) => r.entry >= SUCHO_MIN_ENTRY)?.name}): po {SUCHO_GRACE} platených spinoch bez tiketu ťa každý ďalší stojí −1 RP a hra
-              vypláca na {suchoRtpLabel()}. Ukazovateľ pod rankom odpočítava. Bežiaci tiket SUCHO zastaví na celý svoj čas (okrem tiketu, ktorý čaká
-              už iba na kúpu 4KA TV), splnený tiket ho vynuluje, nesplnený nie. Spiny ZÁSAHU, 4KA TV a VERSUS sa nerátajú. Podrobne v časti <b>SUCHO · RTP 96 %</b>.
-            </li>
-            <li>
-              <b>Denný pokles</b>: ak si v daný deň hral a nesplnil žiadny tiket, na ďalší deň stratíš 1 % z RP nad {DAILY_FLOOR.toLocaleString("sk-SK")}. Deň bez hry sa
-              neráta (platí len týždenný drop).
-            </li>
-            <li>SUCHO ani denný pokles ťa nestiahnu pod {RP_PROTECT_FLOOR.toLocaleString("sk-SK")} RP.</li>
-          </ul>
-        </Sec>
-
-        <Sec
-          id="sucho"
-          lead={`Od ligy ${RANKS.find((r) => r.entry >= SUCHO_MIN_ENTRY)?.name} SUCHO trestá hranie bez tiketu: po ${SUCHO_GRACE} platených spinoch bez tiketu každý spin stojí −1 RP a hra vypláca na ${suchoRtpLabel()} (štandard Pragmatic) namiesto bežných ~${suchoNormalRange()}. Mimo SUCHA sa RTP nemení.`}
-        >
-          <Facts
-            rows={[
-              ["Kedy beží", `ukazovateľ pod rankom je červený: SUCHO · ${suchoRtpLabel()}. Začne aj skončí s oznamom.`],
-              ["Kedy skončí", "keď zoberieš tiket (SUCHO stojí, kým tiket beží), alebo tiket splníš (počítadlo sa vynuluje)"],
-              ["Tiket drží SUCHO", "počas celého svojho času, kým ho hráš, aj keď čaká na náhodný symbol (OLP, sivý lístok, Cashback bonus…). Každý tiket má obmedzený počet spinov, takže sa nedá držať donekonečna."],
-              ["Tiket na kúpu 4KA TV", "POHOTOVOSŤ a OTRS, kde ostala už len kúpa: SUCHO nedrží, kým 4KA TV nekúpiš (bez kúpy sa taký tiket nepohne). Samotná kúpa je hranie tiketu."],
-              ["Tiket na 4KA TV", "PLECHOVKY, TACHYKARDIA: SUCHO drží, kým čakáš na 4KA TV zo spinov; kolá 4KA TV mu míňajú čas."],
-              ["Nesplnený tiket", "skončí po svojich spinoch; SUCHO sa ráta ďalej tam, kde stálo"],
-            ]}
-          />
-          <ul className="man-list">
-            <li>
-              „Zaparkovať“ sa nedá: každý tiket, ktorý sa hýbe bežnými spinmi, minie svoje spiny a skončí. Jediný, čo by stál donekonečna, je tiket čakajúci iba na kúpu, a ten
-              SUCHO nedrží.
-            </li>
-            <li>
-              <b>Čo sa kráti:</b> všetko, čo vyplatí spin v SUCHU: výhra spinu (clustre, Cluster tumble, plechovky), spiny ZÁSAHU, vrátenie za mŕtvy spin, 4KA TV, ktorú spin
-              spustil (celá, zamknuté pri spustení), a Cashback bonus, ktorý spin naplnil (bonus dohrá normálne, SUCHO si vezme svoj diel na konci, aj zo ZLATÉHO).
-            </li>
-            <li>
-              <b>Kúpa 4KA TV v SUCHU:</b> cena ostáva, kúpená 4KA TV vypláca × (stĺpec Kúpa), teda tiež okolo {suchoRtpLabel()}. Kúpou sa SUCHO neobíde.
-            </li>
-            <li>
-              <b>Nekráti sa:</b> jackpoty (lístky), výplaty tiketov, RANK DROP a VERSUS. RP, tikety, HLÁSENIE a bar Cashback bonusu rátajú výhru pred SUCHOM.
-            </li>
-            <li>Pri výhre uvidíš sumu pred SUCHOM, červený čip <b>SUCHO · {suchoRtpLabel()}</b> so zrážkou a pripísanú sumu.</li>
-          </ul>
-          <div className="man-rp" role="table" aria-label="Násobič výhier počas SUCHA podľa ligy">
-            <div role="row" className="is-head">
-              <span role="columnheader">Liga</span>
-              <span role="columnheader">RTP bez SUCHA (bez ante / ante)</span>
-              <span role="columnheader">V SUCHU výhry × (bez ante / ante)</span>
-              <span role="columnheader">Kúpa ×</span>
-            </div>
-            {RANKS.filter((r) => SUCHO_RTP_MEASURED[r.id]).map((r) => {
-              const m = SUCHO_RTP_MEASURED[r.id];
-              return (
-                <div role="row" key={r.id} style={{ ["--rc" as string]: r.color }}>
-                  <b role="cell">{r.name}</b>
-                  <span role="cell">
-                    {pct(m.base, 1)} / {pct(m.ante, 1)}
-                  </span>
-                  <span role="cell">
-                    {n(suchoPayMul(r.id, "base"))} / {n(suchoPayMul(r.id, "ante"))}
-                  </span>
-                  <span role="cell">{n(suchoPayMul(r.id, "buy"))}</span>
-                </div>
-              );
-            })}
-          </div>
-          <p className="man-p">
-            Násobič = {pct(SUCHO_RTP)} ÷ bežné RTP danej ligy, zmerané simuláciou 3 × 20 miliónov spinov na ligu a ante (kúpa: kúpené 4KA TV podľa ceny). Jackpoty a tikety nie sú v RTP.
-          </p>
         </Sec>
 
         <Sec id="duel" lead="DUEL (2), TRIPLE THREAT (3) alebo FANTASTIC FOUR (4 hráči) pri jednom stole (jeden kredit, telefón koluje) alebo online cez kód. Hra štartuje, keď je miestnosť plná. Všetci točia rovnakou stávkou aj ante.">

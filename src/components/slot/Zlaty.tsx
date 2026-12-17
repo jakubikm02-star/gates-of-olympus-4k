@@ -544,8 +544,7 @@ export function ZlatySheet({
                 <b>Spoločný deň.</b> Jeden zlatý bonus denne pre celú hru (base, neskôr aj FIREMNÉ OVOCKO). V dueli (VERSUS) zlatý bonus nie je.
               </li>
               <li>
-                <b>Dane, tikety, RP.</b> Dane platia ako pri bežnom bonuse (BEZ DANE / daňové obdobie), feature tikety rátajú výsledok. RP (liga, SMRŤ
-                EGA) sa rátajú ako z rovnakého bonusu bez zlata: zlato pridáva kredit, nie RP.
+                <b>Dane a tikety.</b> Dane platia ako pri bežnom bonuse (BEZ DANE / daňové obdobie), feature tikety rátajú výsledok.
               </li>
               <li>
                 <b>Nevyužitý deň prepadá.</b> Zlato sa neprenáša na ďalší deň.

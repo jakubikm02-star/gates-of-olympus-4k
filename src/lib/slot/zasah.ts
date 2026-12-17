@@ -11,7 +11,6 @@ export const ZASAH = {
   MOD_SPINS: 15,
   ESCAPE_MUL: 1.23,
   UNIK_MUL: 0.77,
-  RP: { escape: 40, neutral: 10, unik: -30 },
 } as const;
 
 /** A symbol Finančná správa takes over for one ZÁSAH: any pay symbol or the 4KA TV scatter. */

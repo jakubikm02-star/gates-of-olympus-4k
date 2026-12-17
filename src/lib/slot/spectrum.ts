@@ -527,8 +527,6 @@ export interface SpectrumFx {
   uid: number | null;
   pity: number;
   heat: number;
-  /** Always 0: no colour or combo touches RP (Martin, 11. 12. 2026). Kept for the hook shape. */
-  rp: number;
   /** Always 0 since the remake. */
   ticket: number;
   streak: -1 | 0 | 1;
@@ -626,7 +624,6 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     uid: null,
     pity: 0,
     heat: 0,
-    rp: 0,
     ticket: 0,
     streak: 0,
     cashbackDelta: 0,

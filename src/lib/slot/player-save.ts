@@ -9,7 +9,6 @@ import { type JobCard, type JobFloor } from "./spend.ts";
 import { sanitizeDeposit, type DuelDeposit } from "./duel-deposit.ts";
 import { sanitizeTicketPause, type TicketPause } from "./ticket-pause.ts";
 import { antiStreak } from "./anticipation.ts";
-import { sanitizeIdle, sanitizeRpDay, type RpDay } from "./rp-tickets.ts";
 import { sanitizeSuchoMul } from "./sucho-rtp.ts";
 import { emptySpectrum, sanitizeSpectrum, type SpectrumState } from "./spectrum.ts";
 import { sanitizeRibbonLog, type RibbonLog } from "./ribbons.ts";
@@ -34,14 +33,10 @@ export interface PlayerSave {
   zboxHelpOff?: boolean;
   /** The player turned the KOLESO NEŠŤASTIA explanation off (koleso-help.ts). */
   kolesoHelpOff?: boolean;
-  rp: number;
-  rankPeak: number;
-  rankShield: boolean;
   winStreak: number;
   poolLocal: number;
   reloadStreak: number;
   spinsSinceReload: number;
-  lastDecayAt: number;
   updatedAt: number;
   inFs: boolean;
   fsLeft: number;
@@ -87,10 +82,6 @@ export interface PlayerSave {
   duelDeposit?: DuelDeposit | null;
   /** Ticket paused for a duel: locked bet + ante to put back when the duel is over (also after a reload). */
   ticketPause?: TicketPause | null;
-  /** Paid spins in a row without an active ticket (SUCHO, rp-tickets.ts). Older saves: 0. */
-  rpIdle?: number;
-  /** Day record for the daily RP decay. Older saves: empty day, so nothing is taken retroactively. */
-  rpDay?: RpDay;
   /** SUCHO payout multiplier the running 4KA TV was locked to (lib/slot/sucho-rtp; 1 = none). */
   fsSucho?: number;
   /** Display only: summed SUCHO deltas of the running 4KA TV (already inside fsCash). */
@@ -123,14 +114,10 @@ export function emptyPlayerSave(): PlayerSave {
     bestWin: 0,
     pityByBet: {},
     bonusPending: null,
-    rp: 0,
-    rankPeak: 0,
-    rankShield: false,
     winStreak: 0,
     poolLocal: 500,
     reloadStreak: 0,
     spinsSinceReload: 0,
-    lastDecayAt: 0,
     updatedAt: 0,
     inFs: false,
     fsLeft: 0,
@@ -416,16 +403,11 @@ export function sanitizePlayerSave(raw: unknown): PlayerSave {
   s.spectrum = sanitizeSpectrum(r.spectrum);
   s.zboxHelpOff = bool(r.zboxHelpOff, false);
   s.kolesoHelpOff = bool(r.kolesoHelpOff, false);
-  s.rp = Math.max(0, Math.floor(num(r.rp, 0)));
-  s.rankPeak = Math.max(0, Math.floor(num(r.rankPeak, 0)));
-  s.rankShield = bool(r.rankShield, false);
+  // ULT-40: RP mechaniky sú preč. Staré polia rp / rankPeak / rankShield / lastDecayAt / rpIdle / rpDay sa pri čítaní ignorujú.
   s.winStreak = Math.min(99, Math.max(0, Math.floor(num(r.winStreak, 0))));
   s.poolLocal = num(r.poolLocal, 500, 0, 1_000_000_000);
   s.reloadStreak = Math.min(20, Math.max(0, Math.floor(num(r.reloadStreak, 0))));
   s.spinsSinceReload = Math.min(10_000, Math.max(0, Math.floor(num(r.spinsSinceReload, 0))));
-  s.lastDecayAt = stampMs(r.lastDecayAt);
-  s.rpIdle = sanitizeIdle(r.rpIdle);
-  s.rpDay = sanitizeRpDay(r.rpDay, "");
   s.fsSucho = sanitizeSuchoMul(r.fsSucho);
   s.fsSuchoDelta = num(r.fsSuchoDelta, 0, -1_000_000_000, 0);
   s.updatedAt = stampMs(r.updatedAt ?? r.updated_at);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BANDS, RANKS } from "./ranks.ts";
+import { RANKS } from "./ranks.ts";
 import { MACHINE_AI } from "./machine-ai-frames.ts";
 import {
   frameDivisionLook,
@@ -17,6 +17,11 @@ import {
 } from "./rank-frames.ts";
 
 const file = (src: string) => new URL(`../../../public${src.split("?")[0]}`, import.meta.url);
+
+/** Rám pre každý tier a jeho stupeň (IV … I, jednostupňové tiery 0). Kedysi RP pásma, ULT-40 ich počíta tu. */
+const BANDS = RANKS.flatMap((r, rankIndex) =>
+  r.divisions > 1 ? [4, 3, 2, 1].slice(4 - r.divisions).map((division) => ({ rankIndex, division })) : [{ rankIndex, division: 0 }],
+);
 
 test("every rank band has its own frame asset on disk", () => {
   const seen = new Set<string>();

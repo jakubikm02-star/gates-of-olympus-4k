@@ -7,8 +7,6 @@ import { readBestDeck, snapArtFor, snapNameFor, snapshotDeck, type DeckSnap } fr
 import { deskToday } from "@/lib/slot/desk-api";
 import "./tier-hud.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
-import { SmrtEgaCard, useSmrtEga } from "./SmrtEga";
-import { EGO_ENABLED } from "@/lib/slot/smrtega";
 import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
 import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
@@ -628,21 +626,14 @@ export function Leaderboard({
   deviceId,
   onClose,
   onSave,
-  ego,
-  rp,
-  card: cardProp = "tabula",
 }: {
   open: boolean;
   nick: string;
   deviceId: string;
   onClose: () => void;
   onSave: (name: string) => Promise<string | null>;
-  ego: ReturnType<typeof useSmrtEga>;
-  rp: number;
-  card?: "tabula" | "event";
 }) {
   const [scope, setScope] = useState<"today" | "all">("today");
-  const [card, setCard] = useState<"tabula" | "event">(cardProp);
   const [rows, setRows] = useState<BoardRow[]>([]);
   const [err, setErr] = useState("");
   const [name, setName] = useState(nick);
@@ -650,15 +641,6 @@ export function Leaderboard({
   const [busy, setBusy] = useState(false);
   const [pub, setPub] = useState("");
   useEffect(() => setName(nick), [nick]);
-  useEffect(() => {
-    setCard(open ? cardProp : "tabula");
-  }, [open, cardProp]);
-  useEffect(() => {
-    if (open) void ego.refresh();
-  }, [open, ego.refresh]);
-  useEffect(() => {
-    if (open && card === "event") void ego.refresh();
-  }, [open, card, ego.refresh]);
   useEffect(() => {
     let stop = false;
     void publicId(deviceId)
@@ -704,34 +686,18 @@ export function Leaderboard({
   }, [open, deviceId]);
   if (!open) return null;
   const isMine = (row: BoardRow) => Boolean(deviceId) && (row.id === deviceId || (Boolean(pub) && row.id === pub));
-  const eventOn = EGO_ENABLED && card === "event";
-  const tabs = EGO_ENABLED;
   return (
     <div className="modal-back" onClick={onClose} role="presentation">
-      <div className={`modal-card fb-sheet${eventOn ? " is-ego" : ""}`} role="dialog" aria-labelledby="board-title" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card fb-sheet" role="dialog" aria-labelledby="board-title" onClick={(e) => e.stopPropagation()}>
         <RibbonWatch />
         <div className="fb-sticky">
           <header className="modal-head fb-head">
-            <h2 id="board-title">{eventOn ? "Event" : "Tabuľa"}</h2>
+            <h2 id="board-title">Tabuľa</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Zavrieť">
               ×
             </button>
           </header>
-          {tabs ? (
-          <div className="fb-cards" role="tablist" aria-label="Karta">
-            <button type="button" role="tab" aria-selected={!eventOn} className={eventOn ? "" : "on"} onClick={() => setCard("tabula")}>
-              TABUĽA
-            </button>
-            <button type="button" role="tab" aria-selected={eventOn} className={eventOn ? "on is-event" : ""} onClick={() => setCard("event")}>
-              EVENT
-              {ego.attention && !eventOn ? <span className="ego-tab-ping" aria-hidden="true">!</span> : null}
-            </button>
-          </div>
-          ) : null}
         </div>
-        {eventOn ? (
-          <SmrtEgaCard ego={ego} rp={rp} deviceId={deviceId} />
-        ) : (
         <>
         <form
           className="nick-line"
@@ -765,7 +731,6 @@ export function Leaderboard({
           note={rows.length === 0 && !err ? "Zatiaľ tu nikto nie je." : undefined}
         />
         </>
-        )}
       </div>
     </div>
   );

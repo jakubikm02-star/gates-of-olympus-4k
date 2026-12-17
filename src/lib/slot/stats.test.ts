@@ -264,7 +264,7 @@ describe("session + bust survive", () => {
       quick: false,
       auto: false,
     });
-    s = applyStat(s, { t: "bust", rpLost: 400 });
+    s = applyStat(s, { t: "bust" });
     assert.equal(cget(s, "spins"), 1);
     assert.equal(cget(s, "bust"), 1);
     assert.ok(s.first["bust"]);

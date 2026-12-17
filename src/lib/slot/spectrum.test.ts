@@ -237,7 +237,6 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     const s = fresh();
     const fx = applySpectrum(s, spin({ orbSum: 12, orbs: [{ uid: 1, mult: 10 }, { uid: 2, mult: 2 }], colors: [5, null], basePaidX: 120 }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
     close(fx.paidX, 10 * (10 + 2 + 3.5));
-    assert.equal(fx.rp, 0);
     const m = one(5, "good", { grid: board({ "2,2": 7 }) }).fx;
     assert.ok(m.morph, "ring morphs");
     assert.equal(m.morph?.cells.length, 8);
@@ -246,7 +245,6 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     assert.equal(bad.fx.blockBonus, true);
     assert.equal(bad.s.bonusBlock, 0, "the trigger itself was blocked, no shield left");
     close(bad.fx.paidX, 50);
-    assert.equal(bad.fx.rp, 0);
     const shield = one(5, "bad");
     assert.equal(shield.s.bonusBlock, 1, "no trigger this spin: the next spin cannot start 4KA TV");
     const after = applySpectrum(shield.s, spin({ colors: [null] }), scripted([0.5]), ctx, undefined, flat);
@@ -324,7 +322,6 @@ describe("seven colours: strong good and bad faces, never RP", () => {
         createRng(hash32(`t|${i}`)),
         ctx,
       );
-      assert.equal(fx.rp, 0);
       assert.equal(fx.ticket, 0);
       assert.ok(fx.paidX >= 0 && Number.isFinite(fx.paidX));
     }
@@ -604,7 +601,7 @@ describe("classic slot invariance and saves", () => {
   });
 
   it("old saves load: no carry / mirror, old 20-spin gate, broken values", () => {
-    const s = sanitizePlayerSave({ balance: 50, rp: 2700 });
+    const s = sanitizePlayerSave({ balance: 50 });
     assert.equal(s.spectrum?.carry, 0);
     assert.equal(s.spectrum?.mirror, 0);
     const old = sanitizeSpectrum({ day: "2026-10-23", sinceCombo: 20, lit: [99, -3, "x", 4], pending: -8, cashback: 1 });
@@ -679,7 +676,7 @@ describe("only colours remain: ČIERNA DIERA and ŽIVÁ VODA are gone", () => {
   });
 
   it("a legacy PlayerSave round-trips without the retired fields", () => {
-    const save = sanitizePlayerSave({ balance: 50, rp: 2700, spectrum: LEGACY });
+    const save = sanitizePlayerSave({ balance: 50, spectrum: LEGACY });
     const sp = save.spectrum as unknown as Record<string, unknown>;
     assert.deepEqual(Object.keys(sp).sort(), Object.keys(emptySpectrum()).sort());
     assert.equal(JSON.stringify(save).includes("holeEcho"), false);

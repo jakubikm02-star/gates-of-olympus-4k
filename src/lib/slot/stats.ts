@@ -8,7 +8,6 @@ import type { PayId } from "./symbols.ts";
 import type { ChaseOutcome, FsSymId } from "./zasah.ts";
 import type { JobCard, JobFloor } from "./spend.ts";
 import type { TierId } from "./jackpot.ts";
-import type { RankBreakdown, RankEvent } from "./ranks.ts";
 import type { DuelKind } from "./duel.ts";
 import type { DepositReason } from "./duel-deposit.ts";
 
@@ -117,18 +116,7 @@ export type StatEvent =
       reason?: "clock" | "parknet" | "bet";
     }
   | { t: "jackpot"; tier: TierId; payout: number; poolBefore: number; credit: number; stash?: boolean }
-  | {
-      t: "rank";
-      applied: number;
-      event: RankEvent;
-      after: string;
-      parts?: RankBreakdown | null;
-      drip?: number;
-      weekDrops?: number;
-      /** Non-spin RP (rp-tickets.ts): ticket clear/fail, SUCHO tax, daily decay. */
-      src?: "ticket" | "sucho" | "daily";
-    }
-  | { t: "bust"; rpLost: number }
+  | { t: "bust" }
   | {
       t: "duel";
       result: "win" | "loss" | "draw";
@@ -483,7 +471,11 @@ export function applyStat(s: PlayerStats, ev: StatEvent, now = Date.now()): Play
         if (ev.auto) bump(c, "auto");
         if (ev.turbo) bump(c, "turbo");
         if (ev.quick) bump(c, "quick");
-        if (ev.rankId) bump(c, `league.${ev.rankId}`);
+        if (ev.rankId) {
+          bump(c, `league.${ev.rankId}`);
+          // ULT-40: prvé dosiahnutie tieru (rebríček v štatistikách) sa zapíše pri prvom spine v ňom, nie z RP postupu.
+          setFirst(first, `league.${ev.rankId}`, now);
+        }
         const { hour, weekday, day } = bratislavaParts(now);
         hours[hour] = (hours[hour] ?? 0) + 1;
         weekdays[weekday] = (weekdays[weekday] ?? 0) + 1;
@@ -812,38 +804,8 @@ export function applyStat(s: PlayerStats, ev: StatEvent, now = Date.now()): Play
       if (ev.stash) bump(c, "jp.stash");
       break;
     }
-    case "rank": {
-      if (ev.applied > 0) bump(c, "rp.gain", ev.applied);
-      else if (ev.applied < 0) bump(c, "rp.loss", Math.abs(ev.applied));
-      if (ev.event === "up") {
-        bump(c, "up");
-        setFirst(first, `league.${ev.after}`, now);
-      } else if (ev.event === "down") bump(c, "down");
-      else if (ev.event === "shield") bump(c, "shield");
-      else if (ev.event === "week") {
-        bump(c, "week", ev.weekDrops ?? 1);
-        bump(c, "rp.week", Math.abs(ev.applied));
-      }
-      if (ev.drip && ev.drip > 0) bump(c, "rank.drip", ev.drip);
-      if (ev.src === "ticket") bump(c, ev.applied >= 0 ? "rp.ticket" : "rp.ticketFail", Math.abs(ev.applied));
-      else if (ev.src === "sucho") bump(c, "rp.sucho", Math.abs(ev.applied));
-      else if (ev.src === "daily") bump(c, "rp.daily", Math.abs(ev.applied));
-      if (ev.parts?.fromScale) bump(c, "rp.scaleCut", Math.abs(ev.parts.fromScale));
-      if (ev.parts) {
-        bump(c, "parts.fromSum", ev.parts.fromSum ?? 0);
-        bump(c, "parts.fromMult", ev.parts.fromMult ?? 0);
-        bump(c, "parts.fromStreak", ev.parts.fromStreak ?? 0);
-        bump(c, "parts.fromTumble", ev.parts.fromTumble ?? 0);
-        bump(c, "parts.fromBanner", ev.parts.fromBanner ?? 0);
-        bump(c, "parts.fromBonus", ev.parts.fromBonus ?? 0);
-      }
-      if (ev.applied > 0) setHi(hi, "rp.maxGain", ev.applied);
-      if (ev.applied < 0) setHi(hi, "rp.maxLoss", Math.abs(ev.applied));
-      break;
-    }
     case "bust": {
       bump(c, "bust");
-      bump(c, "rp.bust", ev.rpLost);
       setFirst(first, "bust", now);
       break;
     }

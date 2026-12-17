@@ -3,7 +3,7 @@ import { RankFrame } from "./RankFrame";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { PAY_SYMBOLS, equippedPayName, equippedPaySrc, type PayId } from "@/lib/slot/symbols";
 import { recipeSentence } from "@/lib/slot/win-recipe";
-import { standing, RANKS } from "@/lib/slot/ranks";
+import { RANKS, type Standing } from "@/lib/slot/ranks";
 import {
   STATS_TAB_KEY,
   cget,
@@ -32,7 +32,7 @@ const TABS = [
   { id: "zasah", label: "Zásah" },
   { id: "tickets", label: "Tikety" },
   { id: "net", label: "Sieť & Versus" },
-  { id: "rank", label: "Rank" },
+  { id: "rank", label: "Tier" },
   { id: "records", label: "Rekordy" },
   { id: "time", label: "Čas" },
   { id: "firsts", label: "Prvenstvá" },
@@ -100,7 +100,8 @@ interface Props {
   onClose: () => void;
   stats: PlayerStats;
   nick: string;
-  rp: number;
+  /** Aktuálny tier automatu (sila Zostavy). ULT-40: už nie RP rank. */
+  stand: Standing;
   balance: number;
   winStreak: number;
   playerId: string;
@@ -112,7 +113,7 @@ export function StatsSheet({
   onClose,
   stats,
   nick,
-  rp,
+  stand,
   balance,
   winStreak,
   playerId,
@@ -125,7 +126,6 @@ export function StatsSheet({
   });
   const [expand, setExpand] = useState<string | null>(null);
   const [backup, setBackup] = useState(() => isStatsBackupEnabled());
-  const stand = standing(rp);
 
   useEffect(() => {
     if (!open) return;
@@ -420,9 +420,8 @@ export function StatsSheet({
     if (tab === "rank") {
       return (
         <>
-          <Sec title="RANK" />
-          <Row name="Aktuálny rank" value={`${stand.name}${stand.roman ? ` ${stand.roman}` : ""}`} />
-          <Row name="Sezónne maximum" value={`${standing(s.hi["balance.max"] ? rp : rp).name}`} />
+          <Sec title="TIER" />
+          <Row name="Aktuálny tier" value={`${stand.name}${stand.roman ? ` ${stand.roman}` : ""}`} />
           <div className="st-ladder">
             {RANK_IDS.map((id) => {
               const r = RANKS.find((x) => x.id === id);
@@ -436,22 +435,6 @@ export function StatsSheet({
               );
             })}
           </div>
-          <Row name="RP získané spolu" value={num(cget(s, "rp.gain"))} />
-          <Row name="RP stratené spolu" value={num(cget(s, "rp.loss"))} />
-          <Row name="RP zo splnených tiketov" value={num(cget(s, "rp.ticket"))} />
-          <Row name="RP stratené nesplnenými tiketmi" value={num(cget(s, "rp.ticketFail"))} />
-          <Row name="RP stratené SUCHOM" value={num(cget(s, "rp.sucho"))} />
-          <Row name="RP stratené denným poklesom" value={num(cget(s, "rp.daily"))} />
-          <Row name="Postupy / Pády" value={`${num(cget(s, "up"))} / ${num(cget(s, "down"))}`} />
-          <Row name="Štít zachránil" value={num(cget(s, "shield"))} />
-          <Row name="Týždenné dropy" value={num(cget(s, "week"))} />
-          <Row name="Najväčší zisk RP naraz" value={num(s.hi["rp.maxGain"] ?? 0)} />
-          <Row name="Najväčšia strata RP naraz" value={num(s.hi["rp.maxLoss"] ?? 0)} />
-          <Row name="RP stratené exekúciou" value={num(cget(s, "rp.bust"))} />
-          <Row
-            name="Rozpis RP"
-            value={`Σ${num(cget(s, "parts.fromSum"))} · ×${num(cget(s, "parts.fromMult"))} · sér${num(cget(s, "parts.fromStreak"))} · tum${num(cget(s, "parts.fromTumble"))} · ban${num(cget(s, "parts.fromBanner"))} · bon${num(cget(s, "parts.fromBonus"))}`}
-          />
         </>
       );
     }
@@ -603,7 +586,7 @@ export function StatsSheet({
         <Row name="Vodič roka" value={vodicTitle === "—" ? "—" : `${vodicTitle} · ${vodic}`} />
       </>
     );
-  }, [tab, s, spins, paid, wagered, ticketStake, net, rtp, winSpins, dead, hit, balance, winStreak, playMs, sessions, taxPaid, taxSaved, taxBal, stand, expand, rp]);
+  }, [tab, s, spins, paid, wagered, ticketStake, net, rtp, winSpins, dead, hit, balance, winStreak, playMs, sessions, taxPaid, taxSaved, taxBal, stand, expand]);
 
   if (!open) return null;
 

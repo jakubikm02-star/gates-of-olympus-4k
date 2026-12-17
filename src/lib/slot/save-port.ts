@@ -1,6 +1,5 @@
 import { formatMoney } from "./format.ts";
 import { readLocalSave, sanitizePlayerSave, writeLocalSave, type PlayerSave } from "./player-save.ts";
-import { standing } from "./ranks.ts";
 
 /** First line of an exported save. The rest is the save as base64, so chat apps do not eat quotes. */
 export const SAVE_PORT_MARK = "PARKIZMUS1";
@@ -75,8 +74,6 @@ export function unpackSave(text: string): UnpackResult {
 }
 
 export function saveGlance(save: PlayerSave): string {
-  const rank = standing(save.rp);
-  const label = rank.roman ? `${rank.name} ${rank.roman}` : rank.name;
   const when =
     save.updatedAt > 0
       ? new Date(save.updatedAt).toLocaleString("sk-SK", {
@@ -89,7 +86,7 @@ export function saveGlance(save: PlayerSave): string {
       : "ešte nehrané";
   const ticket = save.job?.title ? `lístok: ${save.job.title.slice(0, 28)}` : "bez lístka";
   const live = save.inFs || Boolean(save.bonusPending) || save.chaseSpin >= 0;
-  return `Kredit ${formatMoney(save.balance)} · ${label} · ${ticket} · ${live ? "rozohratá hra" : "nič rozohraté"} · ${when}`;
+  return `Kredit ${formatMoney(save.balance)} · ${ticket} · ${live ? "rozohratá hra" : "nič rozohraté"} · ${when}`;
 }
 
 /** Fill a missing player id from the running game so an export can be imported on the other link. */

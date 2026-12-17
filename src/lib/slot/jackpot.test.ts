@@ -14,7 +14,7 @@ import {
   TIERS,
   TICKET_ODDS,
 } from "./jackpot.ts";
-import { applyWeeklyDecay, buyTurnoverPunish, buyXOf, dropOneDivision, fsSpinsOf, nextRebate, perkOf, reloadPunish, rpFromDead, rpFromJob, rpFromSpin, settleBuyRank, standing, WEEK_MS } from "./ranks.ts";
+import { buyXOf, fsSpinsOf, nextRebate, perkOf } from "./ranks.ts";
 import { pityGain, rankPeekIds, type PickTile } from "./pick-bonus.ts";
 import { startDuel, tickDuel, confirmSwap, duelWinner, applyPeerTick, duelPot, duelCreditDelta, canDuelSpin, duelView, forfeitDuel } from "./duel.ts";
 import { PAY_SYMBOLS, payName, ORB_TABLE, ORB_VALUES, fsTriggerSpins } from "./symbols.ts";
@@ -73,87 +73,8 @@ describe("park jackpots", () => {
   });
 });
 
-describe("rank stake + perk", () => {
-  it("higher stake at the same multiple yields more RP because cash is larger", () => {
-    const low = rpFromSpin({
-      cash: 10,
-      bet: 1,
-      mult: 1,
-      tumbles: 0,
-      streak: 1,
-      banner: null,
-      kind: "base",
-    });
-    const high = rpFromSpin({
-      cash: 1000,
-      bet: 100,
-      mult: 1,
-      tumbles: 0,
-      streak: 1,
-      banner: null,
-      kind: "base",
-    });
-    assert.ok(high.total > low.total);
-    assert.ok(high.total > low.total * 2);
-  });
-
-  it("36 cents is far less RP than 75 euros", () => {
-    const chip = rpFromSpin({ cash: 0.36, bet: 100, mult: 1, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    const fat = rpFromSpin({ cash: 75, bet: 100, mult: 1, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    const huge = rpFromSpin({ cash: 500, bet: 1, mult: 1, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    assert.ok(chip.total <= 4, `chip ${chip.total}`);
-    assert.ok(fat.total > chip.total * 3, `fat ${fat.total}`);
-    assert.ok(huge.total > fat.total, `500€ ${huge.total}`);
-    assert.ok(huge.total <= 200);
-  });
-
-  it("published extras match the curve", () => {
-    const m2 = rpFromSpin({ cash: 10, bet: 1, mult: 2, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    const m10 = rpFromSpin({ cash: 10, bet: 1, mult: 10, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    const m50 = rpFromSpin({ cash: 10, bet: 1, mult: 50, tumbles: 0, streak: 1, banner: null, kind: "base" });
-    assert.ok(m2.fromMult > 0 && m2.fromMult < m10.fromMult);
-    assert.ok(m10.fromMult < m50.fromMult);
-    assert.ok(m50.total <= 200);
-    const s2 = rpFromSpin({ cash: 10, bet: 1, mult: 1, tumbles: 0, streak: 2, banner: null, kind: "base" });
-    const s5 = rpFromSpin({ cash: 10, bet: 1, mult: 1, tumbles: 0, streak: 5, banner: null, kind: "base" });
-    assert.ok(s2.fromStreak > 0 && s2.fromStreak < s5.fromStreak);
-    assert.ok(s5.fromStreak <= 40);
-    const t = rpFromSpin({ cash: 10, bet: 1, mult: 1, tumbles: 5, streak: 1, banner: null, kind: "base" });
-    assert.ok(t.fromTumble > 0);
-    const big = rpFromSpin({ cash: 10, bet: 1, mult: 1, tumbles: 0, streak: 1, banner: "big", kind: "base" });
-    const max = rpFromSpin({ cash: 10, bet: 1, mult: 1, tumbles: 0, streak: 1, banner: "max", kind: "base" });
-    assert.ok(big.fromBanner > 0 && big.fromBanner < max.fromBanner);
-  });
-
-  it("dead spin scales with rank and stake, and max bet can fall from the top", () => {
-    assert.equal(rpFromDead(1, 0).total, 0);
-    const slo = rpFromDead(0.2, 3).total;
-    const nekLow = rpFromDead(0.2, 10).total;
-    const nekMax = rpFromDead(1000, 10).total;
-    const sloMax = rpFromDead(1000, 3).total;
-    assert.ok(nekLow < slo && slo < 0);
-    assert.ok(nekMax < sloMax && sloMax < nekLow);
-    assert.ok(nekMax <= -8 && nekMax >= -16, `nek max ${nekMax}`);
-    const typical = rpFromSpin({ cash: 2800, bet: 1000, mult: 1, tumbles: 0, streak: 1, banner: null, kind: "base" }).total;
-    const cold = 0.35 * typical + 0.65 * nekMax;
-    assert.ok(cold < 0, `expected ${cold} typical ${typical}`);
-    const grind = rpFromSpin({ cash: 3000, bet: 1000, mult: 1, tumbles: 0, streak: 1, banner: null, kind: "base" }).total;
-    assert.ok(0.28 * grind + 0.72 * nekMax < 0, "max bet without a big win still bleeds at the top");
-  });
-
-  it("rank does not multiply RP", () => {
-    const base = {
-      cash: 50,
-      bet: 1,
-      mult: 2,
-      tumbles: 2,
-      streak: 2,
-      banner: null,
-      kind: "base" as const,
-    };
-    const kredit = rpFromSpin({ ...base, rankId: "kredit" });
-    const top = rpFromSpin({ ...base, rankId: "nekonecno" });
-    assert.equal(top.total, kredit.total);
+describe("tier perks (ULT-40: bez RP)", () => {
+  it("perks, buy price, 4KA TV spins and cashback window per tier", () => {
     assert.equal(perkOf("nekonecno").jackTicket, 1);
     assert.equal(perkOf("sloboda").streakHold, true);
     assert.equal(perkOf("smart").anteMul, 1.1);
@@ -176,78 +97,6 @@ describe("rank stake + perk", () => {
     const reset = nextRebate({ rate: 0.05, bet: 1, paid: 20, spins: 100, dead: true });
     assert.equal(reset.spins, 1);
     assert.equal(reset.pay, 0.05);
-  });
-
-  it("buy FS ranks against the 100× turnover, not the 1€ bet", () => {
-    const extras = { mult: 8, tumbles: 0, streak: 1, banner: null };
-    const win = settleBuyRank({
-      returned: 250,
-      bet: 1,
-      buyX: 100,
-      entry: 5,
-      extras,
-    });
-    const asBase = rpFromSpin({ cash: 250, bet: 1, ...extras, kind: "fs" });
-    const vsBuy = rpFromSpin({ cash: 250, bet: 100, ...extras, kind: "fs" });
-    assert.equal(win.delta, vsBuy.total);
-    assert.ok(win.delta < asBase.total);
-    assert.ok(win.delta > 10);
-  });
-
-  it("losing buy takes dead-spin turnover, capped at one division", () => {
-    assert.equal(buyTurnoverPunish(0, 100), 0);
-    assert.equal(buyTurnoverPunish(5, 100), 100);
-    const loss = settleBuyRank({
-      returned: 40,
-      bet: 1,
-      buyX: 100,
-      entry: 5,
-      extras: { mult: 1, tumbles: 0, streak: 0, banner: null },
-    });
-    assert.ok(loss.delta < 0);
-    assert.ok(loss.delta >= -100);
-    const half = settleBuyRank({
-      returned: 50,
-      bet: 1,
-      buyX: 100,
-      entry: 5,
-      extras: { mult: 1, tumbles: 0, streak: 0, banner: null },
-    });
-    assert.ok(half.delta > loss.delta);
-    assert.ok(half.delta < 0);
-  });
-
-  it("reload costs RP only in 5G and NEKONEČNO, at most half a division", () => {
-    const low = reloadPunish({ bet: 100, rp: 0, streak: 1, maxBet: 100 });
-    assert.equal(low.delta, 0);
-    const optika = reloadPunish({ bet: 100, rp: 1600, streak: 3, maxBet: 100 });
-    assert.equal(optika.delta, 0);
-    const top = reloadPunish({ bet: 100, rp: 2700, streak: 2, maxBet: 100 });
-    assert.ok(top.delta < 0);
-    assert.ok(top.delta >= -50);
-  });
-
-  it("weekly drop moves one division, and AFK stops after one group", () => {
-    const tv2 = standing(1400);
-    assert.equal(tv2.id, "telka");
-    assert.equal(tv2.roman, "II");
-    const next = standing(dropOneDivision(1400));
-    assert.equal(next.id, "telka");
-    assert.equal(next.roman, "III");
-    assert.equal(dropOneDivision(0), 0);
-    assert.equal(dropOneDivision(3827), 3727);
-    assert.equal(standing(dropOneDivision(3827)).id, "nekonecno");
-    const now = 1_000_000_000_000;
-    const fresh = applyWeeklyDecay(1400, 0, now);
-    assert.equal(fresh.drops, 0);
-    assert.equal(fresh.rp, 1400);
-    const week = applyWeeklyDecay(1400, now - WEEK_MS - 1000, now);
-    assert.equal(week.drops, 1);
-    assert.equal(week.after.id, "telka");
-    assert.equal(week.after.roman, "III");
-    const afk = applyWeeklyDecay(1400, now - WEEK_MS * 10, now);
-    assert.equal(afk.drops, 4);
-    assert.equal(afk.after.id, "smart");
   });
 });
 
@@ -501,13 +350,6 @@ describe("míňať", () => {
     assert.equal(spinWord(5), "točení");
     assert.equal(spinWord(12), "točení");
     assert.equal(spinWord(22), "točenia");
-  });
-
-  it("a paid job awards RP from the payout", () => {
-    const tiny = rpFromJob(35, 20);
-    const fat = rpFromJob(35000, 18000);
-    assert.ok(tiny.total >= 1);
-    assert.ok(fat.total > tiny.total);
   });
 
   it("REŤAZ is 3 wins in a row, a dead spin resets", () => {

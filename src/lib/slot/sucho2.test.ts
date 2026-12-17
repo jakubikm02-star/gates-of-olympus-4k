@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { jobStatus, tickJob, type JobCard, type JobEvent } from "./spend.ts";
-import { SUCHO_GRACE, suchoStep } from "./rp-tickets.ts";
+import { SUCHO_GRACE, suchoIdleStep } from "./sucho.ts";
 import { shields, ticketShield, ticketWaitsBuy } from "./sucho-guard.ts";
 import { SUCHO_RTP, SUCHO_RTP_MEASURED, sanitizeSuchoMul, suchoActive, suchoCash, suchoPayMul } from "./sucho-rtp.ts";
 import { emptyPlayerSave, sanitizePlayerSave } from "./player-save.ts";
@@ -52,7 +52,7 @@ function play(job: JobCard, spins: number, e: JobEvent, idle0 = 0) {
   let life = 0;
   for (let i = 0; i < spins; i++) {
     if (cur && shields(ticketShield(cur, false))) held += 1;
-    else idle = suchoStep(idle, 5000, "telka").idle;
+    else idle = suchoIdleStep(idle);
     if (cur) {
       life += 1;
       const next = tickJob(cur, e);
@@ -123,7 +123,7 @@ describe("sucho fix · which ticket holds SUCHO", () => {
     assert.equal((s as unknown as Record<string, unknown>).ticketStall, undefined);
     assert.ok(s.job);
     assert.equal(ticketShield(s.job, false), "run");
-    assert.equal(suchoActive({ rankId: "telka", idle: s.rpIdle ?? 0, shielded: shields(ticketShield(s.job, false)) }), false, "SUCHO stands on load");
+    assert.equal(suchoActive({ rankId: "telka", idle: 64, shielded: shields(ticketShield(s.job, false)) }), false, "SUCHO stands on load");
   });
 });
 

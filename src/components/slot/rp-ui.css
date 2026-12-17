@@ -1,4 +1,4 @@
-/* RP from tickets (rp-tickets.ts): SUCHO chip, RP on ticket cards, daily decay notice. */
+/* Hlavička (rank chip), SUCHO čip a tooltip, ticket toasty. ULT-40: RP štítky a RP oznamy sú odstránené. */
 /* Rank chip + SUCHO chip share the first header cell; the header keeps its height (the rank chip gives way). */
 .head-rank {
   display: flex;
@@ -74,71 +74,6 @@
   .sucho-chip.is-warn {
     animation: none;
   }
-}
-
-/* RP line on ticket cards and the active ticket (beats .spend-body span / .otrs-note span colors). */
-.spend-card .rp-tag,
-.job-sheet .rp-tag,
-.rp-tag {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  color: #9ef0c8;
-}
-.spend-card .rp-tag em,
-.job-sheet .rp-tag em,
-.rp-tag em {
-  font-style: normal;
-  color: #ff8d8d;
-}
-.spend-card .rp-tag small,
-.job-sheet .rp-tag small,
-.rp-tag small {
-  color: #c9ced6;
-  opacity: 0.75;
-  font-size: 0.62rem;
-}
-
-.job-toast.rp-notice {
-  bottom: 26%;
-  white-space: nowrap;
-  font-size: clamp(0.78rem, 3.6vw, 1.1rem);
-  color: #ff9b9b;
-  border-color: rgb(255 90 90 / 0.6);
-}
-
-/* Pravidlá: RP by league. */
-.man-rp {
-  display: grid;
-  gap: 2px;
-  margin: 10px 0;
-  font-size: 0.82rem;
-}
-.man-rp > div {
-  display: grid;
-  grid-template-columns: 1.3fr 1.3fr 1fr 1fr;
-  gap: 6px;
-  align-items: baseline;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.03);
-}
-.man-rp > div.is-head {
-  background: none;
-  font-size: 0.68rem;
-  opacity: 0.7;
-  letter-spacing: 0.04em;
-}
-.man-rp b {
-  color: var(--rc, inherit);
-}
-.man-rp em {
-  font-style: normal;
-  color: #ff8d8d;
 }
 
 /* sucho2: SUCHO penalty phase (RTP 96 %), ticket that stands, SUCHO cut chip on wins. */

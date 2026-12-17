@@ -12301,9 +12301,9 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.stage.shell-pc:not(.is-land) .jc-facts .jc-rp em {
-  font-style: normal;
-  color: #ff8a7a;
+/* ULT-40: bez RP riadku má panel 5 údajov; Vklad → výhra zaberá dva stĺpce, aby mriežka nemala dieru. */
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid > .jc-wide {
+  grid-column: span 2;
 }
 .stage.shell-pc:not(.is-land) .jc-facts .jc-restr {
   justify-self: start;

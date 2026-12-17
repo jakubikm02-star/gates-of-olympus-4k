@@ -61,7 +61,7 @@ export function RulesSpektrum() {
   return (
     <>
       <p className="rc-lead">
-        <b>{SPEKTRUM_RULES.odds}</b> {SPEKTRUM_RULES.where} {SPEKTRUM_RULES.rp}
+        <b>{SPEKTRUM_RULES.odds}</b> {SPEKTRUM_RULES.where}
       </p>
       <div className="rc-cans">
         {CAN_FACES.map((f) => (

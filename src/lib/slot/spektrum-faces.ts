@@ -47,5 +47,4 @@ export const SPEKTRUM_RULES = {
   echo: `ODRAZ: svietiaca zlá strana dá ďalšej plechovke ${Math.round(ECHO_FRAC * 100)} % svojho účinku.`,
   combos: "2 farby = REAKCIA, rovnaké = FÚZIA, opačné = SKRATOVÝ VÝBUCH.",
   where: "Len v základnej hre. V 4KA TV, ZÁSAHU, kúpe a VERSUS nie.",
-  rp: "Na RP nemá vplyv.",
 } as const;

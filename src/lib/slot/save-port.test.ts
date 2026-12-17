@@ -7,7 +7,7 @@ function played(): PlayerSave {
   return {
     ...emptyPlayerSave(),
     balance: 1840.5,
-    rp: 640,
+    bestWin: 640,
     playerId: "11111111-2222-4333-8444-555555555555",
     updatedAt: Date.parse("2026-10-10T14:05:00"),
   };
@@ -22,11 +22,20 @@ describe("save export", () => {
     assert.equal(back.ok, true);
     if (!back.ok) return;
     assert.equal(back.save.balance, 1840.5);
-    assert.equal(back.save.rp, 640);
+    assert.equal(back.save.bestWin, 640);
     assert.equal(back.save.playerId, played().playerId);
     assert.match(saveGlance(back.save), /Kredit 1[\s\u00a0]?840,50/);
-    assert.match(saveGlance(back.save), /SLOBODA/);
+    assert.doesNotMatch(saveGlance(back.save), /RP|SLOBODA/);
     assert.equal(broken.startsWith("PARKIZMUS1"), true);
+  });
+
+  it("ULT-40: an old save with RP fields still loads; the RP fields are dropped", () => {
+    const old = { ...played(), rp: 27_000, rankPeak: 27_500, rankShield: true, lastDecayAt: 1, rpIdle: 64, rpDay: { day: "2026-12-01", played: true, ok: false } };
+    const back = unpackSave(JSON.stringify(old));
+    assert.equal(back.ok, true);
+    if (!back.ok) return;
+    assert.equal(back.save.balance, 1840.5);
+    for (const k of ["rp", "rankPeak", "rankShield", "lastDecayAt", "rpIdle", "rpDay"]) assert.equal(k in back.save, false, k);
   });
 
   it("accepts a raw save and the wrapped form", () => {

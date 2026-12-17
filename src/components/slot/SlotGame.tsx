@@ -14,7 +14,6 @@ import { PoliceSmog } from "./PoliceSmog";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, spinWord, type JobCard } from "@/lib/slot/spend";
-import { ticketRp } from "@/lib/slot/rp-tickets";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
 import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
@@ -61,15 +60,12 @@ import { startOrientationKeeper } from "@/lib/slot/orientation-lock";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { HudMenu } from "./HudMenu";
 import { registerInstallSw } from "@/lib/slot/a2hs-client";
-import { EgoDock, useSmrtEga } from "./SmrtEga";
-import { EGO_ENABLED } from "@/lib/slot/smrtega";
 import "./layouts.css";
 import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
 import { MachineFrame } from "./MachineFrame";
 import { KontraRail } from "./KontraRail";
-import { RankPanel } from "./RankPanel";
-import { RpTag, SpendSheet } from "./SpendSheet";
+import { SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
 import { BonusIcon, BonusNote, BonusPill, LegCounters, TicketGoals } from "./TicketBonus";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
@@ -258,7 +254,6 @@ export function SlotGame() {
   const [deckTab, setDeckTab] = useState<"zostava" | "tiery">("zostava");
   const [manFocus, setManFocus] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
-  const [boardCard, setBoardCard] = useState<"tabula" | "event">("tabula");
   const [autoMenu, setAutoMenu] = useState(false);
   const [gate, setGate] = useState<"menu" | "klasicky" | "nocna">("menu");
   const gateRef = useRef(gate);
@@ -278,7 +273,6 @@ export function SlotGame() {
     if (g.stale || noticeDismissed()) return;
     setPortOpen(true);
   }, [g.stale]);
-  const ego = useSmrtEga({ deviceId: g.deviceId, nick: g.nick, rp: g.legacyRank.rp, rankTick: g.rankTick, egoProgress: g.egoProgress, egoPay: g.egoPay });
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const apply = () => setReducedMotion(mq.matches);
@@ -320,7 +314,7 @@ export function SlotGame() {
 
   return (
     <div
-      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${autoMenu ? "is-auto-open" : ""} ${g.rankFlash?.event === "up" ? "is-rank-up" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
+      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
     >
       {g.stale ? (
         <div className="release-lock" role="alertdialog" aria-label="Nová verzia">
@@ -417,7 +411,7 @@ export function SlotGame() {
               <span className="logo-main">{g.inFs ? "TV" : "PARKIZMUS"}</span>
             </div>
           </div>
-          <div className={`head-end${EGO_ENABLED ? "" : " is-jp-only"}`}>
+          <div className="head-end is-jp-only">
             <div
               className={`jp-stack is-strip ${g.jpHit ? "is-hit" : ""} ${g.poolEligible ? "is-live" : "is-feed"}`}
               aria-label="Park jackpoty"
@@ -454,18 +448,6 @@ export function SlotGame() {
                 <em title="Pod stávkou 100 hráš len o 1-FTTB, so šancou úmernou stávke. 2–4 FTTB od stávky 100.">1-FTTB od 1 €</em>
               )}
             </div>
-            {!EGO_ENABLED || g.inFs ? null : (
-              <EgoDock
-                state={ego.state}
-                rp={g.legacyRank.rp}
-                now={ego.now}
-                live={ego.live}
-                onOpen={() => {
-                  setBoardCard("event");
-                  setBoardOpen(true);
-                }}
-              />
-            )}
             </div>
           </div>
 
@@ -670,7 +652,6 @@ export function SlotGame() {
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (
                 <JobCardCompact
-                  rankId={g.rank.id}
                   job={liveJob ?? seal!.job}
                   duo={Boolean(liveJob && g.job2)}
                   seal={liveJob ? null : (seal?.verdict ?? null)}
@@ -688,7 +669,6 @@ export function SlotGame() {
               )}
               {liveJob && g.job2 ? (
                 <JobCardCompact
-                  rankId={g.rank.id}
                   job={g.job2}
                   duo
                   seal={null}
@@ -766,7 +746,6 @@ export function SlotGame() {
               onSettings={() => setSettingsOpen(true)}
               onBoard={() => setBoardOpen(true)}
               onStats={() => g.openStats()}
-              boardAlert={EGO_ENABLED && ego.attention}
             />
             <button
               type="button"
@@ -1078,7 +1057,6 @@ export function SlotGame() {
           seal={seal?.verdict ?? null}
           inFs={g.inFs}
           onClose={() => setJobOpen(false)}
-          rankId={g.rank.id}
           ante={g.ante}
           buyCost={+(g.bet * g.buyX).toFixed(2)}
           canBuy={g.canBuy}
@@ -1095,10 +1073,6 @@ export function SlotGame() {
         <div className={`chase-end is-${g.chaseCard.outcome}`} role="dialog" aria-label={g.chaseCard.line}>
           <p>{g.chaseCard.outcome === "escape" ? "UNIKOL SI" : g.chaseCard.outcome === "unik" ? "DAŇOVÝ ÚNIK" : "TAK-TAK"}</p>
           <strong>{g.chaseCard.line}</strong>
-          <b>
-            {g.chaseCard.rp > 0 ? "+" : ""}
-            {g.chaseCard.rp} RP
-          </b>
           <button type="button" className="chase-ok" onClick={g.dismissChaseCard}>
             OK
           </button>
@@ -1294,13 +1268,13 @@ export function SlotGame() {
           </div>
         </div>
       ) : null}
-      <Leaderboard open={boardOpen} card={boardCard} nick={g.nick} deviceId={g.deviceId} onClose={() => setBoardOpen(false)} onSave={g.setNickName} ego={ego} rp={g.legacyRank.rp} />
+      <Leaderboard open={boardOpen} nick={g.nick} deviceId={g.deviceId} onClose={() => setBoardOpen(false)} onSave={g.setNickName} />
       <StatsSheet
         open={g.statsOpen}
         onClose={g.closeStats}
         stats={g.stats}
         nick={g.nick}
-        rp={g.legacyRank.rp}
+        stand={g.rank}
         balance={g.balance}
         winStreak={g.winStreak}
         playerId={g.deviceId}
@@ -1316,7 +1290,6 @@ export function SlotGame() {
         offer={g.jobOffer}
         onJob={g.takeJob}
         buyX={g.buyX}
-        rankId={g.rank.id}
         pcPick={shell === "pc"}
       />
       <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} nick={g.nick} />
@@ -1385,16 +1358,6 @@ export function SlotGame() {
           {g.jobToast}
         </div>
       )}
-      <RankPanel onOpenStats={g.openStats}
-        open={g.rankOpen}
-        onClose={() => g.setRankOpen(false)}
-        stand={g.legacyRank}
-        peak={g.rankPeak}
-        shield={g.rankShield}
-        streak={g.winStreak}
-        weekDue={g.weekDue}
-        weekTarget={g.weekTarget}
-      />
     </div>
   );
 }
@@ -1422,10 +1385,8 @@ function JobCardCompact({
   onBuy,
   onAnte,
   duo = false,
-  rankId = "kredit",
 }: {
   job: JobCard;
-  rankId?: string;
   seal: "ok" | "fail" | null;
   inFs: boolean;
   onOpen: () => void;
@@ -1487,7 +1448,7 @@ function JobCardCompact({
           )}
         </span>
       </button>
-      {!duo && !seal ? <JobFacts job={job} inFs={inFs} rankId={rankId} /> : null}
+      {!duo && !seal ? <JobFacts job={job} inFs={inFs} /> : null}
       {cta === "buy" ? (
         <button type="button" className="jc-cta is-buy" onClick={onBuy} disabled={!canBuy} aria-label="Kúpiť 4KA TV (s potvrdením)">
           <BonusIcon need="buy" size={14} />
@@ -1509,8 +1470,7 @@ function JobCardCompact({
 }
 
 /** ULT-38: viac údajov o bežiacom tikete priamo v okne priebehu, bez rozkliknutia. */
-function JobFacts({ job, inFs, rankId }: { job: JobCard; inFs: boolean; rankId: string }) {
-  const rp = ticketRp(job, rankId);
+function JobFacts({ job, inFs }: { job: JobCard; inFs: boolean }) {
   const bonus = ticketBonus(job);
   const name = job.mystery ? `OTRS · ${sayCluster(job.title)}` : sayCluster(job.title);
   return (
@@ -1536,16 +1496,10 @@ function JobFacts({ job, inFs, rankId }: { job: JobCard; inFs: boolean; rankId: 
           <i>Stávka</i>
           <b>{formatMoney(job.lockBet || 0)}</b>
         </span>
-        <span>
+        <span className="jc-wide">
           <i>Vklad → výhra</i>
           <b>
             {formatMoney(job.stake)} → {formatMoney(job.payout)}
-          </b>
-        </span>
-        <span>
-          <i>RP</i>
-          <b className="jc-rp">
-            +{rp.ok.toLocaleString("sk-SK")} <em>−{Math.abs(rp.fail).toLocaleString("sk-SK")}</em>
           </b>
         </span>
       </span>
@@ -1565,13 +1519,11 @@ function JobSheet({
   canAnte,
   onBuy,
   onAnte,
-  rankId,
 }: {
   job: JobCard;
   seal: "ok" | "fail" | null;
   inFs: boolean;
   onClose: () => void;
-  rankId: string;
   ante: boolean;
   buyCost: number;
   canBuy: boolean;
@@ -1637,10 +1589,6 @@ function JobSheet({
           <dt>Vklad → výplata</dt>
           <dd>
             {formatMoney(job.stake)} → {formatMoney(job.payout)}
-          </dd>
-          <dt>RP</dt>
-          <dd>
-            <RpTag card={job} rankId={rankId} />
           </dd>
         </dl>
         <button type="button" className="job-sheet-ok" onClick={onClose}>

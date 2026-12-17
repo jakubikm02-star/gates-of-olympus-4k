@@ -13,7 +13,7 @@
  * Gameplay reads the win before SUCHO (heat bar, RP, ticket goals, bonus bar), so outside the credits nothing
  * changes and the RTP during SUCHO is exactly multiplier × normal RTP. Outside SUCHO the multiplier is 1.
  */
-import { SUCHO_GRACE, suchoLeague } from "./rp-tickets.ts";
+import { SUCHO_GRACE, suchoLeague } from "./sucho.ts";
 
 /** Target return while SUCHO runs. */
 export const SUCHO_RTP = 0.96;

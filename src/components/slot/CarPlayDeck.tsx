@@ -793,7 +793,7 @@ function TierView({ power, tierIndex }: { power: number; tierIndex: number }) {
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
-        Tiery automatu <small>sila 9 nasadených kariet · Fáza 2 nahradí RP rank</small>
+        Tiery automatu <small>sila 9 nasadených kariet</small>
       </h2>
       <ol className="cpd-tiers">
         {DECK_TIERS.map((t) => (

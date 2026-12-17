@@ -206,10 +206,10 @@ describe("ZLATÝ BONUS: wiring", () => {
     assert.equal((hook.match(/settleGold\(/g) ?? []).length, 1, "one settle path for spin, tumble, auto, turbo and tickets");
     assert.equal((hook.match(/abortGold\(/g) ?? []).length, 3, "duel, discarded bar, crash");
   });
-  it("all three modes pay through goldCash and the 100× cap; RP from the regular part", () => {
+  it("all three modes pay through goldCash and the 100× cap (ULT-40: no RP side any more)", () => {
     assert.equal((hook.match(/goldCash\(/g) ?? []).length, 3);
     assert.match(hook, /cap: ZLATY_CAP_X/);
-    assert.equal((hook.match(/const rpCash = gold/g) ?? []).length, 3);
+    assert.doesNotMatch(hook, /rpCash|rpFromSpin/);
   });
   it("no gold in a duel", () => {
     assert.equal((hook.match(/&& !roundEscrowRef\.current \? (goldIn|pend\.gold) : null/g) ?? []).length, 3);

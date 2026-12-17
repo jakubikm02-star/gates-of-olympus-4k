@@ -160,8 +160,6 @@ export function hasProgress(s: PlayerSave | null | undefined): boolean {
   if (!s) return false;
   const base = emptyPlayerSave();
   return (
-    s.rp > 0 ||
-    s.rankPeak > 0 ||
     s.bestWin > 0 ||
     Math.abs(s.balance - START_BALANCE) > 0.004 ||
     Boolean(s.job) ||

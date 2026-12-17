@@ -160,7 +160,7 @@ function MoveDialog({ busy, playerId, onClose }: { busy: boolean; playerId: stri
           </button>
         </header>
         <p className="sm-lead">
-          Nový link hry je <b>{primaryLabel()}</b>. Presunieme tam kredit, hodnosť, RP, lístok, rozohratú hru, prezývku a štatistiky.
+          Nový link hry je <b>{primaryLabel()}</b>. Presunieme tam kredit, lístok, rozohratú hru, prezývku a štatistiky.
           Tvoj hráč (ID) ostáva rovnaký, rebríček ťa pozná.
         </p>
         {save ? <p className="sm-glance">{saveGlance(save)}</p> : <p className="sm-glance">Na tomto linku ešte nie je uložená hra.</p>}
