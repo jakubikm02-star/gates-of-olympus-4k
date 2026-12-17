@@ -56,11 +56,11 @@ test("OTRS second goal nevýherných OLP-87 counts landed OLP-87 (was stuck at 0
   assert.match(jobMeter(job), /8\/102/);
 });
 
-test("OLP-87 that paid on the spin adds nothing, on either goal", () => {
+test("shownBy is the per-step non-winning tally: a symbol that paid in another step does not wipe it", () => {
   const b = combo();
-  assert.equal(tickJob(b, spinEv(b, GRID, { win: true, dead: false, pays: ["meter"] })).haveB, 0);
+  assert.equal(tickJob(b, spinEv(b, GRID, { win: true, dead: false, pays: ["meter"] })).haveB, 4);
   const a = combo({ template: "nevyherne", templateB: "balik", kind: "collect", kindB: "chain", payId: "meter", payIdB: undefined, need: 102, needB: 8 });
-  assert.equal(tickJob(a, spinEv(a, GRID, { win: true, dead: false, pays: ["meter"] })).have, 0);
+  assert.equal(tickJob(a, spinEv(a, GRID, { win: true, dead: false, pays: ["meter"] })).have, 4);
   assert.equal(tickJob(a, spinEv(a, GRID)).have, 4);
 });
 

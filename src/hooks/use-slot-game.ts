@@ -199,7 +199,7 @@ import {
   jobShownGoal,
   jobSplit,
   jobStatus,
-  shownOnGrid,
+  missTally,
   stampDaily,
   freeSpinsLabel,
   JOB_BANK,
@@ -3268,10 +3268,10 @@ export function useSlotGame() {
       abort.current.skip = false;
 
       let board = next;
-      // Every pay symbol on the reel stop: a NEVÝHERNÝ goal can be either OTRS goal (payId or payIdB).
-      const shownBy = shownOnGrid(next);
-      const wantId = jobRef.current?.payId;
-      const shownCount = wantId ? (shownBy[wantId] ?? 0) : 0;
+      // NEVÝHERNÝ goal: non-winning pieces per symbol, a NEVÝHERNÝ goal can be either OTRS goal (payId or payIdB).
+      // The reel stop counts its non-winning pieces; every tumble refill adds only the newly dropped pieces
+      // that did not win in that step (tracked by cell uid, so pieces that stayed or fell never count twice).
+      const missT = missTally();
       const canSpin = ++canSpinSeq;
       // UPOMIENKA 4KA TV PLECHOVKY: a ZÁSAH armed by a good yellow can drops cans at the free-spin rate.
       const yellowDrops = Boolean(chasing && spectrumOnRef.current && spectrumRef.current.yellowChase === 1);
@@ -3311,6 +3311,7 @@ export function useSlotGame() {
       for (;;) {
         setPhase("eval");
         const ev = scatterBlocked ? withoutScatterPay(evaluate(board)) : evaluate(board);
+        missT.note(board, ev.winMask);
         scatterPeak = Math.max(scatterPeak, ev.scatterCount);
         const cl = ev.wins.filter((w) => w.payId !== "scatter").length;
         clusterCount += cl;
@@ -3576,6 +3577,7 @@ export function useSlotGame() {
             setPhase("tumble");
             sfx.playTumble(tumbleN);
             setGrid(cloneGrid(fr.after));
+            missT.note(fr.after, evaluate(fr.after).winMask);
             tumbleN += 1;
             await wait(280);
             setGrid((g) => g.map((row) => row.map((c) => (c.fall || c.gone ? { ...c, fall: 0, gone: false } : c))));
@@ -3617,6 +3619,7 @@ export function useSlotGame() {
             setPhase("tumble");
             sfx.playTumble(tumbleN);
             setGrid(cloneGrid(fr.after));
+            missT.note(fr.after, evaluate(fr.after).winMask);
             tumbleN += 1;
             await wait(280);
             setGrid((g) => g.map((row) => row.map((c) => (c.fall || c.gone ? { ...c, fall: 0, gone: false } : c))));
@@ -4002,6 +4005,8 @@ export function useSlotGame() {
         await runTicket(landed.ticket);
       }
 
+      const missBy = missT.result();
+      const missShown = jobRef.current?.payId ? (missBy[jobRef.current.payId] ?? 0) : 0;
       const boughtFs = Boolean(opts?.free && fsSessionRef.current.bought);
       const liveSpin = Boolean(isFree || inFsRef.current);
       if (!opts?.buy) {
@@ -4020,8 +4025,8 @@ export function useSlotGame() {
           orbCount: willThrow ? orbs.length : 0,
           bought: boughtFs,
           liveSpin,
-          shown: shownCount,
-          shownBy,
+          shown: missShown,
+          shownBy: missBy,
           cash: cashTax,
           cost,
           chasing: Boolean(chasing),

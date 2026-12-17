@@ -1242,6 +1242,38 @@ function tickFeature(job: JobCard, ev: JobEvent): JobCard {
   return next;
 }
 
+type MissCell = { uid?: number; kind: string; payId?: PayId };
+
+/**
+ * NEVÝHERNÝ ZBER across a whole spin, tracked by cell uid.
+ * - The reel stop counts every piece of a symbol that did not win on that board.
+ * - After each tumble (normal, REŤAZOVKA, ČISTIČ) only cells whose uid was never on an earlier evaluated
+ *   board are new; a new piece counts when its symbol did not win on that board.
+ * - Pieces that stayed or only fell keep their uid, so they are never counted twice.
+ */
+export function missTally() {
+  const seen = new Set<number>();
+  const by: Partial<Record<PayId, number>> = {};
+  return {
+    /** Call once per evaluated board, in order, with that evaluation's win mask. */
+    note(board: readonly (readonly MissCell[])[], winMask: readonly (readonly boolean[])[]): void {
+      board.forEach((row, r) => {
+        row.forEach((cell, c) => {
+          if (typeof cell.uid !== "number") return;
+          const fresh = !seen.has(cell.uid);
+          seen.add(cell.uid);
+          if (!fresh || cell.kind !== "pay" || !cell.payId) return;
+          if (winMask[r]?.[c]) return;
+          by[cell.payId] = (by[cell.payId] ?? 0) + 1;
+        });
+      });
+    },
+    result(): Partial<Record<PayId, number>> {
+      return { ...by };
+    },
+  };
+}
+
 /** Pay symbols per id on a landed grid (scatters, cans, tickets skipped). Feeds `JobEvent.shownBy`. */
 export function shownOnGrid(grid: readonly (readonly { kind: string; payId?: PayId }[])[]): Partial<Record<PayId, number>> {
   const out: Partial<Record<PayId, number>> = {};
@@ -1253,10 +1285,14 @@ export function shownOnGrid(grid: readonly (readonly { kind: string; payId?: Pay
   return out;
 }
 
-/** NEVÝHERNÝ goal: landed pieces of its symbol, none when that symbol paid this spin. */
+/**
+ * NEVÝHERNÝ goal: the spin's non-winning pieces of its symbol (shownBy). The game builds it per evaluated
+ * board (see missTally): the reel stop counts its non-winning pieces, every tumble refill adds only the newly
+ * dropped pieces that did not win in that step. A symbol that paid in one step therefore no longer wipes the
+ * non-winning pieces it had in other steps.
+ */
 function collectAdd(job: JobCard, ev: JobEvent): number {
   if (!job.payId) return 0;
-  if (ev.pays?.includes(job.payId)) return 0;
   const seen = ev.shownBy ? (ev.shownBy[job.payId] ?? 0) : (ev.shown ?? 0);
   return Math.max(0, Math.floor(seen));
 }
