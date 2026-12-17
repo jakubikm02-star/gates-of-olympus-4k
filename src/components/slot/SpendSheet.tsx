@@ -36,8 +36,13 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
   const buyCost = (card: JobCard) => (buyX > 0 ? +((card.lockBet || 0) * buyX).toFixed(2) : undefined);
   const [otrsFail, setOtrsFail] = useState(false);
   const [otrsAck, setOtrsAck] = useState(false);
+  /** ULT-38: klik kartu len označí, tiket sa prijme až tlačidlom POTVRDIŤ VÝBER (na PC klik rovno bral tiket alebo nič). */
+  const [pick, setPick] = useState<string | null>(null);
   useEffect(() => {
-    if (!open) setOtrsFail(false);
+    if (!open) {
+      setOtrsFail(false);
+      setPick(null);
+    }
   }, [open]);
   useEffect(() => {
     setOtrsAck(false);
@@ -48,6 +53,9 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
   const mystery = (offer ?? []).find((c) => c.mystery) ?? null;
   const done = cards.length === 3 && marks.every(Boolean);
   const reveal = Boolean(job?.mystery && !otrsAck);
+  const cost = (card: JobCard) => +(card.stake + (card.lockBet || 0)).toFixed(2);
+  const picked = pick === "otrs" ? mystery : (cards.find((c) => c.id === pick) ?? null);
+  const pickedLocked = picked ? credit < cost(picked) : false;
   return (
     <div
       className="modal-back"
@@ -117,6 +125,17 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
               </p>
             ) : null}
 
+            {job?.mystery ? (
+              <p className={`spend-active ${jobLeft(job) <= 5 ? "is-late" : ""}`}>
+                OTRS · {jobShownGoal(job)} · {jobMeter(job)}
+                <BonusNote info={ticketBonus(job)} compact />
+                <span>
+                  {jobScopeLabel(job)} · {jobClock(job)} · stávka {formatMoney(job.lockBet || 0)} zamknutá
+                </span>
+                <RpTag card={job} rankId={rankId} />
+              </p>
+            ) : null}
+
             <div className="spend-jobs">
               {cards.map((card, i) => {
                 const mark = marks[i];
@@ -127,11 +146,12 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                   <button
                     key={card.id}
                     type="button"
-                    className={`spend-job ${card.floor} ${card.scope === "live" ? "is-live" : ""} ${card.scope === "any" ? "is-any" : ""} ${mark ? `is-done is-${mark}` : ""} ${running ? "is-run" : ""} ${bonus.need ? `has-bonus is-${bonus.need}` : ""}`}
+                    className={`spend-job ${card.floor} ${card.scope === "live" ? "is-live" : ""} ${card.scope === "any" ? "is-any" : ""} ${mark ? `is-done is-${mark}` : ""} ${running ? "is-run" : ""} ${pick === card.id && !locked ? "is-picked" : ""} ${bonus.need ? `has-bonus is-${bonus.need}` : ""}`}
                     disabled={locked && !running}
+                    aria-pressed={pick === card.id}
                     onClick={() => {
                       if (locked) return;
-                      onJob(card);
+                      setPick((p) => (p === card.id ? null : card.id));
                     }}
                   >
                     <span className="spend-body">
@@ -158,27 +178,51 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                 );
               })}
             </div>
-            {!job && mystery ? (
-              <button
-                type="button"
-                className="spend-job mystery"
-                onClick={() => {
-                  if (credit < +(mystery.stake + (mystery.lockBet || 0)).toFixed(2)) {
-                    setOtrsFail(true);
-                    return;
-                  }
-                  setOtrsFail(false);
-                  onJob(mystery);
-                }}
-              >
-                <em>SKONTROLOVAŤ OTRS</em>
-                <span>Neznáma úloha. Cena aj zisk až po prijatí. Môže obsahovať úlohu v 4KA TV s vlastným limitom kôl 4KA TV, oddelene od točení v hre. Uvidíš ju hneď po prijatí.</span>
-                <span className="rp-tag">
-                  RP po prijatí · OTRS × {String(TYPE_MULT.mystery).replace(".", ",")}, 2 ciele až × {String(TYPE_MULT.dual).replace(".", ",")}
-                </span>
-              </button>
-            ) : null}
             {!job && otrsFail ? <p className="spend-active is-late">OTRS zamietnutý · málo kreditu</p> : null}
+            {job ? (
+              <p className="spend-pick-note">Tiket už beží. Ďalší si vyberieš, keď sa tento uzavrie.</p>
+            ) : (
+              <div className="spend-confirm">
+                <span className="spend-pick-note">
+                  {picked
+                    ? pickedLocked
+                      ? "Málo kreditu na tento tiket."
+                      : `Vybrané: ${pick === "otrs" ? "OTRS – náhodný tiket" : sayCluster(picked.title)}`
+                    : "Klikni na tiket a potom potvrď výber."}
+                </span>
+                {!job && mystery ? (
+                  <button
+                    type="button"
+                    className={`spend-otrs-pick ${pick === "otrs" ? "is-picked" : ""}`}
+                    aria-pressed={pick === "otrs"}
+                    title="Neznáma úloha. Cena aj zisk až po prijatí."
+                    onClick={() => {
+                      setOtrsFail(false);
+                      setPick((p) => (p === "otrs" ? null : "otrs"));
+                    }}
+                  >
+                    <b>OTRS – NÁHODNÝ TIKET</b>
+                    <small>Neznáma úloha · cena a zisk až po prijatí</small>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="chip-btn gold spend-confirm-btn"
+                  disabled={!picked || pickedLocked}
+                  onClick={() => {
+                    if (!picked || pickedLocked) return;
+                    if (picked.mystery && credit < cost(picked)) {
+                      setOtrsFail(true);
+                      return;
+                    }
+                    setPick(null);
+                    onJob(picked);
+                  }}
+                >
+                  POTVRDIŤ VÝBER
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

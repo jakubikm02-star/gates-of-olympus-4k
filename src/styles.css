@@ -12175,3 +12175,343 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
     width: min(250px, 17vw);
   }
 }
+
+/* —— ULT-38: TIKETY – výber + POTVRDIŤ VÝBER, OTRS – náhodný tiket —— */
+.spend-job.is-picked {
+  border-color: #f0c419 !important;
+  background: linear-gradient(180deg, rgb(240 196 25 / 0.16), rgb(240 196 25 / 0.05));
+  box-shadow: 0 0 0 2px rgb(240 196 25 / 0.55), 0 0 22px rgb(240 196 25 / 0.28);
+}
+.spend-job.is-picked::after {
+  content: "VYBRANÉ";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f0c419;
+  color: #1a1208;
+  font: 800 0.6rem/1.2 Oswald, sans-serif;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
+.spend-confirm {
+  position: sticky;
+  bottom: -18px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px -18px -18px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid rgb(240 196 25 / 0.28);
+  background: linear-gradient(180deg, rgb(18 24 30 / 0.92), #12181e 40%);
+}
+.spend-pick-note {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: #c9d3dc;
+  letter-spacing: 0.02em;
+}
+.spend-confirm .spend-pick-note { margin: 0; }
+.spend-confirm-btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 18px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.spend-confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: grayscale(0.6);
+}
+@media (max-width: 720px) {
+  .spend-confirm {
+    bottom: -16px;
+    margin: 10px -12px -16px;
+    padding: 8px 12px 12px;
+    flex-wrap: wrap;
+  }
+  .spend-confirm-btn { flex: 1 1 auto; }
+}
+
+/* —— ULT-38: okno priebehu aktívneho tiketu ukazuje viac údajov bez rozkliknutia —— */
+.jc-facts {
+  display: none;
+}
+.stage .board-job.has-job:has(> .jc-facts) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  position: relative;
+}
+.stage .board-job.has-job > .jc-facts {
+  display: grid;
+  gap: 3px;
+  padding: 4px 10px 7px;
+  border-top: 1px solid rgb(240 196 25 / 0.22);
+  font: 600 0.7rem/1.2 Outfit, sans-serif;
+  color: #e8eef3;
+  cursor: default;
+  min-width: 0;
+}
+.jc-facts .jc-name {
+  font: 700 0.72rem/1.15 Oswald, sans-serif;
+  letter-spacing: 0.12em;
+  color: #f0c419;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-facts .jc-goal-line {
+  color: #fff;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jc-facts .jc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 8px;
+}
+.jc-facts .jc-grid > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.jc-facts .jc-grid i {
+  font-style: normal;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8fa3b3;
+}
+.jc-facts .jc-grid b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f6e7a8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jc-facts .jc-rp em {
+  font-style: normal;
+  color: #ff8a7a;
+}
+.jc-facts .jc-restr {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 700 0.6rem/1.3 Oswald, sans-serif;
+  letter-spacing: 0.1em;
+  color: #1a1208;
+  background: linear-gradient(180deg, #ffe56a, #f0a419);
+}
+.jc-facts .jc-restr.is-zbox,
+.jc-facts .jc-restr.is-buy { color: #fff; background: linear-gradient(180deg, #ff6a3d, #c0261b); }
+.jc-facts .jc-restr.is-fs { color: #04150d; background: linear-gradient(180deg, #8af5c4, #2ec484); }
+.jc-facts .jc-restr.is-trigger { color: #031218; background: linear-gradient(180deg, #9be8f6, #3ec6e0); }
+
+/* PC: panel vľavo, nad históriou výhier (tá ho predtým prekryla), rastie nadol do voľného miesta. */
+@media (min-width: 821px) and (min-height: 560px) {
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+    z-index: 7;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    background: linear-gradient(180deg, #18212a, #0b0d10);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job > .jc-facts .jc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.spend-otrs-pick {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 42px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(226 176 26 / 0.55);
+  background: linear-gradient(180deg, rgb(36 28 8 / 0.9), rgb(18 14 6 / 0.9));
+  color: #f6e7a8;
+  text-align: left;
+  cursor: pointer;
+}
+.spend-otrs-pick b {
+  font: 700 0.8rem/1.1 Oswald, sans-serif;
+  letter-spacing: 0.1em;
+  color: #f0c419;
+}
+.spend-otrs-pick small {
+  font-size: 0.66rem;
+  color: #c9d3dc;
+}
+.spend-otrs-pick.is-picked {
+  border-color: #f0c419;
+  box-shadow: 0 0 0 2px rgb(240 196 25 / 0.55), 0 0 18px rgb(240 196 25 / 0.3);
+}
+.spend-otrs-pick.is-picked::after {
+  content: "VYBRANÉ";
+  position: absolute;
+  top: -7px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f0c419;
+  color: #1a1208;
+  font: 800 0.58rem/1.3 Oswald, sans-serif;
+  letter-spacing: 0.12em;
+}
+.spend-confirm .spend-pick-note { flex: 0 1 auto; }
+@media (max-width: 720px) {
+  .spend-otrs-pick { flex: 1 1 100%; order: -1; }
+}
+
+/* ULT-38: mobil na výšku – pás tiketu pod valcami narastie o údaje (valce sa mierne zmenšia). */
+.stage.shell-mw:not(.is-land) .board-job.has-job:has(> .jc-facts),
+.stage.shell-pwa:not(.is-land) .board-job.has-job:has(> .jc-facts),
+.stage.fold-cover:not(.is-land) .board-job.has-job:has(> .jc-facts),
+.stage.fold-inner:not(.is-land) .board-job.has-job:has(> .jc-facts),
+.stage.fold-flex-v:not(.is-land) .board-job.has-job:has(> .jc-facts),
+:root[data-short-vp] .stage:is(.shell-mw, .shell-pwa) .board-job.has-job:has(> .jc-facts) {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: var(--job-h);
+  max-height: none;
+  overflow: visible;
+}
+.stage:not(.is-land) .board-job.has-job > .jc-facts .jc-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Mobil na šírku – panel vľavo pod horným pásom tiketu, rastie nadol do voľného miesta. */
+.stage.is-land .board-job.has-job:has(> .jc-facts) {
+  height: auto;
+  min-height: 4.5rem;
+  max-height: none;
+  overflow: visible;
+  position: relative;
+  z-index: 7;
+}
+.stage.is-land .board-job.has-job > .jc-facts {
+  padding: 4px 6px 6px;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 6px;
+}
+/* PC: panel ukotvený nad spodnou lištou, rastie nahor cez históriu výhier (tá ho predtým prekryla). */
+@media (min-width: 821px) and (min-height: 560px) {
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+    top: auto;
+    bottom: 112px;
+    width: min(236px, 20vw);
+  }
+}
+
+/* —— ULT-38b: opravy okna priebehu a modálu TIKETY —— */
+/* Tlačidlo KÚPIŤ/ANTE bolo natiahnuté cez celé zväčšené okno (bottom: 3px) – drž ho len pri hornej lište. */
+.stage .board-job.has-job:has(> .jc-facts) > .jc-cta {
+  bottom: auto;
+  height: 46px;
+}
+.stage .board-job.has-job:has(> .jc-cta) > .jc-facts {
+  padding-right: 3.6rem;
+}
+.jc-facts .jc-grid b {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* PC: .board-wrap má z-index 3, takže panel (z 7 vnútri) skončil pod históriou výhier v .side-left (z 6). */
+@media (min-width: 821px) and (min-height: 560px) {
+  .stage.shell-pc:not(.is-land) .board-wrap:has(.board-job > .jc-facts) {
+    z-index: 7;
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+    width: min(190px, 18vw);
+  }
+  .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job > .jc-facts {
+    padding: 4px 8px 7px;
+  }
+}
+/* Modál: sticky lišta s POTVRDIŤ prekrývala spodok kariet – pridaj miesto na konci obsahu. */
+.modal-card.spend-card:has(> .spend-confirm) {
+  padding-bottom: 0;
+  scroll-padding-bottom: 90px;
+}
+/* Mobil na šírku: zúžený panel. Horná lišta len na jeden riadok (meter a limit sú v údajoch nižšie), údaje kompaktne,
+   aby panel neprekryl KÚPIŤ 4KA TV / ANTE / QUICK / TIKETY pod ním. */
+.stage.is-land .board-job.has-job:has(> .jc-facts) {
+  padding: 3px 4px 4px;
+}
+.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact {
+  min-height: 0;
+  padding: 2px 4px;
+}
+.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact > .jc-row:nth-child(2) {
+  display: none;
+}
+.stage.is-land .board-job.has-job > .jc-facts {
+  gap: 1px;
+  padding: 3px 4px 4px;
+  font-size: 0.62rem;
+  line-height: 1.15;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-name { font-size: 0.64rem; }
+.stage.is-land .board-job.has-job > .jc-facts .jc-goal-line {
+  -webkit-line-clamp: 2;
+  font-size: 0.6rem;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid { gap: 1px 5px; }
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid i { font-size: 0.5rem; letter-spacing: 0.06em; }
+.stage.is-land .board-job.has-job > .jc-facts .jc-restr { font-size: 0.52rem; }
+.stage.is-land .board-job.has-job:has(> .jc-cta) > .jc-facts { padding-right: 4px; }
+.stage.is-land .board-job.has-job:has(> .jc-facts) > .jc-cta {
+  top: auto;
+  bottom: 3px;
+  left: 4px;
+  right: 4px;
+  width: auto;
+  height: 18px;
+  flex-direction: row;
+  gap: 4px;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid > span {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid b { text-align: right; }
+.stage.is-land .board-job.has-job:has(> .jc-facts) > .jc-cta { display: none; }
+/* Šírka: späť na 2 stĺpce (label nad hodnotou), cieľ je aj tak v hornom páse → riadok cieľa skrytý. */
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid > span {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 5px;
+}
+.stage.is-land .board-job.has-job > .jc-facts .jc-grid b { text-align: left; }
+.stage.is-land .board-job.has-job > .jc-facts .jc-goal-line { display: none; }
+.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact { display: none; }
+.stage.is-land .board-job.has-job > .jc-facts { border-top: 0; }
+.stage.is-land .board-job.has-job > .jc-facts .jc-name { cursor: pointer; }

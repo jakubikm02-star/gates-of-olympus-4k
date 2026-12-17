@@ -13,7 +13,8 @@ import { TaxChip } from "./TaxChip";
 import { PoliceSmog } from "./PoliceSmog";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
-import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, type JobCard } from "@/lib/slot/spend";
+import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, spinWord, type JobCard } from "@/lib/slot/spend";
+import { ticketRp } from "@/lib/slot/rp-tickets";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
 import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
@@ -667,6 +668,7 @@ export function SlotGame() {
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (
                 <JobCardCompact
+                  rankId={g.rank.id}
                   job={liveJob ?? seal!.job}
                   duo={Boolean(liveJob && g.job2)}
                   seal={liveJob ? null : (seal?.verdict ?? null)}
@@ -684,6 +686,7 @@ export function SlotGame() {
               )}
               {liveJob && g.job2 ? (
                 <JobCardCompact
+                  rankId={g.rank.id}
                   job={g.job2}
                   duo
                   seal={null}
@@ -1416,8 +1419,10 @@ function JobCardCompact({
   onBuy,
   onAnte,
   duo = false,
+  rankId = "kredit",
 }: {
   job: JobCard;
+  rankId?: string;
   seal: "ok" | "fail" | null;
   inFs: boolean;
   onOpen: () => void;
@@ -1479,6 +1484,7 @@ function JobCardCompact({
           )}
         </span>
       </button>
+      {!duo && !seal ? <JobFacts job={job} inFs={inFs} rankId={rankId} /> : null}
       {cta === "buy" ? (
         <button type="button" className="jc-cta is-buy" onClick={onBuy} disabled={!canBuy} aria-label="Kúpiť 4KA TV (s potvrdením)">
           <BonusIcon need="buy" size={14} />
@@ -1496,6 +1502,52 @@ function JobCardCompact({
         </span>
       ) : null}
     </>
+  );
+}
+
+/** ULT-38: viac údajov o bežiacom tikete priamo v okne priebehu, bez rozkliknutia. */
+function JobFacts({ job, inFs, rankId }: { job: JobCard; inFs: boolean; rankId: string }) {
+  const rp = ticketRp(job, rankId);
+  const bonus = ticketBonus(job);
+  const name = job.mystery ? `OTRS · ${sayCluster(job.title)}` : sayCluster(job.title);
+  return (
+    <div className="jc-facts" aria-hidden="true">
+      <span className="jc-name">{name}</span>
+      <span className="jc-goal-line">{jobGoalLines(job).join(" + ")}</span>
+      <span className="jc-grid">
+        <span>
+          <i>Priebeh</i>
+          <b>{jobMeter(job)}</b>
+        </span>
+        <span>
+          <i>Točenia</i>
+          <b>
+            {job.spun}/{job.limit} {spinWord(job.limit)}
+          </b>
+        </span>
+        <span>
+          <i>Limit</i>
+          <b>{jobClock(job, inFs)}</b>
+        </span>
+        <span>
+          <i>Stávka</i>
+          <b>{formatMoney(job.lockBet || 0)}</b>
+        </span>
+        <span>
+          <i>Vklad → výhra</i>
+          <b>
+            {formatMoney(job.stake)} → {formatMoney(job.payout)}
+          </b>
+        </span>
+        <span>
+          <i>RP</i>
+          <b className="jc-rp">
+            +{rp.ok.toLocaleString("sk-SK")} <em>−{Math.abs(rp.fail).toLocaleString("sk-SK")}</em>
+          </b>
+        </span>
+      </span>
+      {bonus.need ? <span className={`jc-restr is-${bonus.need}`}>{bonus.badge}</span> : null}
+    </div>
   );
 }
 
