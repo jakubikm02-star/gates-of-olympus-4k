@@ -350,7 +350,7 @@ const AURA_FS = [
   "  float a = atan(p.y, p.x);",
   "  float pulse = 0.82 + 0.18*sin(uTime*2.4);",
   "  float flick = 0.85 + 0.15*sin(a*9.0 + uTime*3.1) * sin(a*5.0 - uTime*2.3);",
-  "  float glow = exp(-r*r*11.0) * 0.5 + exp(-r*r*40.0) * 0.25;",
+  "  float glow = exp(-r*r*11.0) * 0.36 + exp(-r*r*40.0) * 0.17;",
   "  vec3 c = mix(vec3(1.0,0.72,0.22), uAcc, 0.25) * glow * pulse * flick * uI;",
   "  gl_FragColor = vec4(c, 1.0);",
   "}",
@@ -363,7 +363,7 @@ const BEAM_FS = [
   "  float spread = mix(0.18, 1.0, vUv.y);",
   "  float core = smoothstep(spread, 0.0, x);",
   "  float fade = pow(1.0 - vUv.y, 1.4);",
-  "  vec3 c = mix(vec3(1.0,0.80,0.35), vec3(1.0), core*core) * core * fade * uI * 1.3;",
+  "  vec3 c = mix(vec3(1.0,0.80,0.35), vec3(1.0), core*core) * core * fade * uI * 0.85;",
   "  gl_FragColor = vec4(c, 1.0);",
   "}",
 ].join("\n");
@@ -375,7 +375,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
   if (!renderer.getContext()) throw new Error("WebGL nedostupné");
   renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 0.7;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const acc = new THREE.Color(o.color);
@@ -437,7 +437,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
   let strip: THREE.Object3D | null = null;
   let glowMesh: THREE.Mesh | null = null;
   const disposables: { dispose(): void }[] = [frontTex, backTex, envRT, pmrem];
-  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.4, 1.1), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.5, 0.75), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   disposables.push(glowMat);
   gltf.scene.traverse((ob) => {
     const m = ob as THREE.Mesh;
@@ -453,7 +453,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
       map: front ? frontTex : backTex,
       emissiveMap: front ? frontTex : backTex,
       emissive: new THREE.Color(1, 1, 1),
-      emissiveIntensity: front ? 0.45 - lum(o.color) * 0.12 : 0.2,
+      emissiveIntensity: front ? 0.34 - lum(o.color) * 0.1 : 0.15,
       metalness: 0.7,
       roughness: front ? 0.32 : 0.4,
       normalMap: old.normalMap ?? null,
@@ -499,7 +499,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
   disposables.push(beamMat, beamGeo);
 
   // blesky (pásky s HDR farbou → bloom)
-  const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.25, 2.5), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.55, 1.75), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   disposables.push(boltMat);
   type Bolt = { mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; life: number; ttl: number; mat: THREE.MeshBasicMaterial };
   const boltIndex: number[] = [];
@@ -643,7 +643,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
   // post-processing: bloom
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 0.97);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 1.05);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -735,7 +735,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
     pack.rotation.x = Math.sin(now * 0.53) * 0.08 - 0.05 - tilt.y * 0.3;
     pack.rotation.z = Math.sin(now * 0.41) * 0.03;
     glint.position.set(root.position.x + Math.sin(now * 0.9) * 2.4 * packScale, root.position.y + (0.9 + Math.cos(now * 0.6) * 1.2) * packScale, 2.6 * packScale);
-    glint.intensity = 5 * packScale * packScale;
+    glint.intensity = 3.2 * packScale * packScale;
 
     // odtrhnutie prúžku (plynulo pri potiahnutí prstom + dokončenie pri tear) + ostré biele svetlo zo štrbiny
     if (phase === "tear" || phase === "reveal") {
@@ -744,8 +744,8 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
       strip!.position.set(stripBase.x + 0.38 * c, stripBase.y + 0.55 * c + Math.max(0, pt - 0.15) * 2.5, stripBase.z - 0.4 * c);
       strip!.rotation.z = -0.52 * c;
       const g = phase === "reveal" ? 0 : Math.max(tearProgV, clamp01(pt / 0.08));
-      glowMat.opacity = g;
-      beamU.uI.value = g * 1.35 * Math.max(0, 1 - Math.max(0, pt - 0.28) / 0.32);
+      glowMat.opacity = g * 0.62;
+      beamU.uI.value = g * 0.85 * Math.max(0, 1 - Math.max(0, pt - 0.28) / 0.32);
       beam.scale.y = 0.2 + 3.8 * Math.max(tearProgV, easeOut(pt / 0.22));
       if (phase === "tear" && !launched && pt >= TEAR_MS / 1000) {
         launched = true;
@@ -758,26 +758,26 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
       const c = tearProgV;
       strip!.rotation.set(-1.65 * c, 0, -0.36 * c);
       strip!.position.set(stripBase.x + 0.28 * c, stripBase.y + 0.36 * c, stripBase.z - 0.25 * c);
-      glowMat.opacity = clamp01(c * 1.45);
-      beamU.uI.value = c * 1.45;
+      glowMat.opacity = clamp01(c * 0.8);
+      beamU.uI.value = c * 0.8;
       beam.scale.y = 0.22 + 3.0 * c;
     } else {
       strip!.rotation.set(0, 0, 0);
       strip!.position.copy(stripBase);
       glowMat.opacity = 0;
-      beamU.uI.value = phase === "charge" ? 0.35 * easeOut(pt / 0.28) : 0;
+      beamU.uI.value = phase === "charge" ? 0.24 * easeOut(pt / 0.28) : 0;
       beam.scale.y = 0.15;
     }
 
     // záblesk + trasenie kamery (~0,3 s)
     const ft = phase === "tear" ? pt - TEAR_MS / 1000 : -1;
     const fl = ft < 0 ? 0 : ft < 0.035 ? ft / 0.035 : Math.pow(Math.max(0, 1 - (ft - 0.035) / 0.25), 2.2);
-    flashMat.opacity = fl * 0.94;
-    bgU.uFlash.value = fl * 0.55;
+    flashMat.opacity = fl * 0.42;
+    bgU.uFlash.value = fl * 0.22;
     const shake = ft < 0 ? 0 : Math.max(0, 1 - ft / 0.32);
     camera.position.set((Math.random() - 0.5) * 0.32 * shake, (Math.random() - 0.5) * 0.32 * shake, CAM_Z);
     camera.rotation.z = (Math.random() - 0.5) * 0.03 * shake;
-    bloom.strength = 0.45 + fl * 0.45 + tearProgV * 0.42 + (phase === "charge" ? 0.14 : 0) - revealV * 0.12;
+    bloom.strength = 0.32 + fl * 0.2 + tearProgV * 0.18 + (phase === "charge" ? 0.08 : 0) - revealV * 0.08;
 
     // odhalenie (jemnejšie 3D pozadie, aby popredné WWE reflektory/starburst/prstence vynikli)
     const wantReveal = phase === "reveal" ? 1 : phase === "tear" ? clamp01((pt - 0.2) / 0.55) : 0;
@@ -785,7 +785,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
     if (phase === "reveal" && revealV > 0.995) revealV = 1;
     bgU.uReveal.value = revealV * 0.42;
     auraU.uI.value = phase === "idle" ? 1 : phase === "charge" ? 1.15 : Math.max(0, 1.15 - pt * 4);
-    sparkMat.opacity = 0.32 + 0.6 * revealV;
+    sparkMat.opacity = 0.24 + 0.36 * revealV;
     sparkMat.color.setRGB(1.4 + revealV, 1.0 + revealV * 0.75, 1.6 - revealV * 0.9);
     for (let i = 0; i < SPARKS; i++) {
       sparkPos[i * 3 + 1]! += sparkVel[i]! * dt * (0.5 + revealV * 1.2);
