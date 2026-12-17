@@ -36,6 +36,7 @@ export interface PackFocus {
 
 export interface PackScene {
   setPhase(p: PackScenePhase): void;
+  setTearProgress(p: number): void;
   setFocus(f: PackFocus): void;
   resize(w: number, h: number): void;
   pointer(nx: number, ny: number): void;
@@ -649,6 +650,8 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
   /* ───── stav ───── */
   let phase: PackScenePhase = "idle";
   let phaseAt = 0;
+  let tearProg = 0;
+  let tearProgV = 0;
   let now = 0;
   let tilt = new THREE.Vector2();
   const tiltT = new THREE.Vector2();
@@ -701,19 +704,25 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
     auraU.uTime.value = now;
 
     tilt.lerp(tiltT, 1 - Math.pow(0.002, dt));
+    tearProgV += (tearProg - tearProgV) * (1 - Math.pow(0.0004, dt));
+    if (Math.abs(tearProg - tearProgV) < 0.001) tearProgV = tearProg;
 
     // pohyb balíčka
-    const idleY = Math.sin(now * 1.15) * 0.07;
+    const idleY = Math.sin(now * 1.15) * 0.07 * (1 - tearProgV * 0.7);
     let s = packScale;
     let z = 0;
     let jitter = 0;
-    if (phase === "charge") {
-      const c = easeOut(pt / 0.3);
+    if (phase === "idle" && tearProgV > 0.004) {
+      s *= 1 + 0.07 * tearProgV;
+      z = 0.36 * tearProgV;
+      jitter = 0.024 * tearProgV;
+    } else if (phase === "charge") {
+      const c = Math.max(tearProgV, easeOut(pt / 0.28));
       s *= 1 + 0.08 * c;
       z = 0.4 * c;
-      jitter = 0.025 * c;
+      jitter = 0.028 * c;
     } else if (phase === "tear") {
-      const c = easeIn((pt - 0.12) / 0.38);
+      const c = easeIn((pt - 0.1) / 0.34);
       s *= 1.08 * (1 - c);
       z = 0.4 + 1.4 * c;
     } else if (phase === "reveal") {
@@ -728,16 +737,16 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
     glint.position.set(root.position.x + Math.sin(now * 0.9) * 2.4 * packScale, root.position.y + (0.9 + Math.cos(now * 0.6) * 1.2) * packScale, 2.6 * packScale);
     glint.intensity = 5 * packScale * packScale;
 
-    // odtrhnutie prúžku (0,15 s) + svetlo zo štrbiny
+    // odtrhnutie prúžku (plynulo pri potiahnutí prstom + dokončenie pri tear) + ostré biele svetlo zo štrbiny
     if (phase === "tear" || phase === "reveal") {
-      const c = easeOut(pt / (TEAR_MS / 1000));
+      const c = Math.max(tearProgV, easeOut(pt / (TEAR_MS / 1000)));
       strip!.rotation.x = phase === "reveal" ? -2.2 : -2.2 * c;
-      strip!.position.set(stripBase.x + 0.35 * c, stripBase.y + 0.55 * c + Math.max(0, pt - 0.15) * 2.5, stripBase.z - 0.4 * c);
-      strip!.rotation.z = -0.5 * c;
-      const g = phase === "reveal" ? 0 : clamp01(pt / 0.1);
+      strip!.position.set(stripBase.x + 0.38 * c, stripBase.y + 0.55 * c + Math.max(0, pt - 0.15) * 2.5, stripBase.z - 0.4 * c);
+      strip!.rotation.z = -0.52 * c;
+      const g = phase === "reveal" ? 0 : Math.max(tearProgV, clamp01(pt / 0.08));
       glowMat.opacity = g;
-      beamU.uI.value = g * Math.max(0, 1 - Math.max(0, pt - 0.3) / 0.35);
-      beam.scale.y = 0.2 + 3.5 * easeOut(pt / 0.25);
+      beamU.uI.value = g * 1.35 * Math.max(0, 1 - Math.max(0, pt - 0.28) / 0.32);
+      beam.scale.y = 0.2 + 3.8 * Math.max(tearProgV, easeOut(pt / 0.22));
       if (phase === "tear" && !launched && pt >= TEAR_MS / 1000) {
         launched = true;
         const o3 = new THREE.Vector3(0, seamY, 0.3);
@@ -745,29 +754,36 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
         root.worldToLocal(o3);
         launchShards(o3);
       }
+    } else if (tearProgV > 0.004) {
+      const c = tearProgV;
+      strip!.rotation.set(-1.65 * c, 0, -0.36 * c);
+      strip!.position.set(stripBase.x + 0.28 * c, stripBase.y + 0.36 * c, stripBase.z - 0.25 * c);
+      glowMat.opacity = clamp01(c * 1.45);
+      beamU.uI.value = c * 1.45;
+      beam.scale.y = 0.22 + 3.0 * c;
     } else {
       strip!.rotation.set(0, 0, 0);
       strip!.position.copy(stripBase);
       glowMat.opacity = 0;
-      beamU.uI.value = phase === "charge" ? 0.25 * easeOut(pt / 0.3) : 0;
+      beamU.uI.value = phase === "charge" ? 0.35 * easeOut(pt / 0.28) : 0;
       beam.scale.y = 0.15;
     }
 
     // záblesk + trasenie kamery (~0,3 s)
     const ft = phase === "tear" ? pt - TEAR_MS / 1000 : -1;
-    const fl = ft < 0 ? 0 : ft < 0.035 ? ft / 0.035 : Math.pow(Math.max(0, 1 - (ft - 0.035) / 0.25), 2.4);
-    flashMat.opacity = fl * 0.66;
-    bgU.uFlash.value = fl * 0.3;
+    const fl = ft < 0 ? 0 : ft < 0.035 ? ft / 0.035 : Math.pow(Math.max(0, 1 - (ft - 0.035) / 0.25), 2.2);
+    flashMat.opacity = fl * 0.94;
+    bgU.uFlash.value = fl * 0.55;
     const shake = ft < 0 ? 0 : Math.max(0, 1 - ft / 0.32);
     camera.position.set((Math.random() - 0.5) * 0.32 * shake, (Math.random() - 0.5) * 0.32 * shake, CAM_Z);
     camera.rotation.z = (Math.random() - 0.5) * 0.03 * shake;
-    bloom.strength = 0.45 + fl * 0.3 + (phase === "charge" ? 0.1 : 0) - revealV * 0.1;
+    bloom.strength = 0.45 + fl * 0.45 + tearProgV * 0.42 + (phase === "charge" ? 0.14 : 0) - revealV * 0.12;
 
-    // odhalenie
-    const wantReveal = phase === "reveal" ? 1 : phase === "tear" ? clamp01((pt - 0.2) / 0.6) : 0;
+    // odhalenie (jemnejšie 3D pozadie, aby popredné WWE reflektory/starburst/prstence vynikli)
+    const wantReveal = phase === "reveal" ? 1 : phase === "tear" ? clamp01((pt - 0.2) / 0.55) : 0;
     revealV += (wantReveal - revealV) * (1 - Math.pow(0.02, dt));
     if (phase === "reveal" && revealV > 0.995) revealV = 1;
-    bgU.uReveal.value = revealV;
+    bgU.uReveal.value = revealV * 0.42;
     auraU.uI.value = phase === "idle" ? 1 : phase === "charge" ? 1.15 : Math.max(0, 1.15 - pt * 4);
     sparkMat.opacity = 0.32 + 0.6 * revealV;
     sparkMat.color.setRGB(1.4 + revealV, 1.0 + revealV * 0.75, 1.6 - revealV * 0.9);
@@ -779,7 +795,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
     sparkGeo.attributes.position!.needsUpdate = true;
 
     // blesky
-    const energy = phase === "charge" ? 1 : phase === "idle" ? 0 : -1;
+    const energy = phase === "charge" || tearProgV > 0.2 ? 1 : phase === "idle" ? 0 : -1;
     boltClock -= dt;
     for (const bl of bolts) {
       if (bl.life > 0) {
@@ -834,6 +850,9 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
       phase = p;
       phaseAt = now;
       if (p !== "tear") launched = p === "reveal" ? launched : false;
+    },
+    setTearProgress(p) {
+      tearProg = clamp01(p);
     },
     setFocus(f) {
       focus = f;

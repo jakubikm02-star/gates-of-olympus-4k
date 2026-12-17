@@ -325,7 +325,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
           </aside>
 
           {packFx ? (
-            <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onClose={() => setPackFx(null)} />
+            <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onClose={() => setPackFx(null)} canOpenAnother={deck.tokens >= packFx.pack.price} onOpenAnother={() => buyPack(packFx.pack.id)} />
           ) : null}
         </div>
         <i className="cpd-glare" aria-hidden="true" />

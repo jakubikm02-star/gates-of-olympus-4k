@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
-import { ArrowRight, Check, Layers, ScrollText, SkipForward, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Layers, RotateCw, SkipForward, Sparkles } from "lucide-react";
 import {
   DECK_PARTS,
+  DECK_TIERS,
   TOKEN,
   duplicateParts,
   symbolArt,
@@ -11,36 +12,44 @@ import {
   type RevealItem,
   type TierDef,
 } from "@/lib/slot/deck";
+import {
+  TAP_MAX_PX,
+  TEAR_COMPLETE_THRESHOLD,
+  cardStats,
+  classifyReveal,
+  computeTearProgress,
+  highRarityBadge,
+  remainingCount,
+  type HighStep,
+} from "@/lib/slot/pack-reveal";
 import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
 import "./pack3d.css";
+import "./pack-opening-wwe.css";
 import { Pack3D, webglAvailable } from "./Pack3D";
 import type { PackScenePhase } from "./pack3d/pack-scene";
 import { PartChips } from "./DeckParts";
 import { partColor } from "./deck-part-color";
 
 /**
- * Otváranie balíčka (Zostava / CarPlay). Choreografia podľa Zvrátených myšlienok (PackCinema):
- * nabíjanie 1 s → výbuch 0,5 s → karty po jednej, trasenie a iskry v farbe tieru.
- * Dieliky sú vždy obrázkové symboly s ×N, nikdy text.
+ * ULT-50: Otváranie balíčka v štýle WWE SuperCard:
+ * 1) 3D fóliový balíček so swipe-to-rip doprava (aj ťuknutie), ostrým bielym svetlom z trhliny
+ *    a plnoobrazovkovým bielym zábleskom priamo na líc 1. karty.
+ * 2) Sekvenčný stack po jednej veľkej prémiovej karte + počítadlo ZOSTÁVA: N + PRESKOČIŤ.
+ * 3) Tri úrovne choreografie:
+ *    A) common: rýchly 2D horizontálny slide
+ *    B) support: rýchly slide + 3 zlaté horizontálne aura prstence
+ *    C) high (blueprint / najvzácnejší): starburst + silueta → arénové reflektory + rub → Y-flip + lens flare → iskry + stats panel + NOVÁ/DUPLICITA.
+ * 4) Záverečný prehľad všetkých vytiahnutých položiek so ZAVRIEŤ / OTVORIŤ ĎALŠÍ.
  */
 
-const CHARGE_MS = 1000;
-/** ULT-47: 3D balíček – krátke chytenie, roztrhnutie 0,15 s a výbuch; potom odhalenie nad starburstom. */
-const CHARGE_3D_MS = 300;
-const BURST_3D_MS = 760;
-
-/** ULT-35: vzácne a najvzácnejšie kusy Kontrabandu dostanú pri odhalení vlastnú žiaru a zvuk. */
-const RARE: ReadonlySet<string> = new Set(["vzácny", "najvzácnejší"]);
-function rareCls(id: keyof typeof DECK_PARTS): string {
-  const r = DECK_PARTS[id].rarity;
-  return RARE.has(r) ? (r === "najvzácnejší" ? " is-rare is-ultra" : " is-rare") : "";
-}
-const BURST_MS = 520;
-const FLIP_STAGGER_MS = 85;
 const TEAR_Y = 17;
+const HIGH_STARBURST_MS = 620;
+const HIGH_APPROACH_MS = 450;
+const HIGH_FLIP_MS = 320;
+const HIGH_FLARE_AT_MS = 135;
 
-type Phase = "sealed" | "charge" | "burst" | "reveal";
+type Phase = "pack" | "ripping" | "reveal" | "summary";
 
 function prefersReduced(): boolean {
   try {
@@ -50,7 +59,6 @@ function prefersReduced(): boolean {
   }
 }
 
-/** Zvuk nikdy nesmie zhodiť animáciu (stíšené / nedostupné audio). */
 function safe(fn: () => void): void {
   try {
     fn();
@@ -59,11 +67,18 @@ function safe(fn: () => void): void {
   }
 }
 
-/** Zúbkovaná roztrhnutá hrana (horná a spodná časť sáčku používajú rovnaký rez). */
 const TEETH = 14;
 const zig = Array.from({ length: TEETH + 1 }, (_, i) => ({ x: (i * 100) / TEETH, y: TEAR_Y + (i % 2 ? 1.7 : -1.7) }));
 const CLIP_TOP = "polygon(0 0, 100% 0, " + [...zig].reverse().map((p) => p.x + "% " + p.y + "%").join(", ") + ")";
 const CLIP_BODY = "polygon(" + zig.map((p) => p.x + "% " + p.y + "%").join(", ") + ", 100% 100%, 0 100%)";
+
+const CARD_SPARKS = Array.from({ length: 16 }, (_, i) => ({
+  sx: 6 + ((i * 61) % 88) + "%",
+  ss: 3 + (i % 3) * 1.4 + "px",
+  sd: 1.45 + (i % 5) * 0.28 + "s",
+  sdel: (i % 7) * 0.24 + "s",
+  sdx: (i % 2 ? 1 : -1) * (6 + (i % 4) * 6) + "px",
+}));
 
 interface Props {
   pack: PackDef;
@@ -72,113 +87,249 @@ interface Props {
   /** Zmení duplicitný blueprint na dieliky; vráti ich, alebo null ak sa nepodarilo. */
   onConvert: (symbolId: string) => PartBag | null;
   onClose: () => void;
+  /** Voliteľné: otvorí ďalší rovnaký balíček priamo zo súhrnu. */
+  canOpenAnother?: boolean;
+  onOpenAnother?: () => void;
 }
 
-export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Props) {
+function itemAccent(item: RevealItem, packTier: TierDef): string {
+  if (item.kind === "blueprint") {
+    const def = symbolDef(item.id);
+    if (def) return (DECK_TIERS[def.tierIndex] ?? packTier).color;
+    return packTier.color;
+  }
+  return partColor(item.id);
+}
+
+function itemMeta(item: RevealItem, packTier: TierDef) {
+  if (item.kind === "blueprint") {
+    const def = symbolDef(item.id);
+    const t = def ? DECK_TIERS[def.tierIndex] ?? packTier : packTier;
+    return {
+      tierLabel: t.name,
+      qty: item.duplicate ? "DUPL." : "BP",
+      img: def ? symbolArt(def, 1) : TOKEN.src,
+      name: def?.name ?? item.id,
+      sub: item.duplicate ? "Duplicitný blueprint" : "Blueprint · Slot " + (def?.slot ?? ""),
+      accent: t.color,
+    };
+  }
+  const part = DECK_PARTS[item.id];
+  return {
+    tierLabel: part.rarity,
+    qty: "×" + item.n,
+    img: part.src,
+    name: part.name,
+    sub: "Kontraband · " + part.source,
+    accent: partColor(item.id),
+  };
+}
+
+export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother }: Props) {
   const reduced = useMemo(prefersReduced, []);
-  const [phase, setPhase] = useState<Phase>(reduced ? "reveal" : "sealed");
-  const [shown, setShown] = useState(reduced ? items.length : 0);
-  const [all, setAll] = useState(false);
-  const [stagFrom, setStagFrom] = useState(0);
+  const [phase, setPhase] = useState<Phase>(reduced || items.length === 0 ? "summary" : "pack");
+  const [tearProgress, setTearProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [whiteout, setWhiteout] = useState<"off" | "peak" | "fade">("off");
+  const [index, setIndex] = useState(0);
+  const [outgoing, setOutgoing] = useState<{ item: RevealItem; key: number } | null>(null);
+  const [highStep, setHighStep] = useState<HighStep>("revealed");
+  const [lensFlare, setLensFlare] = useState(false);
   const [burstN, setBurstN] = useState(0);
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
   const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || !webglAvailable() ? "off" : "loading"));
   const [mode3d, setMode3d] = useState(false);
+
   const glRef = useRef(gl);
   glRef.current = gl;
   const stageRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<Phase>(phase);
-  const shownRef = useRef(shown);
-  const timers = useRef<number[]>([]);
-  const primaryRef = useRef<HTMLButtonElement>(null);
   phaseRef.current = phase;
-  shownRef.current = shown;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const highStepRef = useRef<HighStep>(highStep);
+  highStepRef.current = highStep;
+  const timers = useRef<number[]>([]);
+  const highTimers = useRef<number[]>([]);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const dragRef = useRef<{ id: number; startX: number; startY: number; maxMove: number; width: number } | null>(null);
 
-  const parts = items.filter((i): i is Extract<RevealItem, { kind: "part" }> => i.kind === "part");
   const bp = items.find((i): i is Extract<RevealItem, { kind: "blueprint" }> => i.kind === "blueprint") ?? null;
   const bpDef = bp ? symbolDef(bp.id) : null;
-  const bpIndex = bp ? items.length - 1 : -1;
-  const done = phase === "reveal" && shown >= items.length;
   const preview = useMemo(() => (bp?.duplicate && bpDef ? duplicateParts(bpDef) : null), [bp, bpDef]);
+
+  const currentItem = items[index] ?? null;
+  const currentChoreo = currentItem ? classifyReveal(currentItem) : "common";
+  const remaining = remainingCount(items.length, index);
+
+  const clearHighTimers = useCallback(() => {
+    highTimers.current.forEach((t) => window.clearTimeout(t));
+    highTimers.current = [];
+  }, []);
+
+  const clearAllTimers = useCallback(() => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    clearHighTimers();
+  }, [clearHighTimers]);
+
+  useEffect(() => clearAllTimers, [clearAllTimers]);
 
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
   }, []);
-  useEffect(() => {
-    const list = timers.current;
-    return () => list.forEach((t) => window.clearTimeout(t));
+
+  const laterHigh = useCallback((fn: () => void, ms: number) => {
+    highTimers.current.push(window.setTimeout(fn, ms));
   }, []);
 
   const bump = useCallback(() => {
     setBurstN((n) => n + 1);
     setShake(true);
-    later(() => setShake(false), 460);
+    later(() => setShake(false), 420);
   }, [later]);
 
-  const rip = useCallback(() => {
-    if (phaseRef.current !== "sealed") return;
-    const is3d = glRef.current === "ready";
-    if (is3d) setMode3d(true);
-    const charge = is3d ? CHARGE_3D_MS : CHARGE_MS;
-    const burst = is3d ? BURST_3D_MS : BURST_MS;
-    phaseRef.current = "charge";
-    setPhase("charge");
-    safe(playClick);
-    safe(() => playSoftHit("riser"));
-    later(() => {
-      phaseRef.current = "burst";
-      setPhase("burst");
-      // v 3D robí záblesk, trasenie a črepy samotná scéna
-      if (!is3d) bump();
-      safe(playZboxOpen);
-    }, charge);
-    later(() => {
-      phaseRef.current = "reveal";
-      setPhase("reveal");
-    }, charge + burst);
-  }, [bump, later]);
-
-  const reveal = useCallback(
-    (to: number, stagger: boolean) => {
-      const from = shownRef.current;
-      const target = Math.min(items.length, to);
-      if (target <= from) return;
-      shownRef.current = target;
-      setAll(stagger);
-      setStagFrom(from);
-      setShown(target);
-      safe(playCoin);
-      if (items.slice(from, target).some((it) => it.kind === "part" && RARE.has(DECK_PARTS[it.id].rarity))) safe(() => playSoftHit("big"));
-      if (bpIndex >= from && bpIndex < target) {
-        later(() => {
+  const enterCard = useCallback(
+    (idx: number) => {
+      clearHighTimers();
+      setLensFlare(false);
+      const item = items[idx];
+      if (!item) return;
+      const choreo = classifyReveal(item);
+      if (choreo === "high" && !reduced) {
+        highStepRef.current = "starburst";
+        setHighStep("starburst");
+        bump();
+        safe(() => playSoftHit("riser"));
+        laterHigh(() => {
+          highStepRef.current = "approach";
+          setHighStep("approach");
+          safe(() => playSoftHit("big"));
+        }, HIGH_STARBURST_MS);
+        laterHigh(() => {
+          highStepRef.current = "flip";
+          setHighStep("flip");
+          safe(playZboxOpen);
+          laterHigh(() => setLensFlare(true), HIGH_FLARE_AT_MS);
+          laterHigh(() => setLensFlare(false), HIGH_FLARE_AT_MS + 290);
+        }, HIGH_STARBURST_MS + HIGH_APPROACH_MS);
+        laterHigh(() => {
+          highStepRef.current = "revealed";
+          setHighStep("revealed");
           bump();
           safe(playCollect);
-        }, stagger ? (bpIndex - from) * FLIP_STAGGER_MS + 260 : 200);
+        }, HIGH_STARBURST_MS + HIGH_APPROACH_MS + HIGH_FLIP_MS);
+      } else {
+        highStepRef.current = "revealed";
+        setHighStep("revealed");
+        if (choreo === "support") {
+          safe(() => playSoftHit("big"));
+          safe(playCoin);
+        } else {
+          safe(playCoin);
+        }
       }
     },
-    [bpIndex, bump, items.length, later],
+    [bump, clearHighTimers, items, laterHigh, reduced],
   );
 
-  const next = useCallback(() => {
-    if (phaseRef.current === "sealed") return rip();
-    if (phaseRef.current === "reveal") reveal(shownRef.current + 1, false);
-  }, [reveal, rip]);
+  const completeRip = useCallback(
+    (fromDrag: boolean) => {
+      if (phaseRef.current !== "pack") return;
+      dragRef.current = null;
+      setDragging(false);
+      setTearProgress(1);
+      const is3d = glRef.current === "ready";
+      if (is3d) setMode3d(true);
+      phaseRef.current = "ripping";
+      setPhase("ripping");
+      safe(playClick);
+      safe(() => playSoftHit("riser"));
 
-  const revealAll = useCallback(() => reveal(items.length, true), [items.length, reveal]);
+      const ripMs = fromDrag ? 140 : 280;
+      later(() => {
+        if (!is3d) bump();
+        safe(playZboxOpen);
+        setWhiteout("peak");
+      }, ripMs);
 
-  const skip = useCallback(() => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-    phaseRef.current = "reveal";
-    setPhase("reveal");
+      later(() => {
+        if (items.length === 0) {
+          phaseRef.current = "summary";
+          setPhase("summary");
+          setWhiteout("fade");
+          later(() => setWhiteout("off"), 400);
+          return;
+        }
+        indexRef.current = 0;
+        setIndex(0);
+        setOutgoing(null);
+        phaseRef.current = "reveal";
+        setPhase("reveal");
+        enterCard(0);
+        setWhiteout("fade");
+        later(() => setWhiteout("off"), 400);
+      }, ripMs + 145);
+    },
+    [bump, enterCard, items.length, later],
+  );
+
+  const skipToSummary = useCallback(() => {
+    clearAllTimers();
+    dragRef.current = null;
+    setDragging(false);
+    setWhiteout("off");
     setShake(false);
-    if (shownRef.current < items.length) {
-      shownRef.current = items.length;
-      setAll(false);
-      setShown(items.length);
+    setOutgoing(null);
+    setLensFlare(false);
+    highStepRef.current = "revealed";
+    setHighStep("revealed");
+    phaseRef.current = "summary";
+    setPhase("summary");
+    safe(playClick);
+  }, [clearAllTimers]);
+
+  const advance = useCallback(() => {
+    if (phaseRef.current === "pack") {
+      completeRip(false);
+      return;
     }
-  }, [items.length]);
+    if (phaseRef.current !== "reveal") return;
+
+    const cur = items[indexRef.current];
+    if (cur && classifyReveal(cur) === "high" && highStepRef.current !== "revealed") {
+      clearHighTimers();
+      setLensFlare(false);
+      highStepRef.current = "revealed";
+      setHighStep("revealed");
+      bump();
+      safe(playCollect);
+      return;
+    }
+
+    const nextIdx = indexRef.current + 1;
+    if (nextIdx >= items.length) {
+      setOutgoing(null);
+      phaseRef.current = "summary";
+      setPhase("summary");
+      safe(playClick);
+      return;
+    }
+
+    const prevItem = items[indexRef.current];
+    const nextItem = items[nextIdx]!;
+    if (prevItem && classifyReveal(nextItem) !== "high") {
+      setOutgoing({ item: prevItem, key: Date.now() + nextIdx });
+      later(() => setOutgoing(null), 260);
+    } else {
+      setOutgoing(null);
+    }
+    indexRef.current = nextIdx;
+    setIndex(nextIdx);
+    enterCard(nextIdx);
+  }, [bump, clearHighTimers, completeRip, enterCard, items, later]);
 
   const finish = useCallback(() => {
     safe(playClick);
@@ -194,19 +345,87 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
     }
   };
 
+  /* ── Swipe-to-rip pointer handlery ── */
+  const onSwipeDown = (e: RPointerEvent<HTMLDivElement>) => {
+    if (phaseRef.current !== "pack") return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.stopPropagation();
+    const rect = swipeRef.current?.getBoundingClientRect();
+    dragRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      maxMove: 0,
+      width: rect?.width ?? 210,
+    };
+    setDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* nič */
+    }
+  };
+
+  const onSwipeMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId || phaseRef.current !== "pack") return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    d.maxMove = Math.max(d.maxMove, Math.hypot(dx, dy));
+    const p = computeTearProgress(dx, d.width);
+    setTearProgress(p);
+    if (p >= TEAR_COMPLETE_THRESHOLD) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        /* nič */
+      }
+      completeRip(true);
+    }
+  };
+
+  const onSwipeEnd = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    if (phaseRef.current !== "pack") return;
+    const dx = e.clientX - d.startX;
+    const p = computeTearProgress(dx, d.width);
+    if (d.maxMove <= TAP_MAX_PX) {
+      completeRip(false);
+    } else if (p >= TEAR_COMPLETE_THRESHOLD) {
+      completeRip(true);
+    } else {
+      setTearProgress(0);
+    }
+  };
+
+  /* ── Klávesnica (Space / Enter posúva, Escape preskočí/zavrie) ── */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (phaseRef.current === "reveal" && shownRef.current >= items.length) finish();
-      else skip();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (phaseRef.current === "summary") finish();
+        else skipToSummary();
+        return;
+      }
+      if (e.key === " " || e.key === "Enter") {
+        const active = document.activeElement;
+        if (active && active.tagName === "BUTTON" && phaseRef.current === "summary") return;
+        if (phaseRef.current === "pack" || phaseRef.current === "reveal") {
+          e.preventDefault();
+          advance();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [finish, items.length, skip]);
+  }, [advance, finish, skipToSummary]);
 
   useEffect(() => {
-    if (done || phase === "sealed") primaryRef.current?.focus({ preventScroll: true });
-  }, [done, phase]);
+    if (phase === "summary" || phase === "pack") primaryRef.current?.focus({ preventScroll: true });
+  }, [phase]);
 
   const tilt = (e: RPointerEvent<HTMLElement>) => {
     const el = e.currentTarget;
@@ -222,19 +441,56 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
     el.style.removeProperty("--my");
   };
 
-  const cols = (n: number) => (n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
-  const style = { "--acc": tier.color, "--ink": tier.ink, "--cp": cols(parts.length), "--cl": Math.max(1, parts.length) } as CSSProperties;
-  const hot = phase === "charge" || phase === "burst";
-  const phase3d: PackScenePhase = phase === "sealed" ? "idle" : !mode3d ? "reveal" : phase === "charge" ? "charge" : phase === "burst" ? "tear" : "reveal";
-  const pack3d = gl === "ready" && (phase === "sealed" || mode3d);
+  const style = { "--acc": tier.color, "--ink": tier.ink } as CSSProperties;
+  const hot = phase === "ripping" || tearProgress > 0.2;
+  const phase3d: PackScenePhase =
+    phase === "pack" ? "idle" : !mode3d ? "reveal" : phase === "ripping" ? "tear" : "reveal";
+  const pack3d = gl === "ready" && (phase === "pack" || mode3d);
 
-  const announce = done
-    ? "Odhalené: " + items.map((i) => (i.kind === "part" ? DECK_PARTS[i.id].name + " ×" + i.n : "Blueprint " + (symbolDef(i.id)?.name ?? ""))).join(", ")
-    : "";
+  const announce =
+    phase === "summary"
+      ? "Odhalené: " +
+        items
+          .map((i) => (i.kind === "part" ? DECK_PARTS[i.id].name + " ×" + i.n : "Blueprint " + (symbolDef(i.id)?.name ?? "")))
+          .join(", ")
+      : phase === "reveal" && currentItem
+        ? itemMeta(currentItem, tier).name
+        : "";
+
+  const showHighStats = currentChoreo === "high" && highStep === "revealed" && currentItem !== null;
+  const curMeta = currentItem ? itemMeta(currentItem, tier) : null;
+  const curStats = showHighStats && currentItem ? cardStats(currentItem, tier) : null;
+  const curBadge = showHighStats && currentItem ? highRarityBadge(currentItem) : null;
 
   return (
-    <div data-tier={tier.index + 1} className={"pk" + (tier.index >= 5 ? " is-luxe" : "") + (hot ? " is-hot" : "") + (phase === "burst" ? " is-burst" : "") + (reduced ? " is-calm" : "") + (gl === "ready" ? " is-3d" : "") + (pack3d ? " is-3dpack" : "") + (phase === "reveal" ? " is-rev" : "")} role="dialog" aria-modal="true" aria-label="Otváranie balíčka" style={style}>
-      {gl !== "off" ? <Pack3D tier={tier} pack={pack} phase={phase3d} stageRef={stageRef} onReady={() => setGl("ready")} onFail={() => setGl("off")} /> : null}
+    <div
+      data-tier={tier.index + 1}
+      className={
+        "pk" +
+        (tier.index >= 5 ? " is-luxe" : "") +
+        (hot ? " is-hot" : "") +
+        (phase === "ripping" ? " is-burst" : "") +
+        (reduced ? " is-calm" : "") +
+        (gl === "ready" ? " is-3d" : "") +
+        (pack3d ? " is-3dpack" : "") +
+        (phase === "reveal" || phase === "summary" ? " is-rev" : "")
+      }
+      role="dialog"
+      aria-modal="true"
+      aria-label="Otváranie balíčka"
+      style={style}
+    >
+      {gl !== "off" ? (
+        <Pack3D
+          tier={tier}
+          pack={pack}
+          phase={phase3d}
+          tearProgress={tearProgress}
+          stageRef={stageRef}
+          onReady={() => setGl("ready")}
+          onFail={() => setGl("off")}
+        />
+      ) : null}
       <i className="pk-rays" aria-hidden="true" />
       <i className="pk-vig" aria-hidden="true" />
       {reduced ? null : <Sparks color={tier.color} burstN={burstN} />}
@@ -244,127 +500,269 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose }: Pr
           <em>BALÍČEK · TIER {tier.index + 1}</em>
           <b>{tier.name}</b>
         </span>
-        {!done ? (
-          <button type="button" className="pk-skip" onClick={skip}>
+        {phase !== "summary" ? (
+          <button type="button" className="pk-skip" onClick={skipToSummary}>
             <SkipForward size={13} /> Preskočiť
           </button>
         ) : null}
       </header>
 
-      <div ref={stageRef} className={"pk-stage" + (shake ? " is-shake" : "")} onClick={next}>
-        {phase !== "reveal" ? (
+      <div
+        ref={stageRef}
+        className={"pk-stage" + (shake ? " is-shake" : "")}
+        onClick={phase === "reveal" ? advance : phase === "pack" ? () => completeRip(false) : undefined}
+      >
+        {phase === "pack" || phase === "ripping" ? (
           <div className="pk-center">
-            <i className={"pk-pedestal " + phase} aria-hidden="true" />
-            <div className={"pk-packwrap " + phase} style={{ "--ty": TEAR_Y + "%", "--clip-top": CLIP_TOP, "--clip-body": CLIP_BODY } as CSSProperties}>
-              <button type="button" className="pk-pack" aria-label={"Rozbaliť balíček " + tier.name} onPointerMove={tilt} onPointerLeave={untilt} onPointerCancel={untilt}>
-                <PackFace tier={tier} pack={pack} cls="pk-body" />
-                <PackFace tier={tier} pack={pack} cls="pk-top" hidden />
-              </button>
-              <i className="pk-leak" aria-hidden="true" />
-            </div>
-            {phase === "burst" ? (
-              <>
-                <i className="pk-flash" aria-hidden="true" />
-                <i className="pk-ring" aria-hidden="true" />
-              </>
-            ) : null}
-          </div>
-        ) : (
-          <div className="pk-board">
-            <div className="pk-parts">
-              {parts.map((it, i) => (
+            <i className={"pk-pedestal " + (phase === "ripping" ? "burst" : tearProgress > 0.15 ? "charge" : "sealed")} aria-hidden="true" />
+            <div
+              ref={swipeRef}
+              className={"pk-swipe-zone" + (dragging ? " is-dragging" : "")}
+              style={{ "--tear": tearProgress } as CSSProperties}
+              onPointerDown={onSwipeDown}
+              onPointerMove={onSwipeMove}
+              onPointerUp={onSwipeEnd}
+              onPointerCancel={onSwipeEnd}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className={"pk-packwrap " + (phase === "ripping" ? "burst" : "sealed") + (tearProgress > 0.01 ? " is-tearing" : "")}
+                style={{ "--ty": TEAR_Y + "%", "--clip-top": CLIP_TOP, "--clip-body": CLIP_BODY, "--tear": tearProgress } as CSSProperties}
+              >
                 <button
-                  key={it.id}
                   type="button"
-                  className={"pk-card" + rareCls(it.id) + (i < shown ? " is-flipped" : "") + (i === shown - 1 && !all ? " is-latest" : "") + (i === shown ? " is-next" : "")}
-                  style={{ "--i": i, "--rar": partColor(it.id), "--d": (all ? Math.max(0, i - stagFrom) * FLIP_STAGGER_MS : 0) + "ms" } as CSSProperties}
-                  aria-label={i < shown ? DECK_PARTS[it.id].name + " ×" + it.n : "Zatvorená karta, ťukni a odhaľ"}
+                  className="pk-pack"
+                  aria-label={"Rozbaliť balíček " + tier.name}
+                  onPointerMove={tilt}
+                  onPointerLeave={untilt}
+                  onPointerCancel={untilt}
                 >
-                  <span className="pk-pop">
-                    <span className="pk-card-in">
-                      <span className="pk-cf pk-cb">
+                  <PackFace tier={tier} pack={pack} cls="pk-body" />
+                  <PackFace tier={tier} pack={pack} cls="pk-top" hidden />
+                </button>
+                <i className="pk-leak" aria-hidden="true" />
+              </div>
+
+              {/* Prerušovaná čiara a animovaná šípka doprava */}
+              <div className={"pk-swipe-guide" + (phase === "ripping" ? " is-hidden" : "")} aria-hidden="true">
+                <span className="pk-swipe-dash">
+                  <span className="pk-swipe-arrow">
+                    TRHAJ <ArrowRight size={13} />
+                  </span>
+                </span>
+              </div>
+
+              {/* Ostré biele svetlo unikajúce z trhliny počas ťahania */}
+              {tearProgress > 0.02 && phase === "pack" ? <i className="pk-tear-slit" aria-hidden="true" /> : null}
+            </div>
+          </div>
+        ) : phase === "reveal" && currentItem && curMeta ? (
+          <div className="pk-seq" style={{ "--c-acc": curMeta.accent } as CSSProperties}>
+            {/* Level C: Starburst (krok 1) */}
+            {currentChoreo === "high" && highStep === "starburst" ? <i className="pk-pull-starburst" aria-hidden="true" /> : null}
+
+            {/* Level C: Arénové reflektory (kroky 2–4) */}
+            {currentChoreo === "high" && highStep !== "starburst" ? (
+              <div className="pk-spotlights" aria-hidden="true">
+                <i className="pk-spot s1" />
+                <i className="pk-spot s2" />
+                <i className="pk-spot s3" />
+              </div>
+            ) : null}
+
+            {/* Level B: 3 veľké horizontálne zlaté aura prstence */}
+            {currentChoreo === "support" ? (
+              <div key={"aura-" + index} className="pk-aura-rings" aria-hidden="true">
+                <i className="pk-aura-ring" style={{ "--rd": "90ms" } as CSSProperties} />
+                <i className="pk-aura-ring" style={{ "--rd": "175ms" } as CSSProperties} />
+                <i className="pk-aura-ring" style={{ "--rd": "260ms" } as CSSProperties} />
+              </div>
+            ) : null}
+
+            {/* Odchádzajúca karta (Level A/B rýchly 2D slide doľava) */}
+            {outgoing ? (
+              <div
+                key={"out-" + outgoing.key}
+                className="pk-solo-wrap is-outgoing"
+                style={{ "--c-acc": itemAccent(outgoing.item, tier) } as CSSProperties}
+                aria-hidden="true"
+              >
+                <SoloCardFace item={outgoing.item} packTier={tier} isHigh={false} />
+              </div>
+            ) : null}
+
+            {/* Aktuálna veľká karta uprostred */}
+            <div
+              key={"cur-" + index}
+              className={
+                "pk-solo-wrap" +
+                (currentChoreo !== "high" ? (index === 0 ? " is-first-in" : " is-slide-in") : "") +
+                (showHighStats ? " has-stats" : "")
+              }
+            >
+              {currentChoreo === "high" && highStep === "starburst" ? (
+                <div className="pk-pull-silhouette" aria-label="Odhaľuje sa vzácna karta" />
+              ) : (
+                <>
+                  {/* Vysunutý stats panel z ľavej hrany */}
+                  {curStats ? (
+                    <aside className="pk-stats-panel" aria-label="Štatistiky karty">
+                      {curStats.map((r) => (
+                        <div key={r.label} className="pk-stat-row">
+                          <em>{r.label}</em>
+                          <b>{r.value}</b>
+                        </div>
+                      ))}
+                    </aside>
+                  ) : null}
+
+                  {/* Odznak NOVÁ / DUPLICITA / +N v pravom hornom rohu */}
+                  {curBadge ? (
+                    <span className={"pk-pull-badge is-" + curBadge.kind}>{curBadge.text}</span>
+                  ) : null}
+
+                  {/* 3D karta (rub + líc) */}
+                  <div
+                    className={
+                      "pk-solo-3d" +
+                      (currentChoreo === "high" && highStep === "approach" ? " is-approach" : "") +
+                      (currentChoreo === "high" && highStep === "flip" ? " is-flip" : "")
+                    }
+                    onPointerMove={highStep === "revealed" ? tilt : undefined}
+                    onPointerLeave={untilt}
+                    onPointerCancel={untilt}
+                  >
+                    <div className="pk-solo-face pk-solo-back" aria-hidden="true">
+                      <span className="pk-back-crystal">
                         <img src={TOKEN.src} alt="" draggable={false} />
                       </span>
-                      <span className="pk-cf pk-cfront">
-                        <img className="pk-pimg" src={DECK_PARTS[it.id].src} alt="" draggable={false} />
-                        <b className="pk-n">×{it.n}</b>
-                      </span>
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {bp && bpDef ? (
-              <div className={"pk-bpcol" + (bp.duplicate ? " is-dupe" : " is-new") + (shown > bpIndex ? " is-on" : "") + (converted ? " is-converted" : "")}>
-                <button
-                  type="button"
-                  className={"pk-card pk-bpcard" + (shown > bpIndex ? " is-flipped" : "") + (shown === bpIndex + 1 && !all ? " is-latest" : "") + (shown === bpIndex ? " is-next" : "")}
-                  style={{ "--i": parts.length, "--rar": tier.color, "--d": all ? Math.max(0, bpIndex - stagFrom) * FLIP_STAGGER_MS + "ms" : "0ms" } as CSSProperties}
-                  aria-label={shown > bpIndex ? (bp.duplicate ? "Duplicitný blueprint " : "Blueprint ") + bpDef.name : "Zatvorený blueprint, ťukni a odhaľ"}
-                >
-                  <i className="pk-bpaura" aria-hidden="true" />
-                  <span className="pk-pop">
-                    <span className="pk-card-in">
-                      <span className="pk-cf pk-cb">
-                        <ScrollText size={28} />
-                      </span>
-                      <span className="pk-cf pk-cfront">
-                        <img className="pk-bpimg" src={symbolArt(bpDef, 1)} alt="" draggable={false} />
-                        <em className="pk-bptag">{converted ? "PREMENENÉ" : bp.duplicate ? "DUPLICITA" : "NOVÝ BLUEPRINT"}</em>
-                      </span>
-                    </span>
-                  </span>
-                </button>
-                {preview ? (
-                  <div className={"pk-conv" + (converted ? " is-done" : "")} role="img" aria-label={converted ? "Premenené na kontraband" : "Duplicita sa premení na kontraband"} title={converted ? "Premenené na kontraband" : "Duplicita sa premení na kontraband"}>
-                    <ArrowRight size={14} />
-                    <span key={converted ? "done" : "pre"} className="pk-conv-chips">
-                      <PartChips bag={converted ?? preview} size="sm" />
-                    </span>
+                    </div>
+                    <SoloCardFace item={currentItem} packTier={tier} isHigh={currentChoreo === "high"} />
                   </div>
-                ) : null}
+
+                  {/* Biely horizontálny lens flare presne pri 90° Y-flipe */}
+                  {lensFlare ? <i className="pk-lens-flare" aria-hidden="true" /> : null}
+
+                  {/* Stúpajúce iskry zo spodného okraja kovového rámu */}
+                  {showHighStats && !reduced ? (
+                    <div className="pk-card-sparks" aria-hidden="true">
+                      {CARD_SPARKS.map((sp, i) => (
+                        <i
+                          key={i}
+                          style={{ "--sx": sp.sx, "--ss": sp.ss, "--sd": sp.sd, "--sdel": sp.sdel, "--sdx": sp.sdx } as CSSProperties}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Záverečný súhrn všetkých vytiahnutých položiek */
+          <div className="pk-summary" onClick={(e) => e.stopPropagation()}>
+            <span className="pk-sum-title">VYTIAHNUTÉ Z BALÍČKA ({items.length})</span>
+            <div className="pk-sum-grid">
+              {items.map((it, idx) => {
+                const m = itemMeta(it, tier);
+                const isBp = it.kind === "blueprint";
+                return (
+                  <div
+                    key={(isBp ? "bp-" : "p-") + it.id + "-" + idx}
+                    className={"pk-sum-card" + (isBp ? " is-bp" : "")}
+                    style={{ "--c-acc": m.accent } as CSSProperties}
+                  >
+                    <span className="pk-sum-tag">
+                      {isBp ? (converted ? "PREMENENÉ" : it.duplicate ? "DUPLICITA" : "NOVÁ") : m.qty}
+                    </span>
+                    <img className="pk-sum-img" src={m.img} alt="" draggable={false} />
+                    <span className="pk-sum-name">{m.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {preview ? (
+              <div className="pk-sum-conv">
+                <span>{converted ? "Premenené na kontraband" : "Duplicita → kontraband"}</span>
+                <PartChips bag={converted ?? preview} size="sm" />
               </div>
             ) : null}
           </div>
         )}
       </div>
 
-      <footer className="pk-foot" onClick={(e) => e.stopPropagation()}>
-        {phase === "sealed" ? (
+      {/* Plnoobrazovkový biely záblesk */}
+      {whiteout !== "off" ? <i className={"pk-whiteout is-" + whiteout} aria-hidden="true" /> : null}
+
+      <footer className={"pk-foot" + (phase === "reveal" ? " is-seq" : "")} onClick={(e) => e.stopPropagation()}>
+        {phase === "pack" ? (
           <>
-            <span className="pk-hint">Ťukni na balíček a roztrhni ho</span>
-            <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={rip}>
+            <span className="pk-hint">Potiahni prstom doprava alebo ťukni</span>
+            <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={() => completeRip(false)}>
               <Sparkles size={16} /> Rozbaliť
             </button>
           </>
-        ) : phase === "reveal" && !done ? (
+        ) : phase === "ripping" ? (
+          <span className="pk-hint is-live">Trhá sa…</span>
+        ) : phase === "reveal" ? (
           <>
-            <span className="pk-hint">
-              Ťukni pre ďalšiu · {shown}/{items.length}
+            <span className="pk-remaining" aria-live="polite">
+              ZOSTÁVA: <b>{remaining}</b>
             </span>
-            <button type="button" className="pk-btn" onClick={revealAll}>
-              <Layers size={16} /> Odhaľ všetko
+            <span className="pk-hint">
+              {currentChoreo === "high" && highStep !== "revealed"
+                ? "Odhaľuje sa…"
+                : remaining > 0
+                  ? "Ťukni pre ďalšiu"
+                  : "Ťukni pre súhrn"}
+            </span>
+            <button type="button" className="pk-btn" onClick={skipToSummary}>
+              <Layers size={15} /> Všetko
             </button>
           </>
-        ) : done ? (
+        ) : (
           <>
             {bp?.duplicate && !converted ? (
               <button type="button" className="pk-btn is-gold" onClick={convert}>
                 <ArrowRight size={16} /> Premeniť na kontraband
               </button>
             ) : null}
+            {onOpenAnother ? (
+              <button type="button" className="pk-btn" disabled={!canOpenAnother} onClick={onOpenAnother}>
+                <RotateCw size={15} /> Otvoriť ďalší
+                <img className="pk-btn-tok" src={TOKEN.src} alt="" />
+                {pack.price}
+              </button>
+            ) : null}
             <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={finish}>
-              <Check size={16} /> Zobrať
+              <Check size={16} /> Zavrieť
             </button>
           </>
-        ) : (
-          <span className="pk-hint is-live">{phase === "charge" ? "Trhá sa…" : "…"}</span>
         )}
       </footer>
+
       <p className="pk-sr" role="status" aria-live="polite">
         {announce}
       </p>
+    </div>
+  );
+}
+
+function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: TierDef; isHigh: boolean }) {
+  const m = itemMeta(item, packTier);
+  return (
+    <div className={"pk-solo-face pk-solo-front" + (isHigh ? " is-high" : "")}>
+      <div className="pk-solo-head">
+        <span className="pk-solo-tier">{m.tierLabel}</span>
+        {!isHigh ? <span className="pk-solo-qty">{m.qty}</span> : null}
+      </div>
+      <div className="pk-solo-art">
+        <img src={m.img} alt="" draggable={false} />
+      </div>
+      <div className="pk-solo-foot">
+        <span className="pk-solo-name">{m.name}</span>
+        <span className="pk-solo-sub">{m.sub}</span>
+      </div>
     </div>
   );
 }
@@ -394,7 +792,6 @@ function PackFace({ tier, pack, cls, hidden }: { tier: TierDef; pack: PackDef; c
   );
 }
 
-/** Iskry v farbe tieru; výbuch pri `burstN` (rovnaký princíp ako Sparks v Zvrátených myšlienkach). */
 function Sparks({ color, burstN }: { color: string; burstN: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const burstRef = useRef(burstN);

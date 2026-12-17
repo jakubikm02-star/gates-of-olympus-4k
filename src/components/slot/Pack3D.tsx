@@ -33,12 +33,13 @@ interface Props {
   tier: TierDef;
   pack: PackDef;
   phase: PackScenePhase;
+  tearProgress?: number;
   stageRef: RefObject<HTMLElement | null>;
   onReady: () => void;
   onFail: () => void;
 }
 
-export function Pack3D({ tier, pack, phase, stageRef, onReady, onFail }: Props) {
+export function Pack3D({ tier, pack, phase, tearProgress = 0, stageRef, onReady, onFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<PackScene | null>(null);
   const phaseRef = useRef(phase);
@@ -105,6 +106,10 @@ export function Pack3D({ tier, pack, phase, stageRef, onReady, onFail }: Props) 
   useEffect(() => {
     sceneRef.current?.setPhase(phase);
   }, [phase]);
+
+  useEffect(() => {
+    sceneRef.current?.setTearProgress(tearProgress);
+  }, [tearProgress]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
