@@ -125,6 +125,7 @@ import { foldNocna, type NocnaRecord } from "@/lib/revier/entry";
 import type { Stats } from "@/lib/revier/types";
 import { carryStamp } from "@/lib/slot/mirror-bridge";
 import { flushMirrorPush, pullMirrorSave, scheduleMirrorPush } from "@/lib/slot/mirror-cloud";
+import { readCache, writeCache } from "@/lib/slot/local-cache";
 import {
   applyStat,
   isStatsBackupEnabled,
@@ -833,6 +834,10 @@ export function useSlotGame() {
   const setDesk = useCallback((d: DeskDay) => setDeskState((prev) => (sameDesk(prev, d) ? prev : d)), []);
   const [mine, setMine] = useState<DeskDay>(emptyDesk);
   const mineRef = useRef<DeskDay>(useOnce(() => emptyDesk()));
+  const pendingDeskRef = useRef<{ wager: number; win: number }>({ wager: 0, win: 0 });
+  const deskFlushTimerRef = useRef<number | null>(null);
+  const boardDirtyRef = useRef<boolean>(false);
+  const flushDeskAndBoardRef = useRef<() => void>(() => {});
   const bestHowRef = useRef("");
   const bestStakeRef = useRef(0);
   const bestRecipeRef = useRef<WinRecipe | null>(null);
@@ -1104,15 +1109,24 @@ export function useSlotGame() {
     setNick(readNick());
     setMine(mineDay);
     if (playerIdRef.current && (mineDay.wagered > 0 || mineDay.paid > 0 || mineDay.best > 0)) {
-      void putBoard(
-        playerIdRef.current,
-        mineDay.wagered,
-        mineDay.paid,
-        mineDay.best,
-        bestHowRef.current,
-        bestStakeRef.current,
-        bestRecipeRef.current,
-      ).catch(() => {});
+      const fp = `${mineDay.day}|${mineDay.wagered}|${mineDay.paid}|${mineDay.best}|${bestHowRef.current}|${bestStakeRef.current}`;
+      let prevFp = "";
+      try { prevFp = localStorage.getItem("parkizmus-board-sent-v1") || ""; } catch { /* ignore */ }
+      if (fp !== prevFp) {
+        void putBoard(
+          playerIdRef.current,
+          mineDay.wagered,
+          mineDay.paid,
+          mineDay.best,
+          bestHowRef.current,
+          bestStakeRef.current,
+          bestRecipeRef.current,
+        )
+          .then(() => {
+            try { localStorage.setItem("parkizmus-board-sent-v1", fp); } catch { /* ignore */ }
+          })
+          .catch(() => {});
+      }
     }
     saveSnapRef.current = {
       ...s,
@@ -1177,19 +1191,60 @@ export function useSlotGame() {
     const nextMine = bumpLocalDesk(mineRef.current, wager, win);
     mineRef.current = nextMine;
     setMine(nextMine);
-    void bumpDesk(wager, win)
-      .then(setDesk)
-      .catch(() => {});
-    if (playerIdRef.current) {
-      void putBoard(
-        playerIdRef.current,
-        nextMine.wagered,
-        nextMine.paid,
-        nextMine.best,
-        bestHowRef.current,
-        bestStakeRef.current,
-        bestRecipeRef.current,
-      ).catch(() => {});
+    setDeskState((prev) => bumpLocalDesk(prev, wager, win));
+
+    const flushDeskAndBoard = () => {
+      if (deskFlushTimerRef.current !== null) {
+        window.clearTimeout(deskFlushTimerRef.current);
+        deskFlushTimerRef.current = null;
+      }
+      const pd = pendingDeskRef.current;
+      if (pd.wager > 0 || pd.win > 0) {
+        const sendW = +(pd.wager).toFixed(2);
+        const sendWin = +(pd.win).toFixed(2);
+        pendingDeskRef.current = { wager: 0, win: 0 };
+        void bumpDesk(sendW, sendWin)
+          .then((d) => {
+            setDesk(d);
+            writeCache("parkizmus-cache-desk-v1", d);
+          })
+          .catch(() => {
+            pendingDeskRef.current.wager += sendW;
+            pendingDeskRef.current.win += sendWin;
+          });
+      }
+      if (boardDirtyRef.current && playerIdRef.current) {
+        boardDirtyRef.current = false;
+        const m = mineRef.current;
+        const fp = `${m.day}|${m.wagered}|${m.paid}|${m.best}|${bestHowRef.current}|${bestStakeRef.current}`;
+        void putBoard(
+          playerIdRef.current,
+          m.wagered,
+          m.paid,
+          m.best,
+          bestHowRef.current,
+          bestStakeRef.current,
+          bestRecipeRef.current,
+        )
+          .then(() => {
+            try { localStorage.setItem("parkizmus-board-sent-v1", fp); } catch { /* ignore */ }
+          })
+          .catch(() => {
+            boardDirtyRef.current = true;
+          });
+      }
+    };
+    flushDeskAndBoardRef.current = flushDeskAndBoard;
+
+    pendingDeskRef.current.wager += Math.max(0, wager);
+    pendingDeskRef.current.win += Math.max(0, win);
+    if (playerIdRef.current) boardDirtyRef.current = true;
+
+    const isRecordOrHuge = (win > prevBest && win > 0) || (wager > 0 && win >= wager * 100);
+    if (isRecordOrHuge) {
+      flushDeskAndBoard();
+    } else if (deskFlushTimerRef.current === null) {
+      deskFlushTimerRef.current = window.setTimeout(flushDeskAndBoard, 15_000);
     }
   }, []);
 
@@ -1547,7 +1602,10 @@ export function useSlotGame() {
     };
     checkReleaseRef.current = () => void check();
     void check();
-    const id = window.setInterval(() => void check(), 20000);
+    const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void check();
+    }, 60_000);
     const onShow = () => {
       if (document.visibilityState === "visible") void check();
     };
@@ -1563,6 +1621,9 @@ export function useSlotGame() {
     const onHide = () => {
       persistNow();
       flushStats(true);
+      if (typeof document === "undefined" || document.visibilityState === "hidden") {
+        flushDeskAndBoardRef.current();
+      }
       noteStat({
         t: "session",
         phase: typeof document !== "undefined" && document.visibilityState === "hidden" ? "hide" : "show",
@@ -1584,32 +1645,66 @@ export function useSlotGame() {
 
   useEffect(() => {
     if (!hydrated) return;
-    void withRetry(fetchParkPool)
-      .then(applyBoard)
-      .catch(() => {})
-      .finally(bootPoolRef.current.done);
-    void fetchDesk()
-      .then(setDesk)
-      .catch(() => {})
-      .finally(bootDeskRef.current.done);
+    const POOL_TTL = 60_000;
+    const DESK_TTL = 60_000;
+    const cachedPool = readCache<BoardSnap>("parkizmus-cache-pool-v1", POOL_TTL);
+    if (cachedPool?.value) {
+      applyBoard(cachedPool.value);
+    }
+    if (cachedPool?.fresh) {
+      bootPoolRef.current.done();
+    } else {
+      void withRetry(fetchParkPool)
+        .then((s) => {
+          applyBoard(s);
+          writeCache("parkizmus-cache-pool-v1", s);
+        })
+        .catch(() => {})
+        .finally(bootPoolRef.current.done);
+    }
+
+    const today = deskToday();
+    const cachedDesk = readCache<DeskDay>("parkizmus-cache-desk-v1", DESK_TTL);
+    if (cachedDesk?.value && cachedDesk.value.day === today) {
+      setDesk(cachedDesk.value);
+    }
+    if (cachedDesk?.fresh && cachedDesk.value.day === today) {
+      bootDeskRef.current.done();
+    } else {
+      void fetchDesk()
+        .then((d) => {
+          setDesk(d);
+          writeCache("parkizmus-cache-desk-v1", d);
+        })
+        .catch(() => {})
+        .finally(bootDeskRef.current.done);
+    }
   }, [hydrated, applyBoard]);
 
   useEffect(() => {
     if (!hydrated || !started) return;
     const tick = () => {
       if (busyRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void withRetry(fetchParkPool)
-        .then(applyBoard)
+        .then((s) => {
+          applyBoard(s);
+          writeCache("parkizmus-cache-pool-v1", s);
+        })
         .catch(() => {});
     };
-    const id = window.setInterval(tick, 2500);
+    const id = window.setInterval(tick, 30_000);
     const deskId = window.setInterval(() => {
-      // Not while the reels run: a counter change would re-render the board mid-spin.
+      // Not while the reels run or tab is hidden: a counter change would re-render the board mid-spin.
       if (busyRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void fetchDesk()
-        .then(setDesk)
+        .then((d) => {
+          setDesk(d);
+          writeCache("parkizmus-cache-desk-v1", d);
+        })
         .catch(() => {});
-    }, 4000);
+    }, 60_000);
     return () => {
       window.clearInterval(id);
       window.clearInterval(deskId);

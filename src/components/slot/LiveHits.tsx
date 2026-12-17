@@ -25,6 +25,7 @@ export function LiveHits({ selfId, on, paused }: Props) {
     let dead = false;
     const pull = async () => {
       if (stop || dead) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
         if (!ready) {
           after = await liveHitHead();
@@ -40,7 +41,7 @@ export function LiveHits({ selfId, on, paused }: Props) {
       }
     };
     void pull();
-    const timer = window.setInterval(() => void pull(), 2000);
+    const timer = window.setInterval(() => void pull(), 20_000);
     return () => {
       stop = true;
       window.clearInterval(timer);

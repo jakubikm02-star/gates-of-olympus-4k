@@ -27,16 +27,44 @@ export function OnlineMeter({ playerId, desk, mine }: { playerId: string; desk: 
   useEffect(() => {
     if (playerId.trim().length < 8) return;
     let stop = false;
-    const tick = () => {
+    const BEAT_MIN_GAP_MS = 20_000;
+    const SS_KEY = "parkizmus-online-beat-v1";
+    const readCachedBeat = (): { t: number; n: number } | null => {
+      try {
+        const raw = sessionStorage.getItem(SS_KEY);
+        if (!raw) return null;
+        const p = JSON.parse(raw) as { t?: unknown; n?: unknown };
+        if (typeof p.t === "number" && typeof p.n === "number") return { t: p.t, n: p.n };
+      } catch {
+        /* ignore */
+      }
+      return null;
+    };
+    const cached = readCachedBeat();
+    if (cached && Date.now() - cached.t < ONLINE_BEAT_MS) {
+      setCount(cached.n);
+    }
+    const tick = (respectGap: boolean) => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (respectGap) {
+        const prevBeat = readCachedBeat();
+        if (prevBeat && Date.now() - prevBeat.t < BEAT_MIN_GAP_MS) return;
+      }
       void parkOnlineBeat(playerId).then((n) => {
-        if (!stop && n != null) setCount(n);
+        if (!stop && n != null) {
+          setCount(n);
+          try {
+            sessionStorage.setItem(SS_KEY, JSON.stringify({ t: Date.now(), n }));
+          } catch {
+            /* ignore */
+          }
+        }
       });
     };
-    tick();
-    const id = setInterval(tick, ONLINE_BEAT_MS);
+    tick(true);
+    const id = setInterval(() => tick(false), ONLINE_BEAT_MS);
     const onVis = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState === "visible") tick(true);
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {

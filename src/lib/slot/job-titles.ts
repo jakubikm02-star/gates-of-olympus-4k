@@ -1,13 +1,32 @@
 import { contractCatalog, setContractTitles } from "./spend";
+import { dropCache, readCache, writeCache } from "./local-cache.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
 const SUPA_ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhncG5teGtxdXh6Ymhna3RqaXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzMzI1MDgsImV4cCI6MjEwMTkwODUwOH0.KrNERJS8gxc1663oN73CaZ2ZqXZOQTX-AnoMwCmWQUo";
 
+const CACHE_KEY = "parkizmus-cache-job-titles-v1";
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
 const subs = new Set<() => void>();
 
 function emit(): void {
   for (const fn of subs) fn();
+}
+
+function applyCachedRows(rows: { key?: string; titles?: unknown }[]): void {
+  for (const row of contractCatalog()) setContractTitles(row.id, null);
+  for (const row of rows) {
+    if (!row.key || !Array.isArray(row.titles)) continue;
+    const titles = row.titles.filter((s): s is string => typeof s === "string" && s.trim().length > 0);
+    if (titles.length) setContractTitles(row.key, titles);
+  }
+}
+
+// Hydrate cached titles synchronously on load.
+const bootHit = readCache<{ key?: string; titles?: unknown }[]>(CACHE_KEY, CACHE_TTL_MS);
+if (bootHit && Array.isArray(bootHit.value)) {
+  applyCachedRows(bootHit.value);
 }
 
 async function rpc(name: string, body: Record<string, unknown>): Promise<Response> {
@@ -27,21 +46,21 @@ export function subscribeContracts(fn: () => void): () => void {
   return () => subs.delete(fn);
 }
 
-export async function loadContractTitles(): Promise<void> {
+export async function loadContractTitles(force = false): Promise<void> {
+  if (!force) {
+    const hit = readCache<{ key?: string; titles?: unknown }[]>(CACHE_KEY, CACHE_TTL_MS);
+    if (hit?.fresh && Array.isArray(hit.value)) return;
+  }
   try {
     const res = await rpc("job_titles", {});
     if (!res.ok) return;
     const rows = (await res.json()) as { key?: string; titles?: unknown }[];
     if (!Array.isArray(rows)) return;
-    for (const row of contractCatalog()) setContractTitles(row.id, null);
-    for (const row of rows) {
-      if (!row.key || !Array.isArray(row.titles)) continue;
-      const titles = row.titles.filter((s): s is string => typeof s === "string" && s.trim().length > 0);
-      if (titles.length) setContractTitles(row.key, titles);
-    }
+    applyCachedRows(rows);
+    writeCache(CACHE_KEY, rows);
     emit();
   } catch {
-    /* keep defaults */
+    /* keep cached / defaults */
   }
 }
 
@@ -56,6 +75,7 @@ export async function saveContractTitles(id: string, titles: string[] | null, pa
     return "Názvy sa nepodarilo uložiť.";
   }
   setContractTitles(id, clean);
+  dropCache(CACHE_KEY);
   emit();
   return null;
 }

@@ -64,10 +64,25 @@ export function postLiveHit(playerId: string, mult: number, amount: number, inDu
   }).catch(() => {});
 }
 
+let lastHead = 0;
+let lastHeadAt = 0;
+let headInFlight: Promise<number> | null = null;
+
 export async function liveHitHead(): Promise<number> {
-  const raw = await rpc("live_hit_head", {});
-  const n = typeof raw === "number" ? raw : Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  if (lastHeadAt > 0 && Date.now() - lastHeadAt < 15_000) return lastHead;
+  if (headInFlight) return headInFlight;
+  headInFlight = (async () => {
+    try {
+      const raw = await rpc("live_hit_head", {});
+      const n = typeof raw === "number" ? raw : Number(raw);
+      lastHead = Number.isFinite(n) && n > 0 ? n : 0;
+      lastHeadAt = Date.now();
+      return lastHead;
+    } finally {
+      headInFlight = null;
+    }
+  })();
+  return headInFlight;
 }
 
 export async function liveHitPoll(after: number, selfId: string): Promise<LiveHit[]> {

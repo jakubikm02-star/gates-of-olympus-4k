@@ -8,7 +8,7 @@ const SUPA_ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhncG5teGtxdXh6Ymhna3RqaXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzMzI1MDgsImV4cCI6MjEwMTkwODUwOH0.KrNERJS8gxc1663oN73CaZ2ZqXZOQTX-AnoMwCmWQUo";
 
 /** How often an open, visible game checks in. */
-export const ONLINE_BEAT_MS = 12_000;
+export const ONLINE_BEAT_MS = 35_000;
 
 /** 7-segment masks (a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle). */
 export const SEG_ON: Record<string, string> = {

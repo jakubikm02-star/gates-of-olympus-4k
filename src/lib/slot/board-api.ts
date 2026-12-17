@@ -1,4 +1,5 @@
 import { cleanRecipe, recipeFromHow, type WinRecipe } from "./win-recipe.ts";
+import { readCache, writeCache } from "./local-cache.ts";
 import { cleanDeckSnap, readBestDeck, type DeckSnap } from "./board-deck.ts";
 import { deskToday } from "./desk-api.ts";
 
@@ -253,7 +254,16 @@ export function setBoardFetcher(fn: BoardFetcher | null): void {
 
 /** null = ešte neskúšané; false = server board_power_put ešte nemá (SQL neschválené). */
 let powerRpc: boolean | null = null;
+const POWER_SENT_KEY = "parkizmus-board-power-sent-v1";
 let lastPowerSent = "";
+function readPersistedPower(): string {
+  if (lastPowerSent) return lastPowerSent;
+  try {
+    return localStorage.getItem(POWER_SENT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
 
 export function boardPowerSyncMissing(): boolean {
   return powerRpc === false;
@@ -269,7 +279,7 @@ export async function putBoardPower(id: string, power: number): Promise<"ok" | "
   const p = cleanBoardPower(power);
   if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id) || p === null) return "fail";
   const key = `${id}|${p}`;
-  if (key === lastPowerSent) return "same";
+  if (key === readPersistedPower()) { lastPowerSent = key; return "same"; }
   try {
     const res = await boardFetcher(`${SUPA_URL}/rest/v1/rpc/board_power_put`, {
       method: "POST",
@@ -287,14 +297,24 @@ export async function putBoardPower(id: string, power: number): Promise<"ok" | "
     if (!res.ok) return "fail";
     powerRpc = true;
     lastPowerSent = key;
+    try { localStorage.setItem(POWER_SENT_KEY, key); } catch { /* ignore */ }
     return "ok";
   } catch {
     return "fail";
   }
 }
 
-export async function fetchBoard(scope: "today" | "all"): Promise<BoardRow[]> {
+const BOARD_CACHE_TTL_MS = 45_000;
+
+export async function fetchBoard(scope: "today" | "all", force = false): Promise<BoardRow[]> {
+  const key = `parkizmus-cache-board-${scope}-v1`;
+  if (!force) {
+    const hit = readCache<BoardRow[]>(key, BOARD_CACHE_TTL_MS);
+    if (hit?.fresh && Array.isArray(hit.value)) return hit.value;
+  }
   const res = await rpc(scope === "today" ? "board_today" : "board_all", {});
   if (!res.ok) throw new Error("board");
-  return rows(await res.json());
+  const parsed = rows(await res.json());
+  writeCache(key, parsed);
+  return parsed;
 }

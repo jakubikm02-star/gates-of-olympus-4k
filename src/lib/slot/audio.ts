@@ -27,6 +27,7 @@
  */
 
 import { VIZ } from "./bed-viz.ts";
+import { dropCache, readCache, writeCache } from "./local-cache.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
 import { CUE_WAIT_MS, cueRoute } from "./cue-ready.ts";
@@ -450,8 +451,32 @@ function keys2Off(): boolean {
 }
 
 /** sfx_keys2 when the migration is in (404 remembered for a day), else sfx_keys. null = Supabase unreachable. */
-export function listCues(): Promise<CueRow[] | null> {
-  if (cueRows) return Promise.resolve(cueRows);
+const SFX_META_TTL_MS = 6 * 60 * 60 * 1000;
+const SFX_LIST_CACHE_KEY = "parkizmus-cache-sfx-list-v1";
+const SFX_VOL_CACHE_KEY = "parkizmus-cache-sfx-vol-v1";
+const SFX_FADE_SYNC_KEY = "parkizmus-cache-sfx-fade-sync-v1";
+
+function applyCueRows(rows: CueRow[]): CueRow[] {
+  cueRows = rows;
+  remoteKeys.clear();
+  for (const row of rows) {
+    if (shipsAsFile(row)) {
+      shippedSame.add(row.key);
+      sfxNet.shipped += 1;
+    } else remoteKeys.add(row.key);
+  }
+  keysKnown = true;
+  void pruneCues(rows.filter((r) => !shipsAsFile(r)));
+  return rows;
+}
+
+export function listCues(force = false): Promise<CueRow[] | null> {
+  if (!force && cueRows) return Promise.resolve(cueRows);
+  if (force) {
+    cueRows = null;
+    listPromise = null;
+    dropCache(SFX_LIST_CACHE_KEY);
+  }
   if (!listPromise) {
     listPromise = (async () => {
       let res: Response | null = null;
@@ -470,19 +495,12 @@ export function listCues(): Promise<CueRow[] | null> {
       if (!res.ok) throw new Error(`sfx_keys ${res.status}`);
       const rows = parseCueRows(await res.json(), (k) => k in FILES);
       sfxNet.listed += 1;
-      cueRows = rows;
-      remoteKeys.clear();
-      for (const row of rows) {
-        if (shipsAsFile(row)) {
-          shippedSame.add(row.key);
-          sfxNet.shipped += 1;
-        } else remoteKeys.add(row.key);
-      }
-      keysKnown = true;
-      void pruneCues(rows.filter((r) => !shipsAsFile(r)));
-      return rows;
+      writeCache(SFX_LIST_CACHE_KEY, rows);
+      return applyCueRows(rows);
     })().catch(() => {
       listPromise = null;
+      const fallback = readCache<CueRow[]>(SFX_LIST_CACHE_KEY, 30 * 24 * 60 * 60 * 1000);
+      if (fallback?.value && Array.isArray(fallback.value)) return applyCueRows(fallback.value);
       return null;
     });
   }
@@ -774,6 +792,14 @@ function applyLevels(levels: Record<string, number>): void {
  * failed fetch = 100 %. Applied live (gains glide, nothing restarts).
  */
 async function loadGlobalVolumes(): Promise<void> {
+  await Promise.resolve();
+  const cached = readCache<Record<string, number>>(SFX_VOL_CACHE_KEY, SFX_META_TTL_MS);
+  if (cached?.value && typeof cached.value === "object") {
+    savedLevels = cached.value;
+    levelsLoaded = true;
+    applyLevels(savedLevels);
+    if (cached.fresh) return;
+  }
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_volume?select=key,level`, {
       headers: { apikey: SUPA_ANON, Authorization: `Bearer ${SUPA_ANON}` },
@@ -781,9 +807,10 @@ async function loadGlobalVolumes(): Promise<void> {
     if (!res.ok) return;
     savedLevels = parseGlobalLevels(await res.json(), new Set(Object.keys(FILES)));
     levelsLoaded = true;
+    writeCache(SFX_VOL_CACHE_KEY, savedLevels);
     applyLevels(savedLevels);
   } catch {
-    /* defaults stay */
+    /* cached / defaults stay */
   }
 }
 
@@ -824,6 +851,7 @@ export async function saveVolumes(password: string): Promise<string | null> {
   }
   savedLevels = levels;
   levelsLoaded = true;
+  writeCache(SFX_VOL_CACHE_KEY, savedLevels);
   for (const fn of volumeListeners) fn();
   return null;
 }
@@ -867,12 +895,15 @@ function writeLocalFades(fades: Record<string, CueFade>): void {
  * then one public GET (public.sfx_fade, a few rows). A successful fetch wins and refreshes the local copy.
  */
 async function loadGlobalFades(): Promise<void> {
+  await Promise.resolve();
   const local = readLocalFades();
+  const synced = readCache<boolean>(SFX_FADE_SYNC_KEY, SFX_META_TTL_MS);
   if (local) {
     savedFades = local;
     cueFades = { ...local };
-    fadesFrom = "local";
+    fadesFrom = synced?.fresh ? "server" : "local";
     emitVolume();
+    if (synced?.fresh) return;
   }
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_fade?select=key,max_s,fade_ms`, {
@@ -883,6 +914,7 @@ async function loadGlobalFades(): Promise<void> {
     cueFades = { ...savedFades };
     fadesFrom = "server";
     writeLocalFades(savedFades);
+    writeCache(SFX_FADE_SYNC_KEY, true);
     emitVolume();
   } catch {
     /* local copy / defaults stay */
@@ -1439,6 +1471,7 @@ export async function replaceCue(key: string, file: File, password: string): Pro
   }
   const b64 = await fileToB64(new Blob([bytes], { type }));
   const res = await sfxRpc("sfx_put", { p_pass: password, p_key: key, p_mime: type, p_b64: b64 });
+  if (res.ok) dropCache(SFX_LIST_CACHE_KEY);
   if (!res.ok) {
     const text = await res.text();
     if (text.includes("denied")) return "Zlé heslo.";

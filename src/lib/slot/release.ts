@@ -18,7 +18,8 @@ export async function dropStaleCaches(): Promise<void> {
   }
   if ("caches" in window) {
     const keys = await caches.keys();
-    await Promise.all(keys.map((key) => caches.delete(key)));
+    // Keep content-hashed Supabase SFX cache on device across deploys so uploaded audio is never re-downloaded.
+    await Promise.all(keys.filter((key) => !key.startsWith("parkizmus-sfx-")).map((key) => caches.delete(key)));
   }
 }
 

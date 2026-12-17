@@ -92,13 +92,21 @@ export async function refreshRibbons(): Promise<void> {
 
 let watchers = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
+let lastRibbonFetch = 0;
+const RIBBON_POLL_MS = 45_000;
 
-/** Poll while a surface that shows other players is open. */
+/** Poll while a surface that shows other players is open (paused in background tabs). */
 export function watchPeerRibbons(): () => void {
   watchers += 1;
   if (watchers === 1) {
-    void refreshRibbons();
-    timer = setInterval(() => void refreshRibbons(), 15_000);
+    const maybePull = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (Date.now() - lastRibbonFetch < RIBBON_POLL_MS - 1000) return;
+      lastRibbonFetch = Date.now();
+      void refreshRibbons();
+    };
+    maybePull();
+    timer = setInterval(maybePull, RIBBON_POLL_MS);
   }
   return () => {
     watchers = Math.max(0, watchers - 1);

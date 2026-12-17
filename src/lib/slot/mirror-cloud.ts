@@ -18,9 +18,16 @@ type FetchLike = typeof fetch;
 let customFetch: FetchLike | null = null;
 let pulled = false;
 let remoteAt = 0;
+const MIRROR_PUSH_DEBOUNCE_MS = 20_000;
 let latest: PlayerSave | null = null;
+let lastPushedFp = "";
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
+
+function saveFingerprint(s: PlayerSave): string {
+  const { updatedAt: _u, ...rest } = s;
+  return JSON.stringify(rest);
+}
 
 export function setMirrorFetch(fn: FetchLike | null): void {
   customFetch = fn;
@@ -30,6 +37,7 @@ export function resetMirrorSession(): void {
   pulled = false;
   remoteAt = 0;
   latest = null;
+  lastPushedFp = "";
   if (timer) clearTimeout(timer);
   timer = null;
 }
@@ -121,16 +129,27 @@ async function mirrorPut(s: PlayerSave, keepalive = false): Promise<void> {
   if (remoteAt && s.updatedAt < remoteAt) return;
   const key = await loadKey();
   if (!key) return;
+  const fp = saveFingerprint(s);
+  if (fp === lastPushedFp) return;
   const blob = await seal(key, JSON.stringify(s));
   if (blob.length > MAX_BLOB) return;
   await rpc("mirror_put", { p_id: s.playerId, p_blob: blob }, keepalive);
+  lastPushedFp = fp;
 }
 
 function ensureListener(): void {
   if (listening || typeof window === "undefined") return;
   listening = true;
-  window.addEventListener("pagehide", () => {
-    if (latest) void mirrorPut(latest, true);
+  const flushOnLeave = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (latest) void mirrorPut(latest, true).catch(() => {});
+  };
+  window.addEventListener("pagehide", flushOnLeave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushOnLeave();
   });
 }
 
@@ -147,7 +166,7 @@ export function scheduleMirrorPush(s: PlayerSave): void {
   timer = setTimeout(() => {
     timer = null;
     if (latest) void mirrorPut(latest).catch(() => {});
-  }, 1200);
+  }, MIRROR_PUSH_DEBOUNCE_MS);
 }
 
 export function flushMirrorPush(): void {

@@ -1,7 +1,31 @@
-/* Parkizmus service worker: makes the game installable (Chromium wants a fetch handler before it
-   offers "Inštalovať") without caching anything. Page navigations go to the network as usual; only
-   when the phone is offline does it answer with a small Slovak offline card. Assets, API and
-   Supabase calls are not touched at all (no respondWith), so a new build is never served stale. */
+/* Parkizmus service worker:
+   - Page navigations stay network-first (with Slovak offline fallback), so a new build is never served stale.
+   - Same-origin static assets (symbols, deck art, 3D models, audio, UI art, hashed /assets/ bundles)
+     are cached cache-first on the device in parkizmus-assets-v1 so repeat opens load straight from disk.
+   - API (/api/*) and Supabase calls are never intercepted by this worker. */
+const ASSET_CACHE = "parkizmus-assets-v1";
+const STATIC_PREFIXES = [
+  "/assets/",
+  "/symbols/",
+  "/deck/",
+  "/models/",
+  "/art/",
+  "/koleso/",
+  "/zbox/",
+  "/zlaty/",
+  "/fx/",
+  "/machine/",
+  "/machine-ai/",
+  "/ranks/",
+  "/frames/",
+  "/massive/",
+  "/sfx/",
+  "/ribbons/",
+  "/spektrum/",
+  "/nocna/",
+  "/tier-bg/",
+];
+
 const OFFLINE_HTML =
   '<!doctype html><html lang="sk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
   '<meta name="theme-color" content="#0b0d10"><title>Parkizmus · offline</title>' +
@@ -13,25 +37,66 @@ const OFFLINE_HTML =
   '<button onclick="location.reload()" style="border:0;border-radius:999px;padding:12px 26px;font:700 15px system-ui;letter-spacing:.2em;color:#1a1204;background:linear-gradient(180deg,#fff6b8,#f2bb0c)">SKÚSIŤ ZNOVA</button>' +
   "</div></body></html>";
 
+function isCacheableStatic(req) {
+  if (req.method !== "GET") return false;
+  if (req.headers.has("range")) return false;
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return false;
+  }
+  if (url.origin !== self.location.origin) return false;
+  return STATIC_PREFIXES.some((p) => url.pathname.startsWith(p));
+}
+
 self.addEventListener("install", () => self.skipWaiting());
+
 self.addEventListener("activate", (event) =>
   event.waitUntil(
     Promise.all([
       self.clients.claim(),
-      // The page request starts in parallel with the worker boot, so the worker adds no latency.
       self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => {}) : null,
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.startsWith("parkizmus-assets-") && k !== ASSET_CACHE)
+              .map((k) => caches.delete(k)),
+          ),
+        )
+        .catch(() => {}),
     ]),
   ),
 );
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.mode !== "navigate" || req.method !== "GET") return;
+  if (req.mode === "navigate" && req.method === "GET") {
+    event.respondWith(
+      Promise.resolve(event.preloadResponse)
+        .then((pre) => pre || fetch(req))
+        .catch(
+          () =>
+            new Response(OFFLINE_HTML, {
+              status: 503,
+              headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+            }),
+        ),
+    );
+    return;
+  }
+  if (!isCacheableStatic(req)) return;
   event.respondWith(
-    Promise.resolve(event.preloadResponse)
-      .then((pre) => pre || fetch(req))
-      .catch(
-        () => new Response(OFFLINE_HTML, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }),
-      ),
+    caches.open(ASSET_CACHE).then(async (cache) => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && res.status === 200) {
+        cache.put(req, res.clone()).catch(() => {});
+      }
+      return res;
+    }),
   );
 });
