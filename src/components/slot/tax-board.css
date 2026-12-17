@@ -1,0 +1,75 @@
+/* ULT-51 DAŇOVÝ ÚRAD: LED vyvolávacia tabuľa (Blender šasi + živé bodové LED). */
+.tax-board {
+  position: relative;
+  aspect-ratio: 1000 / 546;
+  flex: none;
+  pointer-events: none;
+  user-select: none;
+  z-index: 6;
+  animation: tax-board-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.tax-board-chassis {
+  position: absolute;
+  max-width: none;
+  display: block;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}
+.tax-board-led {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 1px;
+}
+.tax-board-led::after {
+  /* akrylový štít pred LED bodmi: jemný šikmý odlesk ako na fotke */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 22%, rgba(255, 255, 255, 0.05) 27%, rgba(255, 255, 255, 0.02) 36%, transparent 41%);
+}
+.tax-board-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* LED bloom ako na fotke (svetlo presakuje cez akryl) */
+  filter: drop-shadow(0 0 2px rgba(255, 40, 135, 0.55)) saturate(1.15);
+}
+/* PC: prvý v bočnom stĺpci, nad KÚPIŤ 4KA TV a ANTE BET */
+.tax-board.is-side {
+  width: 100%;
+  margin: 0 0 6px;
+}
+/* mobil na výšku: hneď pod 1-FTTB potom v hlavičke, v medzere nad radom KÚPIŤ / ANTE BET */
+.head-end.has-tax-board {
+  position: relative;
+}
+.tax-board.is-head {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 2px;
+  height: 56px;
+}
+/* mobil na šírku: ľavý stĺpec, pod KREDITOM a nad KÚPIŤ / ANTE BET */
+.tax-board.is-rank {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  height: 60px;
+  translate: -50% 0;
+}
+@keyframes tax-board-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tax-board {
+    animation: none;
+  }
+}

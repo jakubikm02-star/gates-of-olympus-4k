@@ -10,6 +10,7 @@ import { TargetHud } from "./TargetReticle";
 import { useChaseAim } from "@/hooks/use-chase-aim";
 import { BedVisualizer } from "./BedVisualizer";
 import { TaxChip } from "./TaxChip";
+import { TaxBoard, useLastDanTax, type TaxBoardWhere } from "./TaxBoard";
 import { PoliceSmog } from "./PoliceSmog";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
@@ -248,6 +249,12 @@ export function SlotGame() {
   const reelHostRef = useContainerVars();
   const [reducedMotion, setReducedMotion] = useState(false);
   const fttbPot = useFttbPot(g.specHud.pending, g.fttbRip, reducedMotion);
+  // ULT-51: DAŇOVÝ ÚRAD LED tabuľa – len počas obdobia DAŇOVÉHO ÚRADU, pod 1-FTTB potom a nad ANTE BET.
+  const lastDanTax = useLastDanTax(g.chaseMod, g.taxFly);
+  const taxBoardOn = g.chaseMod?.kind === "danUrad" && g.chaseMod.left > 0;
+  const taxBoardAt: TaxBoardWhere = shell === "pc" ? "side" : layout.land ? "rank" : "head";
+  const taxBoard = (where: TaxBoardWhere) =>
+    taxBoardOn && taxBoardAt === where ? <TaxBoard mod={g.chaseMod} lastTax={lastDanTax} reduced={reducedMotion} where={where} /> : null;
   const [portOpen, setPortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
@@ -404,6 +411,7 @@ export function SlotGame() {
               }}
             />
             <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" />
+            {taxBoard("rank")}
           </div>
           <div className="head-center">
             <div className="logo-plate compact">
@@ -411,7 +419,7 @@ export function SlotGame() {
               <span className="logo-main">{g.inFs ? "TV" : "PARKIZMUS"}</span>
             </div>
           </div>
-          <div className="head-end is-jp-only">
+          <div className={`head-end is-jp-only${taxBoardOn && taxBoardAt === "head" ? " has-tax-board" : ""}`}>
             <div
               className={`jp-stack is-strip ${g.jpHit ? "is-hit" : ""} ${g.poolEligible ? "is-live" : "is-feed"}`}
               aria-label="Park jackpoty"
@@ -448,6 +456,7 @@ export function SlotGame() {
                 <em title="Pod stávkou 100 hráš len o 1-FTTB, so šancou úmernou stávke. 2–4 FTTB od stávky 100.">1-FTTB od 1 €</em>
               )}
             </div>
+            {taxBoard("head")}
             </div>
           </div>
 
@@ -455,6 +464,7 @@ export function SlotGame() {
           <aside
             className={`side-left${g.duel && g.duel.phase === "play" ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
           >
+            {taxBoard("side")}
             <button
               type="button"
               className="parchment buy"
