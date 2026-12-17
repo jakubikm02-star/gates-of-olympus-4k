@@ -12243,13 +12243,13 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .jc-facts {
   display: none;
 }
-.stage .board-job.has-job:has(> .jc-facts) {
+.stage.shell-pc:not(.is-land) .board-job.has-job:has(> .jc-facts) {
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  position: relative;
+  /* ULT-38c: bez position: relative – so selektorom .shell-pc by prepísalo position: fixed panela na PC a panel by spadol do valcov. */
 }
-.stage .board-job.has-job > .jc-facts {
+.stage.shell-pc:not(.is-land) .board-job.has-job > .jc-facts {
   display: grid;
   gap: 3px;
   padding: 4px 10px 7px;
@@ -12259,7 +12259,7 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   cursor: default;
   min-width: 0;
 }
-.jc-facts .jc-name {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-name {
   font: 700 0.72rem/1.15 Oswald, sans-serif;
   letter-spacing: 0.12em;
   color: #f0c419;
@@ -12268,7 +12268,7 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.jc-facts .jc-goal-line {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-goal-line {
   color: #fff;
   font-weight: 600;
   display: -webkit-box;
@@ -12276,24 +12276,24 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.jc-facts .jc-grid {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px 8px;
 }
-.jc-facts .jc-grid > span {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid > span {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.jc-facts .jc-grid i {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid i {
   font-style: normal;
   font-size: 0.58rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #8fa3b3;
 }
-.jc-facts .jc-grid b {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid b {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #f6e7a8;
@@ -12301,11 +12301,11 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.jc-facts .jc-rp em {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-rp em {
   font-style: normal;
   color: #ff8a7a;
 }
-.jc-facts .jc-restr {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-restr {
   justify-self: start;
   padding: 1px 6px;
   border-radius: 4px;
@@ -12314,10 +12314,10 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   color: #1a1208;
   background: linear-gradient(180deg, #ffe56a, #f0a419);
 }
-.jc-facts .jc-restr.is-zbox,
-.jc-facts .jc-restr.is-buy { color: #fff; background: linear-gradient(180deg, #ff6a3d, #c0261b); }
-.jc-facts .jc-restr.is-fs { color: #04150d; background: linear-gradient(180deg, #8af5c4, #2ec484); }
-.jc-facts .jc-restr.is-trigger { color: #031218; background: linear-gradient(180deg, #9be8f6, #3ec6e0); }
+.stage.shell-pc:not(.is-land) .jc-facts .jc-restr.is-zbox,
+.stage.shell-pc:not(.is-land) .jc-facts .jc-restr.is-buy { color: #fff; background: linear-gradient(180deg, #ff6a3d, #c0261b); }
+.stage.shell-pc:not(.is-land) .jc-facts .jc-restr.is-fs { color: #04150d; background: linear-gradient(180deg, #8af5c4, #2ec484); }
+.stage.shell-pc:not(.is-land) .jc-facts .jc-restr.is-trigger { color: #031218; background: linear-gradient(180deg, #9be8f6, #3ec6e0); }
 
 /* PC: panel vľavo, nad históriou výhier (tá ho predtým prekryla), rastie nadol do voľného miesta. */
 @media (min-width: 821px) and (min-height: 560px) {
@@ -12380,37 +12380,7 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 }
 
 /* ULT-38: mobil na výšku – pás tiketu pod valcami narastie o údaje (valce sa mierne zmenšia). */
-.stage.shell-mw:not(.is-land) .board-job.has-job:has(> .jc-facts),
-.stage.shell-pwa:not(.is-land) .board-job.has-job:has(> .jc-facts),
-.stage.fold-cover:not(.is-land) .board-job.has-job:has(> .jc-facts),
-.stage.fold-inner:not(.is-land) .board-job.has-job:has(> .jc-facts),
-.stage.fold-flex-v:not(.is-land) .board-job.has-job:has(> .jc-facts),
-:root[data-short-vp] .stage:is(.shell-mw, .shell-pwa) .board-job.has-job:has(> .jc-facts) {
-  flex: 0 0 auto;
-  height: auto;
-  min-height: var(--job-h);
-  max-height: none;
-  overflow: visible;
-}
-.stage:not(.is-land) .board-job.has-job > .jc-facts .jc-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 /* Mobil na šírku – panel vľavo pod horným pásom tiketu, rastie nadol do voľného miesta. */
-.stage.is-land .board-job.has-job:has(> .jc-facts) {
-  height: auto;
-  min-height: 4.5rem;
-  max-height: none;
-  overflow: visible;
-  position: relative;
-  z-index: 7;
-}
-.stage.is-land .board-job.has-job > .jc-facts {
-  padding: 4px 6px 6px;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 6px;
-}
 /* PC: panel ukotvený nad spodnou lištou, rastie nahor cez históriu výhier (tá ho predtým prekryla). */
 @media (min-width: 821px) and (min-height: 560px) {
   .stage.shell-pc:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
@@ -12422,14 +12392,14 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 
 /* —— ULT-38b: opravy okna priebehu a modálu TIKETY —— */
 /* Tlačidlo KÚPIŤ/ANTE bolo natiahnuté cez celé zväčšené okno (bottom: 3px) – drž ho len pri hornej lište. */
-.stage .board-job.has-job:has(> .jc-facts) > .jc-cta {
+.stage.shell-pc:not(.is-land) .board-job.has-job:has(> .jc-facts) > .jc-cta {
   bottom: auto;
   height: 46px;
 }
-.stage .board-job.has-job:has(> .jc-cta) > .jc-facts {
+.stage.shell-pc:not(.is-land) .board-job.has-job:has(> .jc-cta) > .jc-facts {
   padding-right: 3.6rem;
 }
-.jc-facts .jc-grid b {
+.stage.shell-pc:not(.is-land) .jc-facts .jc-grid b {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
@@ -12453,65 +12423,14 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 }
 /* Mobil na šírku: zúžený panel. Horná lišta len na jeden riadok (meter a limit sú v údajoch nižšie), údaje kompaktne,
    aby panel neprekryl KÚPIŤ 4KA TV / ANTE / QUICK / TIKETY pod ním. */
-.stage.is-land .board-job.has-job:has(> .jc-facts) {
-  padding: 3px 4px 4px;
-}
-.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact {
-  min-height: 0;
-  padding: 2px 4px;
-}
-.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact > .jc-row:nth-child(2) {
-  display: none;
-}
-.stage.is-land .board-job.has-job > .jc-facts {
-  gap: 1px;
-  padding: 3px 4px 4px;
-  font-size: 0.62rem;
-  line-height: 1.15;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-name { font-size: 0.64rem; }
-.stage.is-land .board-job.has-job > .jc-facts .jc-goal-line {
-  -webkit-line-clamp: 2;
-  font-size: 0.6rem;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid { gap: 1px 5px; }
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid i { font-size: 0.5rem; letter-spacing: 0.06em; }
-.stage.is-land .board-job.has-job > .jc-facts .jc-restr { font-size: 0.52rem; }
-.stage.is-land .board-job.has-job:has(> .jc-cta) > .jc-facts { padding-right: 4px; }
-.stage.is-land .board-job.has-job:has(> .jc-facts) > .jc-cta {
-  top: auto;
-  bottom: 3px;
-  left: 4px;
-  right: 4px;
-  width: auto;
-  height: 18px;
-  flex-direction: row;
-  gap: 4px;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid > span {
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid b { text-align: right; }
-.stage.is-land .board-job.has-job:has(> .jc-facts) > .jc-cta { display: none; }
 /* Šírka: späť na 2 stĺpce (label nad hodnotou), cieľ je aj tak v hornom páse → riadok cieľa skrytý. */
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid > span {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+
+/* —— ULT-38c: mobil späť na stav spred 6ab0b2c (rozšírené okno priebehu zmenšovalo automat). ——
+   Rozšírený panel jc-facts platí len pre PC: .stage.shell-pc:not(.is-land). Shell "pc" = šírka ≥ 821 px a nie je to
+   dotykový mobil na šírku (pointer: coarse a výška ≤ 560 px). Mobil na výšku, na šírku, tablet a fold majú pôvodný
+   kompaktný panel; pravidlá ULT-38 pre mobil (výška, šírka) vyššie sa už neuplatnia, lebo mimo PC je jc-facts skryté
+   a selektory rozloženia sú obmedzené na PC. */
+.stage:not(.shell-pc) .jc-facts,
+.stage.shell-pc.is-land .jc-facts {
+  display: none !important;
 }
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px 5px;
-}
-.stage.is-land .board-job.has-job > .jc-facts .jc-grid b { text-align: left; }
-.stage.is-land .board-job.has-job > .jc-facts .jc-goal-line { display: none; }
-.stage.is-land .board-job.has-job:has(> .jc-facts) > .job-chip.is-compact { display: none; }
-.stage.is-land .board-job.has-job > .jc-facts { border-top: 0; }
-.stage.is-land .board-job.has-job > .jc-facts .jc-name { cursor: pointer; }

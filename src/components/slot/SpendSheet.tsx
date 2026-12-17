@@ -19,6 +19,11 @@ interface Props {
   buyX?: number;
   /** Current league: RP on the cards is shown for it (settled with the league at the end). */
   rankId?: string;
+  /**
+   * ULT-38b: výber s označením + POTVRDIŤ VÝBER a OTRS v spodnej lište len na PC (shell "pc").
+   * Mobil má pôvodné správanie spred 6ab0b2c: ťuknutie na tiket ho rovno prijme, OTRS je tlačidlo SKONTROLOVAŤ OTRS pod kartami.
+   */
+  pcPick?: boolean;
 }
 
 /** "+RP · neúspech −RP" for a ticket in league `rankId`. */
@@ -32,7 +37,7 @@ export function RpTag({ card, rankId }: { card: JobCard; rankId: string }) {
   );
 }
 
-export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, buyX = 0, rankId = "kredit" }: Props) {
+export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, buyX = 0, rankId = "kredit", pcPick = false }: Props) {
   const buyCost = (card: JobCard) => (buyX > 0 ? +((card.lockBet || 0) * buyX).toFixed(2) : undefined);
   const [otrsFail, setOtrsFail] = useState(false);
   const [otrsAck, setOtrsAck] = useState(false);
@@ -125,7 +130,7 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
               </p>
             ) : null}
 
-            {job?.mystery ? (
+            {pcPick && job?.mystery ? (
               <p className={`spend-active ${jobLeft(job) <= 5 ? "is-late" : ""}`}>
                 OTRS · {jobShownGoal(job)} · {jobMeter(job)}
                 <BonusNote info={ticketBonus(job)} compact />
@@ -146,11 +151,15 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                   <button
                     key={card.id}
                     type="button"
-                    className={`spend-job ${card.floor} ${card.scope === "live" ? "is-live" : ""} ${card.scope === "any" ? "is-any" : ""} ${mark ? `is-done is-${mark}` : ""} ${running ? "is-run" : ""} ${pick === card.id && !locked ? "is-picked" : ""} ${bonus.need ? `has-bonus is-${bonus.need}` : ""}`}
+                    className={`spend-job ${card.floor} ${card.scope === "live" ? "is-live" : ""} ${card.scope === "any" ? "is-any" : ""} ${mark ? `is-done is-${mark}` : ""} ${running ? "is-run" : ""} ${pcPick && pick === card.id && !locked ? "is-picked" : ""} ${bonus.need ? `has-bonus is-${bonus.need}` : ""}`}
                     disabled={locked && !running}
-                    aria-pressed={pick === card.id}
+                    aria-pressed={pcPick ? pick === card.id : undefined}
                     onClick={() => {
                       if (locked) return;
+                      if (!pcPick) {
+                        onJob(card);
+                        return;
+                      }
                       setPick((p) => (p === card.id ? null : card.id));
                     }}
                   >
@@ -178,8 +187,28 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                 );
               })}
             </div>
+            {!pcPick && !job && mystery ? (
+              <button
+                type="button"
+                className="spend-job mystery"
+                onClick={() => {
+                  if (credit < +(mystery.stake + (mystery.lockBet || 0)).toFixed(2)) {
+                    setOtrsFail(true);
+                    return;
+                  }
+                  setOtrsFail(false);
+                  onJob(mystery);
+                }}
+              >
+                <em>SKONTROLOVAŤ OTRS</em>
+                <span>Neznáma úloha. Cena aj zisk až po prijatí. Môže obsahovať úlohu v 4KA TV s vlastným limitom kôl 4KA TV, oddelene od točení v hre. Uvidíš ju hneď po prijatí.</span>
+                <span className="rp-tag">
+                  RP po prijatí · OTRS × {String(TYPE_MULT.mystery).replace(".", ",")}, 2 ciele až × {String(TYPE_MULT.dual).replace(".", ",")}
+                </span>
+              </button>
+            ) : null}
             {!job && otrsFail ? <p className="spend-active is-late">OTRS zamietnutý · málo kreditu</p> : null}
-            {job ? (
+            {!pcPick ? null : job ? (
               <p className="spend-pick-note">Tiket už beží. Ďalší si vyberieš, keď sa tento uzavrie.</p>
             ) : (
               <div className="spend-confirm">

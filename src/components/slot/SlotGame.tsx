@@ -1317,6 +1317,7 @@ export function SlotGame() {
         onJob={g.takeJob}
         buyX={g.buyX}
         rankId={g.rank.id}
+        pcPick={shell === "pc"}
       />
       <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} nick={g.nick} />
       <TicketFx fx={g.ticketFx} reduced={reducedMotion} onDone={g.clearTicketFx} current={g.job} />
