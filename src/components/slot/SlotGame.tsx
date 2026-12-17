@@ -1406,9 +1406,28 @@ function JobCardCompact({
   // CTA only between spins outside 4KA TV. Buy opens the usual confirmation; ante is the same switch as the side panel.
   const cta = !flag || inFs ? null : bonus.cta === "buy" ? "buy" : bonus.cta === "ante" ? (ante ? "ante-on" : "ante") : null;
   const live = inFs && (bonus.need === "fs" || bonus.need === "buy");
+  // ULT-41e: cieľ pri tlačidle KÚPIŤ / ANTE je na telefóne presunutý doľava do spodného riadku.
+  // Spodný riadok si odsadí presne šírku cieľa (+ medzera), aby sa pri dvoch cieľoch (OTRS) neprekrýval s priebehom.
+  const chipRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const chip = chipRef.current;
+    if (!chip) return;
+    const goalEl = chip.querySelector<HTMLElement>(":scope > .jc-row > .jc-goal");
+    if (!goalEl) return;
+    const apply = () => {
+      const w = Math.max(goalEl.getBoundingClientRect().width, goalEl.scrollWidth);
+      if (w > 0) chip.style.setProperty("--ult41-goal-w", `${Math.ceil(w + 7)}px`);
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(goalEl);
+    for (const c of goalEl.querySelectorAll("*")) ro.observe(c);
+    return () => ro.disconnect();
+  });
   return (
     <>
       <button
+        ref={chipRef}
         type="button"
         className={`job-chip is-compact ${!seal && left <= 5 && !(flag && bonus.split) ? "is-late" : ""} ${seal ? "is-sealed" : ""} ${flag ? `has-bonus is-${bonus.need}` : ""} ${flag && bonus.dual ? "is-dual" : ""} ${flag && bonus.split ? "is-split" : ""} ${cta ? "has-cta" : ""}`}
         onClick={onOpen}

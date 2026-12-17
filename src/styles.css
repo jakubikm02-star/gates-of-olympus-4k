@@ -12760,3 +12760,20 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.is-duo .job-chip.is-compact .tf-hazard {
   display: none;
 }
+
+/* ULT-41e: telefón na výšku s tlačidlom KÚPIŤ / ANTE – spodný riadok sa odsadí o skutočnú šírku cieľa (--ult41-goal-w
+   meria JobCardCompact). Pri OTRS s dvoma cieľmi je cieľ široký a priebeh "0/1 + 20/58" sa prekrýval s nevýherným
+   symbolom a jeho ×N. Lišta priebehu sa pri dvoch cieľoch skryje, priebeh a počet točení sú o niečo menšie, nech sa zmestia. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta:has(.jc-goal .tf-plus) .jc-bar {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta:has(.jc-goal .tf-plus) .jc-meter,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta:has(.jc-goal .tf-plus) .jc-clock {
+  font-size: 0.72rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta:has(.jc-goal .tf-plus) .jc-row:last-child {
+  gap: 5px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta:has(.jc-goal .tf-plus) .jc-goal .tf-goal {
+  font-size: 0.9rem;
+}

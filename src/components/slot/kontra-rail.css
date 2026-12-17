@@ -411,3 +411,14 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .kr-tag { bottom: auto; top: 50%; transform: translateY(-50%); right: 2.5%; }
 }
+
+/* ULT-41e: mobil na výšku – kovová polica Kontrabandu zrezaná na polovicu výšky, aby nezakrývala horný okraj
+   aktívneho tiketu pod automatom. Drží sa spodného rámu automatu (horná hrana ostáva), valce sa nemenia. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .reel-host > .kr .kr-shelf {
+  height: calc(var(--kr-h) * 0.5);
+  bottom: calc(var(--kr-h) * -0.75);
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .reel-host > .kr.is-live .kr-shelf {
+  height: calc(var(--kr-h) * 0.625);
+  bottom: calc(var(--kr-h) * -0.75);
+}
