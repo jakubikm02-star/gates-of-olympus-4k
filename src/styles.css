@@ -12434,3 +12434,329 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .stage.shell-pc.is-land .jc-facts {
   display: none !important;
 }
+
+/* —— ULT-41: mobilný kompaktný panel aktívneho tiketu – väčšie ikony a texty, názov tiketu a očakávaný čistý zisk.
+   Len mobil (nie PC na výšku). Výška rámu .board-job.has-job ani veľkosť automatu sa nemenia. —— */
+.jc-name-m,
+.jc-profit-m {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-name-m,
+.stage.shell-pc.is-land .job-chip.is-compact .jc-name-m {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 0.92rem/1.1 Oswald, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f0c419;
+  text-shadow: 0 0 10px rgb(240 196 25 / 0.25);
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-profit-m,
+.stage.shell-pc.is-land .job-chip.is-compact .jc-profit-m {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgb(46 196 132 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(46 196 132 / 0.45);
+  white-space: nowrap;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-profit-m i,
+.stage.shell-pc.is-land .job-chip.is-compact .jc-profit-m i {
+  font: 700 0.62rem/1 Oswald, sans-serif;
+  font-style: normal;
+  letter-spacing: 0.12em;
+  color: #9fe8c6;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-profit-m b,
+.stage.shell-pc.is-land .job-chip.is-compact .jc-profit-m b {
+  font: 700 0.98rem/1 "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #6ff0b0;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-row {
+  gap: 9px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-goal {
+  flex: 0 0 auto;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .tf-goal {
+  font-size: 1.2rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .tf-ico {
+  width: 1.55em;
+  height: 1.55em;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .tf-hazard svg {
+  width: 15px;
+  height: 14px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .tf-hazard {
+  gap: 2px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-bar {
+  height: 9px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-meter,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-clock {
+  font-size: 0.98rem;
+  font-weight: 700;
+  max-width: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-more {
+  font-size: 0.9rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .tb-pill {
+  height: 1.35rem;
+  font-size: 0.76rem;
+}
+/* Fold / širší mobil na výšku: rám má len ~44 px, preto o niečo menšie, ale stále čitateľné. */
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-name-m,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-name-m {
+  font-size: 0.8rem;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .tf-goal,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .tf-goal {
+  font-size: 0.95rem;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .tf-hazard svg,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .tf-hazard svg {
+  width: 12px;
+  height: 11px;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-bar,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-bar {
+  height: 7px;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-meter,
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-clock,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-meter,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-clock {
+  font-size: 0.84rem;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-profit-m b,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-profit-m b {
+  font-size: 0.84rem;
+}
+.stage.fold-inner:not(.is-land) .job-chip.is-compact .jc-profit-m,
+.stage.fold-flex-v:not(.is-land) .job-chip.is-compact .jc-profit-m {
+  padding: 2px 6px;
+}
+/* Dva tikety vedľa seba: polovica šírky, zisk a cieľ menšie, názov sa skráti. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-profit-m i {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .tf-goal {
+  font-size: 0.95rem;
+}
+/* ULT-41b: s tlačidlom KÚPIŤ / ANTE je zisk hore pri názve, bez neho dole za počtom točení. */
+.job-chip.is-compact .jc-profit-m.is-top {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact.has-cta .jc-profit-m.is-top {
+  display: inline-flex;
+  padding: 3px 6px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact.has-cta .jc-profit-m.is-bottom {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-row {
+  overflow: hidden;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-bar {
+  min-width: 1.6rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .job-chip.is-compact .jc-name-m {
+  flex: 1 1 0;
+}
+
+/* Fold na výšku: polica na kontraband (kr-shelf) prekrýva hornú polovicu nízkeho rámu (44 px),
+   preto je celý obsah v jednom riadku pri spodnom okraji rámu, kde je viditeľný. */
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 3px 10px 4px;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact.has-cta {
+  padding-right: calc(3.3rem + 6px);
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-row {
+  display: contents;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-more {
+  display: none;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-name-m {
+  flex: 1 1 0;
+  order: 1;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-goal {
+  order: 2;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-bar,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tf-meter {
+  order: 3;
+  flex: 1 1 3rem;
+  min-width: 2.5rem;
+  align-self: center;
+  margin-bottom: 3px;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-meter,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tb-legs {
+  order: 4;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-clock {
+  order: 5;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-profit-m {
+  order: 6;
+  padding: 2px 6px;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tf-hazard,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tb-pill,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .job-kicker,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-ved {
+  order: 0;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-meter,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-clock,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-name-m,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tf-hazard {
+  margin-bottom: 1px;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-bar {
+  display: none;
+}
+
+/* ULT-41c: telefón na výšku – čistý zisk ako kompaktný zelený štítok "+102.00 €". */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact .jc-profit-m i {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact .jc-profit-m {
+  padding: 3px 7px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact .jc-row {
+  gap: 7px;
+}
+/* Telefón na výšku s tlačidlom KÚPIŤ / ANTE: hore odznak, názov, zisk; dole cieľ (vľavo), lišta, priebeh, točenia. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.has-job .job-chip.is-compact.has-cta {
+  position: relative;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta .jc-goal {
+  position: absolute;
+  left: 10px;
+  bottom: 4px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta .jc-goal .tf-goal {
+  font-size: 1rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta .jc-row:last-child {
+  padding-left: var(--ult41-goal-w, 4.2rem);
+}
+
+/* OTRS s dvoma cieľmi a BURZA: dlhší priebeh – menší, ale stále čitateľný text dole a kratšia lišta. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:is(.is-dual, .is-split) .jc-meter,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:is(.is-dual, .is-split) .jc-clock,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-meter) .jc-meter,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-meter) .jc-clock {
+  font-size: 0.86rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:is(.is-dual, .is-split) .jc-bar,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact .tf-meter {
+  flex: 0 1 2.2rem;
+  min-width: 1.4rem;
+}
+/* Dva tikety vedľa seba: polovica šírky. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .tf-hazard svg {
+  width: 10px;
+  height: 9px;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-name-m {
+  font-size: 0.74rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-profit-m b {
+  font-size: 0.8rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-row {
+  gap: 5px;
+}
+
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact.has-cta .jc-clock {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* OTRS s dvoma cieľmi bez príznaku is-dual: dlhý priebeh "0/12 + 0/4" – menší text dole a kratšia lišta, aby sa zmestil zisk. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-plus) .jc-meter,
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-plus) .jc-clock {
+  font-size: 0.84rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-plus) .jc-bar {
+  flex: 0 1 1.8rem;
+  min-width: 1.2rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .job-chip.is-compact:has(.tf-plus) .jc-row {
+  gap: 6px;
+}
+/* Dva tikety vedľa seba na telefóne: cieľ sa presunie doľava do spodného riadku, názov dostane horný riadok. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact {
+  position: relative;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-goal {
+  position: absolute;
+  left: 7px;
+  bottom: 4px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-goal .tf-goal {
+  font-size: 0.95rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-goal .tf-tag {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-row:last-child {
+  padding-left: 3.6rem;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-bar {
+  display: none;
+}
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-clock {
+  font-size: 0.86rem;
+}
+
+/* ULT-41d: fold na výšku – lišta priebehu brala polovicu voľného miesta a názov tiketu sa zmenšil na pár písmen.
+   Priebeh ostáva v čísle (0/32), lišta sa skryje a názov dostane celé voľné miesto. */
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .jc-bar,
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.has-job .job-chip.is-compact .tf-meter {
+  display: none;
+}
+/* Dva tikety vedľa seba na folde: menšie medzery a užšie okraje, aby sa zmestil názov a štítok zisku nepretŕčal. */
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.is-duo .job-chip.is-compact {
+  gap: 5px;
+  padding-left: 7px;
+  padding-right: 7px;
+  overflow: hidden;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-name-m {
+  flex: 1 1 auto;
+}
+.stage:is(.fold-inner, .fold-flex-v):not(.is-land) .board-job.is-duo .job-chip.is-compact .tf-hazard {
+  display: none;
+}

@@ -13,7 +13,7 @@ import { TaxChip } from "./TaxChip";
 import { PoliceSmog } from "./PoliceSmog";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
-import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, spinWord, type JobCard } from "@/lib/slot/spend";
+import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
 import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
@@ -1423,9 +1423,11 @@ function JobCardCompact({
             <Hazard job={job} />
           )}
           {job.veducko ? <span className="jc-ved" title="Od Vedúcka">{job.veducko === "gift" ? "ZADARMO" : "VEDÚCKO"}</span> : null}
+          <span className="jc-name-m">{job.mystery ? "OTRS · " : ""}{sayCluster(job.title)}</span>
           <span className="jc-goal">
             <GoalFace job={job} />
           </span>
+          {cta && !seal ? <ProfitTag job={job} top /> : null}
           <span className="jc-more" aria-hidden="true">▴</span>
         </span>
         <span className="jc-row">
@@ -1446,6 +1448,7 @@ function JobCardCompact({
           {flag && bonus.split ? null : (
             <em className="jc-clock">{duo && /^ešte \d+ /.test(jobClock(job, inFs)) ? `↻ ${left}` : flag && bonus.dual ? jobClock(job, inFs).replace(/^ešte /, "") : jobClock(job, inFs)}</em>
           )}
+          {!seal ? <ProfitTag job={job} /> : null}
         </span>
       </button>
       {!duo && !seal ? <JobFacts job={job} inFs={inFs} /> : null}
@@ -1466,6 +1469,17 @@ function JobCardCompact({
         </span>
       ) : null}
     </>
+  );
+}
+
+/** ULT-41: očakávaný čistý zisk tiketu (výplata − vklad; darček od Vedúcka nič nestál). Len mobilný kompaktný panel. */
+function ProfitTag({ job, top = false }: { job: JobCard; top?: boolean }) {
+  const net = +(job.payout - (job.veducko === "gift" ? 0 : job.stake)).toFixed(2);
+  return (
+    <span className={`jc-profit-m ${top ? "is-top" : "is-bottom"}`}>
+      <i>ZISK</i>
+      <b>{signedMoney(net)} €</b>
+    </span>
   );
 }
 
