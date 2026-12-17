@@ -8,6 +8,7 @@ import {
   FlashGate,
   FlowDrive,
   KickMeter,
+  TrapBandEnvelope,
   LagLine,
   VIZ,
   bandAmp,
@@ -25,6 +26,7 @@ import {
   roundRectSd,
   smoothBins,
   tileNoise,
+  trapNationBins,
 } from "@/lib/slot/bed-viz";
 import "./bed-viz.css";
 import { onFrame } from "@/lib/slot/frame-loop";
@@ -54,6 +56,12 @@ const BINS = 48;
 const RADIUS = 12;
 /** Fog sprite sheet: 4×4 cells of CELL px, cell = shape × 8 + hue. */
 const FOG_SRC = "/fx/fog-rainbow.webp";
+/** Blender 4.3.2 volumetric 3D smoke backdrop parallax layers (far → mid → near). */
+const SMOKE_LAYERS = [
+  "/fx/smoke-layer-far.webp",
+  "/fx/smoke-layer-mid.webp",
+  "/fx/smoke-layer-near.webp",
+] as const;
 const CELL = 256;
 
 type Geo = {
@@ -445,7 +453,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
     };
     const blobs = makeBlobs(rnd);
 
-    // Fog sprite sheet (prerendered + blurred). Until it decodes the fog layer just stays empty.
+    // Blender volumetric smoke sprite sheet + 3 depth parallax layers.
     let sheet: HTMLImageElement | null = null;
     const img = new Image();
     img.decoding = "async";
@@ -454,6 +462,18 @@ export function BedVisualizer({ muted, reduced }: Props) {
       if (reduced) paintStatic();
     };
     img.src = FOG_SRC;
+
+    const smokeImgs: (HTMLImageElement | null)[] = [null, null, null];
+    const smokeLoaders = SMOKE_LAYERS.map((src, idx) => {
+      const el = new Image();
+      el.decoding = "async";
+      el.onload = () => {
+        smokeImgs[idx] = el;
+        if (reduced) paintStatic();
+      };
+      el.src = src;
+      return el;
+    });
 
     let levels = new Float32Array(BINS);
     const smooth = new Float32Array(BINS);
@@ -508,17 +528,58 @@ export function BedVisualizer({ muted, reduced }: Props) {
      * (destination-out). All motion runs on the flow clock `ft`, which the bass speeds up.
      * Alpha per layer: base (idle) + a small brightness lift.
      */
-    const drawFog = (ft: number, lowQ: boolean, aBack: number, aFront: number) => {
+    const drawFog = (
+      ft: number,
+      lowQ: boolean,
+      aBack: number,
+      aFront: number,
+      smokeSurge = 0,
+      warmGlow = 0,
+    ) => {
       if (!f2d || !geo) return;
       const { ox, oy, w, h, pts, n, fs, mask, wisp, small } = geo;
       f2d.setTransform(1, 0, 0, 1, 0, 0);
       f2d.globalCompositeOperation = "source-over";
       f2d.globalAlpha = 1;
       f2d.clearRect(0, 0, fog.width, fog.height);
-      if (!sheet) return;
+      const hasVolumetric = smokeImgs[0] || smokeImgs[1] || smokeImgs[2];
+      if (!sheet && !hasVolumetric) return;
       f2d.globalCompositeOperation = "lighter";
       const cx = ox + w / 2;
       const cy = oy + h / 2;
+
+      // 1) Blender 4.3.2 volumetric 3D smoke parallax backdrop (far → mid → near), pulsing & expanding on Trap Nation 20–140 Hz hits.
+      const diag = Math.hypot(fog.width / fs, fog.height / fs);
+      const layerSpecs = [
+        { img: smokeImgs[0], span: diag * 1.18, rotSpd: 0.035, driftX: 18, driftY: 12, phase: 0.4, baseA: 0.34, surgeA: 0.24, bloom: 0.55 },
+        { img: lowQ ? null : smokeImgs[1], span: diag * 1.05, rotSpd: -0.055, driftX: -24, driftY: 16, phase: 2.1, baseA: 0.28, surgeA: 0.32, bloom: 0.9 },
+        { img: smokeImgs[2], span: diag * 0.94, rotSpd: 0.085, driftX: 28, driftY: -20, phase: 4.3, baseA: 0.22, surgeA: 0.44, bloom: 1.25 },
+      ];
+      for (let li = 0; li < layerSpecs.length; li++) {
+        const L = layerSpecs[li];
+        if (!L.img) continue;
+        const rot = ft * L.rotSpd + L.phase;
+        const sc = 1 + smokeSurge * VIZ.SMOKE_BLOOM_SCALE * L.bloom;
+        const span = L.span * sc;
+        const dx = Math.sin(ft * 0.24 + L.phase) * L.driftX * (1 + smokeSurge * 0.6);
+        const dy = Math.cos(ft * 0.19 + L.phase * 1.3) * L.driftY * (1 + smokeSurge * 0.6);
+        const c = Math.cos(rot) * fs;
+        const s2 = Math.sin(rot) * fs;
+        f2d.setTransform(c, s2, -s2, c, (cx + dx) * fs, (cy + dy) * fs);
+        const aLayer = Math.min(0.95, L.baseA * (aBack / VIZ.FOG_BASE) + L.surgeA * smokeSurge + (li === 1 ? warmGlow * 0.14 : 0));
+        f2d.globalAlpha = aLayer;
+        f2d.drawImage(L.img, -span / 2, -span / 2, span, span);
+      }
+
+      if (!sheet) {
+        if (mask) {
+          f2d.globalCompositeOperation = "destination-out";
+          f2d.setTransform(1, 0, 0, 1, 0, 0);
+          f2d.globalAlpha = 1;
+          f2d.drawImage(mask, 0, 0);
+        }
+        return;
+      }
       const base = small ? Math.max(130, Math.min(190, w * 0.46)) : Math.max(190, Math.min(300, w * 0.42));
       const ts = ft;
       // Phones: 12 of the 18 blobs (each a bit bigger), low quality: every other one.
@@ -539,11 +600,11 @@ export function BedVisualizer({ muted, reduced }: Props) {
         const dy = pts[o0 + 3] + (pts[o1 + 3] - pts[o0 + 3]) * fr;
         const room = pts[o0 + 4] + (pts[o1 + 4] - pts[o0 + 4]) * fr;
         const front = B.layer === 1;
-        // Fixed distance from the frame (no bass swell) + a slow liquid wobble that also rides the flow clock.
-        const d = room * B.off + Math.sin(ts * B.wob + B.ph) * (front ? 8 : 18);
+        // Outward volumetric surge on Trap Nation 20–140 Hz bass hits + liquid wobble riding the flow clock.
+        const d = room * B.off + smokeSurge * VIZ.SMOKE_BLOOM_DRIFT * (front ? 1.15 : 0.7) + Math.sin(ts * B.wob + B.ph) * (front ? 8 : 18);
         const x = cx + px * scale + dx * d + Math.cos(ts * B.wob * 0.8 + B.ph) * (front ? 7 : 16);
         const y = cy + py * scale + dy * d;
-        const size = base * B.size * (small ? 1.2 : 1);
+        const size = base * B.size * (small ? 1.2 : 1) * (1 + smokeSurge * (front ? 0.14 : 0.08));
         const rot = B.rot + B.spin * ts;
         const c = Math.cos(rot) * fs;
         const s2 = Math.sin(rot) * fs;
@@ -636,6 +697,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       paintStatic();
       return () => {
         img.onload = null;
+      for (const el of smokeLoaders) el.onload = null;
         ro.disconnect();
         railMo.disconnect();
         window.removeEventListener("resize", relayout);
@@ -648,17 +710,36 @@ export function BedVisualizer({ muted, reduced }: Props) {
     const det = new BeatDetector();
     const norm = new BassNorm();
     const subNorm = new BassNorm(VIZ.SUB_FLOOR);
+    const trapBassEnv = new TrapBandEnvelope({
+      floor: VIZ.TRAP_FLOOR,
+      attackMs: VIZ.TRAP_ATTACK_MS,
+      releaseMs: VIZ.TRAP_RELEASE_MS,
+      exponent: VIZ.TRAP_EXP,
+    });
+    const trapWarmEnv = new TrapBandEnvelope({
+      floor: VIZ.TRAP_WARM_FLOOR,
+      attackMs: VIZ.TRAP_ATTACK_MS + 6,
+      releaseMs: VIZ.TRAP_WARM_RELEASE_MS,
+      exponent: 0.9,
+    });
     const gate = new FlashGate();
     const drive = new FlowDrive();
     let kick: KickMeter | null = null;
     let td = new Float32Array(0);
     let sub = 0;
+    let trapBass = 0;
+    let trapWarm = 0;
     const binNorm = new BinNorm(BINS);
-    const lag = new LagLine(48, BINS + 3);
+    const lag = new LagLine(48, BINS + 5);
     let data = new Float32Array(0);
     let rb: Uint16Array | null = null;
-    let bins: { bass: [number, number]; mid: [number, number]; high: [number, number] } | null =
-      null;
+    let bins: {
+      bass: [number, number];
+      mid: [number, number];
+      high: [number, number];
+      trapBass: [number, number];
+      trapWarm: [number, number];
+    } | null = null;
     let lastAn: AnalyserNode | null = null;
     let off: (() => void) | null = null;
     let prevT = 0;
@@ -679,6 +760,8 @@ export function BedVisualizer({ muted, reduced }: Props) {
         det.reset();
         norm.reset();
         subNorm.reset();
+        trapBassEnv.reset();
+        trapWarmEnv.reset();
         binNorm.reset();
         lag.reset();
         if (an) {
@@ -686,10 +769,13 @@ export function BedVisualizer({ muted, reduced }: Props) {
           data = new Float32Array(an.frequencyBinCount);
           td = new Float32Array(an.fftSize);
           kick = new KickMeter(sr);
+          const trap = trapNationBins(sr, an.fftSize);
           bins = {
             bass: bandBins(VIZ.BASS_HZ, sr, an.fftSize),
             mid: bandBins(VIZ.MID_HZ, sr, an.fftSize),
             high: bandBins(VIZ.HIGH_HZ, sr, an.fftSize),
+            trapBass: trap.bass,
+            trapWarm: trap.warm,
           };
           rb = ringBins(BINS, VIZ.RING_HZ, sr, an.fftSize);
           levels = new Float32Array(BINS);
@@ -713,11 +799,15 @@ export function BedVisualizer({ muted, reduced }: Props) {
         snap[BINS + 1] =
           bandLevel(data, bins.bass) + bandLevel(data, bins.mid) + bandLevel(data, bins.high);
         snap[BINS + 2] = bandAmp(data, bins.bass);
+        snap[BINS + 3] = bandAmp(data, bins.trapBass);
+        snap[BINS + 4] = bandAmp(data, bins.trapWarm);
         const cur = comp > 1 ? (lag.read(t, comp) ?? snap) : snap;
         amp = cur[BINS];
         hit = det.step(amp, t, dt);
         env = follow(env, norm.step(amp, dt), dt, VIZ.RELEASE_MS);
         sub = follow(sub, subNorm.step(cur[BINS + 2], dt), dt, 160);
+        trapBass = trapBassEnv.step(cur[BINS + 3], dt);
+        trapWarm = trapWarmEnv.step(cur[BINS + 4], dt);
         binNorm.step(cur.subarray(0, BINS), levels, dt);
         smoothBins(levels, smooth);
         quietFor = cur[BINS + 1] < VIZ.SILENCE_LEVEL ? quietFor + dt : 0;
@@ -725,7 +815,21 @@ export function BedVisualizer({ muted, reduced }: Props) {
         quietFor = VIZ.SILENCE_MS;
         env += (0 - env) * ease(dt, 200);
         sub += (0 - sub) * ease(dt, 200);
+        trapBass += (0 - trapBass) * ease(dt, 200);
+        trapWarm += (0 - trapWarm) * ease(dt, 200);
         smooth.fill(0);
+      }
+      const sim = (
+        window as unknown as {
+          __bedVizSim?: { live?: number; trapBass?: number; trapWarm?: number; env?: number; punch?: number };
+        }
+      ).__bedVizSim;
+      if (sim) {
+        quietFor = 0;
+        if (typeof sim.trapBass === "number") trapBass = sim.trapBass;
+        if (typeof sim.trapWarm === "number") trapWarm = sim.trapWarm;
+        if (typeof sim.env === "number") env = sim.env;
+        if (typeof sim.punch === "number") punch = sim.punch;
       }
       const signal = quietFor < VIZ.SILENCE_MS ? 1 : 0;
       live += (signal - live) * ease(dt, signal ? 90 : 450);
@@ -740,15 +844,16 @@ export function BedVisualizer({ muted, reduced }: Props) {
       const breath =
         VIZ.IDLE_GLOW + VIZ.IDLE_SWING * Math.sin((t / VIZ.IDLE_PERIOD_MS) * Math.PI * 2);
       hueT += (dt / 1000) * (VIZ.FOG_HUE_BASE + VIZ.FOG_HUE_MIDHI * midHi * live);
-      // Bass → motion: the flow clock runs faster on every kick (fast attack, smooth release); idle /
-      // muted it cruises a bit slower. Brightness only lifts slightly (strobe-gated). No size change.
-      // Kick envelope only (it drops between kicks); the sustained 808 sub would keep the fog racing.
-      flow = drive.step((env * 0.85 + punch * 0.15) * live, dt);
-      flowT += (dt / 1000) * (flowSpeed(flow) * live + VIZ.FLOW_IDLE * (1 - live));
-      bright = gate.step(Math.min(1, env * 0.8 + sub * 0.25 + punch * 0.2), t, dt) * live;
+      // Trap Nation 20–140 Hz sub-bass/kick punch drives volumetric smoke flow speed, bloom & radial surge.
+      const effLive = sim && typeof sim.live === "number" ? sim.live : live;
+      const trapDrive = Math.min(1, trapBass * 0.68 + env * 0.42 + punch * 0.25);
+      flow = drive.step(trapDrive * effLive, dt);
+      flowT += (dt / 1000) * (flowSpeed(flow) * effLive + VIZ.FLOW_IDLE * (1 - effLive));
+      bright = gate.step(Math.min(1, trapBass * 0.75 + env * 0.45 + sub * 0.2 + punch * 0.25), t, dt) * effLive;
+      const smokeSurge = Math.min(1, trapBass * 0.78 + punch * 0.35 + trapWarm * 0.18) * effLive;
       const idle = 0.55 + (breath - VIZ.IDLE_GLOW) * 1.2;
-      const aBack = VIZ.FOG_BASE * (live + idle * (1 - live)) + VIZ.FOG_SWING * 0.75 * bright;
-      const aFront = VIZ.FOG_BASE * 0.8 * (live + idle * (1 - live)) + VIZ.FOG_SWING * bright;
+      const aBack = VIZ.FOG_BASE * (effLive + idle * (1 - effLive)) + VIZ.FOG_SWING * 0.8 * bright;
+      const aFront = VIZ.FOG_BASE * 0.82 * (effLive + idle * (1 - effLive)) + VIZ.FOG_SWING * bright;
 
       // Frame + emblem pulse, background shake, stars.
       scale = 1 + Math.min(VIZ.FRAME_MAX, env * VIZ.FRAME_PULSE + punch * VIZ.FRAME_PUNCH) * live;
@@ -797,7 +902,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       put("e", emblem, "transform", `translate(-50%, -50%) scale(${es.toFixed(3)})`);
       put("f", bumpEl, "transform", scale > 1.0004 ? `scale(${scale.toFixed(4)})` : "");
       slowShare += ((dt > 22 ? 1 : 0) - slowShare) * ease(dt, 1000);
-      drawFog(flowT, lowQ, aBack, aFront);
+      drawFog(flowT, lowQ, aBack, aFront, smokeSurge, trapWarm * effLive);
       drawStars(t, starsN);
       if (trace?.__bedVizTrace && trace.__bedVizTrace.length < 20000)
         trace.__bedVizTrace.push({
@@ -833,6 +938,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
     return () => {
       stop();
       img.onload = null;
+      for (const el of smokeLoaders) el.onload = null;
       ro.disconnect();
         railMo.disconnect();
       window.removeEventListener("resize", relayout);

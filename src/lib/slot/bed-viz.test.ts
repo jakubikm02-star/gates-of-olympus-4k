@@ -6,6 +6,8 @@ import {
   BinNorm,
   FlashGate,
   KickMeter,
+  TrapBandEnvelope,
+  trapNationBins,
   LagLine,
   VIZ,
   bandAmp,
@@ -294,5 +296,64 @@ describe("bed visualizer fog motion (bass drives speed, not size)", () => {
       assert.equal(edgeErase(150, 100, n), 0);
     }
     assert.ok(edgeErase(60, 100, 1) > edgeErase(60, 100, 0) + 0.3);
+  });
+});
+
+describe("Trap Nation frequency-band mapping and smoke reactivity", () => {
+  it("computes dynamic FFT bins for 20–140 Hz bass and 140–250 Hz warm bands across sample rates", () => {
+    for (const [sr, fft] of [
+      [44100, 2048],
+      [48000, 2048],
+      [44100, 16384],
+      [48000, 16384],
+      [96000, 4096],
+    ] as const) {
+      const hzPerBin = sr / fft;
+      const tb = trapNationBins(sr, fft);
+      // Never includes DC bin 0 and respects Nyquist upper bound
+      assert.ok(tb.bass[0] >= 1 && tb.bass[1] >= tb.bass[0] && tb.bass[1] < fft / 2);
+      assert.ok(tb.warm[0] >= 1 && tb.warm[1] >= tb.warm[0] && tb.warm[1] < fft / 2);
+      assert.equal(tb.bass[0], Math.max(1, Math.floor(20 / hzPerBin)));
+      assert.equal(tb.bass[1], Math.ceil(140 / hzPerBin));
+      assert.equal(tb.warm[1], Math.ceil(250 / hzPerBin));
+      assert.equal(tb.spectrum[0], tb.bass[0]);
+      assert.equal(tb.spectrum[1], tb.warm[1]);
+    }
+  });
+
+  it("TrapBandEnvelope attacks fast on 20–140 Hz kicks, decays smoothly, and gates quiet noise", () => {
+    const env = new TrapBandEnvelope();
+    const dt = 1000 / 60;
+    // Below MIN_BASS noise floor stays at 0
+    for (let i = 0; i < 30; i++) assert.equal(env.step(VIZ.MIN_BASS * 0.5, dt), 0);
+    // Warm up peak & fire strong sub-bass hit
+    let peakVal = 0;
+    for (let i = 0; i < 4; i++) peakVal = env.step(0.4, dt);
+    assert.ok(peakVal > 0.7, `fast attack within ~66 ms: ${peakVal}`);
+    // Release decays monotonically toward 0
+    const rel: number[] = [];
+    for (let i = 0; i < 45; i++) rel.push(env.step(0.02, dt));
+    for (let i = 1; i < rel.length; i++) assert.ok(rel[i] <= rel[i - 1] + 1e-9);
+    assert.ok(rel[10] < peakVal * 0.5, `snappy decay ~170 ms: ${rel[10]}`);
+    assert.ok(rel[44] < 0.05, `settled by ~750 ms: ${rel[44]}`);
+  });
+
+  it("TrapBandEnvelope is loudness-invariant across quiet and loud masters", () => {
+    for (const gain of [0.03, 0.5]) {
+      const env = new TrapBandEnvelope();
+      const dt = 1000 / 60;
+      let lo = 1;
+      let hi = 0;
+      for (let i = 0; i < 420; i++) {
+        const t = i * dt;
+        const kick = Math.exp(-(t % 428) / 85);
+        const v = env.step(gain * (0.18 + kick), dt);
+        if (i > 100) {
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+        }
+      }
+      assert.ok(hi > 0.75 && lo < 0.35, `gain ${gain}: ${lo}..${hi}`);
+    }
   });
 });

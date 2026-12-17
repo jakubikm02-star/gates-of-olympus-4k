@@ -74,8 +74,11 @@ export const LITERAL_ART: readonly string[] = [
   "/fx/smog-blue2.webp",
   "/fx/smog-red.webp",
   "/fx/smog-red2.webp",
-  // 4KA TV visualizer fog
+  // 4KA TV visualizer volumetric Blender smoke + rainbow fog
   "/fx/fog-rainbow.webp",
+  "/fx/smoke-layer-far.webp",
+  "/fx/smoke-layer-mid.webp",
+  "/fx/smoke-layer-near.webp",
   // ZLATÝ BONUS (Zlaty.tsx ZLATY_ART): ZLATÁ SIM layers, teaser, mode cards, result frame
   "/zlaty/sim-closed.webp",
   "/zlaty/sim-carrier.webp",

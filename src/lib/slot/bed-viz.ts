@@ -26,6 +26,25 @@ export const VIZ = {
    */
   KICK_HZ: [90, 260] as const,
   KICK_MS: 10,
+  /**
+   * Trap Nation visualizer frequency bands (Hz, dynamically mapped to FFT bins via sampleRate/fftSize):
+   * - TRAP_BASS_HZ [20, 140]: sub-bass + kick punch band driving logo/smoke pulse & radial surge
+   *   (matches caseif/js.nation bins 8..48 @ 16384 ≈ 22–141 Hz, Milkdrop2 0–150 Hz, Sound Keys low end).
+   * - TRAP_WARM_HZ [140, 250]: upper-bass / punch harmonic band completing the 20–250 Hz AE Audio Spectrum.
+   * - TRAP_SPECTRUM_HZ [20, 250]: classic Trap Nation circular spectrum range (AE Start 20 / End 250 Hz).
+   */
+  TRAP_BASS_HZ: [20, 140] as const,
+  TRAP_WARM_HZ: [140, 250] as const,
+  TRAP_SPECTRUM_HZ: [20, 250] as const,
+  TRAP_FLOOR: 0.28,
+  TRAP_WARM_FLOOR: 0.35,
+  TRAP_EXP: 0.8,
+  TRAP_ATTACK_MS: 14,
+  TRAP_RELEASE_MS: 150,
+  TRAP_WARM_RELEASE_MS: 190,
+  /** Radial expansion & outward plume drift of the Blender volumetric smoke on peak Trap Nation bass hits. */
+  SMOKE_BLOOM_SCALE: 0.16,
+  SMOKE_BLOOM_DRIFT: 24,
   /** Bands in Hz (FFT): sub/bass swell, idle detection. */
   BASS_HZ: [40, 150] as const,
   MID_HZ: [150, 2000] as const,
@@ -91,8 +110,8 @@ export const VIZ = {
    * Fog alpha: idle floor and the most a beat may add. The bass mostly drives the MOTION (FLOW_*),
    * so the brightness only lifts a little (luminance swing cap) and the fog never swells.
    */
-  FOG_BASE: 0.72,
-  FOG_SWING: 0.12,
+  FOG_BASE: 0.68,
+  FOG_SWING: 0.22,
   /**
    * Bass → fog motion speed (orbit, spin, wobble, wisp drift all run on one flow clock):
    * speed = FLOW_BASE + FLOW_GAIN × drive, drive follows the bass with a fast attack and a smooth
@@ -563,4 +582,65 @@ export function edgeErase(e: number, depth: number, n: number): number {
   const u = e / (depth * (0.55 + 0.9 * n));
   const c = u > 1 ? 1 : u > 0 ? u : 0;
   return 1 - c * c * (3 - 2 * c);
+}
+
+/**
+ * Dynamic FFT bin ranges for the Trap Nation frequency bands (computed from actual sampleRate and
+ * fftSize so 44.1 kHz, 48 kHz and 96 kHz contexts never drift; never includes DC bin 0).
+ */
+export function trapNationBins(
+  sampleRate: number,
+  fftSize: number,
+): { bass: [number, number]; warm: [number, number]; spectrum: [number, number] } {
+  return {
+    bass: bandBins(VIZ.TRAP_BASS_HZ, sampleRate, fftSize),
+    warm: bandBins(VIZ.TRAP_WARM_HZ, sampleRate, fftSize),
+    spectrum: bandBins(VIZ.TRAP_SPECTRUM_HZ, sampleRate, fftSize),
+  };
+}
+
+/**
+ * Trap Nation band envelope: auto-gained with dynamic noise-floor gating (BassNorm), shaped with
+ * the Trap Nation response curve (x^exponent, default 0.8 as in caseif/js.nation), with fast attack
+ * and snappy exponential decay so real 20–140 Hz bass kicks produce punchy smoke surges while quiet
+ * sections stay atmospheric.
+ */
+export class TrapBandEnvelope {
+  private readonly norm: BassNorm;
+  private readonly attackMs: number;
+  private readonly releaseMs: number;
+  private readonly exponent: number;
+  v = 0;
+
+  constructor(opts?: {
+    floor?: number;
+    peakMs?: number;
+    minAmp?: number;
+    attackMs?: number;
+    releaseMs?: number;
+    exponent?: number;
+  }) {
+    this.norm = new BassNorm(
+      opts?.floor ?? VIZ.TRAP_FLOOR,
+      opts?.peakMs ?? VIZ.PEAK_MS,
+      opts?.minAmp ?? VIZ.MIN_BASS,
+    );
+    this.attackMs = opts?.attackMs ?? VIZ.TRAP_ATTACK_MS;
+    this.releaseMs = opts?.releaseMs ?? VIZ.TRAP_RELEASE_MS;
+    this.exponent = opts?.exponent ?? VIZ.TRAP_EXP;
+  }
+
+  reset(): void {
+    this.norm.reset();
+    this.v = 0;
+  }
+
+  step(amp: number, dtMs: number): number {
+    const gated = this.norm.step(amp, dtMs);
+    const shaped = gated > 0 ? Math.pow(gated, this.exponent) : 0;
+    const tau = shaped >= this.v ? this.attackMs : this.releaseMs;
+    if (tau <= 0) this.v = shaped;
+    else this.v += (shaped - this.v) * ease(dtMs, tau);
+    return this.v;
+  }
 }
