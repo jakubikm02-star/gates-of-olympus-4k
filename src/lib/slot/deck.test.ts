@@ -1028,7 +1028,7 @@ describe("2 nové symboly 17. 12. 2026: BROKOLNICA a 3-FTTHAF", () => {
     ["brokolnica", "rj45-brokolnica", 1, 4, "BROKOLNICA"],
     ["ftthaf-3", "hap-ftthaf-3", 3, 4, "3-FTTHAF"],
   ];
-  it("presný slot, tier OPTIKA, názov a priehľadný WebP 512×512 bez rámika", () => {
+  it("presný slot, tier OPTIKA, názov a priehľadný WebP 512×512", () => {
     for (const [slug, id, slot, tier, name] of NEW) {
       const d = symbolDef(id)!;
       assert.ok(d, id);
