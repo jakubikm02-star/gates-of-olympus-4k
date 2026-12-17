@@ -4,6 +4,7 @@ import { COLORS, type SpectrumHud, type SpectrumMark } from "@/lib/slot/spectrum
 import { SPEK_RING, SPEK_WEATHER, spekCanSrc } from "@/lib/slot/spektrum-art";
 import { COLOR_SHORT, spektrumSummary, timerChips, type LastCombo } from "@/lib/slot/spektrum-summary";
 import { cashbackLabel } from "@/lib/slot/cashback";
+import { canSideArrow } from "@/lib/slot/spektrum-side";
 
 /** VERNOSŤ: its can wears the stored Cashback multiplier. */
 const VERNOST_ID = 6;
@@ -116,9 +117,24 @@ export function SpektrumCarton({
             {hud.roles.map((r) => {
               const left = hud.lit[r.id] ?? 0;
               const src = spekCanSrc(r.id);
+              const arrow = canSideArrow(left, hud.side?.[r.id], hud.echo?.includes(r.id) ?? false);
               return (
-                <span key={r.role} className={`spk-slot${left > 0 ? " is-lit" : ""}`} style={{ ["--spk-hex" as string]: r.hex }}>
-                  <span className="spk-can">{src ? <img src={src} alt="" width={14} height={28} decoding="async" loading="lazy" draggable={false} /> : null}</span>
+                <span key={r.role} className={`spk-slot${left > 0 ? " is-lit" : ""}${arrow ? ` has-side is-${arrow.side}` : ""}`} style={{ ["--spk-hex" as string]: r.hex }}>
+                  <span className="spk-can">
+                    {src ? <img src={src} alt="" width={14} height={28} decoding="async" loading="lazy" draggable={false} /> : null}
+                    {arrow ? (
+                      <span className={`spk-side is-${arrow.tone}`} role="img" aria-label={`${COLOR_SHORT[r.id] ?? r.name}: ${arrow.label}`} title={`${COLOR_SHORT[r.id] ?? r.name}: ${arrow.label}`}>
+                        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                          <circle cx="10" cy="10" r="9" className="spk-side-bg" />
+                          {arrow.dir === "up" ? (
+                            <path d="M10 3.6 15.6 9.6h-3.3v6.6H7.7V9.6H4.4z" className="spk-side-arrow" />
+                          ) : (
+                            <path d="M10 16.4 4.4 10.4h3.3V3.8h4.6v6.6h3.3z" className="spk-side-arrow" />
+                          )}
+                        </svg>
+                      </span>
+                    ) : null}
+                  </span>
                   {r.id === VERNOST_ID && hud.cashback > 0 ? (
                     <span className="spk-cb" title="Cashback bonus: násobič na najbližší bonus">
                       {cashbackLabel(hud.cashback)}

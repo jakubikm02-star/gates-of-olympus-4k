@@ -235,6 +235,12 @@ export interface SpectrumState {
   bonusBlock: number;
   /** Per colour 0/1: the last can of that colour resolved BAD and its lamp still glows. The next activated can carries its effect (ECHO). Older saves: all 0. */
   echo: number[];
+  /**
+   * ULT-45: per colour, which side the lit lamp shines on: 1 = last resolved GOOD (green ▲),
+   * −1 = last resolved BAD (red ▼, the ODRAZ lamp), 0 = lit without a resolved face (dead spin) or dark.
+   * Visual only (arrow on the carton can). Older saves: missing → bad where echo is set, else 0.
+   */
+  side: number[];
 }
 
 export function emptySpectrum(): SpectrumState {
@@ -264,6 +270,7 @@ export function emptySpectrum(): SpectrumState {
     yellowChase: 0,
     bonusBlock: 0,
     echo: [0, 0, 0, 0, 0, 0, 0],
+    side: [0, 0, 0, 0, 0, 0, 0],
   };
 }
 
@@ -328,6 +335,13 @@ export function sanitizeSpectrum(raw: unknown): SpectrumState {
   e.bonusBlock = clampInt(r.bonusBlock, 0, 1, 0);
   const echo = Array.isArray(r.echo) ? r.echo : [];
   for (let i = 0; i < 7; i++) e.echo[i] = clampInt(echo[i], 0, 1, 0) === 1 && e.lit[i] > 0 ? 1 : 0;
+  const side = Array.isArray(r.side) ? r.side : null;
+  for (let i = 0; i < 7; i++) {
+    if (e.lit[i] <= 0) e.side[i] = 0;
+    else if (e.echo[i] === 1) e.side[i] = -1;
+    else if (side) e.side[i] = clampInt(side[i], -1, 1, 0) === 1 ? 1 : 0;
+    else e.side[i] = 0;
+  }
   return e;
 }
 
@@ -611,6 +625,8 @@ export interface SpectrumHud {
   comboWait: number;
   /** Colours of lingering NEGATIVE cans (lamp lit): the next activated can carries their real bad effect at ECHO_FRAC strength. */
   echo: number[];
+  /** ULT-45: per colour side of the lit lamp: 1 good (green ▲), −1 bad (red ▼), 0 unknown / dark. */
+  side: number[];
 }
 
 function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
@@ -1133,6 +1149,7 @@ function tick(state: SpectrumState, amplified: boolean): void {
   for (let i = 0; i < 7; i++) {
     if (state.lit[i] > 0) state.lit[i] -= 1;
     if (state.lit[i] <= 0 && state.echo?.[i]) state.echo[i] = 0;
+    if (state.lit[i] <= 0 && state.side?.[i]) state.side[i] = 0;
   }
   if (state.lock) {
     state.lock = state.lock.spins > 1 ? { ...state.lock, spins: state.lock.spins - 1 } : null;
@@ -1197,6 +1214,7 @@ export function applySpectrum(
   if (typeof state.losing !== "number") state.losing = 0;
   if (state.lock === undefined) state.lock = null;
   if (!Array.isArray(state.echo) || state.echo.length !== 7) state.echo = [0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(state.side) || state.side.length !== 7) state.side = [0, 0, 0, 0, 0, 0, 0].map((_, i) => (state.echo[i] === 1 ? -1 : 0));
   const fx = blankFx(input.basePaidX, state);
   // SOLIDARITA shield from the last spin: this spin cannot open 4KA TV.
   const shield = state.bonusBlock === 1;
@@ -1392,6 +1410,11 @@ export function applySpectrum(
   }
   // Remember which colours just resolved bad: their lamps now carry the next echo.
   for (const id of distinct) state.echo[id] = painted.some((c) => c.color === id && c.good === false) ? 1 : 0;
+  // ULT-45: remember which side each colour just resolved on (only for the carton arrow).
+  for (const id of distinct) {
+    const mine = painted.filter((c) => c.color === id && c.good != null);
+    state.side[id] = mine.length === 0 ? state.side[id] : mine.some((c) => c.good === false) ? -1 : 1;
+  }
   // Carried boosts from earlier spins land now (ROZCHOD wipes the store first, its ECHO keeps 55 %).
   const storeLeft = bag.clearStore ? 0 : bag.storeKeep;
   const carryUsed = store * storeLeft;
@@ -1596,6 +1619,11 @@ export function spectrumHud(state: SpectrumState, on: boolean): SpectrumHud {
     bonusBlock: state.bonusBlock === 1,
     comboWait: Math.max(0, Math.min(COMBO_GAP, COMBO_GAP - (state.sinceCombo ?? COMBO_GAP))),
     echo: [0, 1, 2, 3, 4, 5, 6].filter((i) => state.echo?.[i] === 1 && (state.lit[i] ?? 0) > 0),
+    side: [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      if ((state.lit[i] ?? 0) <= 0) return 0;
+      if (state.echo?.[i] === 1) return -1;
+      return state.side?.[i] === 1 ? 1 : state.side?.[i] === -1 ? -1 : 0;
+    }),
   };
 }
 
