@@ -26,7 +26,7 @@
   -webkit-backdrop-filter: blur(10px);
   font: 500 0.9rem/1.3 Outfit, system-ui, sans-serif;
   cursor: pointer;
-  animation: ved-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both, ved-out 0.35s ease-in 6.65s both;
+  animation: ved-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
 .ved-wrap.is-still .ved-card {
   animation: none;
@@ -35,12 +35,6 @@
   from {
     opacity: 0;
     transform: translateY(-120%) scale(0.96);
-  }
-}
-@keyframes ved-out {
-  to {
-    opacity: 0;
-    transform: translateY(-40%);
   }
 }
 .ved-head {
@@ -155,4 +149,68 @@
 }
 .ved-fx.is-fail > em {
   color: #ff6b6b;
+}
+
+/* ULT-42: správa od Vedúcka ostane, kým ju hráč neodklikne. */
+.ved-x {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.06);
+  cursor: pointer;
+}
+.ved-x svg {
+  fill: none;
+  stroke: #d1d7db;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.ved-x:hover,
+.ved-x:focus-visible {
+  border-color: rgb(37 211 102 / 0.8);
+  background: rgb(37 211 102 / 0.16);
+  outline: none;
+}
+.ved-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ved-foot > em {
+  font-style: normal;
+  font-size: 0.66rem;
+  color: #8696a0;
+}
+.ved-ok {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 18px;
+  border: 1px solid rgb(37 211 102 / 0.75);
+  border-radius: 999px;
+  font: 700 0.78rem/1 Oswald, sans-serif;
+  letter-spacing: 0.14em;
+  color: #0b141a;
+  background: linear-gradient(180deg, #5ef0a0, #25d366 55%, #1aa955);
+  box-shadow: 0 4px 14px rgb(37 211 102 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  cursor: pointer;
+}
+.ved-ok:hover,
+.ved-ok:focus-visible {
+  filter: brightness(1.08);
+  outline: 2px solid rgb(246 231 168 / 0.7);
+  outline-offset: 1px;
+}
+@media (max-height: 420px) {
+  .ved-foot > em {
+    display: none;
+  }
+  .ved-foot {
+    justify-content: flex-end;
+  }
 }

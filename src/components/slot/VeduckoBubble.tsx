@@ -5,15 +5,17 @@ import { GoalFace, Hazard } from "./TicketFace";
 import { fillNick } from "@/lib/slot/veducko";
 import "./veducko.css";
 
-const SHOW_MS = 7000;
-
-/** WhatsApp-style message from Vedúcko. Tap closes it; it also leaves on its own. */
+/** WhatsApp-style message from Vedúcko. ULT-42: it never leaves on its own; it stays until the player closes it (ZAVRIEŤ / × / tap on the card / Escape). */
 export function VeduckoBubble({ msg, onClose, reduced, nick }: { msg: VeduckoMsg | null; onClose: () => void; reduced: boolean; nick?: string }) {
+  const open = Boolean(msg);
   useEffect(() => {
-    if (!msg) return;
-    const t = window.setTimeout(onClose, SHOW_MS);
-    return () => window.clearTimeout(t);
-  }, [msg, onClose]);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!msg) return null;
   const text = fillNick(msg.text, nick);
   const lead = msg.lead ? fillNick(msg.lead, nick) : "";
@@ -32,7 +34,7 @@ export function VeduckoBubble({ msg, onClose, reduced, nick }: { msg: VeduckoMsg
           : "→ " + formatMoney(msg.card.payout);
   return (
     <div className={`ved-wrap ${reduced ? "is-still" : ""}`} role="status" aria-live="polite">
-      <button type="button" key={msg.key} className="ved-card" onClick={onClose} aria-label={`Správa od Vedúcko: ${text}. Ťukni pre zavretie.`}>
+      <div key={msg.key} className="ved-card" onClick={onClose} role="group" aria-label={`Správa od Vedúcko: ${text}`}>
         <span className="ved-head">
           <span className="ved-ava" aria-hidden="true">
             V
@@ -41,11 +43,19 @@ export function VeduckoBubble({ msg, onClose, reduced, nick }: { msg: VeduckoMsg
             <b>Vedúcko</b>
             <em>WhatsApp · {msg.at}</em>
           </span>
-          <span className="ved-wa" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16">
-              <path d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.2 21.8l5.1-1.3A9.7 9.7 0 1 0 12 2.2Z" />
+          <button
+            type="button"
+            className="ved-x"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            aria-label="Zavrieť správu od Vedúcka"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
             </svg>
-          </span>
+          </button>
         </span>
         {lead ? <span className="ved-msg is-lead">{lead}</span> : null}
         <span className="ved-msg">
@@ -60,7 +70,20 @@ export function VeduckoBubble({ msg, onClose, reduced, nick }: { msg: VeduckoMsg
           <GoalFace job={msg.card} />
           <b>{amount}</b>
         </span>
-      </button>
+        <span className="ved-foot">
+          <em>Správa ostane, kým ju nezavrieš</em>
+          <button
+            type="button"
+            className="ved-ok"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+          >
+            ZAVRIEŤ
+          </button>
+        </span>
+      </div>
     </div>
   );
 }
