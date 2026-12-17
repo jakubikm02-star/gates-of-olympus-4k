@@ -88,6 +88,7 @@ import "./zasah-battery.css";
 import "./zasah-form.css";
 import "./koleso.css";
 import "./rp-ui.css";
+import "./compact-bets.css";
 import { OnlineMeter } from "./OnlineMeter";
 import { DesktopPromo } from "./DesktopApp";
 

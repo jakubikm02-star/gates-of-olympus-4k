@@ -1,0 +1,147 @@
+/* ULT-53: KÚPIŤ 4KA TV a ANTE BET ako kompaktné tlačidlá na jeden riadok (nápis vľavo, suma / násobič + ON/OFF vpravo).
+   Šetrí miesto na ploche; hra, ceny ani šance sa nemenia. Tento súbor sa načítava ako posledný, aby prepísal staršie layouty. */
+
+/* —— PC: ľavý stĺpec pod LED tabuľou DAŇOVÝ ÚRAD —— */
+.stage.shell-pc .side-left > .parchment.buy,
+.stage.shell-pc .side-left > .parchment.ante {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.stage.shell-pc .side-left > .parchment.buy em,
+.stage.shell-pc .side-left > .parchment.ante em {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.6rem;
+}
+.stage.shell-pc .side-left > .parchment.buy strong,
+.stage.shell-pc .side-left > .parchment.ante strong {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stage.shell-pc .side-left > .parchment.ante .ante-switch {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 2px 6px;
+  font-size: 0.56rem;
+}
+.stage.shell-pc .side-left > .parchment.ante .ante-pool { display: none; }
+.stage.shell-pc .side-left { gap: 6px; }
+
+/* Úzke PC okno (napr. 1024×576): stĺpec má len ~154 px, menšie písmo a odsadenie, aby sa ANTE BET a 1.13× nezlepili. */
+@media (max-width: 1150px) {
+  .stage.shell-pc .side-left > .parchment.buy,
+  .stage.shell-pc .side-left > .parchment.ante { padding: 0 9px; gap: 5px; }
+  .stage.shell-pc .side-left > .parchment.buy em,
+  .stage.shell-pc .side-left > .parchment.ante em { font-size: 0.55rem; letter-spacing: 0.06em; }
+  .stage.shell-pc .side-left > .parchment.buy strong,
+  .stage.shell-pc .side-left > .parchment.ante strong { font-size: 0.88rem; }
+  .stage.shell-pc .side-left > .parchment.ante .ante-switch { padding: 2px 5px; font-size: 0.52rem; }
+}
+
+/* —— Mobil na výšku (prehliadač aj PWA): rad KÚPIŤ / ANTE BET pod hlavičkou —— */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) {
+  --slot-side: 40px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment {
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.buy em {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment strong {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante em { flex: 0 0 auto; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante strong { margin-right: auto; }
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment.ante .ante-switch { margin: 0; }
+
+/* Nízky mobil na výšku (short-vp): už predtým 34 px, ponechané. */
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) {
+  --slot-side: 34px;
+}
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .parchment {
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+  border-radius: 9px;
+}
+
+/* VERSUS na telefóne: pás leží cez zamknutý rad, potrebuje pôvodných 50 px (34 px na nízkom displeji bolo 44). */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel,
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel {
+  --slot-side: 50px;
+  height: 50px;
+  min-height: 50px;
+  max-height: 50px;
+  flex-basis: 50px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .parchment {
+  height: 50px;
+  min-height: 50px;
+  max-height: 50px;
+}
+
+/* —— Mobil na šírku: ľavý stĺpec, obe tlačidlá na jeden riadok —— */
+.stage.is-land .side-left > .parchment {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  padding: 0 8px;
+  border-radius: 9px;
+  box-sizing: border-box;
+}
+.stage.is-land .side-left > .parchment em {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.54rem;
+}
+.stage.is-land .side-left > .parchment strong {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stage.is-land .side-left > .parchment.ante .ante-switch {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 1px 5px;
+  font-size: 0.5rem;
+}
+.stage.is-land .side-left { gap: 4px; }
