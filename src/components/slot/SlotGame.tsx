@@ -92,6 +92,7 @@ import "./zasah-form.css";
 import "./koleso.css";
 import "./rp-ui.css";
 import { OnlineMeter } from "./OnlineMeter";
+import { DesktopPromo } from "./DesktopApp";
 
 const AUTO_OPTS = [25, 50, 100] as const;
 
@@ -341,6 +342,7 @@ export function SlotGame() {
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
+      <DesktopPromo active={g.started} />
       <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
       <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} />
       <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null} />

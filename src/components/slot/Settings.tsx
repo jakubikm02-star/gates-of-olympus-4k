@@ -1,5 +1,6 @@
 import { setZboxHelpOff, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { AddToHome } from "./AddToHome";
+import { DesktopDownload } from "./DesktopApp";
 import { OrientationLockSetting } from "./OrientationLock";
 import { kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import "./volume.css";
@@ -733,6 +734,7 @@ export function Settings({
         ) : (
           <>
         <div className="settings-privacy">
+          <DesktopDownload />
           <AddToHome place="menu" />
           <OrientationLockSetting />
           <p className="sound-note">

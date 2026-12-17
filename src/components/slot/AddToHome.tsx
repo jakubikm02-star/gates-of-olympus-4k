@@ -31,6 +31,7 @@ import {
 import { deferredPrompt, isStandalone, onInstallChange, registerInstallSw, runPrompt } from "@/lib/slot/a2hs-client";
 import "./a2hs.css";
 import { hereRole, primaryUrl } from "@/lib/slot/save-move";
+import { isDesktopAppUa } from "@/lib/slot/desktop-app";
 
 const ICON: Record<StepIcon, ReactNode> = {
   share: <Share size={20} strokeWidth={2.2} />,
@@ -90,6 +91,7 @@ export function AddToHome({ place = "boot" }: { place?: "boot" | "menu" | "hud" 
       setCanPrompt(Boolean(deferredPrompt()));
       setHidden(
         isStandalone() ||
+          isDesktopAppUa(navigator.userAgent) ||
           Boolean(window.__parkInstalled) ||
           (place === "boot" && isSnoozed(store(), Date.now())),
       );

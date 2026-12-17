@@ -1,0 +1,68 @@
+{
+  "name": "parkizmus-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "productName": "Parkizmus",
+  "description": "Parkizmus pre PC – hra vo vlastnom okne bez prehliadača",
+  "author": "Parkizmus",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.1",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "sk.parkizmus.desktop",
+    "productName": "Parkizmus",
+    "copyright": "Parkizmus",
+    "directories": {
+      "output": "release",
+      "buildResources": "res"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "res/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "res/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Parkizmus-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Parkizmus",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "res/icon.ico",
+      "uninstallerIcon": "res/icon.ico",
+      "installerLanguages": [
+        "sk_SK"
+      ],
+      "language": "1051"
+    },
+    "portable": {
+      "artifactName": "Parkizmus-Portable.exe"
+    }
+  }
+}

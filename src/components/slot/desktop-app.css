@@ -1,0 +1,407 @@
+/* Parkizmus pre PC: STIAHNUŤ PRE PC row (Nastavenia → Hra) + one-time NOVINKA dialog. Gold-on-garage glass. */
+.dl-pc-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 999px;
+  color: #fff;
+  text-decoration: none;
+  font-family: var(--font-display, inherit);
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 160% at 0% 50%, rgb(255 210 80 / 0.16), transparent 55%),
+    linear-gradient(180deg, rgb(36 30 18 / 0.94), rgb(12 13 16 / 0.96));
+  box-shadow:
+    inset 0 0 0 1px rgb(240 196 25 / 0.7),
+    inset 0 1px 0 rgb(255 240 190 / 0.18),
+    0 8px 22px rgb(0 0 0 / 0.5),
+    0 0 22px rgb(240 196 25 / 0.2);
+  transition: transform 0.12s ease, filter 0.2s ease, box-shadow 0.2s ease;
+}
+.dl-pc-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 240 180 / 0.22) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: dl-pc-sheen 4.5s 1s ease-in-out infinite;
+}
+.dl-pc-btn:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 214 90 / 0.95),
+    inset 0 1px 0 rgb(255 240 190 / 0.22),
+    0 10px 26px rgb(0 0 0 / 0.55),
+    0 0 30px rgb(240 196 25 / 0.32);
+}
+.dl-pc-btn:active {
+  transform: scale(0.98);
+}
+.dl-pc-btn:focus-visible {
+  outline: 2px solid #ffe98a;
+  outline-offset: 3px;
+}
+.dl-pc-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: #1a1204;
+  background: linear-gradient(180deg, #fff6b8 0%, #ffdb4d 40%, #e3a808 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -2px 0 rgb(130 80 0 / 0.5), 0 0 14px rgb(240 196 25 / 0.5);
+}
+.dl-pc-txt {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1;
+}
+.dl-pc-txt b {
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  color: #ffe98a;
+  text-shadow: 0 0 12px rgb(240 196 25 / 0.35);
+  white-space: nowrap;
+}
+.dl-pc-txt small {
+  overflow: hidden;
+  font-family: var(--font-sans, system-ui);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a9b6c2;
+}
+.dl-pc-arrow {
+  flex: none;
+  color: #ffd84a;
+}
+
+/* Dialog */
+.dl-pc-back {
+  position: fixed;
+  inset: 0;
+  z-index: 420;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  color: #f3f4f6;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgb(240 196 25 / 0.12), transparent 60%),
+    rgb(3 5 8 / 0.76);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: dl-pc-fade 0.22s ease both;
+}
+.dl-pc-sheet {
+  position: relative;
+  width: min(500px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px 22px 16px;
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 205 80 / 0.12), transparent 60%),
+    linear-gradient(180deg, rgb(26 24 20 / 0.98), rgb(9 11 15 / 0.99) 45%);
+  box-shadow:
+    inset 0 0 0 1px rgb(240 196 25 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 40px 90px rgb(0 0 0 / 0.75),
+    0 0 60px rgb(240 196 25 / 0.12);
+  animation: dl-pc-up 0.38s cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+.dl-pc-sheet::before {
+  content: "";
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  top: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #ffe98a, transparent);
+}
+.dl-pc-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  color: #c9d3dc;
+  background: rgb(255 255 255 / 0.06);
+  cursor: pointer;
+}
+.dl-pc-x:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.dl-pc-head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding-right: 30px;
+}
+.dl-pc-app {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+.dl-pc-app img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgb(240 196 25 / 0.6), 0 10px 22px rgb(0 0 0 / 0.55), 0 0 26px rgb(240 196 25 / 0.3);
+}
+.dl-pc-app span {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  color: #1a1204;
+  background: linear-gradient(180deg, #fff6b8, #ffd23f 50%, #d99c06);
+  box-shadow: 0 0 0 3px #0c0e12, 0 0 12px rgb(240 196 25 / 0.5);
+}
+.dl-pc-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #1b1203;
+  background: linear-gradient(180deg, #ffe98a, #f0b432);
+  box-shadow: 0 0 14px rgb(240 196 25 / 0.45);
+}
+.dl-pc-head h2 {
+  margin: 7px 0 3px;
+  font-family: var(--font-display, inherit);
+  font-weight: 700;
+  font-size: 1.42rem;
+  line-height: 1.08;
+  letter-spacing: 0.04em;
+  color: #ffe98a;
+  text-shadow: 0 0 18px rgb(240 196 25 / 0.32);
+}
+.dl-pc-head p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #aebbc7;
+}
+.dl-pc-feats,
+.dl-pc-steps {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dl-pc-feats li,
+.dl-pc-steps li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px 9px 9px;
+  border-radius: 14px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: #d5dde4;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.dl-pc-feats li > svg {
+  justify-self: center;
+  color: #ffd84a;
+  filter: drop-shadow(0 0 6px rgb(240 196 25 / 0.4));
+}
+.dl-pc-feats b,
+.dl-pc-steps b,
+.dl-pc-warn b {
+  color: #fff3c4;
+  font-weight: 700;
+}
+.dl-pc-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  justify-self: center;
+  border-radius: 999px;
+  font: 800 0.78rem/1 var(--font-display, system-ui);
+  color: #1b1203;
+  background: linear-gradient(180deg, #ffe98a, #e3a808);
+}
+.dl-pc-warn {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: #a9b6c2;
+  background: rgb(62 198 224 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(62 198 224 / 0.25);
+}
+.dl-pc-warn > svg {
+  margin-top: 1px;
+  color: #3ec6e0;
+}
+.dl-pc-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.dl-pc-go,
+.dl-pc-later,
+.dl-pc-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  font: 700 0.82rem/1 var(--font-display, system-ui);
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.2s ease;
+}
+.dl-pc-go {
+  flex: 1.4 1 0;
+  color: #1b1203;
+  background: linear-gradient(180deg, #fff2a8 0%, #ffd23f 45%, #d99c06 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -3px 0 rgb(120 70 0 / 0.45), 0 10px 26px rgb(240 180 40 / 0.35);
+}
+.dl-pc-later,
+.dl-pc-ghost {
+  flex: 1 1 0;
+  color: #d5dde4;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.dl-pc-ghost {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+}
+.dl-pc-go:hover,
+.dl-pc-later:hover,
+.dl-pc-ghost:hover {
+  filter: brightness(1.1);
+}
+.dl-pc-go:active,
+.dl-pc-later:active,
+.dl-pc-ghost:active {
+  transform: scale(0.97);
+}
+.dl-pc-go:focus-visible,
+.dl-pc-later:focus-visible,
+.dl-pc-ghost:focus-visible,
+.dl-pc-x:focus-visible,
+.dl-pc-again:focus-visible {
+  outline: 2px solid #ffe98a;
+  outline-offset: 3px;
+}
+.dl-pc-meta,
+.dl-pc-again {
+  display: block;
+  margin: 10px auto 0;
+  text-align: center;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: #6f7c88;
+}
+.dl-pc-again {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (max-height: 620px) {
+  .dl-pc-sheet {
+    padding: 16px 18px 12px;
+  }
+  .dl-pc-feats,
+  .dl-pc-steps {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .dl-pc-feats li,
+  .dl-pc-steps li {
+    padding: 6px 10px 6px 7px;
+  }
+  .dl-pc-actions {
+    margin-top: 10px;
+  }
+  .dl-pc-go,
+  .dl-pc-later,
+  .dl-pc-ghost {
+    min-height: 42px;
+  }
+}
+@media (max-width: 420px) {
+  .dl-pc-actions {
+    flex-direction: column-reverse;
+  }
+}
+@keyframes dl-pc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-pc-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+@keyframes dl-pc-sheen {
+  0%,
+  70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-pc-back,
+  .dl-pc-sheet,
+  .dl-pc-btn::after {
+    animation: none;
+  }
+  .dl-pc-btn,
+  .dl-pc-go,
+  .dl-pc-later,
+  .dl-pc-ghost {
+    transition: none;
+  }
+}
