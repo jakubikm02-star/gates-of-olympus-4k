@@ -277,6 +277,9 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["lidl-kukla", 8, 3, "pdf-lidl-kukla", "Lidl kukla"],
   ["continental-surprise", 9, 3, "dacia-continental-surprise", "Continental Surprise"],
   ["jingle-bills", 6, 4, "case-jingle-bills", "Jingle Bills"],
+  // 2 nové symboly (17. 12. 2026): OPTIKA slot 1 (BROKOLNICA) a OPTIKA slot 3 (3-FTTHAF), obe miesta boli voľné.
+  ["brokolnica", 1, 4, "rj45-brokolnica", "BROKOLNICA"],
+  ["ftthaf-3", 3, 4, "hap-ftthaf-3", "3-FTTHAF"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -317,6 +320,8 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "lidl-kukla": "Anonymný nákup. Zľava aj tak vidno.",
   "continental-surprise": "V pneumatike prekvapenie. Väčšinou skrutka.",
   "jingle-bills": "Automat MAX WIN Jingle.",
+  brokolnica: "Brokolicová brokovnica. Zdravá streľba, plný zásobník vitamínov.",
+  "ftthaf-3": "Pes drží Huawei router v papuli. FTTH až do búdy.",
 };
 
 function buildSymbols(): SymbolDef[] {

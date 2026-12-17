@@ -370,7 +370,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -389,7 +389,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12.");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
     assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
   });
 
@@ -428,7 +428,7 @@ describe("16 symbolov z Google Drive", () => {
       assert.equal(buf.readUIntLE(27, 3) + 1, 512);
       assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
     }
-    assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv"]);
+    assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv", "hap-ftthaf-3"]);
     assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-continental-surprise", "dacia-lambo-777"]);
   });
 
@@ -1020,5 +1020,30 @@ describe("ZÁMOK POZÍCIÍ: existujúce symboly nikdy necestujú do iného slotu
       assert.equal(buf.readUIntLE(24, 3) + 1, 512, id + " šírka");
       assert.equal(buf.readUIntLE(27, 3) + 1, 512, id + " výška");
     }
+  });
+});
+
+describe("2 nové symboly 17. 12. 2026: BROKOLNICA a 3-FTTHAF", () => {
+  const NEW: readonly [string, string, SlotNo, number, string][] = [
+    ["brokolnica", "rj45-brokolnica", 1, 4, "BROKOLNICA"],
+    ["ftthaf-3", "hap-ftthaf-3", 3, 4, "3-FTTHAF"],
+  ];
+  it("presný slot, tier OPTIKA, názov a priehľadný WebP 512×512 bez rámika", () => {
+    for (const [slug, id, slot, tier, name] of NEW) {
+      const d = symbolDef(id)!;
+      assert.ok(d, id);
+      assert.deepEqual([d.slot, d.tierIndex, d.name, d.src], [slot, tier, name, "/deck/symbols/" + slug + ".webp"]);
+      assert.ok(d.quip.length > 0, slug + " má hlášku");
+      const buf = readFileSync(new URL("../../../public" + d.src, import.meta.url));
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+      assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X", slug + " nesie alfa kanál");
+      assert.equal(buf.readUIntLE(24, 3) + 1, 512);
+      assert.equal(buf.readUIntLE(27, 3) + 1, 512);
+      assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
+    }
+  });
+  it("zaplnili len voľné miesta OPTIKA, slot 1 má BROKOLNICU a slot 3 má 3-FTTHAF", () => {
+    assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica"]);
+    assert.equal(DECK_TIERS[4]!.name, "OPTIKA");
   });
 });
