@@ -16,6 +16,7 @@ import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
+import { TICKET_ROT_MS, ticketRotIndex, ticketRotItems } from "@/lib/slot/ticket-rot";
 import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
 import { BonusModeStrip } from "./BonusModeStrip";
@@ -1431,6 +1432,13 @@ function JobCardCompact({
   // ULT-41e: cieľ pri tlačidle KÚPIŤ / ANTE je na telefóne presunutý doľava do spodného riadku.
   // Spodný riadok si odsadí presne šírku cieľa (+ medzera), aby sa pri dvoch cieľoch (OTRS) neprekrýval s priebehom.
   const chipRef = useRef<HTMLButtonElement>(null);
+  const clockText = duo && /^ešte \d+ /.test(jobClock(job, inFs)) ? `↻ ${left}` : flag && bonus.dual ? jobClock(job, inFs).replace(/^ešte /, "") : jobClock(job, inFs);
+  const rotName = `${job.mystery ? "OTRS · " : ""}${sayCluster(job.title)}`;
+  const rotProfit = seal ? null : `${signedMoney(+(job.payout - (job.veducko === "gift" ? 0 : job.stake)).toFixed(2))} €`;
+  // ULT-56b: „ešte xx točení“ → kompaktné „xx ↻“ (číslo + ikona točenia); iné stavy hodín ostávajú textom.
+  const spinsLeft = /^(ešte \d+ |\d+ točen|↻ \d+$)/.test(clockText) || clockText === "posledné točenie" ? Math.max(0, left) : null;
+  const rotClock = spinsLeft != null ? `${spinsLeft} ↻` : clockText;
+  const rotItems = ticketRotItems({ profit: rotProfit, name: rotName, clock: flag && bonus.split ? null : rotClock });
   useLayoutEffect(() => {
     const chip = chipRef.current;
     if (!chip) return;
@@ -1445,6 +1453,54 @@ function JobCardCompact({
     ro.observe(goalEl);
     for (const c of goalEl.querySelectorAll("*")) ro.observe(c);
     return () => ro.disconnect();
+  });
+  // ULT-56: keď sa podstatné údaje (cieľ hore, priebeh dole) ani po skrytí lišty priebehu nezmestia vedľa
+  // rotujúceho slotu, zmenší sa ich písmo presne tak, aby boli celé viditeľné (žiadne orezanie ani „…“).
+  useLayoutEffect(() => {
+    const chip = chipRef.current;
+    if (!chip) return;
+    const rows = [...chip.querySelectorAll<HTMLElement>(":scope > .jc-row")];
+    const fit = () => {
+      const goals = [...chip.querySelectorAll<HTMLElement>(".jc-goal .tf-goal")];
+      const meters = [...chip.querySelectorAll<HTMLElement>(".jc-meter, .tb-legs")];
+      for (const el of [...goals, ...meters]) el.style.removeProperty("zoom");
+      chip.classList.remove("ult56-nobar");
+      const single = rows.length > 0 && getComputedStyle(rows[0]).display === "contents";
+      const boxes: { box: HTMLElement; els: HTMLElement[] }[] = single
+        ? [{ box: chip, els: [...goals, ...meters] }]
+        : rows.map((r, i) => ({ box: r, els: i === 0 ? goals : meters }));
+      // Pretečenie: riadok sám, alebo obsah vnútri cieľa / priebehu (tie majú vlastné overflow a riadok potom nepretiekne).
+      const over = (b: HTMLElement) => {
+        if (b.scrollWidth > b.clientWidth + 0.5) return true;
+        const right = b.getBoundingClientRect().right - (parseFloat(getComputedStyle(b).paddingRight) || 0);
+        for (const el of b.querySelectorAll<HTMLElement>(".jc-goal, .jc-goal .tf-goal, .jc-goal .tf-leg, .jc-meter, .tb-legs, .jc-rot, .jc-rot-item")) {
+          if (el.getClientRects().length === 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1) return true;
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.right > right + 0.5) return true;
+        }
+        return false;
+      };
+      if (boxes.some(({ box }) => over(box))) chip.classList.add("ult56-nobar");
+      for (const { box, els } of boxes) {
+        if (!els.length || !over(box)) continue;
+        // zoom (nie font-size): deti cieľa (.tf-n, ikony) majú vlastné rem veľkosti a font-size rodiča ich nezmenší.
+        let k = 1;
+        for (let n = 0; n < 30 && over(box) && k > 0.3; n++) {
+          k *= 0.95;
+          els.forEach((e) => e.style.setProperty("zoom", k.toFixed(3)));
+        }
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(chip);
+    let alive = true;
+    document.fonts?.ready.then(() => alive && fit()).catch(() => {});
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
   });
   return (
     <>
@@ -1486,10 +1542,9 @@ function JobCardCompact({
               <b className="jc-meter">{jobMeter(job)}</b>
             </>
           )}
-          {flag && bonus.split ? null : (
-            <em className="jc-clock">{duo && /^ešte \d+ /.test(jobClock(job, inFs)) ? `↻ ${left}` : flag && bonus.dual ? jobClock(job, inFs).replace(/^ešte /, "") : jobClock(job, inFs)}</em>
-          )}
+          {flag && bonus.split ? null : <em className="jc-clock">{spinsLeft != null ? <SpinsLeft n={spinsLeft} label={jobClock(job, inFs)} /> : clockText}</em>}
           {!seal ? <ProfitTag job={job} /> : null}
+          <TicketRot items={rotItems} spins={spinsLeft != null ? { n: spinsLeft, label: jobClock(job, inFs) } : null} />
         </span>
       </button>
       {!duo && !seal ? <JobFacts job={job} inFs={inFs} /> : null}
@@ -1510,6 +1565,48 @@ function JobCardCompact({
         </span>
       ) : null}
     </>
+  );
+}
+
+/**
+ * ULT-56: rotujúci slot mobilného panela tiketu. Všetky položky ležia v jednej bunke mriežky, takže slot je široký
+ * ako najširšia z nich a pri striedaní nemení šírku. Krok sa počíta z absolútneho času (Date.now / 5 s), preto ho
+ * re-render pri točení nereštartuje a viac panelov (dva tikety) beží synchrónne.
+ */
+function TicketRot({ items, spins }: { items: { key: string; text: string }[]; spins?: { n: number; label: string } | null }) {
+  const [step, setStep] = useState(() => Math.floor(Date.now() / TICKET_ROT_MS));
+  useEffect(() => {
+    let id = 0;
+    const tick = () => {
+      const now = Date.now();
+      setStep(Math.floor(now / TICKET_ROT_MS));
+      id = window.setTimeout(tick, TICKET_ROT_MS - (now % TICKET_ROT_MS) + 20);
+    };
+    id = window.setTimeout(tick, TICKET_ROT_MS - (Date.now() % TICKET_ROT_MS) + 20);
+    return () => window.clearTimeout(id);
+  }, []);
+  const active = ticketRotIndex(step, items.length);
+  return (
+    <span className="jc-rot" aria-hidden="true" data-rot={items[active]?.key ?? ""}>
+      {items.map((it, i) => (
+        <span key={it.key} className={`jc-rot-item is-${it.key} ${i === active ? "is-on" : i === ticketRotIndex(active - 1, items.length) ? "is-prev" : ""}`}>
+          {it.key === "profit" ? <b>{it.text}</b> : it.key === "clock" && spins ? <SpinsLeft n={spins.n} label={spins.label} /> : it.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** ULT-56b: zostávajúce točenia tiketu kompaktne – číslo a ostrá ikona točenia (↻) namiesto „ešte xx točení“. */
+function SpinsLeft({ n, label }: { n: number; label: string }) {
+  return (
+    <span className="jc-spins" role="img" aria-label={label} title={label}>
+      <b>{n}</b>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M20 12a8 8 0 1 1-2.6-5.9" />
+        <path d="M20.4 3.6v4.9h-4.9" />
+      </svg>
+    </span>
   );
 }
 
