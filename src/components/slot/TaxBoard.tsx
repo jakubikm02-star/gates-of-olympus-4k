@@ -81,8 +81,11 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
       ) {
         const b = bet.getBoundingClientRect();
         const right = Math.min(a.right, window.innerWidth) - 2;
-        const availW = right - b.right - 6;
-        const availH = s.bottom - a.bottom - 6;
+        // šírka vrátane presahu šasi (tieň) vľavo, medzera 4 px od boxu
+        const availW = (right - b.right - 4) / (1 + TAX_BOARD.bleed.l);
+        // výška vrátane presahu šasi nadol, šasi končí najviac pri spodku radu nákupu
+        const top = a.bottom + 4;
+        const availH = (s.bottom - top) / (1 + TAX_BOARD.bleed.b);
         const big = Math.round(Math.min(availH, availW / TAX_BOARD.aspect, 120));
         if (big > next) next = big;
       }

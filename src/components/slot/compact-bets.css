@@ -240,4 +240,12 @@
 :root:not([data-short-vp]) .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .bet-box {
   margin-left: 0;
   margin-right: auto;
+  /* zúžený z 264 px na 230 px, aby vpravo od neho ostalo miesto na proporčne väčšiu daňovú tabuľu;
+     KÚPIŤ, suma, ANTE BET, násobok a ON/OFF ostávajú celé */
+  width: min(230px, 62%);
+}
+/* .table-head má na mobile na výšku overflow: hidden a končí okolo y=114; väčšia tabuľa by sa
+   odrezala. Pustíme ju nadol len keď je tabuľa zobrazená. */
+:root:not([data-short-vp]) .stage:not(.is-land):is(.shell-mw, .shell-pwa) .table-head:has(.tax-board) {
+  overflow: visible;
 }
