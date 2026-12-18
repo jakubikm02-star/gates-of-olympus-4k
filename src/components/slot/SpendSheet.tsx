@@ -4,6 +4,7 @@ import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { BonusNote } from "./TicketBonus";
 import { GoalFace, Hazard } from "./TicketFace";
 import "./rp-ui.css";
+import "./ticket-dialog-pc.css";
 import { jobClock, jobLeft, jobMeter, jobScopeLabel, jobShownGoal, sayCluster, spinWord, type DailyBoard, type JobCard } from "@/lib/slot/spend";
 
 interface Props {

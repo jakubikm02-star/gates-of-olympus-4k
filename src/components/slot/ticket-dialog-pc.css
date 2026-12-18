@@ -1,0 +1,173 @@
+/* —— ULT-60: PC – väčší dialóg TIKETY a prémiový vzhľad z Blenderu (rám so zlatým profilom, papierové tikety so zlatou fóliou a perforáciou). ——
+   Len PC: .stage.shell-pc, nie mobil na šírku (.is-land) a nie Fold (.fold-*). Mobil a Fold ostávajú bez zmeny. */
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .modal-card.spend-card {
+  width: min(1000px, calc(100vw - 48px));
+  max-height: min(92dvh, 880px);
+  padding: 26px 34px 24px;
+  border: 22px solid transparent;
+  border-radius: 26px;
+  border-image: url("/slot/tickets/ticket-frame.webp") 58 / 22px / 0 stretch;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgb(38 44 58 / 0.95), rgb(12 14 19 / 0.98) 70%),
+    #0c0e13;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(0 0 0 / 0.6);
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .modal-head h2 {
+  font-size: 1.75rem;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.8), 0 0 18px rgb(240 196 25 / 0.28);
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .modal-head .icon-btn {
+  font-size: 1.6rem;
+  width: 40px;
+  height: 40px;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .modal-lead {
+  font-size: 1rem;
+  margin: 6px 0 14px;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-active {
+  font-size: 0.98rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs {
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs .spend-job {
+  min-height: 270px;
+  padding: 0 6px 4px;
+  border-radius: 16px;
+  border: 1px solid rgb(215 176 86 / 0.35);
+  /* 9-slice: horný diel s perforáciou má pevnú výšku, takže perforácia ostáva v hornej časti tiketu pri každej výške karty */
+  border: 64px solid transparent;
+  border-image: url("/slot/tickets/ticket-card.webp") 190 36 40 36 fill / 64px 14px 15px 14px stretch;
+  background: #15171c;
+  box-shadow: 0 14px 30px rgb(0 0 0 / 0.55), 0 2px 0 rgb(255 230 160 / 0.06);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs .spend-job:not(:disabled):hover {
+  transform: translateY(-3px);
+  filter: brightness(1.08);
+  box-shadow: 0 20px 38px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(240 196 25 / 0.35);
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-body {
+  gap: 8px;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-title {
+  font-size: 1.22rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-face {
+  font-size: 1.7rem;
+  padding: 4px 0;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-goal {
+  font-size: 0.98rem;
+  opacity: 0.92;
+  line-height: 1.3;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job .spend-dead {
+  font-size: 0.86rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job b {
+  font-size: 1.2rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job .tb-note {
+  font-size: 0.86rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-stamp {
+  font-size: 1.35rem;
+}
+/* vybraný tiket: zlatá žiara okolo karty */
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job.is-picked {
+  box-shadow: 0 0 0 2px rgb(240 196 25 / 0.85), 0 0 30px rgb(240 196 25 / 0.4), 0 16px 34px rgb(0 0 0 / 0.6) !important;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job.is-picked::after {
+  top: 12px;
+  right: 12px;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+}
+/* spodná lišta: OTRS + POTVRDIŤ VÝBER */
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card > .spend-confirm {
+  margin: 12px -34px -24px;
+  padding: 14px 34px 20px;
+  bottom: -24px;
+  gap: 16px;
+  background: linear-gradient(180deg, rgb(14 16 22 / 0.92), #0c0e13 45%);
+  border-top: 1px solid rgb(226 176 26 / 0.4);
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-pick-note {
+  font-size: 0.95rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-otrs-pick {
+  min-height: 58px;
+  padding: 8px 18px;
+  border-width: 1px;
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.35)),
+    url("/slot/tickets/ticket-otrs.webp") center / 100% 100% no-repeat;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.45);
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-otrs-pick b {
+  font-size: 1rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-otrs-pick small {
+  font-size: 0.8rem;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-confirm-btn {
+  min-height: 54px;
+  padding: 0 28px;
+  font-size: 1.05rem;
+}
+/* OTRS OTVORENÝ (odhalenie náhodného tiketu) v tom istom dialógu */
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .otrs-note {
+  padding: 18px 22px;
+  font-size: 1.05rem;
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.3)),
+    url("/slot/tickets/ticket-otrs.webp") center / 100% 100% no-repeat;
+}
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .otrs-note span,
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .otrs-note strong,
+.stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .otrs-note b {
+  font-size: 0.98rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs .spend-job {
+    transition: none;
+  }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs .spend-job:not(:disabled):hover {
+    transform: none;
+  }
+}
+
+/* Nízke PC okno (napr. 1024×576): kompaktnejšia hlavička a karty, aby ceny tiketov neboli schované pod lištou POTVRDIŤ VÝBER. */
+@media (max-height: 760px) {
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .modal-card.spend-card {
+    max-height: calc(100dvh - 16px);
+    padding: 12px 26px 16px;
+    border-width: 16px;
+    border-image-width: 16px;
+  }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .modal-head h2 { font-size: 1.4rem; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .modal-lead { font-size: 0.88rem; margin: 2px 0 8px; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs { margin-bottom: 8px; gap: 14px; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-jobs .spend-job {
+    min-height: 0;
+    border-width: 46px 12px 12px 12px;
+    border-image-width: 46px 12px 12px 12px;
+    padding: 0 4px 2px;
+  }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-body { gap: 4px; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-title { font-size: 1.08rem; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-face { font-size: 1.35rem; padding: 0; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-goal { font-size: 0.88rem; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-job .tb-note { font-size: 0.76rem; padding: 5px 8px; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card > .spend-confirm {
+    margin: 8px -26px -16px;
+    padding: 8px 26px 10px;
+    bottom: -16px;
+  }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-otrs-pick { min-height: 46px; }
+  .stage.shell-pc:not(.is-land):not([class*="fold-"]) .spend-card .spend-confirm-btn { min-height: 44px; }
+}
