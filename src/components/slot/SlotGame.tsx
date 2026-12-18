@@ -1469,6 +1469,10 @@ function JobCardCompact({
       const meters = [...chip.querySelectorAll<HTMLElement>(".jc-meter, .tb-legs")];
       for (const el of [...goals, ...meters]) el.style.removeProperty("zoom");
       chip.classList.remove("ult56-nobar");
+      // ULT-59: na PC lištu priebehu nikdy neskrývaj a cieľ ani priebeh nezmenšuj do nečitateľna.
+      // Keď je málo miesta, PC lišta tiketu sa zalomí (CSS), takže fit tu končí.
+      const stageEl = chip.closest(".stage");
+      if (stageEl?.classList.contains("shell-pc") && !stageEl.classList.contains("is-land")) return;
       const single = rows.length > 0 && getComputedStyle(rows[0]).display === "contents";
       const boxes: { box: HTMLElement; els: HTMLElement[] }[] = single
         ? [{ box: chip, els: [...goals, ...meters] }]

@@ -12982,3 +12982,57 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   max-width: none;
   text-overflow: clip;
 }
+
+/* —— ULT-59: PC – aktívny tiket vľavo dole. Lišta priebehu je vždy viditeľná (ULT-56 ju pri nedostatku miesta skrývala),
+   cieľ hore a priebeh / stav dole sa nezmenšujú do nečitateľna ani nekončia „…“ – keď sa nezmestia, zalomia sa na ďalší riadok.
+   Len PC (.stage.shell-pc:not(.is-land)); mobil na výšku, na šírku a Fold ostávajú bez zmeny. —— */
+.stage.shell-pc:not(.is-land) .job-chip.is-compact.ult56-nobar .jc-bar {
+  display: block;
+}
+.stage.shell-pc:not(.is-land) .board-job.has-job .job-chip.is-compact {
+  height: auto;
+  min-height: calc(2.75rem - 2px);
+  grid-template-rows: auto auto;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-row {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow: visible;
+  row-gap: 2px;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-goal {
+  flex: 1 1 auto;
+  min-width: min-content;
+  overflow: visible;
+  text-overflow: clip;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-goal .tf-goal {
+  flex-wrap: wrap;
+  overflow: visible;
+  row-gap: 1px;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-goal .tf-goal.is-text {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-bar {
+  flex: 1 1 1.5rem;
+  min-width: 1.25rem;
+  height: 6px;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-meter,.stage.shell-pc:not(.is-land) .job-chip.is-compact .tb-legs {
+  flex: 0 1 auto;
+  min-width: min-content;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+}
+.stage.shell-pc:not(.is-land) .job-chip.is-compact .jc-clock {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
