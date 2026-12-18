@@ -76,3 +76,14 @@
     animation: none;
   }
 }
+
+/* ULT-57 PC: daňová LED tabuľa vpravo, hneď pod jackpot panelom (pod 1-FTTB potom vpravo),
+   pravým okrajom zarovnaná s pravým okrajom jackpot panelu. Len PC, nie Fold ani mobil. */
+.stage.shell-pc:not(.is-land):not(.fold-inner):not(.fold-cover):not(.fold-flex-v):not(.fold-flex-h) .tax-board.is-ramp {
+  position: absolute;
+  top: 53px;
+  right: 0;
+  width: min(168px, 15vw);
+  margin: 0;
+  z-index: 7;
+}

@@ -255,7 +255,9 @@ export function SlotGame() {
   const lastDanTax = useLastDanTax(g.chaseMod, g.taxFly);
   // Daňový úrad = červené LED, BEZ DANE = zelené LED (nahrádzajú starý plávajúci mod-badge).
   const taxBoardOn = !!g.chaseMod && g.chaseMod.left > 0;
-  const taxBoardAt: TaxBoardWhere = shell === "pc" ? "side" : layout.land ? "rank" : "head";
+  // ULT-57: na PC (nie Fold, nie na šírku) ide tabuľa doprava pod 1-FTTB pot v jackpot paneli.
+  const pcDesk = shell === "pc" && !layout.land && !layout.fold;
+  const taxBoardAt: TaxBoardWhere = pcDesk ? "ramp" : shell === "pc" ? "side" : layout.land ? "rank" : "head";
   const taxBoard = (where: TaxBoardWhere) =>
     taxBoardOn && taxBoardAt === where ? <TaxBoard mod={g.chaseMod} lastTax={lastDanTax} reduced={reducedMotion} where={where} /> : null;
   const [portOpen, setPortOpen] = useState(false);
@@ -755,6 +757,8 @@ export function SlotGame() {
               <span>{g.turbo ? "TURBO" : "DRŽ PRE TURBO"}</span>
             </div>
           </aside>
+        {/* ULT-57: PC – daňová LED tabuľa vpravo pod 1-FTTB potom (absolútne v .table, mimo overflow .ramp-col). */}
+        {taxBoard("ramp")}
         </div>
 
         <footer className="bottom-hud">

@@ -14,7 +14,7 @@ import "./tax-board.css";
  * v hlavičke (nad radom KÚPIŤ / ANTE BET); "rank" = mobil na šírku, ľavý stĺpec nad KÚPIŤ / ANTE BET.
  * Na mobile ide cez absolútnu pozíciu do voľného miesta, takže automat ani valce nemenia veľkosť.
  */
-export type TaxBoardWhere = "side" | "head" | "rank";
+export type TaxBoardWhere = "side" | "head" | "rank" | "ramp";
 
 /** Posledná skutočná zmena výhry (delta z čipu DAŇOVÝ ÚNIK / BEZ DANE) v bežiacom období; mimo obdobia null. */
 export function useLastDanTax(mod: ChaseMod | null | undefined, taxFly: TaxFly | null | undefined): number | null {
@@ -59,7 +59,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
 
   // Mobil: výška = voľné miesto medzi hlavičkou a radom KÚPIŤ / ANTE BET (nič sa neposúva).
   useLayoutEffect(() => {
-    if (!on || where === "side") return;
+    if (!on || where === "side" || where === "ramp") return;
     const el = ref.current;
     const anchor = el?.parentElement;
     const side = el?.closest(".table")?.querySelector<HTMLElement>(".side-left");
@@ -93,7 +93,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
     <div
       ref={ref}
       className={"tax-board is-" + where + (tone === "green" ? " is-green" : "")}
-      style={where === "side" || h == null ? undefined : { height: h + "px" }}
+      style={where === "side" || where === "ramp" || h == null ? undefined : { height: h + "px" }}
       role="status"
       aria-label={label}
       title={tone === "green" ? "BEZ DANE: +23 % ku každej výhre, kým nezostane 0 spinov" : "DAŇOVÝ ÚRAD: −23 % z každej výhry, kým nezostane 0 spinov"}
