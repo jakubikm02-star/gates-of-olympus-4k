@@ -28,6 +28,7 @@ import {
   type PreloadItem,
   type Progress,
 } from "./preload-plan";
+import { filterGfxPreload } from "./gfx-quality";
 
 /** Art imported from src/assets (hashed by Vite): KOLESO host poses, VERSUS cards. Same URLs the components get. */
 const BUNDLED = Object.values(
@@ -204,7 +205,7 @@ export class BootPreloader {
       /* no Web Audio: the game plays silent */
     }
     // Small things first so the screen fills in, the sound bank after.
-    for (const src of publicImages()) this.addImage(src, assets.sizes[pathOf(src)] || 0);
+    for (const src of filterGfxPreload(publicImages())) this.addImage(src, assets.sizes[pathOf(src)] || 0);
     for (const src of BUNDLED) this.addImage(src, BUNDLED_GUESS);
     for (const face of FONT_FACES) {
       this.add({

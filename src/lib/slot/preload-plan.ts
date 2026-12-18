@@ -79,6 +79,13 @@ export const LITERAL_ART: readonly string[] = [
   "/fx/smoke-layer-far.webp",
   "/fx/smoke-layer-mid.webp",
   "/fx/smoke-layer-near.webp",
+  // ULT-61: menšie verzie pre Strednú a Nízku kvalitu grafiky (preloader načíta len verziu zvolenej úrovne)
+  "/fx/fog-rainbow-md.webp",
+  "/fx/smoke-layer-far-md.webp",
+  "/fx/smoke-layer-mid-md.webp",
+  "/fx/smoke-layer-near-md.webp",
+  "/fx/smoke-layer-far-lo.webp",
+  "/fx/smoke-layer-near-lo.webp",
   // ZLATÝ BONUS (Zlaty.tsx ZLATY_ART): ZLATÁ SIM layers, teaser, mode cards, result frame
   "/zlaty/sim-closed.webp",
   "/zlaty/sim-carrier.webp",

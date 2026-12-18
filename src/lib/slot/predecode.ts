@@ -43,3 +43,8 @@ export const predecodedCount = () => held.size;
 export function holdImage(src: string, img: HTMLImageElement): void {
   if (!held.has(src)) held.set(src, img);
 }
+
+/** ULT-61: drop the held decoded bitmaps of sources a lower graphics level no longer uses. */
+export function releaseImages(srcs: Iterable<string>): void {
+  for (const s of srcs) held.delete(s);
+}

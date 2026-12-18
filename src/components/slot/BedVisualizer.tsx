@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { isPerfLite } from "@/lib/slot/perf-guard";
 import { bedAnalyser, bedLatency } from "@/lib/slot/audio";
 import {
@@ -29,6 +29,9 @@ import {
   trapNationBins,
 } from "@/lib/slot/bed-viz";
 import "./bed-viz.css";
+import { gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
+import { releaseImages } from "@/lib/slot/predecode";
+import { GFX_FULL_ART, GFX_MD_ART } from "@/lib/slot/gfx-quality";
 import { onFrame } from "@/lib/slot/frame-loop";
 
 /**
@@ -55,14 +58,27 @@ type Props = { muted: boolean; reduced: boolean };
 const BINS = 48;
 const RADIUS = 12;
 /** Fog sprite sheet: 4×4 cells of CELL px, cell = shape × 8 + hue. */
-const FOG_SRC = "/fx/fog-rainbow.webp";
-/** Blender 4.3.2 volumetric 3D smoke backdrop parallax layers (far → mid → near). */
-const SMOKE_LAYERS = [
-  "/fx/smoke-layer-far.webp",
-  "/fx/smoke-layer-mid.webp",
-  "/fx/smoke-layer-near.webp",
-] as const;
-const CELL = 256;
+/** ULT-61: obrázky a náklady podľa kvality grafiky (Nastavenia → Hra → Kvalita grafiky). */
+const QUALITY: Record<
+  GfxLevel,
+  {
+    /** Fog canvas resolution multiplier. */
+    res: number;
+    /** Max fog canvas pixels. */
+    maxPx: number;
+    /** Stars canvas DPR cap. */
+    dpr: number;
+    /** Minimum ms between drawn frames (0 = every frame). */
+    frameMs: number;
+    wisps: boolean;
+    smokeMid: boolean;
+    blobs: "all" | "half";
+  }
+> = {
+  high: { res: 1, maxPx: 420000, dpr: 2, frameMs: 0, wisps: true, smokeMid: true, blobs: "all" },
+  medium: { res: 0.6, maxPx: 160000, dpr: 1, frameMs: 32, wisps: false, smokeMid: false, blobs: "half" },
+  low: { res: 0.35, maxPx: 60000, dpr: 1, frameMs: 0, wisps: false, smokeMid: false, blobs: "half" },
+};
 
 type Geo = {
   /** Stars canvas CSS size and the frame box inside it. */
@@ -284,7 +300,13 @@ function makeBlobs(rnd: () => number): Blob[] {
   return out.map((_, i) => out[i % 2 ? BACK + (i >> 1) : i >> 1]);
 }
 
-export function BedVisualizer({ muted, reduced }: Props) {
+export function BedVisualizer(props: Props) {
+  const snap = useSyncExternalStore(subscribeGfx, () => getGfxLevel(), () => "high" as GfxLevel);
+  // Remount on a level change: the effect reloads only that level's (smaller) art and canvases.
+  return <BedVisualizerInner key={snap} {...props} level={snap} />;
+}
+
+function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fogRef = useRef<HTMLCanvasElement>(null);
@@ -294,6 +316,8 @@ export function BedVisualizer({ muted, reduced }: Props) {
   const emblemRef = useRef<HTMLDivElement>(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  /** Nízka: statické ľahké pozadie bez slučky (ako pri obmedzenom pohybe). */
+  const still = reduced || level === "low";
 
   useEffect(() => {
     const root = rootRef.current;
@@ -305,6 +329,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
     const aura = auraRef.current;
     const emblem = emblemRef.current;
     if (!root || !host || !canvas || !fog || !glow || !hot || !aura || !emblem) return;
+    const Q = QUALITY[level];
     const frame = host.querySelector<HTMLElement>(".reel-frame");
     const g2d = canvas.getContext("2d", { alpha: true });
     const f2d = fog.getContext("2d", { alpha: true });
@@ -316,6 +341,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       const h = f.offsetHeight;
       if (!w || !h) return;
       const small = w < 560;
+
       const fr = f.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -326,7 +352,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       const mx = Math.round(Math.max(8, Math.min(small ? 60 : 150, fl, vw - fl - w)));
       const mt = Math.round(Math.max(8, Math.min(small ? 110 : 100, ft)));
       const mb = Math.round(Math.max(8, Math.min(small ? 130 : 160, vh - ft - h)));
-      const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2, Q.dpr);
       const cw = w + 2 * mx;
       const ch = h + mt + mb;
       root.style.left = `${f === host ? 0 : f.offsetLeft}px`;
@@ -364,7 +390,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       fog.style.top = `${-oy}px`;
       fog.style.width = `${fw}px`;
       fog.style.height = `${fh}px`;
-      const fs = Math.min(small ? VIZ.FOG_RES * 0.8 : VIZ.FOG_RES, Math.sqrt(420000 / Math.max(1, fw * fh)));
+      const fs = Math.min((small ? VIZ.FOG_RES * 0.8 : VIZ.FOG_RES) * Q.res, Math.sqrt(Q.maxPx / Math.max(1, fw * fh)));
       fog.width = Math.max(1, Math.round(fw * fs));
       fog.height = Math.max(1, Math.round(fh * fs));
       // Emblem: centred under the frame, overlapping only the bottom rail.
@@ -455,21 +481,27 @@ export function BedVisualizer({ muted, reduced }: Props) {
 
     // Blender volumetric smoke sprite sheet + 3 depth parallax layers.
     let sheet: HTMLImageElement | null = null;
+    const ART = gfxArt(level);
+    const CELL = ART.cell || 256;
+    // Lower levels release the full-size decoded bitmaps the boot preloader may still hold.
+    if (level !== "high") releaseImages(level === "medium" ? GFX_FULL_ART : [...GFX_FULL_ART, ...GFX_MD_ART]);
     const img = new Image();
     img.decoding = "async";
     img.onload = () => {
       sheet = img;
-      if (reduced) paintStatic();
+      if (still) paintStatic();
     };
-    img.src = FOG_SRC;
+    if (ART.fog) img.src = ART.fog;
 
     const smokeImgs: (HTMLImageElement | null)[] = [null, null, null];
-    const smokeLoaders = SMOKE_LAYERS.map((src, idx) => {
+    const smokeLoaders = ART.smoke.map((src, i) => {
+      // Medium / low: far + near only (index 0 and 2).
+      const idx = ART.smoke.length === 2 && i === 1 ? 2 : i;
       const el = new Image();
       el.decoding = "async";
       el.onload = () => {
         smokeImgs[idx] = el;
-        if (reduced) paintStatic();
+        if (still) paintStatic();
       };
       el.src = src;
       return el;
@@ -556,6 +588,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
         { img: smokeImgs[2], span: diag * 0.94, rotSpd: 0.085, driftX: 28, driftY: -20, phase: 4.3, baseA: 0.22, surgeA: 0.44, bloom: 1.25 },
       ];
       for (let li = 0; li < layerSpecs.length; li++) {
+        if (li === 1 && !QUALITY[level].smokeMid) continue;
         const L = layerSpecs[li];
         if (!L.img) continue;
         const rot = ft * L.rotSpd + L.phase;
@@ -583,7 +616,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
       const base = small ? Math.max(130, Math.min(190, w * 0.46)) : Math.max(190, Math.min(300, w * 0.42));
       const ts = ft;
       // Phones: 12 of the 18 blobs (each a bit bigger), low quality: every other one.
-      for (let b = 0; b < blobs.length; b += lowQ ? 2 : 1) {
+      for (let b = 0; b < blobs.length; b += lowQ || QUALITY[level].blobs === "half" ? 2 : 1) {
         if (small && !lowQ && b % 3 === 2) continue;
         const B = blobs[b];
         const u = B.u + B.orbit * ts;
@@ -626,7 +659,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
         }
       }
       f2d.globalCompositeOperation = "destination-out";
-      if (wisp) {
+      if (wisp && QUALITY[level].wisps) {
         // Two wisp layers (different scale, direction and speed) drift through the fog: gaseous, not a solid sheet.
         const W = fog.width;
         const H = fog.height;
@@ -667,7 +700,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
     const relayout = () => {
       place();
       for (let i = 0; i < STARS; i++) spawn(i, true);
-      if (reduced) {
+      if (still) {
         drawStars(0, STARS);
         paintStatic();
       }
@@ -690,7 +723,7 @@ export function BedVisualizer({ muted, reduced }: Props) {
     place();
     for (let i = 0; i < STARS; i++) spawn(i, true);
 
-    if (reduced) {
+    if (still) {
       // Static: soft glow + still rainbow fog, still stars. No loop, no pulse, no shake.
       glow.style.opacity = String(VIZ.STATIC_GLOW);
       drawStars(0, STARS);
@@ -750,7 +783,31 @@ export function BedVisualizer({ muted, reduced }: Props) {
     let lowQ = false;
     const trace = import.meta.env.DEV ? (window as unknown as { __bedVizTrace?: Trace }) : null;
 
+    // ULT-61 Auto: krátka vzorka času snímok (po zahriatí), pomalé snímky → nižšia úroveň, zapamätaná.
+    const sampling = getGfxChoice() === "auto";
+    const sample: number[] = [];
+    let sampleDone = !sampling;
+    let sampleStart = 0;
+    let lastDraw = -Infinity;
+
+    let lastRaf = 0;
     const tick = (t: number) => {
+      // Raw display frame interval (before the medium-level frame skip) for the Auto sample.
+      const rafDt = lastRaf ? t - lastRaf : 0;
+      lastRaf = t;
+      if (!sampleDone) {
+        if (!sampleStart) sampleStart = t;
+        else if (t - sampleStart > 800 && rafDt > 0) {
+          sample.push(Math.min(250, rafDt));
+          if (t - sampleStart > 3300 && sample.length >= 20) {
+            sampleDone = true;
+            const srt = [...sample].sort((a, b) => a - b);
+            reportAutoSample(srt[srt.length >> 1]);
+          }
+        }
+      }
+      if (Q.frameMs && t - lastDraw < Q.frameMs - 2) return;
+      lastDraw = t;
       const t0 = performance.now();
       const dt = prevT ? Math.min(100, t - prevT) : 16.7;
       prevT = t;
@@ -946,10 +1003,10 @@ export function BedVisualizer({ muted, reduced }: Props) {
       bumpEl.style.transform = "";
       bumpEl.classList.remove("has-bed-viz");
     };
-  }, [reduced]);
+  }, [reduced, level]);
 
   return (
-    <div ref={rootRef} className={`bed-viz${reduced ? " is-static" : ""}`} aria-hidden="true">
+    <div ref={rootRef} className={`bed-viz${still ? " is-static" : ""}`} data-gfx={level} aria-hidden="true">
       <div ref={auraRef} className="bv-aura" />
       <canvas ref={fogRef} className="bv-fog" />
       <div ref={glowRef} className="bv-glow" />
