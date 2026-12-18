@@ -234,3 +234,10 @@
   .bet-box > .parchment { transition: none; }
   .bet-box > .parchment:active:not(:disabled) { transform: none; }
 }
+
+/* ULT-62: mobil na výšku (nie nízky displej / Fold, nie na šírku, nie PC) – spoločný box
+   KÚPIŤ 4KA TV + ANTE BET úplne vľavo; voľné miesto vpravo od neho dostane zväčšená daňová tabuľa. */
+:root:not([data-short-vp]) .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .bet-box {
+  margin-left: 0;
+  margin-right: auto;
+}

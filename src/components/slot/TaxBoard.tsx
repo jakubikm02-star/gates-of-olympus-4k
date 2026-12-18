@@ -69,7 +69,23 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
       const s = side.getBoundingClientRect();
       const gap = s.top - a.bottom - 8;
       const maxW = where === "rank" ? a.width - 6 : Math.min(a.width, 300);
-      const next = Math.round(Math.max(34, Math.min(96, gap, maxW / TAX_BOARD.aspect)));
+      let next = Math.round(Math.max(34, Math.min(96, gap, maxW / TAX_BOARD.aspect)));
+      // ULT-62: mobil na výšku – box KÚPIŤ 4KA TV + ANTE BET je vľavo, tabuľa narastie nadol
+      // do voľného miesta vpravo od neho (po spodok radu), bez prekrytia boxu.
+      const stage = el.closest(".stage");
+      const bet = side.querySelector<HTMLElement>(":scope > .bet-box");
+      if (
+        where === "head" && bet && stage && !stage.classList.contains("is-land") &&
+        (stage.classList.contains("shell-mw") || stage.classList.contains("shell-pwa")) &&
+        !document.documentElement.hasAttribute("data-short-vp")
+      ) {
+        const b = bet.getBoundingClientRect();
+        const right = Math.min(a.right, window.innerWidth) - 2;
+        const availW = right - b.right - 6;
+        const availH = s.bottom - a.bottom - 6;
+        const big = Math.round(Math.min(availH, availW / TAX_BOARD.aspect, 120));
+        if (big > next) next = big;
+      }
       setH((p) => (p === next ? p : next));
     };
     fit();
