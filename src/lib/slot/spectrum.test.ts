@@ -180,29 +180,30 @@ describe("seven colours: strong good and bad faces, never RP", () => {
     close(bad.fx.paidX, 32.5);
   });
 
-  it("3 SIGNÁL: sticky lock for as many spins as the losing streak / every tumble −30 %", () => {
+  it("3 SIGNÁL: sticky lock for an RNG number of spins / every tumble −30 %", () => {
     const s = fresh();
     for (let i = 0; i < 8; i++) applySpectrum(s, spin({ sequenceX: 0, basePaidX: 0, orbs: [], orbSum: 0 }), scripted([0.5]), ctx, undefined, flat);
     assert.equal(s.losing, 8);
     const fx = applySpectrum(s, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
     close(fx.paidX, 50);
     assert.equal(s.losing, 0);
-    assert.equal(s.lock?.spins, 8);
+    // ULT-63: RNG 0,5 gives 2 spins, not the 8-spin losing streak.
+    assert.equal(s.lock?.spins, 2);
     close(s.lock?.val ?? 0, 5);
     let used = 0;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 2; i++) {
       const next = applySpectrum(s, spin({ orbs: [], orbSum: 0, basePaidX: 10 }), scripted([0.5]), ctx, undefined, flat);
       if (next.lockUsed > 0) used += 1;
       close(next.paidX, 10 * 5);
     }
-    assert.equal(used, 8);
+    assert.equal(used, 2);
     assert.equal(s.lock, null);
-    // No losing streak: still 1 spin; a 99-spin streak caps at LOCK_MAX.
-    assert.equal(one(3, "good").s.lock?.spins, 1);
+    // A long losing streak no longer decides the length.
+    assert.equal(one(3, "good").s.lock?.spins, 2);
     const long = fresh();
     long.losing = 99;
     applySpectrum(long, spin({ colors: [3] }), scripted([0.5]), ctx, { forceFace: "good" }, flat);
-    assert.equal(long.lock?.spins, LOCK_MAX);
+    assert.equal(long.lock?.spins, 2);
     close(one(3, "bad", { tumbles: 1 }).fx.paidX, 10 * 5 * 0.7);
     close(one(3, "bad", { tumbles: 3 }).fx.paidX, 10 * 5 * 0.7 ** 3);
   });

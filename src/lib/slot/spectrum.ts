@@ -104,8 +104,26 @@ export const ECHO_FRAC = 0.45;
 export const CLASH_P = 0.22;
 /** Carried boost (SIGNÁL sticky + VERNOSŤ mirror), cap in orb-sum units. */
 export const CARRY_CAP = 50;
-/** SIGNÁL ZÁMOK: longest lock, in spins (the losing streak before decides). */
+/** SIGNÁL ZÁMOK: longest lock, in spins. */
 export const LOCK_MAX = 15;
+/**
+ * SIGNÁL ZÁMOK (ULT-63, 18. 12. 2026, Martin): the lock length is rolled by RNG, no longer taken from the
+ * losing streak before. Weights 1 … 15 spins follow the distribution the old losing-streak rule produced
+ * (2 000 000 base spins, average 2,82), so the average lock stays about the same; short locks stay common.
+ */
+export const LOCK_RNG_WEIGHTS: readonly number[] = [7064, 2153, 1479, 1118, 798, 605, 445, 302, 188, 135, 107, 75, 55, 42, 97];
+
+/** Roll the SIGNÁL lock length (1 … LOCK_MAX) from the side RNG stream. */
+export function rollLockSpins(rng: () => number): number {
+  let total = 0;
+  for (const w of LOCK_RNG_WEIGHTS) total += w;
+  let r = rng() * total;
+  for (let i = 0; i < LOCK_RNG_WEIGHTS.length; i++) {
+    r -= LOCK_RNG_WEIGHTS[i];
+    if (r < 0) return Math.min(LOCK_MAX, i + 1);
+  }
+  return LOCK_RNG_WEIGHTS.length;
+}
 
 export interface SpectrumLock {
   /** Can value added to every win while the lock holds. */
@@ -190,7 +208,7 @@ export const COLOR_TIP: Readonly<Record<number, string>> = {
   0: "REKLAMÁCIA: plechovka ×2 a všetko okolo nej +25 %, alebo sa pokrčí na 0× (len ona).",
   1: "PRÍPLATOK: UPGRADE VLNA +35 % ostatným plechovkám, alebo EXEKÚCIA: celá výhra spinu ide do 1-FTTB.",
   2: "UPOMIENKA je hlásenie (+35 ZÁSAH). Dobrá: keď ZÁSAH naskočí, padá v ňom toľko plechoviek ako v 4KA TV. Zlá: výhra ×0,65.",
-  3: "SIGNÁL: ZÁMOK podrží plechovku toľko spinov, koľko si predtým prehral za sebou. Zlá: každý tumble −30 % násobiča.",
+  3: "SIGNÁL: ZÁMOK podrží plechovku náhodný počet spinov (1 až 15, najčastejšie krátko). Kým drží, pri mŕtvom spine nerobí nič, pri výhre sa pripočíta k násobiču ako bežná plechovka. Zlá: každý tumble −30 % násobiča.",
   4: "ČAKAČKA (ČISTIČ): odpáli 2 najpočetnejšie symboly na ploche, tie sa hneď vyplatia a potom príde skutočný tumble (ostatné symboly spadnú, nové padnú, nové zhluky platia) a +12 baru, alebo vyprázdni Cashback bar o toľko %, koľko má plechovka (50× = −50 %).",
   5: "SOLIDARITA: REŤAZOVKA a symboly okolo sa zmenia na jeden rovnaký, alebo BLOK BONUSU: 4KA TV sa nespustí.",
   6: "VERNOSŤ: ZRKADLO odloží 35 % hodnoty plechovky (najviac +50×) a pripočíta ich k násobiču najbližšej výhry, plus +0,5× Cashback; alebo ROZCHOD: zmaže zásobu a výhra ×0,8.",
@@ -991,7 +1009,8 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
       return "ZÁSAH = 4KA TV PLECHOVKY";
     }
     if (color === 3) {
-      const spins = Math.max(1, Math.min(LOCK_MAX, bag.ctx.losing));
+      // ULT-63: dĺžka zámku podľa RNG, nie podľa predošlej série prehier.
+      const spins = rollLockSpins(bag.ctx.rng);
       const at = bag.ctx.pos.get(can.uid) ?? { r: 2, c: 2 };
       if (!bag.lock || can.val * spins > bag.lock.val * bag.lock.spins) bag.lock = { val: can.val, spins, r: at.r, c: at.c, color };
       return `ZÁMOK ${spins} SP`;

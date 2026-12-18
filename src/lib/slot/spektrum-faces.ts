@@ -26,7 +26,7 @@ const RAW: Readonly<Record<number, { good: string; bad: string; echo: string }>>
   0: { good: "plechovka ×2, okolie +25 %", bad: "len táto plechovka 0×", echo: "najsilnejšia plechovka −45 %" },
   1: { good: "ostatné plechovky +35 %", bad: "celá výhra do 1-FTTB", echo: "45 % výhry do 1-FTTB" },
   2: { good: "ďalší ZÁSAH s plechovkami", bad: "výhra ×0,65 a +35 ZÁSAH", echo: "výhra ×0,84" },
-  3: { good: "zamkne plechovku na spiny prehry", bad: "každý tumble −30 %", echo: "každý tumble −13,5 %" },
+  3: { good: "zámok na náhodný počet spinov", bad: "každý tumble −30 %", echo: "každý tumble −13,5 %" },
   4: { good: "odpáli 2 symboly + tumble", bad: "Cashback bar −hodnota %", echo: "bar −45 % hodnoty" },
   5: { good: "okolie na 1 symbol, znova vyhodnotí", bad: "4KA TV sa nespustí", echo: "45 % šanca blok 4KA TV" },
   6: { good: "+35 % plechovky na ďalšiu výhru", bad: "výhra ×0,8, zásoba preč", echo: "zásoba −45 %, výhra ×0,91" },

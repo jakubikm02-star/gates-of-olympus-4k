@@ -100,7 +100,7 @@ export function RulesSpektrum() {
           <p>{SPEKTRUM_RULES.combos}</p>
         </Card>
         <Card icon={<b>⏱</b>} title="ZÁMOK">
-          <p>Plechovka drží toľko spinov, koľko si prehral (max {LOCK_MAX}).</p>
+          <p>Plechovka drží náhodný počet spinov (1 až {LOCK_MAX}, najčastejšie krátko). Pri mŕtvom spine nerobí nič, pri výhre sa pripočíta ako bežná plechovka.</p>
         </Card>
       </div>
     </>
