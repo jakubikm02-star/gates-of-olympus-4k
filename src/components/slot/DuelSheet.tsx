@@ -31,6 +31,9 @@ import artFour from "@/assets/versus/four.webp";
 const VERSUS_ART: Record<VersusSize, string> = { 2: artDuel, 3: artTriple, 4: artFour };
 const VERSUS_SUB: Record<VersusSize, string> = { 2: "1 na 1", 3: "traja proti sebe", 4: "každý proti každému" };
 
+/** VERSUS mode is paused for maintenance. */
+export const VERSUS_MAINTENANCE = true;
+
 interface Props {
   open: boolean;
   duel: Duel | null;
@@ -857,6 +860,40 @@ export function DuelSheet({
     block ||
     (tab === "create" && createShort ? `Málo kreditu · treba ${formatMoney(createNeed)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}` : "") ||
     (tab === "join" && joinShort && inviteSum ? `Málo kreditu · treba ${formatMoney(joinNeed)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}` : "");
+
+  if (VERSUS_MAINTENANCE && !duel) {
+    return (
+      <div className="modal-back duel-setup-back" onClick={onClose} role="presentation">
+        <div
+          className="modal-card spend-card duel-card duel-setup is-maintenance"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="duel-maint-title"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <header className="duel-setup-head">
+            <div className="vs-maint-head-row">
+              <h2 id="duel-maint-title">VERSUS</h2>
+              <span className="vs-maint-badge">MAINTENANCE</span>
+            </div>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Zavrieť">
+              ✕
+            </button>
+          </header>
+          <div className="vs-maint-body">
+            <div className="vs-maint-icon" aria-hidden="true">⚠</div>
+            <h3>Režim VERSUS je pozastavený</h3>
+            <p>
+              Na režime VERSUS práve prebieha údržba (Maintenance) a oprava chýb. Nové duely sa dočasne nedajú spustiť ani vytvoriť.
+            </p>
+            <button type="button" className="vs-maint-close" onClick={onClose}>
+              OKEJ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="modal-back duel-setup-back" onClick={onClose} role="presentation">

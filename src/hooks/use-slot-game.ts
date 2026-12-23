@@ -144,19 +144,20 @@ import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
 import { canBoltKey, canLandDelay } from "@/lib/slot/can-sfx";
-import { pickTaxCueSpin, taxCueAllowed, taxCueFor } from "@/lib/slot/tax-cue";
+import { armTaxCueBudget, noteTaxCuePlayed, shouldPlayTaxCue, taxCueFor, type TaxCueBudget } from "@/lib/slot/tax-cue";
 
-/** DAŇOVÝ ÚRAD / BEZ DANE changed a win: its own sound slot (silent until Martin uploads one). */
-/** Zostávajúce spiny obdobia, na ktorých zaznie daňový zvuk (1 náhodný spin z obdobia). */
-const taxCuePickRef = { current: null as number | null };
+/** DAŇOVÝ ÚRAD / BEZ DANE voice cue: guaranteed 1–2× per 15-spin period (never 0×, never >2×). */
+const taxCueBudgetRef = { current: null as TaxCueBudget | null };
 function armTaxCue(left: number): void {
-  taxCuePickRef.current = pickTaxCueSpin(left);
+  taxCueBudgetRef.current = armTaxCueBudget(left);
 }
-function playTaxCue(delta: number, left: number | null | undefined): void {
+function playTaxCue(delta: number, left: number | null | undefined, isWin = true): void {
   const cue = taxCueFor(delta);
-  if (!cue) return;
-  if (taxCuePickRef.current == null && left != null) armTaxCue(left);
-  if (!taxCueAllowed(left, taxCuePickRef.current)) return;
+  if (!cue || left == null) return;
+  if (taxCueBudgetRef.current == null) armTaxCue(Math.max(1, left));
+  const budget = taxCueBudgetRef.current;
+  if (!budget || !shouldPlayTaxCue(budget, left, isWin)) return;
+  taxCueBudgetRef.current = noteTaxCuePlayed(budget, left);
   sfx.playTaxMod(cue);
 }
 
@@ -3180,7 +3181,7 @@ export function useSlotGame() {
         setChase(drawn);
         sfx.playStrike();
         setTopLine(fsSym === "scatter" ? "FINANČNÁ SPRÁVA · BONUS ZABLOKOVANÝ" : `FINANČNÁ SPRÁVA SLEDUJE · ${fsSymName(fsSym)}`);
-        await showFsReveal(fsSym, abort.current.skip ? 900 : dur(7600));
+        await showFsReveal(fsSym, 14000);
       }
       const scatterBlocked = chasing && chaseRef.current?.fsSym === "scatter";
       setHackWindows([]);
@@ -3970,6 +3971,7 @@ export function useSlotGame() {
           persistNow();
         }
       }
+      const modBeforeStep = modRef.current;
       if (modRef.current && !legacyFs) {
         const nextMod = stepMod(modRef.current, modScope).next;
         if (nextMod !== modRef.current) {
@@ -3989,7 +3991,7 @@ export function useSlotGame() {
         await wait(dur(520), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
-        playTaxCue(taxDelta, modRef.current?.left);
+        playTaxCue(taxDelta, modBeforeStep?.left ?? modRef.current?.left, true);
         sfx.playMult();
         await wait(dur(260), abort.current);
       } else if (isFree && cash0 > 0 && Math.abs(taxDelta) >= 0.01) {
@@ -3998,8 +4000,11 @@ export function useSlotGame() {
         await wait(dur(240), abort.current);
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
-        playTaxCue(taxDelta, modRef.current?.left);
+        playTaxCue(taxDelta, modBeforeStep?.left ?? modRef.current?.left, true);
         sfx.playMult();
+      } else if (!isFree && modBeforeStep && modBeforeStep.left <= 1) {
+        // Final spin of the 15-spin period without a win: still guarantee at least 1 cue in the period.
+        playTaxCue(modBeforeStep.kind === "danUrad" ? -1 : 1, 1, false);
       }
       if (suchoShown) {
         // SUCHO step: the amount after the tax period, then the red SUCHO chip, then the meter glides to the credit.

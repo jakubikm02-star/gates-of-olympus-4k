@@ -40,6 +40,7 @@ export function SpektrumCarton({
   tip,
   last = null,
   where,
+  hideMirror = false,
 }: {
   hud: SpectrumHud;
   mark: SpectrumMark | null;
@@ -48,6 +49,8 @@ export function SpektrumCarton({
   last?: LastCombo | null;
   /** "head": portrait, under the rank chips. "side": landscape, under QUICK / TURBO / TIKETY / VERSUS. CSS shows one. */
   where: "head" | "side";
+  /** True during Cashback bonus (Kontrola / Ž-BOX / Koleso / ModeStrip): hides ZRKADLO glow & closes popover. */
+  hideMirror?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -94,14 +97,14 @@ export function SpektrumCarton({
   }, [open, place]);
 
   useEffect(() => {
-    if (!hud.on) setOpen(false);
-  }, [hud.on]);
+    if (!hud.on || hideMirror) setOpen(false);
+  }, [hud.on, hideMirror]);
 
   if (!hud.on) return null;
-  const sum = open ? spektrumSummary(hud, last) : null;
-  const chips = timerChips(hud);
+  const sum = open && !hideMirror ? spektrumSummary(hud, last) : null;
+  const chips = hideMirror ? timerChips(hud).filter((c) => c.key !== "mirror") : timerChips(hud);
   return (
-    <div className={`spk-wrap is-${where}`}>
+    <div className={`spk-wrap is-${where}${hideMirror ? " is-cashback-open" : ""}`}>
       <button
         ref={btn}
         type="button"

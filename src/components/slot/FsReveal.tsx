@@ -1,15 +1,27 @@
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { FS_SYMBOL } from "@/lib/slot/symbols";
 import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
 
 /**
- * Chase-start notice. The drawn symbol holds still with its name, then morphs into the FS seal
- * (~2.3 s), and the result holds ~4 s more. Tap anywhere or ROZUMIEM skips.
+ * Chase-start notice. Shows which symbol turns into FS during ZÁSAH.
+ * Holds 14 s so it's comfortably readable even in TURBO/QUICK; tap anywhere, PRESKOČIŤ button, or Space/Enter/Escape skips immediately.
  * Transform / opacity only. Reduced motion shows the end state at once.
  */
 export function FsReveal({ sym, onClose }: { sym: FsSymId; onClose: () => void }) {
   const blocked = sym === "scatter";
   const name = fsSymName(sym);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
     <div className={`fs-reveal${blocked ? " is-blocked" : ""}`} onClick={onClose} role="presentation">
       <div className="fsr-card" role="dialog" aria-live="assertive" aria-label={blocked ? `Finančná správa: ${name}, bonus zablokovaný` : `Finančná správa sleduje: ${name}`}>
@@ -48,9 +60,17 @@ export function FsReveal({ sym, onClose }: { sym: FsSymId; onClose: () => void }
             ? "4KA TV je počas ZÁSAHU pod pečaťou FS. Voľné točenia sa nespustia, FS ťa však nájde najťažšie."
             : "Okno na tomto symbole = zásah FS. 3× FS = DAŇOVÝ ÚNIK."}
         </p>
-        <button type="button" className="fsr-ok" onClick={onClose}>
-          ROZUMIEM
+        <button
+          type="button"
+          className="fsr-ok"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+        >
+          PRESKOČIŤ
         </button>
+        <span className="fsr-skip-hint">Ťukni kamkoľvek pre preskočenie</span>
       </div>
     </div>
   );

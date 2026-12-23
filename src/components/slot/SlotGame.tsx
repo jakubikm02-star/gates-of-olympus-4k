@@ -71,7 +71,7 @@ import { SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
 import { BonusIcon, BonusNote, BonusPill, LegCounters, TicketGoals } from "./TicketBonus";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
-import { DuelSheet, DuelBar, DuelLink } from "./DuelSheet";
+import { DuelSheet, DuelBar, DuelLink, VERSUS_MAINTENANCE } from "./DuelSheet";
 import { Settings } from "./Settings";
 import { SaveNotice } from "./SavePort";
 import { MoveTargetLayer, OldLinkLayer } from "./SaveMove";
@@ -350,8 +350,8 @@ export function SlotGame() {
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       <DesktopPromo active={g.started} />
       <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
-      <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} />
-      <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null} />
+      <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} hidden={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
+      <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null || Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
       <div className="stage-glow" />
       <div className="park-lines" aria-hidden="true" />
       {g.chase ? <PoliceSmog danger={g.chase.tension === "danger"} full={g.chase.strikes >= 2} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
@@ -415,7 +415,7 @@ export function SlotGame() {
                 setDeckOpen(true);
               }}
             />
-            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" />
+            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
             {taxBoard("rank")}
           </div>
           <div className="head-center">
@@ -474,7 +474,7 @@ export function SlotGame() {
             <div className="bet-box">
             <button
               type="button"
-              className="parchment buy"
+              className={"parchment buy" + (g.busy && g.started && !g.stale && !g.inFs && !g.buyAsk && !g.duel && !g.duelLink && !g.chase && g.balance >= (g.heat >= HEAT_MAX ? g.stake : +(g.bet * g.buyX).toFixed(2)) ? " is-spin-lock" : "")}
               onClick={() => void g.buyBonus()}
               disabled={!g.canBuy}
               aria-label={"Kúpiť 4KA TV za " + formatMoney(g.bet * g.buyX)}
@@ -487,7 +487,7 @@ export function SlotGame() {
             </button>
             <button
               type="button"
-              className={"parchment ante " + (g.ante ? "on" : "")}
+              className={"parchment ante " + (g.ante ? "on" : "") + (g.busy && !g.inFs && g.fsLeft <= 0 && !g.duel && !g.duelLink && !(Boolean(g.chase) && !g.ante) ? " is-spin-lock" : "")}
               onClick={() => g.setAnte(!g.ante)}
               disabled={!g.canAnteOff || (Boolean(g.chase) && !g.ante)}
               aria-pressed={g.ante}
@@ -910,11 +910,12 @@ export function SlotGame() {
           {g.started && !g.inFs && !g.duel && !g.duelLink && (
             <button
               type="button"
-              className="chip-btn"
+              className={`chip-btn${VERSUS_MAINTENANCE ? " is-maintenance" : ""}`}
               onClick={() => g.setDuelOpen(true)}
-              disabled={g.busy}
+              disabled={!VERSUS_MAINTENANCE && g.busy}
+              title={VERSUS_MAINTENANCE ? "VERSUS je momentálne pozastavený (Maintenance)" : undefined}
             >
-              VERSUS
+              VERSUS{VERSUS_MAINTENANCE ? <span className="vs-maint-pill">MAINTENANCE</span> : null}
             </button>
           )}
           {g.autoReason && !g.autoOn && !g.duel && <span className="auto-stop">{g.autoReason}</span>}
@@ -923,7 +924,7 @@ export function SlotGame() {
               EXEKÚCIA
             </button>
           )}
-          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="side" />
+          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="side" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
         </div>
       </div>
 

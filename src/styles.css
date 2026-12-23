@@ -10742,15 +10742,24 @@ html:-webkit-full-screen {
 }
 .fsr-ok {
   margin-top: 12px;
-  min-width: 120px;
+  min-width: 136px;
   height: 44px;
+  padding: 0 18px;
   border: 0;
   background: linear-gradient(180deg, #ffd84a, #e0a90f);
   color: #1a1208;
   font: 800 13px/1 Oswald, sans-serif;
   letter-spacing: 0.14em;
+  cursor: pointer;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-  animation: fsr-rise 0.6s ease-out 3.8s both;
+  animation: fsr-rise 0.35s ease-out 0.35s both;
+}
+.fsr-skip-hint {
+  display: block;
+  margin-top: 6px;
+  font: 500 10.5px/1.2 "IBM Plex Mono", ui-monospace, monospace;
+  color: rgb(217 210 192 / 0.72);
+  letter-spacing: 0.04em;
 }
 .fs-reveal.is-blocked .fsr-card {
   --fsr: #ff5a1f;

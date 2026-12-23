@@ -10,7 +10,22 @@ const SUPA_ANON =
 
 /** Floor for the live card other players see. The winner's own MASÍVNA banner stays at 250×. */
 export const LIVE_HIT_MIN_X = 100;
-export const LIVE_HIT_MS = 3000;
+export const LIVE_HIT_MASSIVE_X = 250;
+export const LIVE_HIT_MEGA_X = 500;
+export const LIVE_HIT_MS = 3500;
+export const LIVE_HIT_MASSIVE_MS = 5000;
+
+export type LiveHitTier = "high" | "massive" | "mega";
+
+export function liveHitTier(mult: number): LiveHitTier {
+  if (mult >= LIVE_HIT_MEGA_X) return "mega";
+  if (mult >= LIVE_HIT_MASSIVE_X) return "massive";
+  return "high";
+}
+
+export function liveHitDurationMs(mult: number): number {
+  return mult >= LIVE_HIT_MASSIVE_X ? LIVE_HIT_MASSIVE_MS : LIVE_HIT_MS;
+}
 
 export interface LiveHit {
   id: number;

@@ -152,7 +152,8 @@ export function simBet(plan: Pick<BetPlan, "mode" | "n" | "goalX">, rng: () => n
  */
 export function betMeter(mode: BetMode, net: number, goal: number, prevNet?: number): { pos: number; mark: number; trend: -1 | 0 | 1 } {
   const g = mode === "poistka" ? -Math.abs(goal) : goal;
-  const span = Math.max(Math.abs(g) * 1.25, Math.abs(net) * 1.05, 1e-6);
+  // Fixed scale anchored strictly to the goal so the target flag never moves when net runs off to one side.
+  const span = Math.max(Math.abs(g) * 1.25, 1e-6);
   const clamp = (v: number) => Math.max(-1, Math.min(1, v / span));
   const d = prevNet == null ? 0 : net - prevNet;
   return { pos: clamp(net), mark: clamp(g), trend: d > 1e-9 ? 1 : d < -1e-9 ? -1 : 0 };

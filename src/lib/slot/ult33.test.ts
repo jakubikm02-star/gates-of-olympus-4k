@@ -356,3 +356,25 @@ test("Vedúcko fills the board nick into his lines and drops it cleanly without 
     }
   }
 });
+
+test("BURZA meter: target mark stays fixed when net runs far off to either side", () => {
+  const baseMark = betMeter("tutovka", 0, 10).mark;
+  for (const net of [-999, -50, -10, 0, 5, 10, 50, 999]) {
+    const m = betMeter("tutovka", net, 10);
+    assert.equal(m.mark, baseMark, `tutovka mark moved at net=${net}`);
+    assert.ok(m.pos >= -1 && m.pos <= 1);
+  }
+  const pMark = betMeter("poistka", 0, 10).mark;
+  for (const net of [-500, -25, -5, 0, 10, 500]) {
+    const m = betMeter("poistka", net, 10);
+    assert.equal(m.mark, pMark, `poistka mark moved at net=${net}`);
+  }
+});
+
+test("Vedúcko: no Malčik remains and fillNick substitutes user name or drops cleanly", () => {
+  const all = [...VEDUCKO_SWAP, ...VEDUCKO_GIFT, ...VEDUCKO_DONE, ...VEDUCKO_FAIL, ...VEDUCKO_IDLE];
+  assert.ok(!all.some((l) => /malčik/i.test(l)), "Malčik must be removed");
+  assert.equal(fillNick("kde si, {nick}? 🤣", "Martin"), "kde si, Martin? 🤣");
+  assert.equal(fillNick("kde si, {nick}? 🤣", ""), "kde si? 🤣");
+  assert.equal(fillNick("kde si, {nick}? 🤣", null), "kde si? 🤣");
+});

@@ -249,3 +249,11 @@
 :root:not([data-short-vp]) .stage:not(.is-land):is(.shell-mw, .shell-pwa) .table-head:has(.tax-board) {
   overflow: visible;
 }
+
+/* Keep 4KA TV Buy & Ante visually steady while spinning (no epileptic opacity/grayscale flash per spin). */
+.bet-box > .parchment.is-spin-lock:disabled {
+  opacity: 1;
+  filter: none;
+  pointer-events: none;
+  cursor: default;
+}

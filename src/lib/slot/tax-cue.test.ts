@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  armTaxCueBudget,
+  noteTaxCuePlayed,
+  shouldPlayTaxCue,
   TAX_BUFF_CUE,
   TAX_DEBUFF_CUE,
   TAX_VARIANTS,
@@ -169,4 +172,29 @@ describe("tax sound slots: volume, mute and uploads stay on the shared audio pat
     assert.match(audio, /withCue\(key, \(\) => \{\s*if \(playOwn\(key, \{ gain: 0\.9, onEnded: done \}\)\)/);
     assert.match(audio, /if \(opts\.onEnded\) src\.addEventListener\("ended", opts\.onEnded, \{ once: true \}\)/);
   });
+});
+
+it("15-spin tax cue budget fires at least 1× and at most 2× per 15 spins across all win rates", () => {
+  let seed = 1337;
+  const rng = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (const winRate of [0, 0.1, 0.285, 0.6, 1]) {
+    let totalFires = 0;
+    for (let trial = 0; trial < 300; trial++) {
+      let b = armTaxCueBudget(15, rng);
+      let fires = 0;
+      for (let left = 15; left >= 1; left--) {
+        const isWin = rng() < winRate;
+        if (shouldPlayTaxCue(b, left, isWin)) {
+          b = noteTaxCuePlayed(b, left);
+          fires++;
+        }
+      }
+      assert.ok(fires >= 1 && fires <= 2, `winRate=${winRate} trial=${trial} fired ${fires}×`);
+      totalFires += fires;
+    }
+    assert.ok(totalFires >= 300 && totalFires <= 600);
+  }
 });

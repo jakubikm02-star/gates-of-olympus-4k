@@ -129,7 +129,7 @@ export const VEDUCKO_FAIL: readonly string[] = [
 /** Small talk he sometimes sends first, before the actual order. */
 export const VEDUCKO_IDLE: readonly string[] = [
   "ahoj {nick}, ako to ide?",
-  "kde si, malčik? 🤣",
+  "kde si, {nick}? 🤣",
   "{nick}, jazdíte tak rýchlo? 😂",
   "ahoj, koľko je pred tebou?",
   "zajtra choďte všade skôr a pomaly",
@@ -168,6 +168,7 @@ export function fillNick(line: string, nick?: string | null): string {
   const lead = line.startsWith(NICK_SLOT);
   let out = line
     .replace(/^\{nick\},?\s*/, "")
+    .replace(/,\s*\{nick\}(?=[?!.,;:]|\s|$)/g, "")
     .replace(/\s+\{nick\}/g, "")
     .replace(/\{nick\},?\s*/g, "")
     .replace(/\s{2,}/g, " ")

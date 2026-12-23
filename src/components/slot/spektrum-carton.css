@@ -342,3 +342,11 @@
 @media (prefers-reduced-motion: reduce) { .spk-side { animation: none; } }
 /* VERNOSŤ so zásobou Cashbacku má zlatú nálepku vpravo hore: šípku posuň mierne doľava, nech sa nekryjú. */
 .spk-slot:has(> .spk-cb) .spk-side { margin-left: -12px; }
+
+/* Hide ZRKADLO glow & timers cleanly during Cashback bonus overlays. */
+.spk-wrap.is-cashback-open .spk-timer.k-mirror,
+.spk-wrap.is-cashback-open .spk-timers,
+.spk-wrap.is-cashback-open .spk-tip {
+  display: none !important;
+  animation: none !important;
+}

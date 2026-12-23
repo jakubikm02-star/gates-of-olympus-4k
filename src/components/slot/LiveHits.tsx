@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatMoney, formatX } from "@/lib/slot/format";
-import { LIVE_HIT_MS, liveHitHead, liveHitPoll, type LiveHit } from "@/lib/slot/live-hit";
+import { liveHitDurationMs, liveHitHead, liveHitPoll, liveHitTier, type LiveHit } from "@/lib/slot/live-hit";
 import "./live-hit.css";
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
   paused: boolean;
 }
 
-/** One other player's MASÍVNA VÝHRA. Slides in, stays 3 s, slides away. */
+/** One other player's high-multiplier win. Highlights wins above 250× / 500× strongly. */
 export function LiveHits({ selfId, on, paused }: Props) {
   const [hit, setHit] = useState<LiveHit | null>(null);
   const [queue, setQueue] = useState<LiveHit[]>([]);
@@ -63,20 +63,31 @@ export function LiveHits({ selfId, on, paused }: Props) {
 
   useEffect(() => {
     if (!hit) return;
-    const timer = window.setTimeout(() => setHit(null), LIVE_HIT_MS);
+    const ms = liveHitDurationMs(hit.mult);
+    const timer = window.setTimeout(() => setHit(null), ms);
     return () => window.clearTimeout(timer);
   }, [hit]);
 
   if (!hit || paused) return null;
+  const tier = liveHitTier(hit.mult);
+  const ms = liveHitDurationMs(hit.mult);
+  const badge = tier === "mega" ? "MEGA VÝHRA" : tier === "massive" ? "MASÍVNA VÝHRA" : "VEĽKÁ VÝHRA";
   return (
-    <div className="live-hit" role="status" aria-live="polite" key={hit.id}>
+    <div
+      className={`live-hit is-${tier}`}
+      style={{ ["--lh-ms" as string]: `${ms}ms` }}
+      role="status"
+      aria-live="polite"
+      key={hit.id}
+    >
       <i className="lh-bar" aria-hidden="true" />
       <span className="lh-kicker">
-        4KA <em>{hit.mult >= 250 ? "MASÍVNA" : "VÝHRA"}</em>
+        <span className="lh-tag">{badge}</span>
+        <em>{formatX(hit.mult)}</em>
       </span>
       <b className="lh-nick">{hit.nick}</b>
       <span className="lh-pay">
-        <em>{formatX(hit.mult)}</em>
+        <span className="lh-sub">vyhral na automate</span>
         <b>{formatMoney(hit.amount)}</b>
       </span>
     </div>

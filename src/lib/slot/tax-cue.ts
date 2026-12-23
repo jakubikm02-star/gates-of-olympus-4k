@@ -96,3 +96,56 @@ export function taxCueAllowed(left: number | null | undefined, picked: number | 
   if (picked == null || left == null) return false;
   return left === picked;
 }
+
+/**
+ * 15-spinový rozpočet pre daňovú hlášku (BEZ DANE / DAŇOVÝ ÚRAD):
+ * - zaručene zaznie aspoň 1× za 15-spinové obdobie (aj keby padli samé mŕtve spiny),
+ * - nikdy nezaznie viac ako 2× za 15-spinové obdobie,
+ * - nikdy sa nespustí dvakrát na tom istom spine.
+ */
+export interface TaxCueBudget {
+  played: number;
+  firstAt: number;
+  secondAt: number | null;
+  lastLeft: number | null;
+}
+
+export const TAX_CUE_MAX_PER_PERIOD = 2;
+
+export function armTaxCueBudget(totalSpins: number, rng: () => number = Math.random): TaxCueBudget {
+  const n = Math.max(1, Math.floor(totalSpins));
+  const r1 = Math.min(0.999999, Math.max(0, rng()));
+  const r2 = Math.min(0.999999, Math.max(0, rng()));
+  const r3 = Math.min(0.999999, Math.max(0, rng()));
+  // First target in upper ~65% of the period so the first win in the period reliably catches it.
+  const minFirst = Math.max(1, Math.ceil(n * 0.4));
+  const firstAt = minFirst + Math.floor(r1 * (n - minFirst + 1));
+  // ~55% chance of a second cue later in the period, spaced at least 3 spins after firstAt.
+  const maxSecond = firstAt - 3;
+  const secondAt = maxSecond >= 1 && r2 < 0.55 ? 1 + Math.floor(r3 * maxSecond) : null;
+  return { played: 0, firstAt, secondAt, lastLeft: null };
+}
+
+export function shouldPlayTaxCue(
+  budget: TaxCueBudget,
+  left: number | null | undefined,
+  isWin: boolean,
+): boolean {
+  if (left == null || !Number.isFinite(left)) return false;
+  if (budget.played >= TAX_CUE_MAX_PER_PERIOD) return false;
+  if (budget.lastLeft === left) return false;
+  if (budget.played === 0) {
+    if (isWin && left <= budget.firstAt) return true;
+    // Last spin of the 15-spin period: guarantee at least 1 cue even if no earlier spin won.
+    if (!isWin && left <= 1) return true;
+    return false;
+  }
+  if (budget.played === 1 && budget.secondAt != null) {
+    return isWin && left <= budget.secondAt;
+  }
+  return false;
+}
+
+export function noteTaxCuePlayed(budget: TaxCueBudget, left: number): TaxCueBudget {
+  return { ...budget, played: budget.played + 1, lastLeft: left };
+}

@@ -196,7 +196,7 @@ export function MirrorArmed({ mirror, hidden }: { mirror: number; hidden: boolea
  * ZRKADLO callout: when the stored mirror pays, a glass "mirror" plate right by the win readout shows the exact breakdown
  * (spin win + ZRKADLO = total). Fixed to the win readout, never moves layout. reduced motion: plain fade, no sweep.
  */
-export function MirrorCallout({ fx, reduced }: { fx: MirrorFx | null; reduced: boolean }) {
+export function MirrorCallout({ fx, reduced, hidden = false }: { fx: MirrorFx | null; reduced: boolean; hidden?: boolean }) {
   const [pos, setPos] = useState<{ x: number; y: number; below: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useKeepInside(box, pos?.x, fx?.id);
@@ -214,7 +214,7 @@ export function MirrorCallout({ fx, reduced }: { fx: MirrorFx | null; reduced: b
     const below = r.top < 90;
     setPos({ x: Math.min(window.innerWidth - 8, Math.max(8, r.left + r.width / 2)), y: below ? r.bottom + 6 : r.top - 6, below });
   }, [fx]);
-  if (!fx || !pos || typeof document === "undefined") return null;
+  if (!fx || hidden || !pos || typeof document === "undefined") return null;
   return createPortal(
     <div
       ref={box}
