@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { DECK_PARTS, TOKEN, type PartId } from "@/lib/slot/deck";
-import { railLayout, railSlots, railTotals, type RailDrop } from "@/lib/slot/kontra-rail";
+import { railDropIds, railLayout, railSlots, railTotals, type RailDrop } from "@/lib/slot/kontra-rail";
 import { playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
 import { getGfxLevel, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { partColor } from "./deck-part-color";
@@ -87,10 +87,7 @@ export function KontraRail({
     for (const k of keys) seen.current.add(k);
     if (!fresh.length) return;
     const ids: (PartId | "token")[] = [];
-    for (const d of fresh) {
-      for (const id of d.parts) ids.push(id);
-      if (d.token) ids.push("token");
-    }
+    for (const d of fresh) ids.push(...railDropIds(d));
     if (!ids.length) return;
     const key = fresh[fresh.length - 1].key;
     const rare = ids.some((id) => id === "token" || id === "titan" || id === "jadro");

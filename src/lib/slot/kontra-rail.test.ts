@@ -8,7 +8,7 @@ import { createRng } from "./engine.ts";
 import { PART_IDS, applyDrop, emptyParts, loadDeck, rollTicketPart, type DeckState, type PartBag } from "./deck.ts";
 import { collectKontra } from "./kontra-can.ts";
 import type { Cell } from "./symbols.ts";
-import { bagTotal, parseRail, railLayout, railSlots, railTotals, serializeRail, type RailDrop } from "./kontra-rail.ts";
+import { bagTotal, parseRail, railDropIds, railLayout, railSlots, railTotals, serializeRail, type RailDrop } from "./kontra-rail.ts";
 
 const sum = (p: PartBag) => PART_IDS.reduce((a, id) => a + p[id], 0);
 
@@ -103,5 +103,16 @@ describe("ULT-36 Kontraband na ráme", () => {
     assert.equal(l.shown.length, 3);
     assert.equal(l.overflow, 4 + 5 + 6);
     assert.equal(bagTotal({ ...emptyParts(), cip: 2 }, 1), 3);
+  });
+});
+
+describe("railDropIds (regresia: e.parts is not iterable)", () => {
+  it("PartBag objekt, null, undefined aj pole nehádžu", () => {
+    const bag = { ...emptyParts(), [PART_IDS[0]]: 2 };
+    assert.deepEqual(railDropIds({ key: 1, parts: bag, tokens: 1, source: "x" }), [PART_IDS[0], "token"]);
+    assert.deepEqual(railDropIds({ key: 2, parts: null as never, tokens: 0, source: "x" }), []);
+    assert.deepEqual(railDropIds({ key: 3, parts: undefined as never, tokens: 0, source: "x" }), []);
+    assert.deepEqual(railDropIds({ key: 4, parts: [PART_IDS[1]] as never, tokens: 0, source: "x" }), [PART_IDS[1]]);
+    assert.deepEqual(railDropIds(null), []);
   });
 });

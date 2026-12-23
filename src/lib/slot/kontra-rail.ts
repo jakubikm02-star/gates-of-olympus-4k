@@ -37,6 +37,27 @@ export function bagTotal(parts: Partial<PartBag> | null | undefined, tokens = 0)
   return PART_IDS.reduce((a, id) => a + clean(parts?.[id]), 0) + clean(tokens);
 }
 
+/**
+ * Kusy jedného dropu ako zoznam id pre animáciu pádu. RailDrop.parts je PartBag (objekt {id: počet}),
+ * NIE pole – priame for…of nad ním hádzalo „e.parts is not iterable“. Bezpečné aj pre null/undefined/pole.
+ */
+export function railDropIds(d: Partial<RailDrop> | null | undefined): (PartId | "token")[] {
+  const ids: (PartId | "token")[] = [];
+  if (!d) return ids;
+  const raw = d.parts as unknown;
+  const bag: Partial<PartBag> = Array.isArray(raw)
+    ? raw.reduce<Partial<PartBag>>((a, id) => {
+        if ((PART_IDS as readonly unknown[]).includes(id)) a[id as PartId] = (a[id as PartId] ?? 0) + 1;
+        return a;
+      }, {})
+    : raw && typeof raw === "object"
+      ? (raw as Partial<PartBag>)
+      : {};
+  for (const id of PART_IDS) if (clean(bag[id]) > 0) ids.push(id);
+  if (clean(d.tokens) > 0) ids.push("token");
+  return ids;
+}
+
 /** Súčet všetkých dropov na polici. */
 export function railTotals(drops: readonly RailDrop[]): { parts: PartBag; tokens: number; n: number } {
   const parts = emptyParts();
