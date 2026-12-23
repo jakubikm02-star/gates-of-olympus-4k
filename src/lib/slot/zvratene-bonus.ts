@@ -33,7 +33,7 @@ export interface ZvrateneCardOffer {
   wildcardLaugh: boolean;
   /** Multiplier (× bet) awarded if the player plays this card */
   multX: number;
-  /** Votes of the 3 judges [Vedúcko, Peter Marcipán, Lekárnik]: true = ÁNO, false = red X */
+  /** Votes of the 3 judges [PAŤO, Peter Marcipán, Lekárnik]: true = ÁNO, false = red X */
   votes: readonly [boolean, boolean, boolean];
   /** Short Slovak judge reactions for each of the 3 judges */
   reactions: readonly [string, string, string];

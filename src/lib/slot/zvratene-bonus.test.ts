@@ -39,7 +39,7 @@ describe("Zvrátené karty: cards & deck integrity", () => {
     assert.equal(ZVRATENE_JUDGES.length, 3);
     assert.deepEqual(
       ZVRATENE_JUDGES.map((j) => j.id),
-      ["veducko", "marcipan", "lekarnik"],
+      ["pato", "marcipan", "lekarnik"],
     );
   });
 

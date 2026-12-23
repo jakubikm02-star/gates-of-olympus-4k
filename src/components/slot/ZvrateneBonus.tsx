@@ -37,7 +37,7 @@ export interface ZvrateneBonusProps {
 type JudgeMood = "idle" | "yes" | "no" | "gold";
 
 function judgeArt(id: JudgeId, state: JudgeMood): string {
-  if (id === "veducko") return "/zvratene/judge-veducko.webp";
+  if (id === "pato") return "/zvratene/judge-pato.webp";
   if (id === "marcipan") {
     if (state === "gold") return marcipanShock;
     if (state === "yes") return marcipanWin;

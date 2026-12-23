@@ -79,7 +79,7 @@ export const ZVRATENE_WHITE_CARDS: readonly ZvrateneWhiteCard[] = RAW.w.map(([te
   style: STYLE_BY_INDEX[st] ?? "absurd",
 }));
 
-export type JudgeId = "veducko" | "marcipan" | "lekarnik";
+export type JudgeId = "pato" | "marcipan" | "lekarnik";
 
 export interface JudgeDef {
   id: JudgeId;
@@ -92,12 +92,22 @@ export interface JudgeDef {
 
 export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
   {
-    id: "veducko",
-    name: "Vedúcko",
-    role: "Šéf poroty",
-    yesLines: ["Toto dám na poradu!", "Prvýkrát dnes nezaspávam.", "Píšeme prémie, kolega."],
-    noLines: ["To čo bolo za slabotu?", "Zajtra na koberček.", "Toto neprejde ani cez OTRS."],
-    goldLine: "ZLATÝ BZUČIAK! Končíš zmenu, ideš do finále!",
+    id: "pato",
+    name: "PAŤO",
+    role: "Kráľ ulice · Porotca",
+    yesLines: [
+      "Jóóó, to je flow, brácho! Áno jak sviňa!",
+      "Toto je bomba z bloku, dávam ÁNO a ešte aj respekt!",
+      "Takýto punchline som naposledy počul na sídlisku o tretej ráno.",
+      "Áno! Okuliare dole, lebo to svieti viac jak moja bunda.",
+    ],
+    noLines: [
+      "Brácho, to bolo slabšie jak Wi-Fi v pajzli.",
+      "Ne-ne-ne. Ani na lokálke by to nepustili.",
+      "Toto neni rap, toto je hlásenie z obecného rozhlasu.",
+      "X! Choď si to ešte pocvičiť pred zrkadlom v Tescu.",
+    ],
+    goldLine: "ZLATÝ BZUČIAK, BRÁCHO! Rytmus ulice hovorí jasne – ideš rovno na vrchol!",
   },
   {
     id: "marcipan",
