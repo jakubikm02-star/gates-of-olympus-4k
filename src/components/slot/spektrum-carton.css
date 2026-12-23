@@ -11,11 +11,17 @@
   width: 127px;
   max-width: 100%;
   pointer-events: auto;
+  /* ULT-93: the wave banner (.spk-now) gets its own row above the carton instead of floating over the cans. */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 .spk-wrap.is-side { display: none; }
+.spk-wrap > .spk-carton { order: 1; }
+.spk-wrap > .spk-now { order: 0; }
 .stage.is-land .spk-wrap.is-head { display: none; }
 .stage.is-land .spk-wrap.is-side {
-  display: block;
+  display: flex;
   top: calc(100% + 2px);
   left: 6px;
   width: calc(100% - 12px);
@@ -45,10 +51,12 @@
   height: 30px;
   margin-bottom: 8px;
 }
+.spk-ring.spec-ring { flex: 0 0 auto; margin-right: 2px; }
+/* ULT-93: weather badge sits inside the ring's own box (was hanging -3/-6 px out onto the tray). */
 .spk-ring img.spk-weather {
-  inset: auto -3px -6px auto;
-  width: 13px;
-  height: 13px;
+  inset: auto -1px -1px auto;
+  width: 12px;
+  height: 12px;
   filter: drop-shadow(0 1px 1px #000);
 }
 
@@ -160,9 +168,13 @@
 }
 
 .spk-now {
-  position: absolute;
-  top: -3px;
-  left: 34px;
+  position: relative;
+  align-self: stretch;
+  margin: 0 0 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  box-sizing: border-box;
   z-index: 2;
   padding: 1px 4px;
   border-radius: 3px;

@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-23", text: "PARKVOLT SPEKTRUM BEZ PREKRYTIA: banner aktívnej vlny (napr. PRÍPLATOK · UPGRADE VLNA) má vlastný riadok nad krabičkou PARKVOLT a už nezakrýva plechovky ani ich odpočty, ikonka počasia sedí vnútri kolieska spektra a nezasahuje do krabičky. Platí na PC aj na mobile." },
   { day: "2026-12-23", text: "Ž-BOX · DIELIKY V SKRINKE: pribalené dieliky kontrabandu v otvorenej skrinke sú teraz vedľa seba v kompaktnom riadku nad sumou a pri 2–3 dielikoch sa mierne zmenšia, takže ich už horný okraj skrinky neoreže a neprekrývajú sumu (mobil aj PC, animácia získaného dielika ostáva)." },
   { day: "2026-12-23", text: "ZVRÁTENÉ KARTY · CODE BREAKER A 2× ODPOVEDE: Code Breaker prepracovaný verne podľa 4-kolového systému — 4 zahrané biele karty zo 16-kartového balíka (4 kôpky podľa šípok ← → ↑ ↓) tvoria tvoj tip kódu, kolá 1–3 zbierajú iba stopy ✓/◯ bez čiastočnej výplaty a povinné 4. FINÁLNE KOLO odhaľuje ✓/✕ po pozíciách, zráža odpor porotcu PAŤA (až −90 %) a spúšťa Zlatý bzučiak; pribudla nápoveda ? za kredity a opravené je živé dopĺňanie 2× odpovedí priamo do medzier na čiernych kartách." },
   { day: "2026-12-23", text: "ŠANCE TIEROV V BALÍČKOCH: každý nižší tier má teraz v balíčku vždy vyššiu šancu než vlastný tier balíčka – čím nižší tier, tým častejší (KREDIT najčastejší), vlastný tier je rarita a vyšší chase tier ešte vzácnejší. Detail balíčka ukazuje nové percentá priamo zo živej drop tabuľky." },
