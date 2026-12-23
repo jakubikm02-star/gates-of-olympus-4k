@@ -1,0 +1,651 @@
+/* ═══════════════════ LEKÁREŇ DR. MAX BET (ULT-69) ═══════════════════ */
+
+.dmb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ─── Pult lekárne s Blender interiérom + krokovým lekárnikom ─── */
+.dmb-counter-stage {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid rgba(58, 198, 72, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: #0d1f14;
+  min-height: 224px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.dmb-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.dmb-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 18, 11, 0.62) 0%, rgba(6, 18, 11, 0.16) 42%, rgba(6, 20, 12, 0.84) 100%),
+    linear-gradient(90deg, rgba(6, 18, 11, 0.42) 0%, rgba(6, 18, 11, 0.12) 45%, rgba(6, 18, 11, 0.68) 100%);
+  pointer-events: none;
+}
+
+.dmb-top-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+}
+
+.dmb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(252, 254, 252, 0.95);
+  color: #c81826;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  border: 1.5px solid #2aa639;
+}
+.dmb-brand b {
+  color: #c81826;
+}
+.dmb-brand em {
+  font-style: normal;
+  font-weight: 800;
+  font-size: 10.5px;
+  color: #167a26;
+  padding-left: 6px;
+  border-left: 1px solid rgba(22, 122, 38, 0.25);
+}
+
+.dmb-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(10, 22, 16, 0.86);
+  border: 1px solid rgba(116, 238, 146, 0.45);
+  color: #e9fff0;
+  font-size: 12.5px;
+  font-weight: 800;
+  backdrop-filter: blur(6px);
+}
+.dmb-wallet img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.dmb-stage-mid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  padding: 0 12px 10px;
+}
+
+.dmb-host-wrap {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  align-self: end;
+  margin-bottom: -10px;
+}
+
+.dmb-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: block;
+}
+
+.dmb-pose {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  opacity: 0;
+  transform: translateY(4px) scale(0.985);
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+.dmb-pose.is-on {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.dmb-host.is-handover .dmb-pose.is-on {
+  transform: translateY(-2px) scale(1.04);
+}
+.dmb-host.is-reach .dmb-pose.is-on {
+  transform: translateX(4px) translateY(-3px) scale(1.01);
+}
+
+.dmb-bubble-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.dmb-speech {
+  position: relative;
+  background: rgba(11, 20, 17, 0.88);
+  border: 1px solid rgba(98, 224, 126, 0.42);
+  border-radius: 13px;
+  padding: 9px 12px;
+  color: #f0fdf4;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(8px);
+}
+.dmb-speech-who {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6ee79a;
+  margin-bottom: 3px;
+}
+.dmb-speech p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: #f3faf6;
+}
+
+.dmb-counter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dmb-rx-btn,
+.dmb-trade-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.dmb-rx-btn {
+  flex: 1 1 200px;
+  background: linear-gradient(135deg, #1ea338 0%, #147a2b 100%);
+  border-color: rgba(180, 255, 198, 0.55);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(24, 152, 52, 0.42);
+}
+.dmb-rx-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(30, 178, 62, 0.55);
+}
+.dmb-rx-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.dmb-rx-btn img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+}
+.dmb-rx-btn span,
+.dmb-trade-toggle span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.18;
+}
+.dmb-rx-btn b,
+.dmb-trade-toggle b {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.dmb-rx-btn small,
+.dmb-trade-toggle small {
+  font-size: 10.5px;
+  opacity: 0.86;
+}
+
+.dmb-trade-toggle {
+  flex: 0 1 auto;
+  background: rgba(14, 24, 34, 0.88);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fef3c7;
+}
+.dmb-trade-toggle.is-on,
+.dmb-trade-toggle:hover {
+  background: rgba(180, 83, 9, 0.34);
+  border-color: rgba(251, 191, 36, 0.8);
+}
+
+/* ─── Výkup nadbytočného kontrabandu (Negative RTP) ─── */
+.dmb-trade-panel {
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(28, 22, 12, 0.88) 0%, rgba(16, 14, 10, 0.92) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dmb-trade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dmb-trade-head h3 {
+  margin: 0 0 2px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fde68a;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dmb-trade-head p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #d6cbb5;
+}
+.dmb-trade-head b {
+  color: #fef3c7;
+}
+
+.dmb-mixed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #fffbeb;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dmb-mixed-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dmb-trade-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.dmb-trade-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dmb-trade-card.is-ready {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(34, 197, 94, 0.08);
+}
+.dmb-trade-card > img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  flex: none;
+}
+.dmb-trade-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.dmb-trade-meta b {
+  font-size: 12px;
+  color: #f8fafc;
+}
+.dmb-trade-meta em {
+  font-style: normal;
+  color: #fcd34d;
+}
+
+.dmb-sell-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  background: rgba(22, 163, 74, 0.25);
+  color: #dcfce7;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dmb-sell-btn img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+.dmb-sell-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dmb-src-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: #9fb5c8;
+  line-height: 1.4;
+}
+.dmb-src-note b {
+  color: #d9fbe4;
+}
+
+/* ─── Lekárenský regál 9 liekových balíčkov ─── */
+.dmb-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dmb-shelf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(30, 146, 52, 0.26) 0%, rgba(185, 28, 42, 0.34) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.dmb-shelf-cat {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #bbf7d0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dmb-shelf-cat.is-rx {
+  color: #fecaca;
+}
+
+.dmb-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
+  gap: 10px;
+}
+
+.dmb-pack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 13px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(8, 14, 24, 0.88) 46%, rgba(6, 10, 18, 0.96) 100%);
+  border: 1px solid color-mix(in srgb, var(--acc) 45%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 6px 16px rgba(0, 0, 0, 0.36);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  overflow: hidden;
+}
+.dmb-pack::after {
+  /* Zelená lekárenská cenovková lišta pod poličkou */
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #22c55e, var(--acc));
+  opacity: 0.85;
+}
+.dmb-pack:hover:not(.is-locked) {
+  transform: translateY(-2px);
+  border-color: var(--acc);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.48),
+    0 0 18px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+.dmb-pack.is-locked {
+  opacity: 0.62;
+  filter: saturate(0.45);
+}
+.dmb-pack.is-pulling {
+  transform: translateY(-10px) scale(1.04);
+  box-shadow: 0 18px 34px color-mix(in srgb, var(--acc) 50%, rgba(0, 0, 0, 0.65));
+}
+
+.dmb-pack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.dmb-pack-tier {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--pearl);
+}
+.dmb-pack-rx {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(34, 197, 94, 0.2);
+  color: #bbf7d0;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+.dmb-pack-rx.is-strict {
+  background: rgba(220, 38, 38, 0.24);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.dmb-pack-art {
+  position: relative;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: radial-gradient(ellipse 75% 65% at 50% 50%, var(--pearl-tint) 0%, rgba(6, 10, 18, 0.45) 75%);
+  overflow: hidden;
+}
+.dmb-pack-art img {
+  height: 142px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+  transition: transform 0.22s ease;
+}
+.dmb-pack:hover:not(.is-locked) .dmb-pack-art img {
+  transform: scale(1.05) rotate(-1.5deg);
+}
+
+/* Perleťový odlesk na balíčku v regáli prispôsobený farbe lieku */
+.dmb-pack-pearl {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 15%,
+    color-mix(in srgb, var(--pearl) 38%, transparent) 44%,
+    rgba(255, 255, 255, 0.28) 50%,
+    color-mix(in srgb, var(--acc) 30%, transparent) 56%,
+    transparent 82%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0.72;
+}
+
+.dmb-pack-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+}
+.dmb-pack-info h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: #f8fafc;
+  line-height: 1.2;
+}
+.dmb-pack-str {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--pearl);
+  opacity: 0.9;
+}
+.dmb-pack-humor {
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  line-height: 1.32;
+  color: #dbe7f3;
+}
+.dmb-pack-humor span {
+  color: #93a7bd;
+}
+
+.dmb-pack-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dmb-pack-loot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.dmb-pack-loot b {
+  color: #fff;
+}
+.dmb-pack-loot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--pearl);
+}
+
+.dmb-buy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--acc) 70%, #fff);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--acc) 75%, #111) 0%, color-mix(in srgb, var(--acc) 45%, #000) 100%);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.dmb-buy-btn img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+.dmb-buy-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ─── Mobile portrait & compact screens ─── */
+@media (max-width: 600px) {
+  .dmb-counter-stage {
+    min-height: auto;
+  }
+  .dmb-counter-actions {
+    flex-direction: column;
+  }
+  .dmb-rx-btn, .dmb-trade-toggle {
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 6px 10px;
+  }
+  .dmb-stage-mid {
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 8px;
+    padding: 0 8px 8px;
+  }
+  .dmb-host-wrap {
+    width: 116px;
+    height: 122px;
+    margin-bottom: -8px;
+  }
+  .dmb-speech p {
+    font-size: 11.5px;
+  }
+  .dmb-brand em {
+    display: none;
+  }
+  .dmb-shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .dmb-pack-art {
+    height: 126px;
+  }
+  .dmb-pack-art img {
+    height: 118px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dmb-pose,
+  .dmb-pack,
+  .dmb-pack-art img {
+    transition: none !important;
+  }
+}

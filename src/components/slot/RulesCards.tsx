@@ -186,7 +186,7 @@ export function RulesZostava() {
           </p>
         </Card>
         <Card icon={<b>⚖</b>} title="EXEKÚCIA" tone="bad">
-          <p>Kredit pod min. stávku: exekútor zoberie Kontraband, levely kariet alebo Jebalgin.</p>
+          <p>Kredit pod min. stávku: exekútor zoberie Kontraband, levely kariet alebo Predpisy.</p>
           <p className="rc-sub">Dostaneš kredit na 200–600 spinov.</p>
         </Card>
       </div>

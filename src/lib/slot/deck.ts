@@ -112,14 +112,22 @@ export interface PartDef {
 
 export const DECK_PARTS: Readonly<Record<PartId, PartDef>> = {
   cip: { id: "cip", name: "Čip od vchodu", src: "/deck/part-cip.webp", source: "Tikety", sourceNote: "Základ z každého tiketu", rarity: "najčastejší", ticketWeight: 40 },
-  gastrace: { id: "gastrace", name: "Gastráče", src: "/deck/part-gastrace.webp", source: "Tikety / balíčky", sourceNote: "Tikety a balíčky Jebalgin 400", rarity: "častý", ticketWeight: 26 },
+  gastrace: { id: "gastrace", name: "Gastráče", src: "/deck/part-gastrace.webp", source: "Tikety / balíčky", sourceNote: "Tikety a liekové balíčky v DR. MAX BET", rarity: "častý", ticketWeight: 26 },
   paas: { id: "paas", name: "PAAS lístok", src: "/deck/part-paas.webp", source: "Kontrola", sourceNote: "Vždy skrytý v 1 lístku v Kontrole", rarity: "stredný", ticketWeight: 15 },
   pokuta: { id: "pokuta", name: "Blok na pokutu", src: "/deck/part-pokuta.webp", source: "Koleso nešťastia", sourceNote: "1 výsek na Kolese nešťastia", rarity: "stredný", ticketWeight: 11 },
   zlaty_rj45: { id: "zlaty_rj45", name: "Zlatý RJ45", src: "/deck/part-zlaty-rj45.webp", source: "Z-BOX", sourceNote: "Skrytý v 1 schránke Z-BOXu", rarity: "vzácny", ticketWeight: 5 },
   pervitin: { id: "pervitin", name: "OTNS Pervitin", src: "/deck/part-pervitin.webp", source: "Zásah", sourceNote: "Bonusová odmena pri Zásahu", rarity: "najvzácnejší", ticketWeight: 3 },
 };
 
-export const TOKEN = { id: "jebalgin", name: "Jebalgin 400", src: "/deck/token-jebalgin.webp" } as const;
+export const TOKEN = { id: "predpis", name: "Predpis", plural: "Predpisy", genitive: "Predpisov", src: "/deck/token-predpis.webp" } as const;
+
+/** Slovenské skloňovanie meny Predpis (1 Predpis, 2–4 Predpisy, 0/5+ Predpisov). */
+export function formatPredpis(n: number): string {
+  const k = Math.floor(Math.abs(n));
+  if (k === 1) return n + " Predpis";
+  if (k >= 2 && k <= 4) return n + " Predpisy";
+  return n + " Predpisov";
+}
 
 /** Dielik z tiketu: všetkých 6, s klesajúcou váhou. */
 export function rollTicketPart(rng: () => number): PartId {
@@ -341,6 +349,11 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   // 2 nové symboly (17. 12. 2026): OPTIKA slot 1 (BROKOLNICA) a OPTIKA slot 3 (3-FTTHAF), obe miesta boli voľné.
   ["brokolnica", 1, 4, "rj45-brokolnica", "BROKOLNICA"],
   ["ftthaf-3", 3, 4, "hap-ftthaf-3", "3-FTTHAF"],
+  // 4 nové symboly (23. 12. 2026): voľné miesta v OPTIKA (slot 2, 4) a DUO (slot 7, 9); žiadny starý symbol sa nemení.
+  ["stetka", 2, 4, "router-stetka", "Štetka"],
+  ["filter-picovin", 4, 4, "roof-filter-picovin", "Filter pičovín"],
+  ["liget-rack", 7, 5, "meter-liget-rack", "Liget Rack"],
+  ["titanic", 9, 5, "dacia-titanic", "Titanič"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -383,6 +396,10 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "jingle-bills": "Automat MAX WIN Jingle.",
   brokolnica: "Brokolicová brokovnica. Zdravá streľba, plný zásobník vitamínov.",
   "ftthaf-3": "Pes drží Huawei router v papuli. FTTH až do búdy.",
+  stetka: "Ružový štetec s cigou a kabelkou. Vymaľuje stenu aj tvoju výplatu.",
+  "filter-picovin": "Zachytí 99,9 % korporátnych kecov. Zvyšné 0,1 % povie vedúcko.",
+  "liget-rack": "Káblový chaos za holografickými dverami. Ak to funguje, nechytaj to.",
+  titanic: "Nepotopiteľný ako tvoja bilancia. Zatiaľ iba naberá vodu a sype mince.",
 };
 
 function buildSymbols(): SymbolDef[] {
@@ -1029,12 +1046,128 @@ export function deckPayNames(state: DeckState): Record<PayId, string> {
   return out;
 }
 
-/* ───────────────────────── Balíčky (Jebalgin 400) ───────────────────────── */
+/* ───────────────────────── Liekové balíčky DR. MAX BET (Predpisy) ───────────────────────── */
 
-export interface PackDef {
+export interface MedicineMeta {
+  slug: string;
+  medicine: string;
+  strengthLabel: string;
+  rxRequired: boolean;
+  accent: string;
+  pearlColor: string;
+  pearlTint: string;
+  humorLine: string;
+  humorSub: string;
+}
+
+/** 9 liekov zoradených od voľnopredajného základu po narkotikum na prísny predpis (1..9 = tiery). */
+export const MEDICINE_LADDER: readonly MedicineMeta[] = [
+  {
+    slug: "paralen",
+    medicine: "Paralen 500",
+    strengthLabel: "Voľnopredajný · 500 mg",
+    rxRequired: false,
+    accent: "#38bdf8",
+    pearlColor: "#bae6fd",
+    pearlTint: "rgba(56, 189, 248, 0.34)",
+    humorLine: "Dávkovanie: 2 tbl. po každej nule na valcoch.",
+    humorSub: "Nepomáha na exekúciu ani prázdnu peňaženku.",
+  },
+  {
+    slug: "panadol",
+    medicine: "Panadol Extra Rapide",
+    strengthLabel: "Šumivý · 500/65 mg",
+    rxRequired: false,
+    accent: "#ef4444",
+    pearlColor: "#fecaca",
+    pearlTint: "rgba(239, 68, 68, 0.34)",
+    humorLine: "Rýchlejší nástup účinku než tvoj výplatný deň.",
+    humorSub: "Kofeín na nočné točenie bez spánku.",
+  },
+  {
+    slug: "nalgesin",
+    medicine: "Nalgesin S 275",
+    strengthLabel: "Proti bolesti · 275 mg",
+    rxRequired: false,
+    accent: "#3b82f6",
+    pearlColor: "#bfdbfe",
+    pearlTint: "rgba(59, 130, 246, 0.36)",
+    humorLine: "Tlmí bolesť z 19 dead spinov za sebou.",
+    humorSub: "Pri pretrvávajúcej chudobe navštív vedúcka.",
+  },
+  {
+    slug: "flector",
+    medicine: "Flector Rapid 50",
+    strengthLabel: "Granulát · 50 mg",
+    rxRequired: false,
+    accent: "#f97316",
+    pearlColor: "#fed7aa",
+    pearlTint: "rgba(249, 115, 22, 0.36)",
+    humorLine: "Rozpustiť v slzách z nezaplatenej faktúry.",
+    humorSub: "Vypiť na ex pred ďalším vkladom.",
+  },
+  {
+    slug: "novalgin",
+    medicine: "Novalgin 500",
+    strengthLabel: "Na predpis · Injekčný roztok",
+    rxRequired: true,
+    accent: "#22c55e",
+    pearlColor: "#bbf7d0",
+    pearlTint: "rgba(34, 197, 94, 0.36)",
+    humorLine: "Injekčný roztok pre tvrdé povahy.",
+    humorSub: "Aplikovať, keď 4KA TV bonus vyplatí 4×.",
+  },
+  {
+    slug: "novocaine",
+    medicine: "Novocaine 0,4%",
+    strengthLabel: "Na predpis · Anestetikum",
+    rxRequired: true,
+    accent: "#eab308",
+    pearlColor: "#fef08a",
+    pearlTint: "rgba(234, 179, 8, 0.38)",
+    humorLine: "Znecitliví svedomie aj kreditnú kartu.",
+    humorSub: "Neúčinkuje na zrak daňového úradu.",
+  },
+  {
+    slug: "lexaurin",
+    medicine: "Lexaurin 1,5 mg",
+    strengthLabel: "Na predpis · Bromazepam",
+    rxRequired: true,
+    accent: "#ec4899",
+    pearlColor: "#fbcfe8",
+    pearlTint: "rgba(236, 72, 153, 0.40)",
+    humorLine: "Na nervy zo slabého signálu a 39 núl.",
+    humorSub: "Neužívať pred podpisom zmluvy s operátorom.",
+  },
+  {
+    slug: "jebalgin",
+    medicine: "JEBALGIN 400",
+    strengthLabel: "Modrý pruh · 48 tbl.",
+    rxRequired: true,
+    accent: "#d946ef",
+    pearlColor: "#f5d0fe",
+    pearlTint: "rgba(217, 70, 239, 0.44)",
+    humorLine: "Originál z temnej lekárne. 400 mg pravdy.",
+    humorSub: "Tlmí bolesť hlavy, zubov aj životných volieb.",
+  },
+  {
+    slug: "morfium",
+    medicine: "Morfium 5 mg/10 ml",
+    strengthLabel: "Prísny opiát · IV/Epidural",
+    rxRequired: true,
+    accent: "#d97706",
+    pearlColor: "#fde68a",
+    pearlTint: "rgba(217, 119, 6, 0.46)",
+    humorLine: "Len na prísny predpis. Silný kaliber.",
+    humorSub: "Necítiš mráz, dlhy ani stávku 16 000 €.",
+  },
+] as const;
+
+export interface PackDef extends MedicineMeta {
   id: string;
   tierIndex: number;
   name: string;
+  packSrc: string;
   price: number;
   parts: number;
   blueprintChance: number;
@@ -1042,15 +1175,20 @@ export interface PackDef {
 
 const PACK_PRICES = [1, 2, 3, 5, 8, 12, 18, 26, 40] as const;
 
-/** 9 balíčkov, jeden na tier. Kúpiť sa dá balíček do svojho Tieru automatu. */
-export const DECK_PACKS: readonly PackDef[] = DECK_TIERS.map((t) => ({
-  id: "pack-" + t.id,
-  tierIndex: t.index,
-  name: "Balíček " + t.name,
-  price: PACK_PRICES[t.index] ?? 40,
-  parts: 4 + 2 * t.index,
-  blueprintChance: round(0.2 + 0.04 * t.index, 2),
-}));
+/** 9 liekových balíčkov, jeden na tier. Kúpiť sa dá balíček do svojho Tieru automatu za Predpisy. */
+export const DECK_PACKS: readonly PackDef[] = DECK_TIERS.map((t) => {
+  const med = MEDICINE_LADDER[t.index]!;
+  return {
+    id: "pack-" + t.id,
+    tierIndex: t.index,
+    name: med.medicine,
+    packSrc: "/deck/packs/pack-" + med.slug + ".webp",
+    price: PACK_PRICES[t.index] ?? 40,
+    parts: 4 + 2 * t.index,
+    blueprintChance: round(0.2 + 0.04 * t.index, 2),
+    ...med,
+  };
+});
 
 export interface PackLoot {
   parts: PartBag;
@@ -1173,7 +1311,7 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
   const pack = DECK_PACKS.find((p) => p.id === packId);
   if (!pack) return { ok: false, reason: "Neznámy balíček" };
   if (pack.tierIndex > deckTier(state).tier.index) return { ok: false, reason: "Balíček je nad tvojím tierom" };
-  if (state.tokens < pack.price) return { ok: false, reason: "Málo Jebalginu 400" };
+  if (state.tokens < pack.price) return { ok: false, reason: "Málo Predpisov" };
   const gained = emptyParts();
   for (let i = 0; i < pack.parts; i++) gained[rollTicketPart(rng)] += 1;
   let blueprint: string | null = null;
@@ -1188,6 +1326,40 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
     ok: true,
     state: { ...state, tokens: state.tokens - pack.price, parts, blueprints },
     creditCost: 0,
+    loot: { parts: gained, blueprint },
+  };
+}
+
+
+/** Výdaj na 1 Predpis v DR. MAX BET: hráč predloží 1 Predpis a lekárnik vytiahne RNG liekový balík z regálu. */
+export function openRandomRxPack(state: DeckState, rng: () => number): DeckResult<{ pack: PackDef; loot: PackLoot }> {
+  if (state.tokens < 1) return { ok: false, reason: "Málo Predpisov" };
+  const maxTier = deckTier(state).tier.index;
+  const unlocked = DECK_PACKS.slice(0, maxTier + 1);
+  const weights = unlocked.map((_, i) => Math.pow(0.38, i));
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  let r = Math.min(Math.max(rng(), 0), 0.999999999) * totalW;
+  let picked = unlocked[0]!;
+  for (let i = 0; i < unlocked.length; i++) {
+    r -= weights[i]!;
+    if (r < 0) {
+      picked = unlocked[i]!;
+      break;
+    }
+  }
+  const gained = emptyParts();
+  const partCount = picked.tierIndex >= 4 ? 5 : 4;
+  for (let i = 0; i < partCount; i++) gained[rollTicketPart(rng)] += 1;
+  const blueprint = rng() < picked.blueprintChance ? rollPackBlueprint(picked.tierIndex, rng) : null;
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] += gained[id];
+  const blueprints = { ...state.blueprints };
+  if (blueprint) blueprints[blueprint] = (blueprints[blueprint] ?? 0) + 1;
+  return {
+    ok: true,
+    state: { ...state, tokens: state.tokens - 1, parts, blueprints },
+    creditCost: 0,
+    pack: picked,
     loot: { parts: gained, blueprint },
   };
 }
@@ -1354,7 +1526,7 @@ export const PUNISH_NAMES: Readonly<Record<PunishKind, string>> = {
   parts_all: "Exekútor vybral všetok kontraband",
   card_reset_one: "Karta spadla na Lv 1",
   cards_halve_multi: "Karty stratili polovicu levelov",
-  tokens_confiscate: "Zabavený Jebalgin 400",
+  tokens_confiscate: "Zabavené Predpisy",
   empty: "Prázdne vrecká",
 };
 
@@ -1387,6 +1559,77 @@ export const TOKEN_PUNISH_VALUE: number = (() => {
   const avgBp = pool.length ? pool.reduce((a, d) => a + bagPunishValue(duplicateParts(d)), 0) / pool.length : 0;
   return round((pack.parts * avgPart + pack.blueprintChance * avgBp) / pack.price, 2);
 })();
+
+/* ───────────────────────── Výkup kontrabandu za Predpisy (prísne záporné RTP) ───────────────────────── */
+
+/** Výkupná cena 1 Predpisu v Punish Points (29,0 PP → RTP cyklu ~58 %, prísne < 100 %). */
+export const CONTRABAND_TRADE_PP_PER_PREDPIS = 29;
+
+/** Počet kusov jedného druhu kontrabandu za 1 Predpis (zaokrúhlené nahor → vždy prísne záporné RTP). */
+export const CONTRABAND_PART_COST: Readonly<Record<PartId, number>> = (() => {
+  const out = {} as Record<PartId, number>;
+  for (const id of PART_IDS) {
+    out[id] = Math.ceil(CONTRABAND_TRADE_PP_PER_PREDPIS / partPunishValue(id));
+  }
+  return out;
+})();
+
+/** Očakávané RTP cyklu kúpa balíčka za 1 Predpis → predaj kontrabandu späť za Predpisy (vždy < 0,65). */
+export const CONTRABAND_TRADE_RTP: number = round(TOKEN_PUNISH_VALUE / CONTRABAND_TRADE_PP_PER_PREDPIS, 3);
+
+export function sellPartForPredpis(state: DeckState, partId: PartId, predpisCount = 1): DeckResult<{ sold: number; gained: number }> {
+  const n = Math.floor(predpisCount);
+  if (!Number.isFinite(n) || n < 1) return { ok: false, reason: "Neplatný počet Predpisov" };
+  const need = CONTRABAND_PART_COST[partId] * n;
+  if ((state.parts[partId] ?? 0) < need) {
+    return { ok: false, reason: "Potrebuješ aspoň " + need + "× " + DECK_PARTS[partId].name };
+  }
+  const parts = { ...state.parts, [partId]: state.parts[partId] - need };
+  return {
+    ok: true,
+    state: { ...state, parts, tokens: state.tokens + n },
+    creditCost: 0,
+    sold: need,
+    gained: n,
+  };
+}
+
+export function quoteMixedContrabandTrade(parts: PartBag): { maxPredpis: number; totalPP: number; remainderPP: number } {
+  const totalPP = round(bagPunishValue(parts), 2);
+  const maxPredpis = Math.floor(totalPP / CONTRABAND_TRADE_PP_PER_PREDPIS);
+  const remainderPP = round(totalPP - maxPredpis * CONTRABAND_TRADE_PP_PER_PREDPIS, 2);
+  return { maxPredpis, totalPP, remainderPP };
+}
+
+export function sellMixedContrabandForPredpis(state: DeckState, predpisCount = 1): DeckResult<{ consumed: PartBag; gained: number }> {
+  const n = Math.floor(predpisCount);
+  if (!Number.isFinite(n) || n < 1) return { ok: false, reason: "Neplatný počet Predpisov" };
+  const targetPP = n * CONTRABAND_TRADE_PP_PER_PREDPIS;
+  if (bagPunishValue(state.parts) + 1e-9 < targetPP) {
+    return { ok: false, reason: "Málo kontrabandu na výkup" };
+  }
+  const parts = { ...state.parts };
+  const consumed = emptyParts();
+  let acc = 0;
+  for (const id of PART_IDS) {
+    const val = partPunishValue(id);
+    while (parts[id] > 0 && acc + 1e-9 < targetPP) {
+      parts[id] -= 1;
+      consumed[id] += 1;
+      acc += val;
+    }
+    if (acc + 1e-9 >= targetPP) break;
+  }
+  if (acc + 1e-9 < targetPP) return { ok: false, reason: "Málo kontrabandu na výkup" };
+  return {
+    ok: true,
+    state: { ...state, parts, tokens: state.tokens + n },
+    creditCost: 0,
+    consumed,
+    gained: n,
+  };
+}
+
 
 export const BAILOUT_MIN_SPINS = 200;
 export const BAILOUT_MAX_SPINS = 600;

@@ -38,6 +38,16 @@ import {
   driveSymbolSrc,
   loadDeck,
   openPack,
+  openRandomRxPack,
+  CONTRABAND_PART_COST,
+  CONTRABAND_TRADE_PP_PER_PREDPIS,
+  CONTRABAND_TRADE_RTP,
+  MEDICINE_LADDER,
+  TOKEN,
+  formatPredpis,
+  quoteMixedContrabandTrade,
+  sellPartForPredpis,
+  sellMixedContrabandForPredpis,
   packRevealItems,
   packBlueprintPool,
   rollTicketPart,
@@ -370,7 +380,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -389,7 +399,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
     assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
   });
 
@@ -429,7 +439,7 @@ describe("16 symbolov z Google Drive", () => {
       assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
     }
     assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv", "hap-ftthaf-3"]);
-    assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-continental-surprise", "dacia-lambo-777"]);
+    assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-continental-surprise", "dacia-lambo-777", "dacia-titanic"]);
   });
 
   it("ŽIADEN dizajn sa neopakuje: každá karta (aj štádiá) má unikátny art, súbor existuje a nie je to byte-kópia iného", () => {
@@ -623,7 +633,7 @@ describe("TIER REMAKE: výplaty a art valcov zo zostavy", () => {
   });
   it("vybavená karta s artom sa ukáže na valcoch, KREDIT ostáva pôvodný", () => {
     const s = T.starterDeck();
-    s.owned["dacia-lambo-777"] = { level: 1 };
+    s.owned["dacia-lambo-777", "dacia-titanic"] = { level: 1 };
     s.equipped[8] = "dacia-lambo-777";
     const art = T.deckReelArt(s);
     assert.equal(art.dacia, "/deck/symbols/lambo-777.webp");
@@ -875,7 +885,7 @@ describe("symbolTierPayouts = výplaty engine.ts pri stávke tieru", () => {
 describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
   const equipped = () => {
     const s = T.starterDeck();
-    s.owned["dacia-lambo-777"] = { level: 1 };
+    s.owned["dacia-lambo-777", "dacia-titanic"] = { level: 1 };
     s.owned["rj45-t2"] = { level: 1 };
     s.owned["pdf-excel"] = { level: 1 };
     s.equipped[8] = "dacia-lambo-777";
@@ -1112,6 +1122,101 @@ describe("ULT-70: PRO → PRO PLUS → PRO MAX → ULTRA, Tier+/Tier++, WWE drop
       assert.ok(tbl.length >= 2, "top tier " + top + " má pestrý pool");
       const duoShare = tbl.find((e) => e.tierIndex === 5)?.weight ?? 0;
       assert.ok(duoShare < 0.5, "DUO nie je 100 % jednokartový fallback");
+    }
+  });
+});
+
+describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a záporné RTP výkupu", () => {
+  it("mena Predpis má platné skloňovanie a priehľadný 512×512 WebP", () => {
+    assert.equal(TOKEN.id, "predpis");
+    assert.equal(TOKEN.name, "Predpis");
+    assert.equal(formatPredpis(1), "1 Predpis");
+    assert.equal(formatPredpis(3), "3 Predpisy");
+    assert.equal(formatPredpis(5), "5 Predpisov");
+    assert.equal(formatPredpis(0), "0 Predpisov");
+    const buf = readFileSync(new URL("../../../public/deck/token-predpis.webp", import.meta.url));
+    assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X");
+    assert.ok((buf[20]! & 0x10) !== 0, "Predpis má alfa kanál");
+    assert.equal(buf.readUIntLE(24, 3) + 1, 512);
+    assert.equal(buf.readUIntLE(27, 3) + 1, 512);
+  });
+
+  it("4 nové symboly (Štetka, Filter pičovín, Liget Rack, Titanič) na voľných miestach a 512×512 WebP", () => {
+    const NEW: readonly [string, string, SlotNo, number, string][] = [
+      ["stetka", "router-stetka", 2, 4, "Štetka"],
+      ["filter-picovin", "roof-filter-picovin", 4, 4, "Filter pičovín"],
+      ["liget-rack", "meter-liget-rack", 7, 5, "Liget Rack"],
+      ["titanic", "dacia-titanic", 9, 5, "Titanič"],
+    ];
+    for (const [slug, id, slot, tier, name] of NEW) {
+      const d = symbolDef(id)!;
+      assert.ok(d, id);
+      assert.deepEqual([d.slot, d.tierIndex, d.name, d.src], [slot, tier, name, "/deck/symbols/" + slug + ".webp"]);
+      const buf = readFileSync(new URL("../../../public" + d.src, import.meta.url));
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+      assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X");
+      assert.ok((buf[20]! & 0x10) !== 0);
+      assert.equal(buf.readUIntLE(24, 3) + 1, 512);
+      assert.equal(buf.readUIntLE(27, 3) + 1, 512);
+    }
+  });
+
+  it("9 liekových balíčkov od Paralenu po Morfium vrátane JEBALGIN 400 na pozícii #8 + Blender WebP", () => {
+    assert.equal(DECK_PACKS.length, 9);
+    assert.equal(MEDICINE_LADDER.length, 9);
+    assert.equal(DECK_PACKS[0]!.slug, "paralen");
+    assert.equal(DECK_PACKS[7]!.slug, "jebalgin");
+    assert.equal(DECK_PACKS[8]!.slug, "morfium");
+    for (const p of DECK_PACKS) {
+      assert.ok(p.humorLine.length > 10, p.slug + " má text");
+      assert.ok(existsSync(new URL("../../../public" + p.packSrc, import.meta.url)), p.packSrc + " existuje");
+    }
+  });
+
+  it("výkup kontrabandu za Predpisy má prísne záporné RTP (< 65 %) a pri opakovanom cykle klesne na 0", () => {
+    assert.ok(CONTRABAND_TRADE_RTP > 0.45 && CONTRABAND_TRADE_RTP < 0.65, "RTP=" + CONTRABAND_TRADE_RTP);
+    assert.equal(CONTRABAND_TRADE_PP_PER_PREDPIS, 29);
+    assert.equal(CONTRABAND_PART_COST.cip, 29);
+    assert.equal(CONTRABAND_PART_COST.pervitin, 3);
+
+    const s0 = { ...starterDeck(), parts: { ...emptyParts(), cip: 35 } };
+    const r1 = sellPartForPredpis(s0, "cip", 1);
+    assert.equal(r1.ok, true);
+    if (r1.ok) {
+      assert.equal(r1.state.tokens, 1);
+      assert.equal(r1.state.parts.cip, 6);
+    }
+
+    const rng = createRng(69420);
+    let st: DeckState = { ...starterDeck(), tokens: 500 };
+    let rounds = 0;
+    while (rounds < 2000) {
+      if (st.tokens > 0) {
+        const b = openPack(st, DECK_PACKS[0]!.id, rng);
+        assert.equal(b.ok, true);
+        if (b.ok) st = b.state;
+      } else {
+        const q = quoteMixedContrabandTrade(st.parts);
+        if (q.maxPredpis < 1) break;
+        const s = sellMixedContrabandForPredpis(st, q.maxPredpis);
+        assert.equal(s.ok, true);
+        if (s.ok) st = s.state;
+      }
+      rounds += 1;
+    }
+    assert.equal(st.tokens, 0, "opakovaný cyklus skončí na 0 Predpisoch");
+    assert.ok(quoteMixedContrabandTrade(st.parts).maxPredpis === 0, "zvyšný kontraband už nestačí ani na 1 Predpis");
+  });
+
+  it("openRandomRxPack spotrebuje 1 Predpis a vydá RNG liekový balíček do tieru hráča", () => {
+    const rng = createRng(1337);
+    const s = { ...starterDeck(), tokens: 3 };
+    const r = openRandomRxPack(s, rng);
+    assert.equal(r.ok, true);
+    if (r.ok) {
+      assert.equal(r.state.tokens, 2);
+      assert.equal(r.pack.tierIndex, 0);
     }
   });
 });

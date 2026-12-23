@@ -1004,7 +1004,7 @@ export function SlotGame() {
         <div className="buy-ask bust-ask" role="dialog" aria-label="Exekúcia">
           <p>EXEKÚCIA</p>
           <strong>Exekútor siahne na Zostavu</strong>
-          <span>Náhodne zoberie polovicu alebo všetok kontraband, zhodí level karty, alebo zabaví Jebalgin 400. Za Punish Points dostaneš kredit.</span>
+          <span>Náhodne zoberie polovicu alebo všetok kontraband, zhodí level karty, alebo zabaví Predpisy. Za Punish Points dostaneš kredit.</span>
           <em>Kredit aspoň na 200 otočov v tvojom tieri</em>
           <div className="buy-ask-btns">
             <button type="button" className="buy-x" onClick={g.cancelBust} aria-label="Zrušiť">
@@ -1241,7 +1241,7 @@ export function SlotGame() {
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
-      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} />
+      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} />
       <TierUpOverlay event={g.tierUpEvent} onClose={g.dismissTierUp} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />

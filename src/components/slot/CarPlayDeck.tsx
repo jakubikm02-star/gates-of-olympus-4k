@@ -41,7 +41,11 @@ import {
   evolutionStageForLevel,
   levelOf,
   openPack,
+  openRandomRxPack,
   packRevealItems,
+  formatPredpis,
+  sellPartForPredpis,
+  sellMixedContrabandForPredpis,
   formatPayCompact,
   formatPayRange,
   slotAttention,
@@ -59,6 +63,7 @@ import {
   type PackDef,
   type PackLoot,
   type PartBag,
+  type PartId,
   type RevealItem,
   type SlotNo,
   type SymbolDef,
@@ -67,8 +72,8 @@ import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
-import { preloadPack3D, webglAvailable } from "./Pack3D";
 import { tierPotTheme } from "@/lib/slot/tier-pots";
+import { PharmacyShop } from "./PharmacyShop";
 import "./carplay-deck.css";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
 
@@ -97,6 +102,7 @@ interface Props {
   spendCredit: (amount: number) => boolean;
   /** Karta, na ktorej sa displej otvorí (Tier bar v hlavičke otvára Tiery). */
   startTab?: Tab;
+  userName?: string;
 }
 
 const tierOf = (i: number) => DECK_TIERS[Math.min(DECK_TIERS.length - 1, Math.max(0, i))]!;
@@ -120,7 +126,7 @@ interface PackFx {
   items: RevealItem[];
 }
 
-export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: Props) {
+export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, userName }: Props) {
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
   useEffect(() => (open ? startAutoFrameSample(28) : undefined), [open]);
@@ -162,7 +168,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
       } catch {
         /* nič */
       }
-      if (webglAvailable()) preloadPack3D();
+    /* Blender .webp balíčky sa prednačítavajú priamo v PharmacyShop */
     }, 1500);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -225,6 +231,37 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
     const items = packRevealItems(res.loot, deck.owned);
     setDeck(res.state);
     setPackFx({ key: Date.now(), pack, loot: res.loot, items });
+  };
+  const buyRandomRx = (): PackDef | null => {
+    const res = openRandomRxPack(deck, Math.random);
+    if (!res.ok) {
+      say(res.reason, false);
+      return null;
+    }
+    const items = packRevealItems(res.loot, deck.owned);
+    setDeck(res.state);
+    setPackFx({ key: Date.now(), pack: res.pack, loot: res.loot, items });
+    return res.pack;
+  };
+  const sellPart = (partId: PartId): boolean => {
+    const res = sellPartForPredpis(deck, partId, 1);
+    if (!res.ok) {
+      say(res.reason, false);
+      return false;
+    }
+    setDeck(res.state);
+    say("Výkup: −" + res.sold + "× " + DECK_PARTS[partId].name + " → +1 Predpis", true);
+    return true;
+  };
+  const sellMixed = (): boolean => {
+    const res = sellMixedContrabandForPredpis(deck, 1);
+    if (!res.ok) {
+      say(res.reason, false);
+      return false;
+    }
+    setDeck(res.state);
+    say("Zmiešaný výkup kontrabandu → +1 Predpis", true);
+    return true;
   };
   /** Duplicitný blueprint z balíčka → dieliky (hneď, bez toastu: animáciu ukazuje otváranie). */
   const convertDup = (id: string): PartBag | null => {
@@ -321,7 +358,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
               ) : tab === "blueprinty" ? (
                 <BlueprintView deck={deck} credits={credits} bet={tier.bet} onUnlock={unlock} onProUpgrade={proUpgrade} onDismantle={dismantle} onOpen={setSlot} />
               ) : tab === "balicky" ? (
-                <PackView deck={deck} tierIndex={tier.index} subTier={info.subTier} onBuy={buyPack} />
+                <PharmacyShop deck={deck} tierIndex={tier.index} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
               ) : (
                 <TierView power={info.power} tierIndex={tier.index} subTier={info.subTier} displayName={info.displayName} />
               )}
@@ -352,16 +389,16 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
                 </small>
               </span>
             </button>
-            <button type="button" className="cpd-tokens" onClick={() => go("balicky")} aria-label={"Jebalgin 400: " + deck.tokens}>
+            <button type="button" className="cpd-tokens" onClick={() => go("balicky")} aria-label={formatPredpis(deck.tokens)}>
               <img src={TOKEN.src} alt="" />
               <b>{deck.tokens}</b>
-              <small>JEBALGIN 400</small>
+              <small>PREDPISY</small>
             </button>
             <nav className="cpd-tabs">
               <DockTab icon={<LayoutGrid size={20} />} label="Zostava" badge={attn.total} on={!slot && tab === "zostava"} onClick={() => go("zostava")} />
               <DockTab icon={<Puzzle size={20} />} label="Kontraband" badge={attn.upgrades} on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
               <DockTab icon={<ScrollText size={20} />} label="Blueprinty" badge={attn.blueprints} on={!slot && tab === "blueprinty"} onClick={() => go("blueprinty")} />
-              <DockTab icon={<Package size={20} />} label="Balíčky" on={!slot && tab === "balicky"} onClick={() => go("balicky")} />
+              <DockTab icon={<Package size={20} />} label="DR. MAX BET" on={!slot && tab === "balicky"} onClick={() => go("balicky")} />
             </nav>
             <button type="button" className="cpd-home" onClick={onClose} aria-label="Späť do automatu">
               <House size={20} />
@@ -446,7 +483,7 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
             {deck.tokens > 0 ? <span className="cpd-badge is-token">{deck.tokens}</span> : null}
           </span>
         </span>
-        <span className="cpd-tile-name">Balíčky</span>
+        <span className="cpd-tile-name">DR. MAX BET</span>
       </button>
     </div>
   );
@@ -847,72 +884,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
   );
 }
 
-function PackView({ deck, tierIndex, subTier, onBuy }: { deck: DeckState; tierIndex: number; subTier: SubTier; onBuy: (id: string) => void }) {
-  return (
-    <div className="cpd-page">
-      <h2 className="cpd-h">
-        Balíčky <small>platí sa tokenom Jebalgin 400 · máš {deck.tokens}</small>
-      </h2>
-      <p className="cpd-jeb-src">
-        <b>Jebalgin 400</b> padá z hrania: splnený tiket {Math.round(DROP_RULES.ticket.tokenChance * 100)} %, Kontrola{" "}
-        {Math.round(DROP_RULES.kontrola.tokenChance * 100)} %, Koleso nešťastia {Math.round(DROP_RULES.koleso.tokenChance * 100)} %, Z-BOX{" "}
-        {Math.round(DROP_RULES.zbox.tokenChance * 100)} %, ZÁSAH vždy. Zaň kupuješ balíčky.
-      </p>
-      <div className="cpd-packs">
-        {DECK_PACKS.map((p, i) => {
-          const t = tierOf(p.tierIndex);
-          const locked = p.tierIndex > tierIndex;
-          const poor = deck.tokens < p.price;
-          return (
-            <div key={p.id} className={"cpd-pack" + (locked ? " is-locked" : "")} style={{ "--acc": t.color, "--i": i } as CSSProperties}>
-              <span className="cpd-pack-top">
-                <em>TIER {p.tierIndex + 1}</em>
-                <b>{t.name}</b>
-              </span>
-              <span
-                className="cpd-pack-loot"
-                role="img"
-                aria-label={p.parts + " kontrabandu, šanca na blueprint " + Math.round(p.blueprintChance * 100) + " %"}
-                title={p.parts + " kontrabandu · blueprint " + Math.round(p.blueprintChance * 100) + " %"}
-              >
-                <span className="cpd-stack" aria-hidden="true">
-                  {PART_IDS.map((id) => (
-                    <img key={id} src={DECK_PARTS[id].src} alt="" draggable={false} />
-                  ))}
-                </span>
-                <b>×{p.parts}</b>
-                <span className="cpd-bpchance">
-                  <ScrollText size={12} /> {Math.round(p.blueprintChance * 100)} %
-                </span>
-              </span>
-              <span className="cpd-pack-drops" title="Šanca na tier karty podľa tvojho Tier / + / ++">
-                {packTierDropTable(p.tierIndex, subTier)
-                  .map((d) => (
-                    <em key={d.tierIndex} style={{ color: tierOf(d.tierIndex).color }}>
-                      {tierOf(d.tierIndex).name} {d.pct}%
-                    </em>
-                  ))}
-              </span>
-              <button type="button" className="cpd-pack-buy" disabled={locked || poor} onClick={() => onBuy(p.id)}>
-                {locked ? (
-                  <>
-                    <Lock size={12} /> od {t.name}
-                  </>
-                ) : (
-                  <>
-                    <img src={TOKEN.src} alt="" /> {p.price}
-                  </>
-                )}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function TierView({ power, tierIndex, subTier, displayName }: { power: number; tierIndex: number; subTier: SubTier; displayName: string }) {
+function TierView({ power, tierIndex }: { power: number; tierIndex: number }) {
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">

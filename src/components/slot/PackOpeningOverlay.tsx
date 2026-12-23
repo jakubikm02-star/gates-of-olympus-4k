@@ -30,9 +30,8 @@ import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/l
 import "./pack-premium.css";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
-import { Pack3D, webglAvailable } from "./Pack3D";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
-import type { PackScenePhase } from "./pack3d/pack-scene";
+import { preloadPackImage } from "./PharmacyShop";
 import { PartChips } from "./DeckParts";
 import { partColor } from "./deck-part-color";
 
@@ -147,12 +146,17 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
   const [proDone, setProDone] = useState<ProRank | null>(null);
-  const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || gfxLevel === "low" || !webglAvailable() ? "off" : "loading"));
-  useEffect(() => { if (gfxLevel === "low" && gl !== "off") setGl("off"); }, [gfxLevel, gl]);
-  const [mode3d, setMode3d] = useState(false);
-
-  const glRef = useRef(gl);
-  glRef.current = gl;
+  const [packReady, setPackReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setPackReady(false);
+    void preloadPackImage(pack.packSrc).then(() => {
+      if (alive) setPackReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pack.packSrc]);
   const stageRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<Phase>(phase);
@@ -251,8 +255,6 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       dragRef.current = null;
       setDragging(false);
       setTearProgress(1);
-      const is3d = glRef.current === "ready";
-      if (is3d) setMode3d(true);
       phaseRef.current = "ripping";
       setPhase("ripping");
       safe(playClick);
@@ -260,7 +262,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
 
       const ripMs = fromDrag ? 140 : 280;
       later(() => {
-        if (!is3d) bump();
+        bump();
         safe(playZboxOpen);
         setWhiteout("peak");
       }, ripMs);
@@ -451,11 +453,13 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     el.style.removeProperty("--my");
   };
 
-  const style = { "--acc": tier.color, "--ink": tier.ink } as CSSProperties;
+  const style = {
+    "--acc": pack.accent || tier.color,
+    "--ink": tier.ink,
+    "--pearl": pack.pearlColor,
+    "--pearl-tint": pack.pearlTint,
+  } as CSSProperties;
   const hot = phase === "ripping" || tearProgress > 0.2;
-  const phase3d: PackScenePhase =
-    phase === "pack" ? "idle" : !mode3d ? "reveal" : phase === "ripping" ? "tear" : "reveal";
-  const pack3d = gl === "ready" && (phase === "pack" || mode3d);
 
   const announce =
     phase === "summary"
@@ -482,8 +486,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
         (hot ? " is-hot" : "") +
         (phase === "ripping" ? " is-burst" : "") +
         (reduced ? " is-calm" : "") +
-        (gl === "ready" ? " is-3d" : "") +
-        (pack3d ? " is-3dpack" : "") +
+
         (phase === "reveal" || phase === "summary" ? " is-rev" : "")
       }
       role="dialog"
@@ -491,26 +494,15 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       aria-label="Otváranie balíčka"
       style={style}
     >
-      {gl !== "off" ? (
-        <Pack3D
-          tier={tier}
-          pack={pack}
-          phase={phase3d}
-          tearProgress={tearProgress}
-          quality={gfxLevel === "medium" ? "medium" : "high"}
-          stageRef={stageRef}
-          onReady={() => setGl("ready")}
-          onFail={() => setGl("off")}
-        />
-      ) : null}
+
       <i className="pk-rays" aria-hidden="true" />
       <i className="pk-vig" aria-hidden="true" />
       {reduced || gfxLevel === "low" ? null : <Sparks color={tier.color} burstN={burstN} quality={gfxLevel} />}
 
       <header className="pk-bar">
         <span className="pk-bar-t">
-          <em>BALÍČEK · TIER {tier.index + 1}</em>
-          <b>{tier.name}</b>
+          <em>DR. MAX BET · TIER {tier.index + 1} · {tier.name}</em>
+          <b>{pack.medicine}</b>
         </span>
         {phase !== "summary" ? (
           <button type="button" className="pk-skip" onClick={skipToSummary}>
@@ -538,7 +530,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
               onClick={(e) => e.stopPropagation()}
             >
               <div
-                className={"pk-packwrap " + (phase === "ripping" ? "burst" : "sealed") + (tearProgress > 0.01 ? " is-tearing" : "")}
+                className={"pk-packwrap pk-shelf-deliver " + (packReady ? "is-ready " : "") + (phase === "ripping" ? "burst" : "sealed") + (tearProgress > 0.01 ? " is-tearing" : "")}
                 style={{ "--ty": TEAR_Y + "%", "--clip-top": CLIP_TOP, "--clip-body": CLIP_BODY, "--tear": tearProgress } as CSSProperties}
               >
                 <button
@@ -567,6 +559,9 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
               {/* Ostré biele svetlo unikajúce z trhliny počas ťahania */}
               {tearProgress > 0.02 && phase === "pack" ? <i className="pk-tear-slit" aria-hidden="true" /> : null}
             </div>
+            <p className="pk-med-note" aria-hidden="true">
+              <b>{pack.medicine}</b> · {pack.humorLine} <span>{pack.humorSub}</span>
+            </p>
           </div>
         ) : phase === "reveal" && currentItem && curMeta ? (
           <div className="pk-seq" style={{ "--c-acc": curMeta.accent } as CSSProperties}>
@@ -795,26 +790,15 @@ function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: 
   );
 }
 
-function PackFace({ tier, pack, cls, hidden }: { tier: TierDef; pack: PackDef; cls: string; hidden?: boolean }) {
+function PackFace({ pack, cls, hidden }: { tier: TierDef; pack: PackDef; cls: string; hidden?: boolean }) {
   return (
-    <span className={"pk-face " + cls} aria-hidden={hidden ? "true" : undefined}>
-      <i className="pk-crimp is-top" />
-      <i className="pk-crimp is-bot" />
-      <i className="pk-holo" />
-      <i className="pk-sheen" />
+    <span className={"pk-face is-med " + cls} aria-hidden={hidden ? "true" : undefined}>
+      <img className="pk-med-img" src={pack.packSrc} alt={hidden ? "" : pack.medicine} decoding="sync" draggable={false} />
+      <i className="pk-foil-pearl" aria-hidden="true" />
+      <i className="pk-holo pk-foil-sheen" aria-hidden="true" />
+      <i className="pk-sheen" aria-hidden="true" />
       <span className="pk-tearlbl">
         <ArrowRight size={11} /> TRHAJ
-      </span>
-      <span className="pk-badge">
-        <em>TIER {tier.index + 1}</em>
-        <b>{tier.name}</b>
-      </span>
-      <span className="pk-core">
-        <i className="pk-halo" />
-        <img src={TOKEN.src} alt="" draggable={false} />
-      </span>
-      <span className="pk-price">
-        <img src={TOKEN.src} alt="" draggable={false} /> {pack.price}
       </span>
     </span>
   );

@@ -119,3 +119,127 @@
   .pk-card.is-flipped::after { opacity: 0.7; }
 }
 .pk.is-calm .pk-pedestal { display: none; }
+
+/* ═══ ULT-69: Prepracovaná menej priesvitná perleťová fólia + animácia podania z regálu DR. MAX BET ═══ */
+.pk-packwrap.pk-shelf-deliver {
+  opacity: 0;
+  transform: translate3d(68px, -110px, 0) scale(0.62) rotate(11deg);
+}
+.pk-packwrap.pk-shelf-deliver.is-ready {
+  animation: pk-shelf-in 0.52s cubic-bezier(0.18, 0.92, 0.28, 1.04) forwards;
+}
+@keyframes pk-shelf-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(68px, -110px, 0) scale(0.62) rotate(11deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-4px, 8px, 0) scale(1.03) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.pk-face.is-med {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 14px;
+  overflow: visible;
+}
+.pk-pack:has(.pk-face.is-med) {
+  width: min(220px, 58vw);
+  height: min(296px, 42vh);
+  background: transparent;
+  box-shadow: none;
+}
+.pk-med-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.65));
+}
+
+/* Menej priesvitná kovová fólia s perleťovým blend-in nádychom prispôsobeným palete lieku */
+.pk-foil-pearl {
+  position: absolute;
+  inset: 4% 6%;
+  border-radius: 10px;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      color-mix(in srgb, var(--pearl, #fff) 68%, transparent) 24%,
+      rgba(255, 255, 255, 0.52) 38%,
+      color-mix(in srgb, var(--acc, #38bdf8) 58%, transparent) 52%,
+      color-mix(in srgb, var(--pearl, #fff) 62%, #ffe4ff) 68%,
+      rgba(255, 255, 255, 0.16) 84%,
+      rgba(255, 255, 255, 0.04) 100%
+    ),
+    repeating-linear-gradient(
+      102deg,
+      rgba(255, 255, 255, 0.14) 0 2px,
+      rgba(0, 0, 0, 0.08) 2px 5px,
+      transparent 5px 10px
+    );
+  mix-blend-mode: soft-light;
+  opacity: 0.84;
+  transition: opacity 0.2s ease;
+}
+.pk-face.is-med .pk-foil-sheen {
+  position: absolute;
+  inset: 4% 6%;
+  border-radius: 10px;
+  background: linear-gradient(
+    115deg,
+    transparent 12%,
+    color-mix(in srgb, var(--pearl, #fff) 54%, transparent) 38%,
+    rgba(255, 255, 255, 0.62) 48%,
+    color-mix(in srgb, var(--acc, #38bdf8) 46%, transparent) 58%,
+    transparent 84%
+  );
+  mix-blend-mode: color-dodge;
+  opacity: 0.52;
+}
+.pk.is-luxe .pk-foil-pearl {
+  opacity: 0.92;
+}
+.pk.is-luxe .pk-face.is-med .pk-foil-sheen {
+  opacity: 0.68;
+}
+
+.pk-med-note {
+  margin: 10px auto 0;
+  max-width: min(90vw, 380px);
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #dbeafe;
+  background: rgba(6, 12, 22, 0.72);
+  border: 1px solid color-mix(in srgb, var(--acc) 40%, rgba(255, 255, 255, 0.14));
+  border-radius: 10px;
+  padding: 6px 11px;
+  backdrop-filter: blur(6px);
+}
+.pk-med-note b {
+  color: #fff;
+}
+.pk-med-note span {
+  color: #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-packwrap.pk-shelf-deliver,
+  .pk-packwrap.pk-shelf-deliver.is-ready {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

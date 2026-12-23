@@ -72,7 +72,7 @@ const SECTIONS: { id: string; chip: string; title: string; icon: ReactNode }[] =
   { id: "bar", chip: "Cashback bonus: KONTROLA, Ž-BOX, KOLESO", title: "Cashback bonus: KONTROLA, Ž-BOX a KOLESO NEŠŤASTIA", icon: <Gauge size={15} /> },
   { id: "jackpoty", chip: "Jackpoty", title: "Jackpoty", icon: <img src={TICKETS.stat.src} alt="" /> },
   { id: "tikety", chip: "Tikety", title: "Tikety", icon: <Ticket size={15} /> },
-  { id: "zostava", chip: "Zostava", title: "Zostava · tiery, Kontraband, Jebalgin", icon: <Gauge size={15} /> },
+  { id: "zostava", chip: "Zostava", title: "Zostava · tiery, Kontraband, Predpisy", icon: <Gauge size={15} /> },
   { id: "ranky", chip: "Ranky", title: "Ranky", icon: <Trophy size={15} /> },
   { id: "duel", chip: "Versus", title: "Versus", icon: <Swords size={15} /> },
   { id: "nastavenia", chip: "Nastavenia a zvuky", title: "Nastavenia a zvuky", icon: <SettingsIcon size={15} /> },
@@ -236,7 +236,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             </li>
             <li>
               <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), exekútor náhodne siahne na Zostavu: polovica alebo všetok
-              kontraband, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Jebalgin 400. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
+              kontraband, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Predpisy. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
               = (200 + min(400, 100 × log2(1 + PP / 25))) otočov × stávka tvojho tieru po exekúcii, teda vždy aspoň 200 otočov.
             </li>
             <li>
