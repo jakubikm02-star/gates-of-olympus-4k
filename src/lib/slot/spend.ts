@@ -1450,7 +1450,28 @@ function comboHops(job: JobCard): boolean {
   );
 }
 
+/** ULT-72 ZÁSAH obkľuka (možnosť 1): každá kúpa 4KA TV zje toľko spinov z rozpočtu tiketu. */
+export const BUY_SPIN_COST = 20;
+
+/** Ticket whose spin budget a bought bonus eats: spin-limited, no 4KA TV / buy goal, no bet ticket. */
+export function buyEatsSpins(job: JobCard): boolean {
+  return job.kind !== "bet" && !jobNeedsParknet(job);
+}
+
+/**
+ * Tick a ticket with one event. A finished bought round (buyOver) is counted first (ZÁSAH / progress from that
+ * round still counts), then BUY_SPIN_COST spins are taken from the base budget; out of spins = fail.
+ */
 export function tickJob(job: JobCard, ev: JobEvent): JobCard {
+  const next = tickJobCore(job, ev);
+  if (!ev.buyOver || !buyEatsSpins(job) || jobDone(next) || jobStatus(next) !== "run") return next;
+  const spun = Math.min(next.limit, next.spun + BUY_SPIN_COST);
+  if (spun < next.limit) return { ...next, spun };
+  if (next.seal) return { ...next, spun };
+  return { ...next, spun, seal: isFeatureKind(next.kind) && !next.kindB ? undefined : false };
+}
+
+function tickJobCore(job: JobCard, ev: JobEvent): JobCard {
   if (job.kind === "bet") return tickBet(job, ev);
   if (isFeatureKind(job.kind) && !job.kindB) return tickFeature(job, ev);
   // A bar bonus result is only for feature tickets: the classic ones never saw KONTROLA (no spin, no win).

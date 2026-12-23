@@ -887,7 +887,6 @@ function PackView({ deck, tierIndex, subTier, onBuy }: { deck: DeckState; tierIn
               </span>
               <span className="cpd-pack-drops" title="Šanca na tier karty podľa tvojho Tier / + / ++">
                 {packTierDropTable(p.tierIndex, subTier)
-                  .slice(0, 3)
                   .map((d) => (
                     <em key={d.tierIndex} style={{ color: tierOf(d.tierIndex).color }}>
                       {tierOf(d.tierIndex).name} {d.pct}%

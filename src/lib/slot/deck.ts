@@ -1075,72 +1075,47 @@ export interface TierDropEntry {
  *   ak má najvyšší tier < 3 karty alebo 0 kariet, váhy sa rozdelia medzi najvyššie osadené tiery (DUO ako vzácny chase + OPTIKA + 4KA TV).
  */
 export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): TierDropEntry[] {
+  // ULT-72 WWE SuperCard: vyšší balík ťahá aj všetky nižšie tiery až po SLOBODU (PRO duplikáty),
+  // jadro váhy je vlastný + susedný tier (+ chase vyšší), nižší chvost plynule klesá.
   const populated = Array.from(new Set(DECK_SYMBOLS.filter((s) => s.tierIndex >= 1).map((s) => s.tierIndex))).sort((a, b) => a - b);
   if (!populated.length) return [];
-
-  const target = Math.max(1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 1));
-  const split =
-    subTier === 2
-      ? { lower: 0.30, own: 0.48, next: 0.22 }
-      : subTier === 1
-        ? { lower: 0.46, own: 0.42, next: 0.12 }
-        : { lower: 0.62, own: 0.33, next: 0.05 };
-
-  const weights = new Map<number, number>();
-  const addW = (ti: number, w: number) => {
-    if (w <= 0) return;
-    weights.set(ti, (weights.get(ti) ?? 0) + w);
-  };
-
-  const countIn = (ti: number) => DECK_SYMBOLS.filter((s) => s.tierIndex === ti).length;
+  const st = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
   const maxPop = populated[populated.length - 1]!;
-
-  if (target >= maxPop) {
-    // Top tiery (DUO, 5G NA DOMA, NEKONEČNO, 4-FTTB): rozložiť medzi najvyššie osadené tiery, nikdy nie 100 % 1 karta!
-    const top1 = populated[populated.length - 1]!;
-    const top2 = populated[populated.length - 2] ?? top1;
-    const top3 = populated[populated.length - 3] ?? top2;
-    const chaseCap = countIn(top1) < 3 ? 0.22 + 0.06 * subTier : 0.42 + 0.08 * subTier;
-    addW(top1, chaseCap);
-    addW(top2, 0.46 + 0.02 * subTier);
-    addW(top3, Math.max(0.10, 1 - chaseCap - (0.46 + 0.02 * subTier)));
-  } else {
-    const hasOwn = countIn(target) > 0;
-    const hasNext = countIn(target + 1) > 0;
-    const lowers = populated.filter((ti) => ti < target);
-
-    let ownW = hasOwn ? split.own : 0;
-    let nextW = hasNext ? split.next : 0;
-    // Ak má next tier menej ako 3 karty (napr. DUO má 1), obmedz jeho strop aby neprevalcoval pool
-    if (hasNext && countIn(target + 1) < 3) {
-      const cap = 0.05 + 0.05 * subTier;
-      if (nextW > cap) {
-        ownW += nextW - cap;
-        nextW = cap;
-      }
-    }
-    let lowerW = lowers.length ? split.lower : 0;
-    if (!lowers.length) ownW += split.lower;
-    if (!hasNext) ownW += split.next;
-
-    if (hasOwn) addW(target, ownW);
-    if (hasNext) addW(target + 1, nextW);
-    if (lowers.length) {
-      // Bližší nižší tier má najväčšiu váhu (geometrický spád 2^k)
-      const raw = lowers.map((ti, idx) => ({ ti, r: 2 ** idx }));
-      const sumR = raw.reduce((a, x) => a + x.r, 0);
-      for (const x of raw) addW(x.ti, lowerW * (x.r / sumR));
-    }
-  }
-
+  const minPop = populated[0]!;
+  const want = Math.max(1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 1));
+  const top = want >= maxPop && countIn(maxPop) < 3;
+  // Vrch (DUO a vyššie balíky): vlastný = najvyšší plný tier, DUO je chase.
+  const own = top ? Math.max(minPop, maxPop - 1) : Math.min(want, maxPop);
+  const next = top ? maxPop : own + 1;
+  const W = {
+    own: [0.34, 0.39, 0.44][st]!,
+    next: (top ? [0.12, 0.16, 0.2] : [0.08, 0.12, 0.16])[st]!,
+    adj: [0.28, 0.25, 0.22][st]!,
+    tail: [0.3, 0.24, 0.18][st]!,
+  };
+  const has = (ti: number) => countIn(ti) > 0;
+  const weights = new Map<number, number>();
+  const addW = (ti: number, w: number) => { if (w > 0) weights.set(ti, (weights.get(ti) ?? 0) + w); };
+  const tail = populated.filter((ti) => ti < own - 1);
+  const adjOk = has(own - 1) && own - 1 >= minPop;
+  let ownW = W.own;
+  let adjW = W.adj;
+  if (has(next) && next !== own) addW(next, W.next); else ownW += W.next;
+  if (tail.length) {
+    const raw = tail.map((ti) => ({ ti, r: 0.6 ** (own - 2 - ti) }));
+    const sum = raw.reduce((a, x) => a + x.r, 0);
+    for (const x of raw) addW(x.ti, W.tail * (x.r / sum));
+  } else adjW += W.tail;
+  if (adjOk) addW(own - 1, adjW); else ownW += adjW;
+  addW(has(own) ? own : populated.filter((t) => t <= own).pop() ?? minPop, ownW);
   const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
   return Array.from(weights.entries())
     .sort((a, b) => b[0] - a[0])
-    .map(([tierIndex, w]) => ({
-      tierIndex,
-      weight: w / total,
-      pct: round((w / total) * 100, 1),
-    }));
+    .map(([tierIndex, w]) => ({ tierIndex, weight: w / total, pct: round((w / total) * 100, 1) }));
+}
+
+function countIn(ti: number): number {
+  return DECK_SYMBOLS.filter((s) => s.tierIndex === ti).length;
 }
 
 /**
