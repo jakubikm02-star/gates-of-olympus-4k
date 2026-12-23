@@ -339,6 +339,11 @@ export function SlotGame() {
         label: jobMeter(liveJob),
       }
     : null;
+  const zasahMeterEl = g.chase ? (
+    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
+  ) : (
+    <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} />
+  );
   const boardMeterEl = (
             <div className="board-meter">
               {g.inFs ? (
@@ -393,11 +398,8 @@ export function SlotGame() {
                       {Math.min(g.pityGoal, g.pity)}/{g.pityGoal}
                     </b>
                   </div>
-                  {g.chase ? (
-                    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
-                  ) : (
-                  <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} />
-                  )}
+                  {/* ULT-73: na výšku (mobil, Fold) je vpravo od Bonusu daňová tabuľa; ZÁSAH ide dole ku KÚPIŤ + ANTE. */}
+                  {stackedPortrait ? taxBoard("head") : zasahMeterEl}
                 </div>
               )}
             </div>
@@ -580,7 +582,7 @@ export function SlotGame() {
               <span className={"ante-switch " + (g.ante ? "on" : "")}>{g.ante ? "ON" : "OFF"}</span>
             </button>
             </div>
-            {taxBoard("head")}
+            {stackedPortrait && !g.inFs ? <div className="side-zasah">{zasahMeterEl}</div> : null}
             <ol className="win-log" aria-label="História výhier">
               {(() => {
                 const rows = g.spinTape.length

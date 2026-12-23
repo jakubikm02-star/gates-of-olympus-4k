@@ -285,3 +285,53 @@
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-stage-inner:has(.kr.has-ticket) > .board-job.has-job {
   margin-top: 20px;
 }
+
+/* —— ULT-73: na výšku (mobil + Fold/kompaktné PC) HORE Bonus + Dane, DOLE KÚPIŤ + ANTE + ZÁSAH —— */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .board-meter .meter-split:not(:has(> .tax-board)) {
+  grid-template-columns: 1fr;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .meter-split > .tax-board.is-head {
+  height: 100%;
+  max-height: none;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  justify-self: end;
+  align-self: stretch;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .side-left > .side-zasah {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .side-zasah {
+  height: 50px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .side-left > .side-zasah > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+/* ULT-73: s daňovou tabuľou je horný rad vyšší, aby bola tabuľa čitateľná a nič nepretekalo do radu KÚPIŤ/ANTE/ZÁSAH. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .board-meter:has(.meter-split > .tax-board) {
+  flex-basis: 44px;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .arena > .board-meter:has(.meter-split > .tax-board) {
+  height: 52px;
+  min-height: 52px;
+  max-height: 52px;
+  flex: 0 0 52px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .meter-split:has(> .tax-board) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 100%;
+  align-items: center;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .shell-pc.is-pc-compact) .meter-split:has(> .tax-board) > .pity-bar {
+  height: var(--slot-meter, 26px);
+  align-self: center;
+}
