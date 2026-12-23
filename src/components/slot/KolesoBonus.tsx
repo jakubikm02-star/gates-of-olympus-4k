@@ -24,7 +24,7 @@ import {
 } from "@/lib/slot/koleso";
 import { KOLESO_PICK_S, KOLESO_PICK_TURBO_S, kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff, takeKolesoCoach } from "@/lib/slot/koleso-help";
 import type { ChaseModKind } from "@/lib/slot/zasah";
-import { TOKEN, formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
+import { TOKEN, formatKontraDrop, hasKontraDrop, mergeKontraDrops } from "@/lib/slot/deck";
 import * as sfx from "@/lib/slot/audio";
 import { KontraIcons } from "./KontraIcons";
 import { CountUp } from "./CountUp";
@@ -499,13 +499,13 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       cur = replay(picksRef.current);
       setPlay(cur);
       setCalled((c) => [...c, letter.toUpperCase()]);
-      return cur.steps[i];
+      return cur.steps[i] ?? st;
     };
     const lightSeg = (seg: number | null) => setLit(seg);
 
     const doStep = async (st0: KStep, i: number): Promise<KStep> => {
       let st = st0;
-      const seg = kolesoWheel(fin.gold)[st.seg];
+      const seg = kolesoWheel(cur.gold)[st.seg];
       const cast = CAST[st.kind];
       lightSeg(st.seg);
       if (st.kind === "val") {
@@ -583,7 +583,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           setFlash({ k: i, tone: "tax" });
           if (loud()) (st.kind === "tax" ? sfx.playTaxLoss : sfx.playZboxSlam)();
         } else if (loud()) sfx.playMult();
-        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, kx: st.kontra || st.bonusKontra ? { parts: Object.fromEntries(Object.keys((st.kontra ?? st.bonusKontra)!.parts).map((k) => [k, ((st.kontra?.parts as Record<string, number> | undefined)?.[k] ?? 0) + ((st.bonusKontra?.parts as Record<string, number> | undefined)?.[k] ?? 0)])) as import("@/lib/slot/deck").PartBag, tokens: (st.kontra?.tokens ?? 0) + (st.bonusKontra?.tokens ?? 0) } : undefined, big: st.kind === "kontra" && st.kontra ? "KONTRABAND" : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
+        const bannerKx = st.kontra && st.bonusKontra ? mergeKontraDrops(st.kontra, st.bonusKontra) : st.kontra ?? st.bonusKontra;
+        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, kx: bannerKx, big: st.kind === "kontra" && st.kontra ? "KONTRABAND" : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
         setStatus({ t: cast.title, s: sub, tone: st.kind === "x2" || st.kind === "extra" || st.kind === "kontra" || (st.kind === "courier" && st.parcel > 0) ? "ok" : "gag" });
         await wait(st.kind === "bankrot" ? 1900 : 1600);
         setBanner(null);
@@ -614,10 +615,10 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       // Jožo daruje: the start letters
       setStatus({ t: "Jožo daruje S T N A E", s: "Štartové písmená sú zadarmo.", tone: "info" });
       setPose("point");
-      for (const L of play.start) {
+      for (const L of cur.start) {
         await reveal(L, 120);
       }
-      setCalled(play.start.map((c) => c.toUpperCase()));
+      setCalled(cur.start.map((c) => c.toUpperCase()));
       await wait(500);
       let leftL = KOLESO_SPINS;
       for (let i = 0; i < cur.steps.length; i++) {
@@ -687,9 +688,27 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       setPayStep(6);
       sfx.playBigWin();
     };
-    void run();
+    void run().catch((err) => {
+      console.error("KolesoBonus run failed:", err);
+      if (!aliveRef.current) return;
+      const fin = cur;
+      const pv = settle(picksRef.current);
+      setSpinning(false);
+      setBanner(null);
+      setPickAsk(null);
+      setPlay(fin);
+      setPay(pv);
+      setPhase("pay");
+      setB(fin.bankX, "up", "");
+      setPayStep(6);
+    });
     return () => {
       aliveRef.current = false;
+      pickRef.current?.(null);
+      nudgeRef.current?.();
+      const held = heldRef.current;
+      heldRef.current = [];
+      held.forEach((f) => f());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -729,6 +748,13 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       W.spin = null;
       W.rot = sp.from + sp.delta;
       sp.done();
+    }
+    if (pausedRef.current) {
+      pausedRef.current = false;
+      setSheet(null);
+      const held = heldRef.current;
+      heldRef.current = [];
+      held.forEach((f) => f());
     }
     pickRef.current?.(null);
     nudgeRef.current?.();
