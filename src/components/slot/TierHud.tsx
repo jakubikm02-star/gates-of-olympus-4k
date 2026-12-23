@@ -19,30 +19,23 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
       onClick={onOpen}
       aria-label={label}
       title={label}
-      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": info.subFill + "%" } as CSSProperties}
+      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": (info.next ? info.tierFrac * 100 : (info.subTier + info.subProgress) / 3 * 100) + "%" } as CSSProperties}
     >
-      <span className="tb-pips" aria-hidden="true">
-        {DECK_TIERS.map((d) => (
-          <i key={d.id} className={d.index < t.index ? "is-done" : d.index === t.index ? "is-now" : ""} />
-        ))}
+      <span className="tb-em tb-em-now" aria-hidden="true">
+        <img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />
+        {info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} decoding="async" /> : null}
       </span>
-      <span className="tb-row">
-        <span className="tb-id">
-          <span className="tb-emwrap"><img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />{info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} decoding="async" /> : null}</span>
-          <b className="tb-name">{info.displayName}</b>
-        </span>
-        <span className="tb-pow">
-          <strong>{num(info.power)}</strong>
-          <small>{info.subEndScore !== null ? "/" + num(info.subEndScore) : "MAX"}</small>
+      <span className="tb-mid">
+        <b className="tb-name">{info.displayName}</b>
+        <span className="tb-meter" aria-hidden="true">
+          <i className="tb-meter-fill" />
+          <span className="tb-seg" />
+          <span className="tb-seg"><img src="/deck/tiers/acc-pip-silver.webp" alt="" /></span>
+          <span className="tb-seg"><img src="/deck/tiers/acc-pip-gold.webp" alt="" /></span>
         </span>
       </span>
-      <span className="tb-track" aria-hidden="true">
-        <i />
-      </span>
-      <span className="tb-subpips" aria-hidden="true">
-        <em className={info.subTier >= 0 ? "is-on" : ""}>•</em>
-        <em className={info.subTier >= 1 ? "is-on is-acc" : "is-acc"}><img src="/deck/tiers/acc-pip-silver.webp" alt="" /></em>
-        <em className={info.subTier >= 2 ? "is-on is-acc" : "is-acc"}><img src="/deck/tiers/acc-pip-gold.webp" alt="" /></em>
+      <span className={"tb-em tb-em-next" + (info.next ? "" : " is-max")} aria-hidden="true">
+        {info.next ? <img className="tb-emblem" src={tierEmblemSrc(info.next.index)} alt="" draggable={false} decoding="async" /> : <img className="tb-emblem" src="/deck/tiers/acc-pip-gold.webp" alt="" draggable={false} />}
       </span>
     </button>
   );

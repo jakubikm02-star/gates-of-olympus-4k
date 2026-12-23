@@ -277,3 +277,34 @@
 .tb-subpips em.is-acc img { width: 11px; height: 11px; display: block; opacity: 0.3; filter: grayscale(1); }
 .tb-subpips em.is-acc.is-on img { opacity: 1; filter: none; }
 .tb-subpips em.is-acc.is-on { text-shadow: none; }
+
+/* WWE SuperCard štýl: úzky bar bez čísel (emblém | názov + 3-dielny meter | ďalší tier) */
+.tier-bar {
+  display: flex; align-items: center; gap: 6px;
+  width: clamp(150px, 40vw, 230px); height: 40px; padding: 3px 6px; overflow: visible;
+}
+.tier-bar .tb-em { position: relative; flex: 0 0 auto; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.tier-bar .tb-em .tb-emblem { width: 28px; height: 28px; }
+.tier-bar .tb-em-next { width: 22px; height: 22px; opacity: 0.55; filter: saturate(0.6); }
+.tier-bar .tb-em-next .tb-emblem { width: 22px; height: 22px; }
+.tier-bar .tb-em-next.is-max .tb-emblem { width: 16px; height: 16px; }
+.tb-mid { flex: 1 1 auto; min-width: 0; display: grid; gap: 3px; }
+.tier-bar .tb-name { font-size: clamp(10px, 2.8vw, 12.5px); line-height: 1; letter-spacing: 0.05em; white-space: nowrap; overflow: visible; }
+.tb-meter {
+  position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 10px;
+  border-radius: 2px; background: rgb(255 255 255 / 0.08);
+  border: 1px solid color-mix(in srgb, var(--tb) 55%, #000);
+  box-shadow: 0 2px 0 0 color-mix(in srgb, var(--tb) 85%, #fff 0%);
+  overflow: hidden;
+}
+.tier-bar.is-sub-1 .tb-meter { box-shadow: 0 2px 0 0 #cfd6de; }
+.tier-bar.is-sub-2 .tb-meter { box-shadow: 0 2px 0 0 #ffc24a; }
+.tb-meter-fill {
+  position: absolute; inset: 0 auto 0 0; width: var(--tb-fill);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tb) 55%, #000), var(--tb));
+  box-shadow: 0 0 6px var(--tb);
+}
+.tb-seg { position: relative; display: flex; align-items: center; justify-content: center; }
+.tb-seg + .tb-seg { border-left: 1px solid color-mix(in srgb, var(--tb) 50%, #fff); }
+.tb-seg img { width: 9px; height: 9px; filter: drop-shadow(0 0 2px #000); }
+@media (prefers-reduced-motion: reduce) { .tb-meter-fill { transition: none; } }
