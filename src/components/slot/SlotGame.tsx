@@ -28,6 +28,9 @@ import { ZlatyBarBadge, ZlatyHud, ZlatyResult, ZlatyReveal, ZlatySheet, ZlatyTea
 import { ZasahBattery } from "./ZasahBattery";
 import { ZasahForm } from "./ZasahForm";
 import { KolesoBonus } from "./KolesoBonus";
+import { ZvrateneBonus } from "./ZvrateneBonus";
+import { dealZvrateneShow, resolveZvrateneShow } from "@/lib/slot/zvratene-bonus";
+import { createRng } from "@/lib/slot/engine";
 import { useSlotGame } from "@/hooks/use-slot-game";
 import { RibbonBind, RibbonGalleryHost, RibbonToast } from "./RibbonBadge";
 import { useLayoutFlags, useShell } from "@/hooks/use-shell";
@@ -432,8 +435,8 @@ export function SlotGame() {
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       <DesktopPromo active={g.started} />
       <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
-      <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} hidden={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
-      <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null || Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
+      <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} hidden={Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
+      <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null || Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
       <div className="stage-glow" />
       <div className="park-lines" aria-hidden="true" />
       {g.chase ? <PoliceSmog danger={g.chase.tension === "danger"} full={g.chase.strikes >= 2} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
@@ -497,7 +500,7 @@ export function SlotGame() {
                 setDeckOpen(true);
               }}
             />
-            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
+            <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="head" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
             {taxBoard("rank")}
           </div>
           <div className="head-center">
@@ -921,7 +924,7 @@ export function SlotGame() {
               EXEKÚCIA
             </button>
           )}
-          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="side" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.modeStrip)} />
+          <SpektrumCarton hud={g.specHud} mark={g.specMark} tip={g.specTip} last={g.specLast} where="side" hideMirror={Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
         </div>
       </div>
 
@@ -959,7 +962,7 @@ export function SlotGame() {
 
       {g.goldResult ? <ZlatyResult key={g.goldResult.key} r={g.goldResult} turbo={g.turbo} auto={g.autoOn} onDone={g.finishGoldResult} /> : null}
 
-      {g.goldTeaser && !g.goldReveal && !g.goldResult && !g.pickOpen && !g.zbox && !g.koleso ? (
+      {g.goldTeaser && !g.goldReveal && !g.goldResult && !g.pickOpen && !g.zbox && !g.koleso && !g.zvratene ? (
         <ZlatyTeaser
           onRules={() => {
             g.closeGoldTeaser();
@@ -999,6 +1002,36 @@ export function SlotGame() {
           turbo={g.turbo}
           reduced={reducedMotion}
           onDone={g.finishKoleso}
+        />
+      ) : null}
+
+      {g.zvratene ? (
+        <ZvrateneBonus
+          key={g.zvratene.key}
+          show={g.zvratene.show}
+          picks0={g.zvratene.picks0}
+          onPicks={g.zvratene.onPicks}
+          settle={g.zvratene.settle}
+          bet={g.zvratene.bet}
+          gold={g.zvratene.gold}
+          reduced={reducedMotion}
+          onFinish={g.finishZvratene}
+        />
+      ) : typeof window !== "undefined" && window.location.search.includes("zvrateneDemo=1") ? (
+        <ZvrateneBonus
+          key="zvratene-demo"
+          show={dealZvrateneShow(createRng(424242), { gold: window.location.search.includes("gold=1") })}
+          picks0={[]}
+          onPicks={() => {}}
+          settle={(p) => {
+            const s = dealZvrateneShow(createRng(424242), { gold: window.location.search.includes("gold=1") });
+            const o = resolveZvrateneShow(s, p);
+            return { gross: +(o.totalX * 1).toFixed(2), net: +(o.totalX * 1).toFixed(2), tax: null };
+          }}
+          bet={1}
+          gold={window.location.search.includes("gold=1")}
+          reduced={reducedMotion}
+          onFinish={() => {}}
         />
       ) : null}
 

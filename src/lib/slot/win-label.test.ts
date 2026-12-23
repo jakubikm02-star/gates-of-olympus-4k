@@ -72,7 +72,7 @@ function everyLabel(): string[] {
 
 describe("board labels: every bumpToday label has a display entry", () => {
   it("BOARD_KIND covers every kind with a label and a tooltip", () => {
-    const kinds: BoardKind[] = ["base", "zasah", "fs", "buy", "duel", "ticket", "share", "kontrola", "zbox", "koleso", "unknown"];
+    const kinds: BoardKind[] = ["base", "zasah", "fs", "buy", "duel", "ticket", "share", "kontrola", "zbox", "koleso", "zvratene", "unknown"];
     assert.deepEqual(Object.keys(BOARD_KIND).sort(), [...kinds].sort());
     for (const k of kinds) {
       assert.ok(BOARD_KIND[k].label.length > 0, k);
@@ -88,7 +88,7 @@ describe("board labels: every bumpToday label has a display entry", () => {
   it("every caller that can pay passes a label built by win-label.ts (no bare literal, no missing label)", () => {
     const allowed = [
       /^SHARE_HOW$/,
-      /^pickHow\("(kontrola|zbox|koleso)", Boolean\(gold\)\)$/,
+      /^pickHow\("(kontrola|zbox|koleso|zvratene)", Boolean\(gold\)\)$/,
       /^winHow\(\{[\s\S]*mode: "(DUEL|PARKNET)"[\s\S]*\}\)$/,
       /^how$/, // payPoolHit(board, how, recipe): checked below
       /^countNow \? how : ""$/, // the spin: `how` is winHow({ mode: chasing ? "ZÁSAH" : "BASE", … })

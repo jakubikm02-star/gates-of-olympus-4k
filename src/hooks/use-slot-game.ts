@@ -90,6 +90,7 @@ import type { ZlatyResultInfo } from "@/components/slot/Zlaty";
 import { setZboxHelpOff, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { pauseTicket, resumePlan, ticketCounts, tickUnlessPaused, ticketReserve, type TicketPause } from "@/lib/slot/ticket-pause";
 import { playKoleso, kolesoVipOf, type KPlay } from "@/lib/slot/koleso";
+import { dealZvrateneShow, resolveZvrateneShow, type ZvrateneShowDeal } from "@/lib/slot/zvratene-bonus";
 import { postLiveHit } from "@/lib/slot/live-hit";
 import { kolesoHelpOff, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import { suchoLeague } from "@/lib/slot/sucho";
@@ -441,6 +442,16 @@ export function useSlotGame() {
     picks0: readonly (string | null)[];
     onPicks: (picks: (string | null)[]) => void;
     bet: number;
+    key: number;
+  } | null>(null);
+  /** Running ZVRÁTENÉ KARTY: TALENT SHOW (4th Cashback minigame). */
+  const [zvratene, setZvratene] = useState<{
+    show: ZvrateneShowDeal;
+    settle: (picks: readonly number[]) => { gross: number; net: number; tax: ChaseModKind | null };
+    picks0: number[];
+    onPicks: (picks: number[]) => void;
+    bet: number;
+    gold: boolean;
     key: number;
   } | null>(null);
   const [pityDelta, setPityDelta] = useState(0);
@@ -828,6 +839,7 @@ export function useSlotGame() {
   const stripWait = useRef<(() => void) | null>(null);
   const zboxWait = useRef<(() => void) | null>(null);
   const kolesoWait = useRef<((picks: (string | null)[]) => void) | null>(null);
+  const zvrateneWait = useRef<((picks: number[]) => void) | null>(null);
   const zlatyRef = useRef<ZlatyState>(emptyZlaty());
   const goldRevealWait = useRef<(() => void) | null>(null);
   const goldResultWait = useRef<(() => void) | null>(null);
@@ -2984,6 +2996,131 @@ export function useSlotGame() {
     done?.(picks);
   }, []);
 
+  const finishZvratene = useCallback((picks: number[]) => {
+    const done = zvrateneWait.current;
+    zvrateneWait.current = null;
+    sfx.playClick();
+    done?.(picks);
+  }, []);
+
+  /**
+   * ZVRÁTENÉ KARTY: TALENT SHOW (4th Cashback minigame):
+   * 3 snappy stand-up rounds against Vedúcko, Peter Marcipán & Lekárnik DR. MAX BET.
+   * Deterministic from saved seed + player's 3 white-card picks (zpicks), zero win cap.
+   */
+  const runZvratene = useCallback(
+    async (pend: PendingBonus, seed: number) => {
+      const betNow = pend.bet > 0 ? pend.bet : BETS[betIndexRef.current];
+      const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
+      const show = dealZvrateneShow(createRng(seed), { gold: Boolean(gold) });
+      const regShow = gold ? dealZvrateneShow(createRng(seed), { gold: false }) : show;
+      const pickMod = pickModRef.current;
+      pickModRef.current = null;
+      const settle = (picks: readonly number[]) => {
+        const outcome = resolveZvrateneShow(show, picks);
+        const regX = gold ? resolveZvrateneShow(regShow, picks).totalX : outcome.totalX;
+        const cb = applyCashback(
+          gold ? goldCash(outcome.totalX, regX, betNow, gold.stake) : +(outcome.totalX * betNow).toFixed(2),
+          barCashbackRef.current,
+        );
+        const cash0 = cb.gross;
+        const { net: cash } = applyMod(cash0, pickMod, "pick");
+        const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
+        return { outcome, regX, cash0, cash, taxKind, cb };
+      };
+      const picks0 = pend.zpicks ?? [];
+      if (gold) setGoldRun({ mode: "zvratene", bet: betNow, stake: gold.stake });
+      setPhase("pick");
+      setTopLine("ZVRÁTENÉ KARTY · TALENT SHOW");
+      setMessage("Postav sa k mikrofónu!");
+      sfx.duckMusic(0.35);
+      const onPicks = (picks: number[]) => {
+        const cur = bonusPendingRef.current;
+        if (!cur || cur.mode !== "zvratene") return;
+        bonusPendingRef.current = { ...cur, zpicks: picks.slice(0, 3) };
+        persistNow();
+      };
+      setZvratene({
+        show,
+        settle: (picks) => {
+          const r = settle(picks);
+          return { gross: r.cash0, net: r.cash, tax: r.taxKind };
+        },
+        picks0,
+        onPicks,
+        bet: betNow,
+        gold: Boolean(gold),
+        key: Date.now(),
+      });
+      noteStat({ t: "zvrateneStart" });
+      const picks = await new Promise<number[]>((resolve) => {
+        zvrateneWait.current = resolve;
+      });
+      const { outcome, regX, cash0, cash, cb } = settle(picks);
+      bonusPendingRef.current = null;
+      spendCashback(cb);
+      if (cash > 0) {
+        setBalance((b) => +(b + cash).toFixed(2));
+        bumpToday(0, suchoCash(cash, barSuchoRef.current).net, pickHow("zvratene", Boolean(gold)), betNow, null);
+        noteHeat(cash, betNow);
+        setDisplayWin(cash);
+        setSpinWin(cash);
+        setBestWin((w) => Math.max(w, cash));
+        setSpinTape((t) => [{ label: "ZVRÁTENÉ", amount: formatMoney(cash) }, ...t].slice(0, 8));
+        roundCashRef.current = +(roundCashRef.current + cash).toFixed(2);
+        sfx.playPayout();
+        noteResult(true);
+      } else {
+        noteResult(false);
+      }
+      persistNow();
+      if (hasKontraDrop(outcome.kontraDrops)) {
+        updateDeck((st) => applyDrop(st, outcome.kontraDrops));
+        pushDeckDrop({ parts: outcome.kontraDrops.parts, tokens: outcome.kontraDrops.tokens, source: "zvratene" });
+      }
+      noteStat({
+        t: "zvratene",
+        cash,
+        hits: outcome.hits,
+        moodHits: outcome.moodHits,
+        goldenBuzzer: outcome.goldenBuzzer,
+      });
+      if (cash > 0 && Math.abs(cash - cash0) >= 0.01 && pickMod) {
+        setTaxKey((k) => k + 1);
+        setTaxFly({ kind: pickMod.kind, gross: cash0, net: cash, delta: +(cash - cash0).toFixed(2) });
+      }
+      setZvratene(null);
+      setGoldRun(null);
+      sfx.duckMusic(1);
+      setTopLine(outcome.goldenBuzzer ? "ZLATÝ BZUČIAK · ZVRÁTENÉ KARTY" : "ZVRÁTENÉ KARTY");
+      setMessage(cash > 0 ? `Výhra ${formatMoney(cash)}` : "Koniec vystúpenia");
+      settleJob({
+        spun: false,
+        bonus: {
+          mode: "zvratene",
+          x: outcome.totalX,
+          safes: outcome.moodHits,
+          cleared: outcome.goldenBuzzer,
+          canSum: 0,
+          rounds: outcome.hits,
+        },
+      });
+      if (gold) {
+        const k = Math.min(betNow, gold.stake) / betNow;
+        await showGoldResult({
+          mode: "zvratene",
+          x: outcome.totalX,
+          cash,
+          regular: +(regX * betNow * k * cb.mul).toFixed(2),
+          bet: betNow,
+          stake: gold.stake,
+          day: gold.day,
+        });
+      }
+    },
+    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback],
+  );
+
   /**
    * KOLESO NEŠŤASTIA: the wheel path is fixed by playKoleso(createRng(seed)) with the seed saved with the pending
    * bar; the player chooses each letter out of 3 (VYBERÁM) and the choices are saved with it too (kpicks), so a
@@ -3144,7 +3281,7 @@ export function useSlotGame() {
     // KOLESO is played by hand (the letter choice): autospin stops here for good, like a feature trigger in most
     // slots, instead of handing the letters to Jožo (Martin, 11. 10.). KONTROLA waits for taps anyway and Ž-BOX has
     // nothing to choose, so they keep the queue and autospin continues after them as before.
-    if (pend.mode === "koleso" && (autoRef.current || autoHoldRef.current || autoLeftRef.current > 0)) killAuto("AUTO STOP · KOLESO");
+    if ((pend.mode === "koleso" || pend.mode === "zvratene") && (autoRef.current || autoHoldRef.current || autoLeftRef.current > 0)) killAuto(pend.mode === "zvratene" ? "AUTO STOP · ZVRÁTENÉ" : "AUTO STOP · KOLESO");
     sfx.stopSpin();
     // CASHBACK BONUS: only a natural bar bonus (this path) outside a duel, while Spektrum runs (NEKONEČNO).
     barCashbackRef.current = cashbackMulFor({
@@ -3178,11 +3315,12 @@ export function useSlotGame() {
     const suchoMul = !roundEscrowRef.current && pend.sucho && pend.sucho < 1 ? pend.sucho : 1;
     barSuchoRef.current = suchoMul;
     const paidBefore = roundCashRef.current;
-    if (pend.mode === "zbox" || pend.mode === "koleso") {
+    if (pend.mode === "zbox" || pend.mode === "koleso" || pend.mode === "zvratene") {
       const seed = pend.seed ?? Math.floor(Math.random() * 0x100000000);
       bonusPendingRef.current = { ...pend, seed };
       persistNow();
       if (pend.mode === "koleso") await runKoleso(bonusPendingRef.current, seed);
+      else if (pend.mode === "zvratene") await runZvratene(bonusPendingRef.current, seed);
       else await runZbox(bonusPendingRef.current, seed);
     } else {
       bonusPendingRef.current = null;
@@ -3192,7 +3330,7 @@ export function useSlotGame() {
     barSuchoRef.current = 1;
     barCashbackRef.current = 1;
     if (suchoMul < 1) await cutSuchoRef.current(+(roundCashRef.current - paidBefore).toFixed(2), suchoMul);
-  }, [runPick, runZbox, runKoleso, noteStat, persistNow, killAuto, grantDrop]);
+  }, [runPick, runZbox, runKoleso, runZvratene, noteStat, persistNow, killAuto, grantDrop]);
 
   const runSequence = useCallback(
     async (opts?: { buy?: boolean; free?: boolean }): Promise<"fs" | "ok" | "max" | "pick" | "skip"> => {
@@ -5437,7 +5575,7 @@ export function useSlotGame() {
         finishModeStrip();
         return;
       }
-      if (zboxWait.current || kolesoWait.current) return;
+      if (zboxWait.current || kolesoWait.current || zvrateneWait.current) return;
       if (jpWait.current) {
         dismissJp();
         return;
@@ -5921,6 +6059,8 @@ export function useSlotGame() {
     finishZbox,
     koleso,
     finishKoleso,
+    zvratene,
+    finishZvratene,
     pity,
     pityDelta,
     pityGoal: PITY_GOAL,

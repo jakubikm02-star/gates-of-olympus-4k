@@ -106,6 +106,8 @@ export type StatEvent =
   | { t: "zbox"; cash: number; parcels: number; found: number; full: boolean; cans: number; rounds: number; capped: boolean }
   | { t: "kolesoStart" }
   | { t: "koleso"; cash: number; solved: boolean; spins: number; letters: number; bankrot: number; capped: boolean }
+  | { t: "zvrateneStart" }
+  | { t: "zvratene"; cash: number; hits: number; moodHits: number; goldenBuzzer: boolean }
   | { t: "chaseStart"; fsSym: FsSymId }
   | { t: "chaseWindow"; result: "hit" | "fs" | "miss"; lock: boolean }
   | { t: "chaseEnd"; outcome: ChaseOutcome | "void"; spins: number; strikes: number; ms: number }
@@ -670,7 +672,7 @@ export function applyStat(s: PlayerStats, ev: StatEvent, now = Date.now()): Play
       break;
     }
     case "barMode": {
-      bump(c, `bar.mode.${ev.mode === "zbox" || ev.mode === "koleso" ? ev.mode : "kontrola"}`);
+      bump(c, `bar.mode.${ev.mode === "zbox" || ev.mode === "koleso" || ev.mode === "zvratene" ? ev.mode : "kontrola"}`);
       break;
     }
     case "zboxStart": {
@@ -710,6 +712,22 @@ export function applyStat(s: PlayerStats, ev: StatEvent, now = Date.now()): Play
         setFirst(first, "koleso.solved", now);
       }
       setHi(hi, "koleso.best", ev.cash);
+      break;
+    }
+    case "zvrateneStart": {
+      bump(c, "zvratene.start");
+      break;
+    }
+    case "zvratene": {
+      bump(c, "zvratene.done");
+      bump(c, "zvratene.paid", ev.cash);
+      bump(c, "paid", ev.cash);
+      bump(c, "zvratene.hits", ev.hits);
+      if (ev.goldenBuzzer) {
+        bump(c, "zvratene.golden");
+        setFirst(first, "zvratene.golden", now);
+      }
+      setHi(hi, "zvratene.best", ev.cash);
       break;
     }
     case "chaseStart": {

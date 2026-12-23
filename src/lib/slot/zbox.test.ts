@@ -239,12 +239,12 @@ describe("Ž-BOX EV per rank after ULT-43 (P_MOD 0.24, above KONTROLA)", () => {
 });
 
 describe("bonus mode draw", () => {
-  it("1/3 each: KONTROLA / Ž-BOX / KOLESO", () => {
+  it("1/4 each: KONTROLA / Ž-BOX / KOLESO / ZVRÁTENÉ", () => {
     const rng = createRng(2026);
-    const n: Record<string, number> = { kontrola: 0, zbox: 0, koleso: 0 };
+    const n: Record<string, number> = { kontrola: 0, zbox: 0, koleso: 0, zvratene: 0 };
     for (let i = 0; i < 120_000; i++) n[drawBonusMode(rng)]++;
-    for (const k of Object.keys(n)) assert.ok(Math.abs(n[k] / 120_000 - 1 / 3) < 0.01, JSON.stringify(n));
-    assert.deepEqual(BONUS_MODES.map((m) => m.id), ["kontrola", "zbox", "koleso"]);
+    for (const k of Object.keys(n)) assert.ok(Math.abs(n[k] / 120_000 - 1 / 4) < 0.01, JSON.stringify(n));
+    assert.deepEqual(BONUS_MODES.map((m) => m.id), ["kontrola", "zbox", "koleso", "zvratene"]);
     assert.ok(BONUS_MODES.every((m) => m.weight === 1));
   });
   it("strip lands on the drawn tile; durations", () => {

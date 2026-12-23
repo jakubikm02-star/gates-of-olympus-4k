@@ -9314,6 +9314,10 @@ html:-webkit-full-screen {
   background: #6b3fa0;
 }
 
+.fb-mode.is-zvratene {
+  background: #be123c;
+}
+
 .fb-mode.is-share {
   background: transparent;
   color: #e2b01a;

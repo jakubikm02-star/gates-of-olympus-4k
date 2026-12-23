@@ -1456,7 +1456,7 @@ export function deckReelArt(state: DeckState): Partial<Record<PayId, string>> {
 /* ───────── Dropy z hrania ───────── */
 
 /** katv = 4KA TV Kontraband nosič (plechovka, src/lib/slot/kontra-can.ts). */
-export type DropSource = "ticket" | "kontrola" | "koleso" | "zbox" | "zasah" | "katv";
+export type DropSource = "ticket" | "kontrola" | "koleso" | "zbox" | "zvratene" | "zasah" | "katv";
 
 export interface DeckDrop {
   source: DropSource;

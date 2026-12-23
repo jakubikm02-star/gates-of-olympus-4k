@@ -159,7 +159,7 @@ const TEMPLATES: {
 ];
 
 /** Which game feature a feature ticket is about (on-card marker, Slovak copy, counting). */
-export type FeatureId = "zasah" | "kontrola" | "zbox" | "bar";
+export type FeatureId = "zasah" | "kontrola" | "zbox" | "bar" | "zvratene";
 
 type Template = (typeof TEMPLATES)[number] & {
   feat?: FeatureId;
@@ -196,6 +196,10 @@ const FEATURE_TEMPLATES: Template[] = [
   { id: "zasielky", titles: ["PAKEŤÁK", "DORUČOVATEĽ", "Ž-BOX"], kind: "bonusBest", scope: "base", need: [2, 5], until: [220, 365], line: "zásielok v jednom Ž-BOXE", feat: "zbox" },
   { id: "priplatok", titles: ["PRÍPLATOK", "KURIÉR", "PLECHOVKA NA STRECHE"], kind: "bonusBest", scope: "base", need: [2, 2], until: [295, 400], line: "kuriérsky príplatok v Ž-BOXE", feat: "zbox", floors: ["draha"] },
   { id: "okna", titles: ["DOČKAJ SA", "DORUČOVACIE OKNÁ", "TRPEZLIVOSŤ"], kind: "bonusBest", scope: "base", need: [3, 7], until: [180, 340], line: "kôl v jednom Ž-BOXE", feat: "zbox" },
+  { id: "ciernyStol", titles: ["ČIERNY STÔL", "STAND-UP NAŽIVO", "MIKROFÓN"], kind: "bonus", scope: "base", need: [1, 1], until: [180, 360], line: "zahrať Zvrátené karty", feat: "zvratene" },
+  { id: "porotaVsoku", titles: ["POROTA V ŠOKU", "TRIKRÁT ÁNO", "ZLATÝ BZUČIAK"], kind: "bonusBest", scope: "base", need: [2, 3], until: [200, 390], line: "trafení vkusu poroty v jednej hre Zvrátených kariet", feat: "zvratene" },
+  { id: "bezCenzury", titles: ["BEZ CENZÚRY", "ČIERNY HUMOR PLATÍ", "PRIME-TIME"], kind: "bonusBest", scope: "base", need: [8, 18], until: [190, 380], line: "× stávky v Zvrátených kartách", feat: "zvratene" },
+  { id: "zvratenyKomediant", titles: ["ZVRÁTENÝ KOMEDIANT", "KRÁĽ PÓDIA", "FINÁLE TALENTU"], kind: "bonus", scope: "base", need: [6, 6], until: [260, 400], line: "víťazných bielych kariet v Zvrátených kartách", feat: "zvratene" },
 ];
 
 const ALL_TEMPLATES: Template[] = [...TEMPLATES, ...FEATURE_TEMPLATES];
@@ -231,9 +235,9 @@ export function featureGoal(template: string, need: number): string {
     case "kvota":
       return `${need} ${skCount(need, "bod", "body", "bodov")} do baru Cashback bonusu`;
     case "urad":
-      return `${need}× Cashback bonus z baru (KONTROLA, Ž-BOX alebo KOLESO)`;
+      return `${need}× Cashback bonus z baru (KONTROLA, Ž-BOX, KOLESO alebo ZVRÁTENÉ)`;
     case "uradvyhra":
-      return `Vyhraj ${need}× stávku v jednom Cashback bonuse (KONTROLA, Ž-BOX alebo KOLESO)`;
+      return `Vyhraj ${need}× stávku v jednom Cashback bonuse (KONTROLA, Ž-BOX, KOLESO alebo ZVRÁTENÉ)`;
     case "listky":
       return `${need} ${skCount(need, "lístok", "lístky", "lístkov")} v jednej KONTROLE`;
     case "pokuta":
@@ -244,6 +248,14 @@ export function featureGoal(template: string, need: number): string {
       return `Kuriérsky príplatok ×${need} v jednom Ž-BOXE`;
     case "okna":
       return `${need} ${skCount(need, "kolo", "kolá", "kôl")} v jednom Ž-BOXE`;
+    case "ciernyStol":
+      return `Zahraj si Zvrátené karty ${need}×`;
+    case "porotaVsoku":
+      return need >= 3 ? "Traf vkus poroty 3/3 (Zlatý bzučiak) v Zvrátených kartách" : `Traf vkus poroty aspoň ${need}× v jednej hre Zvrátených kariet`;
+    case "bezCenzury":
+      return `Vyhraj aspoň ${need}× stávku v Zvrátených kartách`;
+    case "zvratenyKomediant":
+      return `Vylož spolu ${need} víťazných bielych kariet v Zvrátených kartách`;
     default:
       return `${need}×`;
   }
@@ -418,7 +430,7 @@ export function jobMeter(job: JobCard): string {
   }
   if (job.kind === "collect") return `${job.have}/${job.need} ks`;
   if (job.kind === "cash") return `${formatMoney(job.have)} / ${formatMoney(job.need)} €`;
-  if (job.template === "lup" || job.template === "pokuta" || job.template === "uradvyhra") return `${job.have}×/${job.need}×`;
+  if (job.template === "lup" || job.template === "pokuta" || job.template === "uradvyhra" || job.template === "bezCenzury") return `${job.have}×/${job.need}×`;
   if (job.template === "priplatok") return job.have > 0 ? `×${job.have}/×${job.need}` : `–/×${job.need}`;
   if (job.kind === "bar") return `${job.have}/${job.need} b.`;
   return `${job.have}/${job.need}`;
@@ -637,6 +649,10 @@ export const JOB_RANGES: Record<string, Record<JobFloor, { need: Span; window: S
   // ×2 in one Ž-BOX is ~1 in 735 spins (1 in 490 before KOLESO): only drahá fits a sane budget.
   priplatok: { lacna: { need: [2, 2], window: [295, 400] }, stred: { need: [2, 2], window: [295, 400] }, draha: { need: [2, 2], window: [295, 400] } },
   okna: { lacna: { need: [3, 4], window: [225, 340] }, stred: { need: [4, 5], window: [210, 315] }, draha: { need: [5, 7], window: [180, 270] } },
+  ciernyStol: { lacna: { need: [1, 1], window: [240, 360] }, stred: { need: [1, 1], window: [200, 300] }, draha: { need: [1, 1], window: [160, 240] } },
+  porotaVsoku: { lacna: { need: [2, 2], window: [250, 380] }, stred: { need: [2, 2], window: [210, 320] }, draha: { need: [3, 3], window: [240, 360] } },
+  bezCenzury: { lacna: { need: [8, 10], window: [240, 360] }, stred: { need: [10, 14], window: [220, 330] }, draha: { need: [14, 18], window: [190, 290] } },
+  zvratenyKomediant: { lacna: { need: [6, 6], window: [300, 400] }, stred: { need: [6, 6], window: [280, 380] }, draha: { need: [6, 6], window: [260, 360] } },
 };
 
 /**
@@ -861,7 +877,7 @@ function makeJob(
   return card;
 }
 
-const FEATURE_TAG: Record<FeatureId, string> = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS" };
+const FEATURE_TAG: Record<FeatureId, string> = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS", zvratene: "ZVRÁTENÉ KARTY" };
 
 /** Drawn difficulty and untilted payout of a dealt goal, so OTRS can tilt the whole ticket once. */
 const legMeta = new WeakMap<JobCard, { hards: number[]; plainPay: number }>();
@@ -1172,7 +1188,7 @@ export interface JobEvent {
 
 /** One finished bar bonus, as feature tickets read it. */
 export interface BonusResult {
-  mode: "kontrola" | "zbox" | "koleso";
+  mode: "kontrola" | "zbox" | "koleso" | "zvratene";
   /** Payout × bet (after príplatok / ×2 / cap, before the tax period). */
   x: number;
   /** KONTROLA: safe pins opened. Ž-BOX: parcels in the wall at the end (start parcels included). */
@@ -1197,6 +1213,8 @@ export function featureHave(job: JobCard, ev: JobEvent): number | null {
   if (job.kind === "bar") return ev.pityAdd ? job.have + Math.max(0, Math.floor(ev.pityAdd)) : null;
   const b = ev.bonus;
   if (!b) return null;
+  if (t === "ciernyStol") return b.mode === "zvratene" ? job.have + 1 : null;
+  if (t === "zvratenyKomediant") return b.mode === "zvratene" ? job.have + b.rounds : null;
   if (job.kind === "bonus") return job.have + 1;
   if (job.kind !== "bonusBest") return null;
   const metric = (): number | null => {
@@ -1206,6 +1224,8 @@ export function featureHave(job: JobCard, ev: JobEvent): number | null {
     if (t === "zasielky") return b.mode === "zbox" ? b.safes : null;
     if (t === "priplatok") return b.mode === "zbox" ? b.canSum : null;
     if (t === "okna") return b.mode === "zbox" ? b.rounds : null;
+    if (t === "porotaVsoku") return b.mode === "zvratene" ? b.safes : null;
+    if (t === "bezCenzury") return b.mode === "zvratene" ? Math.floor(b.x + 1e-9) : null;
     return null;
   };
   const m = metric();

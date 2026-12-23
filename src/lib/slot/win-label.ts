@@ -10,7 +10,7 @@
 import { WIN_POP_X, resolveSymbolText } from "./symbols.ts";
 import type { WinRecipe } from "./win-recipe.ts";
 
-export type BoardKind = "base" | "zasah" | "fs" | "buy" | "duel" | "ticket" | "share" | "kontrola" | "zbox" | "koleso" | "unknown";
+export type BoardKind = "base" | "zasah" | "fs" | "buy" | "duel" | "ticket" | "share" | "kontrola" | "zbox" | "koleso" | "zvratene" | "unknown";
 
 /** Text on the mode chip and its tooltip, per kind. A Record, so a new kind cannot ship without a display entry. */
 export const BOARD_KIND: Record<BoardKind, { label: string; title: string }> = {
@@ -24,11 +24,12 @@ export const BOARD_KIND: Record<BoardKind, { label: string; title: string }> = {
   kontrola: { label: "KONTROLA", title: "Bonus KONTROLA" },
   zbox: { label: "Ž-BOX", title: "Bonus Ž-BOX (Pakeťák)" },
   koleso: { label: "KOLESO", title: "Bonus KOLESO NEŠŤASTIA" },
+  zvratene: { label: "ZVRÁTENÉ", title: "Bonus ZVRÁTENÉ KARTY: TALENT SHOW" },
   unknown: { label: "?", title: "Spôsob výhry nie je zaznamenaný" },
 };
 
 /** Labels written by the pick bonuses and the jackpot share. */
-export const PICK_HOW = { kontrola: "KONTROLA", zbox: "Ž-BOX", koleso: "KOLESO" } as const;
+export const PICK_HOW = { kontrola: "KONTROLA", zbox: "Ž-BOX", koleso: "KOLESO", zvratene: "ZVRÁTENÉ" } as const;
 export type PickMode = keyof typeof PICK_HOW;
 export const GOLD_HOW = "ZLATÝ BONUS";
 export const SHARE_HOW = "LÍSTOK podiel";
@@ -65,6 +66,7 @@ export function kindFromHow(how: string): { kind: BoardKind; gold: boolean } {
   else if (head === "KONTROLA") kind = "kontrola";
   else if (head === "Ž-BOX" || head === "ZBOX" || head === "PAKEŤÁK") kind = "zbox";
   else if (head === "KOLESO") kind = "koleso";
+  else if (head === "ZVRÁTENÉ") kind = "zvratene";
   return { kind, gold };
 }
 

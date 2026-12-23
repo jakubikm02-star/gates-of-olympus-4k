@@ -35,6 +35,7 @@ export const ZLATY_ART = {
     kontrola: "/zlaty/card-kontrola.webp",
     zbox: "/zlaty/card-zbox.webp",
     koleso: "/zlaty/card-koleso.webp",
+    zvratene: "/zvratene/talent-stage-bg.webp",
   } as Record<BonusModeId, string>,
 } as const;
 
@@ -457,7 +458,7 @@ export function ZlatySheet({
   const [tab, setTab] = useState<"dnes" | "pravidla" | "stat">("dnes");
   const { label } = useResetCountdown();
   const p = cardParams(rankId);
-  const modes: BonusModeId[] = ["kontrola", "zbox", "koleso"];
+  const modes: BonusModeId[] = ["kontrola", "zbox", "koleso", "zvratene"];
   const avg = z.played ? z.cash / z.played : 0;
   return (
     <div className="zl-sheet-back" role="dialog" aria-label="Zlatý bonus" onClick={onClose}>

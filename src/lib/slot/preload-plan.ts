@@ -96,6 +96,9 @@ export const LITERAL_ART: readonly string[] = [
   "/zlaty/card-zbox.webp",
   "/zlaty/card-koleso.webp",
   "/zlaty/result-frame.webp",
+  // ZVRÁTENÉ KARTY: TALENT SHOW
+  "/zvratene/talent-stage-bg.webp",
+  "/zvratene/judge-veducko.webp",
 ];
 
 /** Every rank badge, cabinet corner, side tile and AI cabinet sheet (both sizes) of every rank family. */

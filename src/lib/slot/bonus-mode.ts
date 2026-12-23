@@ -8,7 +8,7 @@
 import type { ChaseModKind } from "./zasah.ts";
 import { sanitizeGoldRun, type GoldRun } from "./zlaty.ts";
 
-export type BonusModeId = "kontrola" | "zbox" | "koleso";
+export type BonusModeId = "kontrola" | "zbox" | "koleso" | "zvratene";
 
 export interface BonusModeDef {
   id: BonusModeId;
@@ -22,6 +22,7 @@ export const BONUS_MODES: readonly BonusModeDef[] = [
   { id: "kontrola", label: "KONTROLA", sub: "Parkovné", weight: 1 },
   { id: "zbox", label: "Ž-BOX", sub: "Pakeťák", weight: 1 },
   { id: "koleso", label: "KOLESO", sub: "Nešťastia", weight: 1 },
+  { id: "zvratene", label: "ZVRÁTENÉ", sub: "Talent show", weight: 1 },
 ];
 
 export function bonusModeDef(id: BonusModeId): BonusModeDef {
@@ -36,11 +37,12 @@ export const BONUS_MODE_RESULT: Record<BonusModeId, string> = {
   kontrola: "KONTROLA · PARKOVNÉ",
   zbox: "Ž-BOX · PAKEŤÁK DORUČUJE",
   koleso: "KOLESO NEŠŤASTIA · TOČÍME!",
+  zvratene: "ZVRÁTENÉ KARTY · TALENT SHOW!",
 };
 
 /** Modes that keep the pending bar (with its seed) until they pay, so a reload replays the same run. */
 export function seededMode(id: BonusModeId): boolean {
-  return id === "zbox" || id === "koleso";
+  return id === "zbox" || id === "koleso" || id === "zvratene";
 }
 
 /** Draw a mode by weight (the same rng source the game deals KONTROLA with). */
@@ -73,9 +75,17 @@ export interface PendingBonus {
   gold?: GoldRun;
   /** KOLESO: the player's letter choices so far (one per offer, null = Jožo), so a reload replays them. */
   kpicks?: (string | null)[];
+  /** ZVRÁTENÉ KARTY: the player's white-card indices (0..3) so far, so a reload replays them. */
+  zpicks?: number[];
 }
 
 /** KOLESO letter choices from a save: base letters a–z or null, at most 16. */
+/** ZVRÁTENÉ KARTY white-card choices from a save: integers 0..3, at most 3. */
+export function sanitizeZvratenePicks(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.slice(0, 3).map((x) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 3 ? x : 0));
+}
+
 export function sanitizeKolesoPicks(raw: unknown): (string | null)[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw.slice(0, 16).map((x) => (typeof x === "string" && /^[a-z]$/.test(x) ? x : null));
@@ -95,6 +105,7 @@ export function sanitizePendingBonus(raw: unknown): PendingBonus | null {
   const seed = typeof r.seed === "number" && Number.isInteger(r.seed) && r.seed >= 0 && r.seed < 0x100000000 ? r.seed : undefined;
   const gold = sanitizeGoldRun(r.gold);
   const kpicks = r.mode === "koleso" ? sanitizeKolesoPicks(r.kpicks) : undefined;
+  const zpicks = r.mode === "zvratene" ? sanitizeZvratenePicks(r.zpicks) : undefined;
   return {
     mode: r.mode as BonusModeId,
     bet,
@@ -105,6 +116,7 @@ export function sanitizePendingBonus(raw: unknown): PendingBonus | null {
     ...(seed !== undefined ? { seed } : {}),
     ...(gold ? { gold } : {}),
     ...(kpicks && kpicks.length ? { kpicks } : {}),
+    ...(zpicks && zpicks.length ? { zpicks } : {}),
   };
 }
 

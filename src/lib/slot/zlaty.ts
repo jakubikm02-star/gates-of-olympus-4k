@@ -186,7 +186,7 @@ export function emptyZlaty(): ZlatyState {
     playedDay: "",
     streak: 0,
     bestStreak: 0,
-    byMode: { kontrola: { n: 0, x: 0 }, zbox: { n: 0, x: 0 }, koleso: { n: 0, x: 0 } },
+    byMode: { kontrola: { n: 0, x: 0 }, zbox: { n: 0, x: 0 }, koleso: { n: 0, x: 0 }, zvratene: { n: 0, x: 0 } },
     stakes: [],
   };
 }
@@ -209,7 +209,7 @@ export function sanitizeZlaty(raw: unknown): ZlatyState {
   z.streak = Math.floor(num(r.streak, 0, 1e5));
   z.bestStreak = Math.max(z.streak, Math.floor(num(r.bestStreak, 0, 1e5)));
   const bm = (r.byMode && typeof r.byMode === "object" ? r.byMode : {}) as Record<string, unknown>;
-  for (const m of ["kontrola", "zbox", "koleso"] as const) {
+  for (const m of ["kontrola", "zbox", "koleso", "zvratene"] as const) {
     const s = (bm[m] && typeof bm[m] === "object" ? bm[m] : {}) as Record<string, unknown>;
     z.byMode[m] = { n: Math.floor(num(s.n, 0, 1e7)), x: num(s.x, 0, 1e9) };
   }
@@ -408,6 +408,13 @@ export const ZLATY_CARDS: Record<BonusModeId, ZlatyCard> = {
     kicker: "KOLESO",
     rule: ({ g }) => `Negatívne dieliky nahrádza náhodný kontraband vrátane Jebalginu a hodnotové výseky platia ${fmtX(g)}. Bez stropu výhry.`,
     short: "kontraband namiesto negatívnych dielikov",
+  },
+  zvratene: {
+    mode: "zvratene",
+    title: "ZLATÝ BZUČIAK",
+    kicker: "ZVRÁTENÉ KARTY",
+    rule: () => `Porota platí vyššie násobitele, pri 2/3 máš garantovaný kontraband a 3/3 spúšťa Zlatý bzučiak s Predpisom. Bez stropu výhry.`,
+    short: "vyššie násobitele poroty a Zlatý bzučiak",
   },
 };
 
