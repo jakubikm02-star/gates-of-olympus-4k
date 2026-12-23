@@ -1261,9 +1261,9 @@ export interface SymbolTierPayouts {
 }
 
 /** Presne ako engine.ts: payX = základ × násobič (zaokrúhlené na 4 desatinné), výhra = payX × stávka (na 2 desatinné). */
-export function symbolTierPayouts(def: SymbolDef, level: number, tierBet: number): SymbolTierPayouts {
+export function symbolTierPayouts(def: SymbolDef, level: number, tierBet: number, proRank: ProRank = 0): SymbolTierPayouts {
   const sym = paySymbol(def.payId);
-  const mult = symbolPayMult(def, level);
+  const mult = symbolPayMult(def, level, proRank);
   const bet = Math.max(0, Number.isFinite(tierBet) ? tierBet : 0);
   const mk = (count: 8 | 10 | 12, label: TierPayRow["label"]): TierPayRow => {
     const base = payForCount(sym.pays, count);
@@ -1779,6 +1779,8 @@ export const DROP_RULES: Readonly<Record<DropSource, { part: PartId | null; extr
   zasah: { part: "pervitin", extraChance: 0.35, tokenChance: 1 },
   /** 4KA TV nosič: 1 kus podľa tiketových váh, bez 2. kusu a bez Jebalginu (reálne sa zbiera cez collectKontra). */
   katv: { part: null, extraChance: 0, tokenChance: 0 },
+  /** Zvrátené karty: 1 kus podľa tiketových váh, konzervatívne (bez 2. kusu navyše, nízka šanca na token). */
+  zvratene: { part: null, extraChance: 0.2, tokenChance: 0.12 },
 };
 
 export function rollDrop(source: DropSource, rng: () => number): DeckDrop {

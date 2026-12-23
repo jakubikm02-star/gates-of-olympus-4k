@@ -3134,6 +3134,15 @@ export function useSlotGame() {
       setTopLine(outcome.goldenBuzzer ? "ZLATÝ BZUČIAK · ZVRÁTENÉ KARTY" : "ZVRÁTENÉ KARTY");
       setMessage(cash > 0 ? `Výhra ${formatMoney(cash)}` : "Koniec vystúpenia");
       settleJob({
+        win: cash > 0,
+        dead: false,
+        tumbles: 0,
+        live: false,
+        ticket: null,
+        pdf: false,
+        signal: 0,
+        clusters: 0,
+        orbs: false,
         spun: false,
         bonus: {
           mode: "zvratene",

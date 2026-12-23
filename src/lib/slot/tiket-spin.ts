@@ -132,11 +132,11 @@ export function tiketBuyEstimate(job: JobCard, buyCost: number): { buysNeeded: n
   const cost = Math.max(0, +buyCost.toFixed(2));
   let buysNeeded = 1;
   if (jobSplit(job) && job.kindB === "buy" && !jobBonusDone(job)) {
-    const leftNeed = Math.max(1, (job.needB ?? 1) - (job.gotB ?? 0));
+    const leftNeed = Math.max(1, (job.needB ?? 1) - (job.haveB ?? 0));
     const triesLeft = Math.max(1, jobTriesLeft(job));
     buysNeeded = Math.max(1, Math.min(triesLeft, Math.ceil(leftNeed / 3)));
   } else if (job.kind === "buy") {
-    const leftNeed = Math.max(1, job.need - job.got);
+    const leftNeed = Math.max(1, (job.need || 0) - (job.have || 0));
     // One bought 4KA TV typically lands ~3–4 winning spins; estimate conservatively, at least 1 buy.
     buysNeeded = Math.max(1, Math.ceil(leftNeed / 4));
   }

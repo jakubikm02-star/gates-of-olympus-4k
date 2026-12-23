@@ -122,7 +122,7 @@ describe("ULT-67: bonusy bez stropu, odmeny a tiket spin", () => {
       kind: "buy",
       scope: "live",
       need: 5,
-      got: 0,
+      have: 0,
       limit: 30,
       spun: 0,
     } as unknown as JobCard;
@@ -130,6 +130,10 @@ describe("ULT-67: bonusy bez stropu, odmeny a tiket spin", () => {
     const est = tiketBuyEstimate(buyJob, 100);
     assert.equal(est.buysNeeded, 2);
     assert.equal(est.minCredit, 200);
+    // ULT-106: odhad číta skutočné JobCard.have / haveB, nikdy NaN.
+    const part = tiketBuyEstimate({ ...buyJob, have: 3 } as JobCard, 100);
+    assert.equal(part.buysNeeded, 1);
+    assert.ok(Number.isFinite(part.minCredit) && part.minCredit === 100);
 
     const spinJob = {
       id: "j2",

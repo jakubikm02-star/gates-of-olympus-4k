@@ -637,7 +637,7 @@ describe("TIER REMAKE: výplaty a art valcov zo zostavy", () => {
   });
   it("vybavená karta s artom sa ukáže na valcoch, KREDIT ostáva pôvodný", () => {
     const s = T.starterDeck();
-    s.owned["dacia-lambo-777", "dacia-titanic"] = { level: 1 };
+    s.owned["dacia-lambo-777"] = { level: 1 };
     s.equipped[8] = "dacia-lambo-777";
     const art = T.deckReelArt(s);
     assert.equal(art.dacia, "/deck/symbols/lambo-777.webp");
@@ -889,7 +889,7 @@ describe("symbolTierPayouts = výplaty engine.ts pri stávke tieru", () => {
 describe("názvy symbolov podľa vybavenej karty (placeholder)", () => {
   const equipped = () => {
     const s = T.starterDeck();
-    s.owned["dacia-lambo-777", "dacia-titanic"] = { level: 1 };
+    s.owned["dacia-lambo-777"] = { level: 1 };
     s.owned["rj45-t2"] = { level: 1 };
     s.owned["pdf-excel"] = { level: 1 };
     s.equipped[8] = "dacia-lambo-777";

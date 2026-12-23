@@ -257,7 +257,18 @@ export function SlotGame() {
   const shell = useShell();
   const layout = useLayoutFlags();
   // ULT-35: orientácia pozadia podľa pomeru okna (PC je na šírku, aj keď layout.land platí len pre mobil na šírku).
-  const vpWide = useSyncExternalStore(subscribeVpWide, getVpWide, () => true);
+  // ULT-106: server aj prvý klientský render = true (bez hydration #418), skutočný pomer až po mount.
+  const [vpWide, setVpWide] = useState(true);
+  useEffect(() => {
+    const upd = () => setVpWide(getVpWide());
+    upd();
+    return subscribeVpWide(upd);
+  }, []);
+  const [zvrDemo, setZvrDemo] = useState<null | { gold: boolean }>(null);
+  useEffect(() => {
+    const q = window.location.search;
+    if (q.includes("zvrateneDemo=1")) setZvrDemo({ gold: q.includes("gold=1") });
+  }, []);
   // Board containers publish their size as px vars (see hooks/use-container-vars): no cq re-resolve per layout.
   const boardStageRef = useContainerVars();
   const reelHostRef = useContainerVars();
@@ -1026,21 +1037,21 @@ export function SlotGame() {
           reduced={reducedMotion}
           onFinish={g.finishZvratene}
         />
-      ) : typeof window !== "undefined" && window.location.search.includes("zvrateneDemo=1") ? (
+      ) : zvrDemo ? (
         <ZvrateneBonus
           key="zvratene-demo"
-          show={dealZvrateneShow(createRng(424242), { gold: window.location.search.includes("gold=1") })}
+          show={dealZvrateneShow(createRng(424242), { gold: zvrDemo.gold })}
           picks0={[]}
           onPicks={() => {}}
           settle={(p) => {
-            const s = dealZvrateneShow(createRng(424242), { gold: window.location.search.includes("gold=1") });
+            const s = dealZvrateneShow(createRng(424242), { gold: zvrDemo.gold });
             const o = resolveZvrateneShow(s, p);
             return { gross: +(o.totalX * 1).toFixed(2), net: +(o.totalX * 1).toFixed(2), tax: null };
           }}
           bet={1}
           balance={100}
           onSpendHint={() => true}
-          gold={window.location.search.includes("gold=1")}
+          gold={zvrDemo.gold}
           reduced={reducedMotion}
           onFinish={() => {}}
         />
@@ -1704,9 +1715,10 @@ function JobCardCompact({
  * re-render pri točení nereštartuje a viac panelov (dva tikety) beží synchrónne.
  */
 function TicketRot({ items, spins }: { items: { key: string; text: string }[]; spins?: { n: number; label: string } | null }) {
-  const [step, setStep] = useState(() => Math.floor(Date.now() / TICKET_ROT_MS));
+  const [step, setStep] = useState(0);
   useEffect(() => {
     let id = 0;
+    setStep(Math.floor(Date.now() / TICKET_ROT_MS));
     const tick = () => {
       const now = Date.now();
       setStep(Math.floor(now / TICKET_ROT_MS));

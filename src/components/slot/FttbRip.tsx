@@ -55,6 +55,9 @@ export function FttbRipLayer({ rip, reduced, onLand }: { rip: FttbRipFx | null; 
   const host = useRef<HTMLDivElement>(null);
   const landRef = useRef(onLand);
   landRef.current = onLand;
+  // ULT-106: portál až po mount; server aj prvý klientský render = null (bez hydration #418).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   useLayoutEffect(() => {
     const root = host.current;
@@ -144,7 +147,7 @@ export function FttbRipLayer({ rip, reduced, onLand }: { rip: FttbRipFx | null; 
     };
   }, [rip, reduced]);
 
-  if (typeof document === "undefined") return null;
+  if (!mounted) return null;
   return createPortal(<div ref={host} className="fttb-rip-layer" aria-hidden="true" />, document.body);
 }
 

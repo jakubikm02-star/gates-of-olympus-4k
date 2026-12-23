@@ -503,7 +503,7 @@ describe("Zvrátené karty Modded: 3 Judge roles & Round 4 Master veta", () => {
     // All 4 tickets still work
     const t1: JobCard = dealFeature("ciernyStol", "stred", createRng(55), 100, 1);
     assert.ok(featureGoal("ciernyStol", t1.need).includes("Zvrátené karty"));
-    assert.equal(tickJob(t1, { spun: false, win: 0, bonus: { mode: "zvratene", x: 6, safes: 1, cleared: false, canSum: 0, rounds: 1 } }).have, t1.need);
+    assert.equal(tickJob(t1, { spun: false, win: false, dead: false, tumbles: 0, live: false, ticket: null, pdf: false, signal: 0, clusters: 0, orbs: false, bonus: { mode: "zvratene", x: 6, safes: 1, cleared: false, canSum: 0, rounds: 1 } }).have, t1.need);
   });
 
   it("legacy playZvratene helper remains deterministic and works end-to-end", () => {

@@ -35,7 +35,7 @@ describe("ULT-72 ZÁSAH obkľuka: kúpa bonusu berie spiny", () => {
     assert.equal(jobStatus(tickJob(j, buyOver())), "ok");
   });
   it("tiket s kúpou bonusu nie je penalizovaný a splní sa", () => {
-    const buy: JobCard = { ...zasah(), kind: "buy", template: "noc", scope: "live", feat: undefined, need: 2, have: 0, spun: 0, limit: 3 };
+    const buy: JobCard = { ...zasah(), kind: "buy", template: "noc", scope: "live", need: 2, have: 0, spun: 0, limit: 3 };
     assert.equal(buyEatsSpins(buy), false);
     let j = tickJob(buy, spin({ bought: true, liveSpin: true, win: true, dead: false }));
     j = tickJob(j, spin({ bought: true, liveSpin: true, win: true, dead: false }));
