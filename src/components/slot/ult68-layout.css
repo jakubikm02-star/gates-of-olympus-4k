@@ -1,0 +1,287 @@
+/* ULT-68:
+   1. Bonus meter HORE, KÚPIŤ 4KA TV + ANTE BET DOLE (všetky rozloženia bez prekrytia)
+   2. Fold rozloženie -> PC fullscreen verzia (shell-pc)
+   3. PC verzia aj na tabletoch (dotykové ciele, nulové pretekanie)
+   4. Voľný priestor vpravo od automatu na PC (bez Parkizmus postavy) – aktívny tiket vpravo, nič sa neprekrýva
+   5. Blender pozadia tiketov aj na mobile (v ticket-dialog-pc.css)
+   6. Tekutý progress bar v poličke pod automatom (v kontra-rail.css)
+*/
+
+/* —— 1. Mobil na výšku: Bonus meter HORE, KÚPIŤ + ANTE (+ daňová tabuľa vpravo) DOLE —— */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .board-meter {
+  width: 100%;
+  margin: 2px 0 0;
+  flex: 0 0 var(--slot-meter, 26px);
+  height: var(--slot-meter, 26px);
+  min-height: var(--slot-meter, 26px);
+  max-height: var(--slot-meter, 26px);
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  overflow: visible;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left > .tax-board.is-head {
+  height: 44px;
+  margin-right: 4px;
+}
+
+/* —— 2. Široké PC (>= 960 px: 1024×576, 1024×768 tablet, 1280×720, 1440×900):
+      Odstránená Parkizmus postava, využitý pravý priestor pre aktívny tiket, KÚPIŤ+ANTE dole vľavo —— */
+@media (min-width: 960px) and (min-height: 540px) {
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage {
+    padding-left: max(14px, min(192px, 16vw));
+    padding-right: max(14px, min(232px, 18.5vw));
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-wrap,
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .arena {
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner {
+    position: relative;
+    width: min(100%, calc((var(--cq-h, 100cqh) + 3.2rem) * 1.24));
+  }
+  /* Ľavý stĺpec: história výhier hore, KÚPIŤ 4KA TV + ANTE BET pod ňou (dole oproti Bonus metru hore). */
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .side-left {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(176px, 15vw);
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .side-left > .win-log {
+    order: 1;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .side-left > .bet-box {
+    order: 2;
+    width: 100%;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .side-left > .duel-bar {
+    order: 3;
+  }
+  /* Pravý stĺpec (.ramp-col): bez Parkizmus postavy, čistý horný LED štítok pod daňovou tabuľou. */
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .ramp-col {
+    width: min(226px, 18vw);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding-top: 8px;
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .ramp-col .led-sign {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    margin-right: 10px;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact):has(.tax-board.is-ramp) .ramp-col .led-sign {
+    margin-top: 96px;
+  }
+  /* Aktívny tiket presunutý do uvoľneného pravého priestoru – nič sa neprekrýva vľavo ani vpravo. */
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job {
+    position: fixed;
+    left: auto;
+    right: 14px;
+    top: auto;
+    bottom: 144px;
+    width: min(214px, 17.5vw);
+    margin: 0;
+    z-index: 8;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job.has-job,
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+    left: auto;
+    right: 14px;
+    top: auto;
+    bottom: 144px;
+    width: min(214px, 17.5vw);
+    height: auto;
+    max-height: min(44vh, 330px);
+    overflow: visible;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-wrap:has(.board-job.has-job) {
+    z-index: 8;
+  }
+}
+
+/* Nízke široké PC (1024×576): kompaktnejší spodný offset a šírka pravého tiketu, aby sa nedotýkal spodného HUD. */
+@media (min-width: 960px) and (max-height: 620px) {
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job,
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job.has-job,
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+    bottom: 122px;
+    width: min(198px, 18.5vw);
+    max-height: 46vh;
+  }
+  .stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage {
+    padding-left: max(10px, min(172px, 16vw));
+    padding-right: max(10px, min(208px, 19.5vw));
+  }
+}
+
+/* —— 3. Kompaktné PC (Fold 673×841, tablety na výšku 768×1024 / 820×1180):
+      PC fullscreen chrome (shell-pc), bez Android landscape (.is-land), plná šírka valcov,
+      Bonus meter HORE, KÚPIŤ+ANTE (+ TaxBoard) DOLE, tekutá polička, tiket čisto pod valcami. —— */
+.stage.shell-pc.is-pc-compact:not(.is-land) .table {
+  padding: 6px 10px 8px;
+  gap: 4px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .table-head {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  pointer-events: auto;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land):not(.fold-inner) .table-head {
+  min-height: 98px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .head-center {
+  display: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .head-end {
+  grid-column: 2;
+  width: 100%;
+  max-width: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .arena {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: visible;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .arena > .board-meter {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  margin: 0;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left {
+  position: static;
+  top: auto;
+  left: auto;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 0 0 auto;
+  z-index: 4;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .win-log {
+  display: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .bet-box {
+  width: min(310px, 62%);
+  margin: 0;
+  height: 52px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .bet-box > .parchment.buy {
+  height: 44px;
+  flex-direction: row;
+  gap: 8px;
+  padding: 2px 10px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .bet-box > .parchment.ante {
+  height: 44px;
+  flex: 0 0 88px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .tax-board.is-head {
+  height: 50px;
+  max-height: 54px;
+  margin-left: auto;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .ramp-col {
+  display: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner {
+  width: min(100%, 760px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job,
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job.has-job,
+.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  max-height: none;
+  margin: 30px 0 0;
+  flex: 0 0 auto;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .jc-facts {
+  display: none !important;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .bottom-hud {
+  padding: 4px 4px 2px;
+  gap: 8px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .extra-row {
+  padding: 2px 0 2px;
+  gap: 8px;
+}
+
+/* —— 4. Dotykové tablety a Fold (pointer: coarse) na PC verzii: väčšie dotykové ciele —— */
+@media (pointer: coarse) {
+  .stage.shell-pc:not(.is-land) .round-btn {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .stage.shell-pc:not(.is-land) .chip-btn {
+    min-height: 38px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .stage.shell-pc:not(.is-land) .auto-pill {
+    min-height: 40px;
+  }
+  .stage.shell-pc:not(.is-land) .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Čistý odstup lišty tiketu od tekutej poličky na mobile na výšku */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-stage-inner:has(.kr.has-ticket) > .board-job.has-job {
+  margin-top: 20px;
+}

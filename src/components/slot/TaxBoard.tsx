@@ -67,27 +67,17 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
     const fit = () => {
       const a = anchor.getBoundingClientRect();
       const s = side.getBoundingClientRect();
-      const gap = s.top - a.bottom - 8;
-      const maxW = where === "rank" ? a.width - 6 : Math.min(a.width, 300);
-      let next = Math.round(Math.max(34, Math.min(96, gap, maxW / TAX_BOARD.aspect)));
-      // ULT-62: mobil na výšku – box KÚPIŤ 4KA TV + ANTE BET je vľavo, tabuľa narastie nadol
-      // do voľného miesta vpravo od neho (po spodok radu), bez prekrytia boxu.
-      const stage = el.closest(".stage");
-      const bet = side.querySelector<HTMLElement>(":scope > .bet-box");
-      if (
-        where === "head" && bet && stage && !stage.classList.contains("is-land") &&
-        (stage.classList.contains("shell-mw") || stage.classList.contains("shell-pwa")) &&
-        !document.documentElement.hasAttribute("data-short-vp")
-      ) {
-        const b = bet.getBoundingClientRect();
-        const right = Math.min(a.right, window.innerWidth) - 2;
-        // šírka vrátane presahu šasi (tieň) vľavo, medzera 4 px od boxu
-        const availW = (right - b.right - 4) / (1 + TAX_BOARD.bleed.l);
-        // výška vrátane presahu šasi nadol, šasi končí najviac pri spodku radu nákupu
-        const top = a.bottom + 4;
-        const availH = (s.bottom - top) / (1 + TAX_BOARD.bleed.b);
-        const big = Math.round(Math.min(availH, availW / TAX_BOARD.aspect, 120));
-        if (big > next) next = big;
+      let next = 44;
+      if (where === "head") {
+        // ULT-68: tabuľa sedí priamo v .side-left vpravo od KÚPIŤ 4KA TV + ANTE BET (pod Bonus metrom).
+        const bet = side.querySelector<HTMLElement>(":scope > .bet-box");
+        const availW = bet ? Math.max(40, (s.right - bet.getBoundingClientRect().right - 8) / (1 + TAX_BOARD.bleed.l + TAX_BOARD.bleed.r)) : 120;
+        const maxH = Math.max(38, Math.min(56, s.height || 46));
+        next = Math.round(Math.max(34, Math.min(maxH, availW / TAX_BOARD.aspect)));
+      } else {
+        const gap = s.top - a.bottom - 8;
+        const maxW = where === "rank" ? a.width - 6 : Math.min(a.width, 300);
+        next = Math.round(Math.max(34, Math.min(96, gap, maxW / TAX_BOARD.aspect)));
       }
       setH((p) => (p === next ? p : next));
     };

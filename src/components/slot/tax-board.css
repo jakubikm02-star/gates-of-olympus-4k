@@ -43,15 +43,17 @@
   width: 100%;
   margin: 0 0 6px;
 }
-/* mobil na výšku: hneď pod 1-FTTB potom v hlavičke, v medzere nad radom KÚPIŤ / ANTE BET */
-.head-end.has-tax-board {
-  position: relative;
-}
+/* ULT-68: mobil na výšku a kompaktné PC (Fold / portrét tablet) – priamo v .side-left vpravo od KÚPIŤ / ANTE BET
+   (pod Bonus metrom), takže nič neprekrýva a nič sa nereže. */
 .tax-board.is-head {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 2px;
-  height: 56px;
+  position: relative;
+  top: auto;
+  right: auto;
+  margin-left: auto;
+  align-self: center;
+  height: 44px;
+  max-height: 54px;
+  flex: 0 0 auto;
 }
 /* mobil na šírku: ľavý stĺpec, pod KREDITOM a nad KÚPIŤ / ANTE BET */
 .tax-board.is-rank {
@@ -77,13 +79,12 @@
   }
 }
 
-/* ULT-57 PC: daňová LED tabuľa vpravo, hneď pod jackpot panelom (pod 1-FTTB potom vpravo),
-   pravým okrajom zarovnaná s pravým okrajom jackpot panelu. Len PC, nie Fold ani mobil. */
-.stage.shell-pc:not(.is-land):not(.fold-inner):not(.fold-cover):not(.fold-flex-v):not(.fold-flex-h) .tax-board.is-ramp {
+/* ULT-57 + ULT-68: široké PC (vrátane tabletov na šírku >= 960 px): daňová LED tabuľa vpravo pod jackpot panelom. */
+.stage.shell-pc:not(.is-land):not(.is-pc-compact) .tax-board.is-ramp {
   position: absolute;
   top: 53px;
-  right: 0;
-  width: min(168px, 15vw);
+  right: 8px;
+  width: min(176px, 16vw);
   margin: 0;
   z-index: 7;
 }

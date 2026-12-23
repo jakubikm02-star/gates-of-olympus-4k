@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { DECK_PARTS, TOKEN, type PartId } from "@/lib/slot/deck";
 import { railLayout, railSlots, railTotals, type RailDrop } from "@/lib/slot/kontra-rail";
 import { playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
+import { getGfxLevel, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { partColor } from "./deck-part-color";
 import "./kontra-rail.css";
 
@@ -23,11 +24,18 @@ function trunkTarget(): { x: number; y: number } {
 
 type Fx = { key: number; x: number; rare: boolean };
 
+export interface ShelfTicketProgress {
+  /** 0..100 */
+  pct: number;
+  floor?: string;
+  paused?: boolean;
+  label?: string;
+}
+
 /**
  * ULT-36 · spodný rám automatu ako kovová polica na Kontraband.
- * Mimo bonusu: len prémiová kovová lišta na spodnom ráme (nič nezakrýva).
- * Počas 4KA TV: každý získaný kus ťažko padne zhora na policu (gravitácia, squash, otras rámu, prach + iskry, náraz),
- * ostane tam a na konci bonusu všetko naraz vyletí do kufra so súhrnom.
+ * ULT-68 · pri aktívnom tikete sa v polici otvorí vypracované vnútro s tekutým progress barom;
+ * bez tiketu ostáva len čistá kovová polica.
  */
 export function KontraRail({
   active,
@@ -35,12 +43,14 @@ export function KontraRail({
   sweep,
   onSweepDone,
   reduced,
+  ticketProgress,
 }: {
   active: boolean;
   drops: RailDrop[];
   sweep: { key: number; drops: RailDrop[] } | null;
   onSweepDone: () => void;
   reduced: boolean;
+  ticketProgress?: ShelfTicketProgress | null;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const seen = useRef<Set<number> | null>(null);
@@ -49,6 +59,7 @@ export function KontraRail({
   const [landedKey, setLandedKey] = useState(0);
   const [maxVisible, setMaxVisible] = useState(7);
   const [sweepView, setSweepView] = useState<{ key: number; drops: RailDrop[]; tx: number; ty: number } | null>(null);
+  const gfxLevel = useSyncExternalStore(subscribeGfx, getGfxLevel, () => "high");
 
   // Koľko slotov sa zmestí na policu.
   useLayoutEffect(() => {
@@ -69,7 +80,6 @@ export function KontraRail({
   useEffect(() => {
     const keys = drops.map((d) => d.key);
     if (seen.current === null) {
-      // prvé vykreslenie (aj obnova po reloade): kusy už ležia, bez pádu
       seen.current = new Set(keys);
       return;
     }
@@ -78,44 +88,38 @@ export function KontraRail({
     if (!fresh.length) return;
     const ids: (PartId | "token")[] = [];
     for (const d of fresh) {
-      for (const s of railSlots([d])) for (let i = 0; i < s.n; i++) ids.push(s.id);
+      for (const id of d.parts) ids.push(id);
+      if (d.token) ids.push("token");
     }
     if (!ids.length) return;
-    const key = fresh[fresh.length - 1]!.key;
+    const key = fresh[fresh.length - 1].key;
+    const rare = ids.some((id) => id === "token" || id === "titan" || id === "jadro");
+    const slotsNow = railSlots(drops);
+    const slot = Math.min(maxVisible - 1, Math.max(0, slotsNow.length - 1));
     if (reduced) {
-      setLandedKey(key);
-      playSoftHit("hit");
+      setLandedKey((k) => k + 1);
+      playSoftHit();
       return;
     }
-    setFalling({ key, ids: ids.slice(0, 4), slot: 0 });
-    const t1 = window.setTimeout(() => {
-      setFalling(null);
-      setLandedKey(key);
-      const rare = ids.some((id) => id === "token" || id === "zlaty_rj45" || id === "pervitin");
-      setFx({ key, x: 50, rare });
-      playZboxSlam();
-      playSoftHit("big");
-      rootRef.current?.classList.remove("is-hit");
-      void rootRef.current?.offsetWidth;
-      rootRef.current?.classList.add("is-hit");
-      window.setTimeout(() => rootRef.current?.classList.remove("is-hit"), 520);
-      const host = rootRef.current?.closest(".reel-host");
-      const frame = host?.querySelector(".reel-frame");
-      if (frame) {
-        frame.classList.remove("kr-shake");
-        void (frame as HTMLElement).offsetWidth;
-        frame.classList.add("kr-shake");
-        window.setTimeout(() => frame.classList.remove("kr-shake"), 460);
-      }
+    setFalling({ key, ids, slot });
+    const tImpact = window.setTimeout(() => {
+      const x = 14 + (slot / Math.max(1, maxVisible - 1)) * 72;
+      setFx({ key, x, rare });
+      setLandedKey((k) => k + 1);
+      if (rare) playZboxSlam();
+      else playSoftHit();
     }, FALL_MS);
-    const t2 = window.setTimeout(() => setFx(null), FALL_MS + 700);
+    const tClear = window.setTimeout(() => {
+      setFalling((cur) => (cur?.key === key ? null : cur));
+      setFx((cur) => (cur?.key === key ? null : cur));
+    }, FALL_MS + SETTLE_MS);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+      window.clearTimeout(tImpact);
+      window.clearTimeout(tClear);
     };
-  }, [drops, reduced]);
+  }, [drops, maxVisible, reduced]);
 
-  // Koniec bonusu → zber.
+  // Koniec 4KA TV → všetko naraz vyletí do kufra.
   useEffect(() => {
     if (!sweep) return;
     const el = rootRef.current;
@@ -148,16 +152,55 @@ export function KontraRail({
   const sweepSlots = sweepView ? railLayout(railSlots(sweepView.drops), maxVisible) : null;
   const sweepTotal = sweepView ? railTotals(sweepView.drops).n : 0;
   const live = active || drops.length > 0;
+  const hasTicket = ticketProgress != null;
+  const pct = hasTicket ? Math.max(0, Math.min(100, ticketProgress.pct)) : 0;
+  const liquidTone = !hasTicket
+    ? ""
+    : ticketProgress.paused
+      ? " is-paused"
+      : pct >= 85 || ticketProgress.floor === "draha"
+        ? " is-gold"
+        : " is-cyan";
+
+  const ariaLabel = hasTicket
+    ? ticketProgress.label
+      ? "Priebeh tiketu: " + ticketProgress.label + " (" + pct + " %)"
+      : "Priebeh tiketu: " + pct + " %"
+    : undefined;
 
   return (
     <div
       ref={rootRef}
-      className={"kr" + (live ? " is-live" : "") + (reduced ? " is-reduced" : "") + (sweepView ? " is-sweep" : "")}
-      aria-hidden={!live && !sweepView}
+      className={
+        "kr" +
+        (live ? " is-live" : "") +
+        (hasTicket ? " has-ticket" : "") +
+        (reduced ? " is-reduced" : "") +
+        (sweepView ? " is-sweep" : "")
+      }
+      data-gfx={gfxLevel}
+      aria-hidden={!live && !sweepView && !hasTicket}
     >
       <div className="kr-shelf">
         <i className="kr-top" />
         <i className="kr-face" />
+        {hasTicket ? (
+          <div
+            className={"kr-liquid-well" + liquidTone + (pct > 0 ? " has-fill" : "") + (pct >= 100 ? " is-full" : "")}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-label={ariaLabel}
+          >
+            <span className="kr-liquid-ticks" aria-hidden="true" />
+            <span className="kr-liquid-fill" style={{ "--kr-pct": pct + "%" } as CSSProperties}>
+              <i className="kr-liquid-sheen" aria-hidden="true" />
+              <i className="kr-liquid-meniscus" aria-hidden="true" />
+            </span>
+            <span className="kr-liquid-glass" aria-hidden="true" />
+          </div>
+        ) : null}
         <i className="kr-bolt kr-bolt-l" />
         <i className="kr-bolt kr-bolt-r" />
         {live ? (
@@ -200,7 +243,7 @@ export function KontraRail({
           <i className="kr-ring" />
           <i className="kr-dust kr-dust-c" />
           {Array.from({ length: 16 }, (_, i) => (
-            <b key={i} className={"kr-spark" + (i % 2 ? " is-sm" : "")} style={{ "--a": `${-170 + i * 21.5}deg`, "--d": `${30 + (i % 4) * 14}px` } as CSSProperties} />
+            <b key={i} className={"kr-spark" + (i % 2 ? " is-sm" : "")} style={{ "--a": (-170 + i * 21.5) + "deg", "--d": (30 + (i % 4) * 14) + "px" } as CSSProperties} />
           ))}
         </div>
       ) : null}

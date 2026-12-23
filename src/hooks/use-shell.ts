@@ -9,10 +9,31 @@ function isStandalone(): boolean {
   return window.matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches;
 }
 
+function detectFold(w: number, h: number): string {
+  const q = new URLSearchParams(window.location.search).get("fold");
+  const segV = window.matchMedia("(vertical-viewport-segments: 2)").matches;
+  const segH = window.matchMedia("(horizontal-viewport-segments: 2)").matches;
+  if (q === "flex-v" || q === "flex-h" || q === "cover" || q === "inner") return q;
+  if (segV) return "flex-v";
+  if (segH) return "flex-h";
+  const tall = h / Math.max(1, w);
+  const shortSide = Math.min(w, h);
+  const longSide = Math.max(w, h);
+  // Cover is ~21:9 or narrower. Phones sit around 19.5:9, so they stay on the phone layout.
+  if (w <= 430 && tall >= 2.28) return "cover";
+  // Unfolded inner is near-square (e.g. 673×841, 841×673, 884×1104).
+  if (shortSide >= 640 && longSide <= 1280 && longSide / shortSide <= 1.32) return "inner";
+  return "";
+}
+
 function readShell(): Shell {
   if (typeof window === "undefined") return "pc";
-  const phoneLand = window.matchMedia("(pointer: coarse) and (max-height: 560px)").matches;
-  if (!phoneLand && window.innerWidth >= 821) return "pc";
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const fold = detectFold(w, h);
+  const phoneLand = w > h && h <= 560;
+  // ULT-68: Fold unfolded (inner) and tablets (width >= 768, portrait or landscape) use PC fullscreen.
+  if (!phoneLand && fold !== "cover" && (w >= 768 || fold === "inner")) return "pc";
   if (isStandalone()) return "pwa";
   return "mw";
 }
@@ -22,13 +43,13 @@ function syncAppHeight(): void {
   const h = vv?.height ?? window.innerHeight;
   const top = vv?.offsetTop ?? 0;
   const root = document.documentElement;
-  root.style.setProperty("--app-h", `${Math.round(h)}px`);
-  root.style.setProperty("--app-top", `${Math.round(top)}px`);
+  root.style.setProperty("--app-h", Math.round(h) + "px");
+  root.style.setProperty("--app-top", Math.round(top) + "px");
   // Short portrait phone (browser URL bar + nav bar eat the height): the reels would be height-bound
-  // and narrow, so short-vp.css compacts the chrome around them. Uses the visible height, not the
-  // media-query (largest) viewport. Above ~0.91w + 400 px the stock layout already fills the width.
+  // and narrow, so short-vp.css compacts the chrome around them. Fold (>=640px) uses PC shell.
   const w = root.clientWidth || window.innerWidth;
-  const phone = w <= 720 && h > w;
+  const fold = detectFold(w, h);
+  const phone = w < 640 && h > w && fold !== "inner";
   root.toggleAttribute("data-phone-vp", phone);
   root.toggleAttribute("data-short-vp", phone && h < w * 0.91 + 400);
 }
@@ -44,12 +65,14 @@ export function useShell(): Shell {
       setShell(readShell());
     };
     apply();
-    const mqPc = window.matchMedia("(min-width: 821px)");
+    const mqPc = window.matchMedia("(min-width: 768px)");
+    const mqFold = window.matchMedia("(min-width: 640px)");
     const mqLand = window.matchMedia("(pointer: coarse) and (max-height: 560px)");
     const mqPwa = window.matchMedia(
       "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)",
     );
     mqPc.addEventListener("change", apply);
+    mqFold.addEventListener("change", apply);
     mqLand.addEventListener("change", apply);
     mqPwa.addEventListener("change", apply);
     window.visualViewport?.addEventListener("resize", apply);
@@ -58,6 +81,7 @@ export function useShell(): Shell {
     window.addEventListener("orientationchange", apply);
     return () => {
       mqPc.removeEventListener("change", apply);
+      mqFold.removeEventListener("change", apply);
       mqLand.removeEventListener("change", apply);
       mqPwa.removeEventListener("change", apply);
       window.visualViewport?.removeEventListener("resize", apply);
@@ -71,43 +95,28 @@ export function useShell(): Shell {
 }
 
 export interface LayoutFlags {
-  /** Phone, tablet, or unfolded landscape: reels in the centre, controls in side columns. */
+  /** Phone landscape (<=560px tall) or flex-h: reels in the centre, controls in side columns. */
   land: boolean;
   /** cover | inner | flex-v | flex-h, or empty. */
   fold: string;
+  /** Narrow/portrait PC shell (e.g. Fold 673×841, portrait tablets 768×1024 / 820×1180). */
+  pcCompact: boolean;
 }
 
 function readLayout(): LayoutFlags {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const q = new URLSearchParams(window.location.search).get("fold");
-  const segV = window.matchMedia("(vertical-viewport-segments: 2)").matches;
-  const segH = window.matchMedia("(horizontal-viewport-segments: 2)").matches;
-  let fold = "";
-  if (q === "flex-v" || q === "flex-h" || q === "cover" || q === "inner") fold = q;
-  else if (segV) fold = "flex-v";
-  else if (segH) fold = "flex-h";
-  else {
-    const tall = h / Math.max(1, w);
-    const shortSide = Math.min(w, h);
-    const longSide = Math.max(w, h);
-    // Cover is ~21:9 or narrower. Phones sit around 19.5:9, so they stay on the phone layout.
-    if (w <= 430 && tall >= 2.28) fold = "cover";
-    // Unfolded inner is near-square. Real Fold CSS viewports reach about 884×1104.
-    else if (shortSide >= 640 && longSide <= 1280 && longSide / shortSide <= 1.28) fold = "inner";
-  }
-  const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const land =
-    fold === "flex-h" ||
-    (fold === "inner" && w > h) ||
-    (w > h && h <= 560) ||
-    (coarse && w > h && h > 560 && w <= 1400);
-  return { land, fold };
+  const fold = detectFold(w, h);
+  // ULT-68: Fold unfolded and tablets run PC fullscreen (land = false), NOT Android landscape.
+  // Only compact phone landscape (h <= 560) and flex-h stay in Android landscape mode.
+  const land = fold === "flex-h" || (w > h && h <= 560);
+  const pcCompact = !land && w < 960 && (w >= 768 || fold === "inner");
+  return { land, fold, pcCompact };
 }
 
 /** Viewport class for the responsive shells. Resolved after mount, same as the shell. */
 export function useLayoutFlags(): LayoutFlags {
-  const [flags, setFlags] = useState<LayoutFlags>({ land: false, fold: "" });
+  const [flags, setFlags] = useState<LayoutFlags>({ land: false, fold: "", pcCompact: false });
   useEffect(() => {
     const apply = () => {
       const next = readLayout();
@@ -115,6 +124,7 @@ export function useLayoutFlags(): LayoutFlags {
       root.dataset.fold = next.fold;
       root.dataset.orient = window.innerHeight >= window.innerWidth ? "portrait" : "landscape";
       root.toggleAttribute("data-land", next.land);
+      root.toggleAttribute("data-pc-compact", next.pcCompact);
       setFlags(next);
     };
     apply();

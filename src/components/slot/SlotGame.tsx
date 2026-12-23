@@ -91,6 +91,7 @@ import "./zasah-form.css";
 import "./koleso.css";
 import "./rp-ui.css";
 import "./compact-bets.css";
+import "./ult68-layout.css";
 import { OnlineMeter } from "./OnlineMeter";
 import { DesktopPromo } from "./DesktopApp";
 
@@ -256,9 +257,11 @@ export function SlotGame() {
   const lastDanTax = useLastDanTax(g.chaseMod, g.taxFly);
   // Daňový úrad = červené LED, BEZ DANE = zelené LED (nahrádzajú starý plávajúci mod-badge).
   const taxBoardOn = !!g.chaseMod && g.chaseMod.left > 0;
-  // ULT-57: na PC (nie Fold, nie na šírku) ide tabuľa doprava pod 1-FTTB pot v jackpot paneli.
-  const pcDesk = shell === "pc" && !layout.land && !layout.fold;
-  const taxBoardAt: TaxBoardWhere = pcDesk ? "ramp" : shell === "pc" ? "side" : layout.land ? "rank" : "head";
+  // ULT-68: široké PC (vrátane tabletov na šírku >= 960 px) má tabuľu vpravo pod 1-FTTB potom;
+  // mobil na výšku a kompaktné PC (Fold / portrét tablet) ju majú v .side-left hneď vpravo od KÚPIŤ / ANTE BET (pod Bonus metrom).
+  const pcDesk = shell === "pc" && !layout.land && !layout.pcCompact;
+  const stackedPortrait = !layout.land && (shell !== "pc" || layout.pcCompact);
+  const taxBoardAt: TaxBoardWhere = pcDesk ? "ramp" : layout.land ? "rank" : "head";
   const taxBoard = (where: TaxBoardWhere) =>
     taxBoardOn && taxBoardAt === where ? <TaxBoard mod={g.chaseMod} lastTax={lastDanTax} reduced={reducedMotion} where={where} /> : null;
   const [portOpen, setPortOpen] = useState(false);
@@ -295,7 +298,6 @@ export function SlotGame() {
   }, []);
   const spinning = g.phase === "spinning" || g.phase === "landing";
   const aim = useChaseAim(g.chase, g.phase === "spinning");
-  const god = g.throwBolt ? "bolt" : g.anticipate ? "anti" : spinning ? "run" : g.inFs || g.winTier || g.displayWin > 0 ? "win" : "idle";
   // Slow / hot phone (perf-guard): heavy decorative effects off, see .stage.perf-lite in styles.css.
   const perfLite = useSyncExternalStore(subscribePerfLite, isPerfLite, () => false);
   // Still under 30 fps in lite during ZÁSAH: the police haze freezes (PoliceSmog).
@@ -326,11 +328,82 @@ export function SlotGame() {
           : "GOOD LUCK";
   const liveJob = g.job;
   const seal = liveJob ? null : g.ticketSeal;
+  const shelfTicketProgress = liveJob
+    ? {
+        pct: Math.max(0, Math.min(100, Math.round(jobProgress(liveJob) * 100))),
+        floor: liveJob.floor,
+        paused: Boolean(g.ticketPaused),
+        label: jobMeter(liveJob),
+      }
+    : null;
+  const boardMeterEl = (
+            <div className="board-meter">
+              {g.inFs ? (
+                <div className="fs-hero" aria-live="polite">
+                  <div className={`wing-mult ${g.flies.length ? "is-feed" : ""}`}>
+                    <span>Mbps</span>
+                    <b>{g.globalMult || 0}×</b>
+                  </div>
+                  <div className="fs-left">
+                    4KA TV
+                    <strong>
+                      {g.fsLeft}/{g.fsTotal || 15}
+                    </strong>
+                  </div>
+                  {g.fsZasah ? (
+                    <div className="fs-zasah-x2" title="4KA TV spustená počas ZÁSAHU: všetky výhry ×2">
+                      ×2 <span>ZÁSAH</span>
+                    </div>
+                  ) : null}
+                  {g.chase ? (
+                    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
+                  ) : (
+                  <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} className="fs-heat-form" />
+                  )}
+                </div>
+              ) : (
+                <div className="meter-split">
+                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
+                    {g.goldOn && !g.duel ? <ZlatyBarBadge waiting={g.goldWaiting} onOpen={() => g.setGoldSheet(true)} /> : null}
+                    <span className="pity-kicker" title="CASHBACK BONUS: plný bar spustí náhodne KONTROLU, Ž-BOX alebo KOLESO NEŠŤASTIA">CASHBACK BONUS</span>
+                    {g.specHud.cashback > 0 && !g.duel ? (
+                      <span
+                        className={`pity-cb${g.specHud.on ? "" : " is-idle"}`}
+                        title={g.specHud.on ? "VERNOSŤ: najbližší Cashback bonus vyplatí s týmto násobičom" : "Cashback čaká: platí len v ranku NEKONEČNO"}
+                      >
+                        <span className="pity-cb-w">CASHBACK </span>
+                        {cashbackLabel(g.specHud.cashback)}
+                      </span>
+                    ) : null}
+                    <span className="pity-mini" aria-hidden="true">BONUS</span>
+                    <div
+                      className="pity-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={g.pityGoal}
+                      aria-valuenow={Math.min(g.pityGoal, g.pity)}
+                      aria-label="Cashback bonus: KONTROLA, Ž-BOX alebo KOLESO"
+                    >
+                      <i style={{ ["--pity" as string]: `${Math.min(100, (g.pity / g.pityGoal) * 100)}%` }} />
+                    </div>
+                    <b>
+                      {Math.min(g.pityGoal, g.pity)}/{g.pityGoal}
+                    </b>
+                  </div>
+                  {g.chase ? (
+                    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
+                  ) : (
+                  <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} />
+                  )}
+                </div>
+              )}
+            </div>
+  );
 
   return (
     <div
       data-gfx={gfxLevel}
-      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
+      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${layout.pcCompact ? "is-pc-compact" : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
     >
       {g.stale ? (
         <div className="release-lock" role="alertdialog" aria-label="Nová verzia">
@@ -465,11 +538,11 @@ export function SlotGame() {
                 <em title="Pod stávkou 100 hráš len o 1-FTTB, so šancou úmernou stávke. 2–4 FTTB od stávky 100.">1-FTTB od 1 €</em>
               )}
             </div>
-            {taxBoard("head")}
             </div>
           </div>
 
         <div className="arena">
+          {stackedPortrait ? boardMeterEl : null}
           <aside
             className={`side-left${g.duel && g.duel.phase === "play" ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
           >
@@ -502,6 +575,7 @@ export function SlotGame() {
               <span className={"ante-switch " + (g.ante ? "on" : "")}>{g.ante ? "ON" : "OFF"}</span>
             </button>
             </div>
+            {taxBoard("head")}
             <ol className="win-log" aria-label="História výhier">
               {(() => {
                 const rows = g.spinTape.length
@@ -534,67 +608,7 @@ export function SlotGame() {
           <section className="board-wrap">
             <div className="board-stage" ref={boardStageRef}>
             <div className="board-stage-inner">
-            <div className="board-meter">
-              {g.inFs ? (
-                <div className="fs-hero" aria-live="polite">
-                  <div className={`wing-mult ${g.flies.length ? "is-feed" : ""}`}>
-                    <span>Mbps</span>
-                    <b>{g.globalMult || 0}×</b>
-                  </div>
-                  <div className="fs-left">
-                    4KA TV
-                    <strong>
-                      {g.fsLeft}/{g.fsTotal || 15}
-                    </strong>
-                  </div>
-                  {g.fsZasah ? (
-                    <div className="fs-zasah-x2" title="4KA TV spustená počas ZÁSAHU: všetky výhry ×2">
-                      ×2 <span>ZÁSAH</span>
-                    </div>
-                  ) : null}
-                  {g.chase ? (
-                    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
-                  ) : (
-                  <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} className="fs-heat-form" />
-                  )}
-                </div>
-              ) : (
-                <div className="meter-split">
-                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
-                    {g.goldOn && !g.duel ? <ZlatyBarBadge waiting={g.goldWaiting} onOpen={() => g.setGoldSheet(true)} /> : null}
-                    <span className="pity-kicker" title="CASHBACK BONUS: plný bar spustí náhodne KONTROLU, Ž-BOX alebo KOLESO NEŠŤASTIA">CASHBACK BONUS</span>
-                    {g.specHud.cashback > 0 && !g.duel ? (
-                      <span
-                        className={`pity-cb${g.specHud.on ? "" : " is-idle"}`}
-                        title={g.specHud.on ? "VERNOSŤ: najbližší Cashback bonus vyplatí s týmto násobičom" : "Cashback čaká: platí len v ranku NEKONEČNO"}
-                      >
-                        <span className="pity-cb-w">CASHBACK </span>
-                        {cashbackLabel(g.specHud.cashback)}
-                      </span>
-                    ) : null}
-                    <span className="pity-mini" aria-hidden="true">BONUS</span>
-                    <div
-                      className="pity-track"
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={g.pityGoal}
-                      aria-valuenow={Math.min(g.pityGoal, g.pity)}
-                      aria-label="Cashback bonus: KONTROLA, Ž-BOX alebo KOLESO"
-                    >
-                      <i style={{ ["--pity" as string]: `${Math.min(100, (g.pity / g.pityGoal) * 100)}%` }} />
-                    </div>
-                    <b>
-                      {Math.min(g.pityGoal, g.pity)}/{g.pityGoal}
-                    </b>
-                  </div>
-                  {g.chase ? (
-                    <ZasahBattery spin={g.chase.spin} total={g.chase.total} />
-                  ) : (
-                  <ZasahForm heat={g.heat} max={HEAT_MAX} nick={g.nick} turbo={g.turbo} />
-                  )}
-                </div>
-              )}
-            </div>
+            {!stackedPortrait ? boardMeterEl : null}
             <div className={`top-ticker ${g.chase ? "is-chase" : ""} ${g.chase || g.spinWin > 0 ? "has-win" : g.topLine && !g.topLine.startsWith("SYMBOLY PLATIA") ? "" : "is-idle"}`}>
               {g.chase ? (
                 <TargetHud aim={aim} strikes={g.chase.strikes} fsSym={g.chase.fsSym} turbo={g.turbo} />
@@ -674,7 +688,7 @@ export function SlotGame() {
                 <i>ZÁMOK</i>
               </span>
             ) : null}
-              <KontraRail active={g.inFs} drops={g.kontraRail} sweep={g.kontraSweep} onSweepDone={g.endSweep} reduced={reducedMotion} />
+              <KontraRail active={g.inFs} drops={g.kontraRail} sweep={g.kontraSweep} onSweepDone={g.endSweep} reduced={reducedMotion} ticketProgress={shelfTicketProgress} />
             </div>
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (
@@ -728,34 +742,6 @@ export function SlotGame() {
                 </>
               )}
             </span>
-            <div className={`park-god is-${god}`} aria-hidden="true">
-            <img
-              src="/art/paas-idle.png?v=3"
-              alt=""
-              className={`park-pose ${god === "idle" ? "on" : ""}`}
-            />
-            <img
-              src="/art/paas-run.png?v=3"
-              alt=""
-              className={`park-pose is-flip ${god === "run" ? "on" : ""}`}
-            />
-            <img
-              src="/art/paas-anti.png?v=4"
-              alt=""
-              className={`park-pose ${god === "anti" ? "on" : ""}`}
-            />
-            <img
-              src="/art/paas-bolt.png?v=4"
-              alt=""
-              className={`park-pose ${god === "bolt" ? "on" : ""}`}
-            />
-            <img
-              src="/art/paas-win.png?v=4"
-              alt=""
-              className={`park-pose ${god === "win" ? "on" : ""}`}
-            />
-            <i className="paas-aura" />
-            </div>
             <div className="ls-spin">
               <HoldSpin g={g} spinning={spinning} className={`spin-btn ls-hold ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.turbo ? "is-turbo" : ""}`} label={g.turbo ? "Turbo točenie" : "Točiť · drž pre turbo"} />
               <span>{g.turbo ? "TURBO" : "DRŽ PRE TURBO"}</span>

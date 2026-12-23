@@ -417,3 +417,148 @@
   height: calc(var(--kr-h) * 0.625);
   bottom: calc(var(--kr-h) * -0.75);
 }
+
+
+/* —— ULT-68: Polička pod automatom ako vypracovaný tekutý progress bar aktívneho tiketu —— */
+.kr.has-ticket {
+  --kr-h: clamp(16px, 3.5cqw, 24px);
+}
+.kr.has-ticket .kr-shelf {
+  bottom: calc(var(--kr-h) * -1.12);
+  filter: drop-shadow(0 4px 7px rgb(0 0 0 / 0.72));
+}
+.kr.has-ticket .kr-top {
+  inset: 0 0 70% 0;
+}
+.kr.has-ticket .kr-face {
+  inset: 28% 0 0 0;
+}
+.kr-liquid-well {
+  position: absolute;
+  left: 3.4%;
+  right: 3.4%;
+  top: 22%;
+  bottom: 14%;
+  border-radius: 999px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #060a0f 0%, #0b131c 58%, #131f2c 100%);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.92),
+    inset 0 -1px 0 rgb(255 255 255 / 0.16),
+    0 1px 0 rgb(255 255 255 / 0.2);
+  border: 1px solid rgb(0 0 0 / 0.8);
+  z-index: 2;
+}
+.kr-liquid-ticks {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1px),
+    rgb(255 255 255 / 0.1) calc(10% - 1px) 10%
+  );
+  pointer-events: none;
+  z-index: 3;
+}
+.kr-liquid-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--kr-pct, 0%);
+  min-width: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2;
+}
+.kr-liquid-well.is-cyan .kr-liquid-fill {
+  background:
+    linear-gradient(180deg, #8ef8ff 0%, #2ad4e8 36%, #0d92b3 74%, #085d78 100%);
+  box-shadow:
+    0 0 10px rgb(42 212 232 / 0.65),
+    inset 0 1px 1px rgb(255 255 255 / 0.7);
+}
+.kr-liquid-well.is-gold .kr-liquid-fill {
+  background:
+    linear-gradient(180deg, #fff3b0 0%, #f5c842 36%, #d9910e 76%, #8c5404 100%);
+  box-shadow:
+    0 0 12px rgb(245 200 66 / 0.7),
+    inset 0 1px 1px rgb(255 255 255 / 0.78);
+}
+.kr-liquid-well.is-paused .kr-liquid-fill {
+  background:
+    linear-gradient(180deg, #ffd49c 0%, #d9822b 45%, #8c4b14 100%);
+  box-shadow:
+    0 0 8px rgb(217 130 43 / 0.5),
+    inset 0 1px 1px rgb(255 255 255 / 0.5);
+}
+.kr-liquid-sheen {
+  position: absolute;
+  inset: 0 -40% 0 -40%;
+  background:
+    repeating-linear-gradient(
+      115deg,
+      transparent 0 18px,
+      rgb(255 255 255 / 0.22) 18px 28px,
+      transparent 28px 52px
+    );
+  opacity: 0.75;
+  animation: kr-liquid-flow 3.4s linear infinite;
+}
+.kr-liquid-meniscus {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 9px;
+  background: radial-gradient(ellipse at 80% 50%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.25) 55%, transparent 80%);
+  border-radius: 50%;
+  opacity: 0;
+}
+.kr-liquid-well.has-fill:not(.is-full) .kr-liquid-meniscus {
+  opacity: 1;
+  animation: kr-meniscus 1.9s ease-in-out infinite;
+}
+.kr-liquid-glass {
+  position: absolute;
+  left: 1%;
+  right: 1%;
+  top: 1px;
+  height: 40%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.04));
+  pointer-events: none;
+  z-index: 4;
+}
+@keyframes kr-liquid-flow {
+  from { transform: translateX(-52px); }
+  to { transform: translateX(0); }
+}
+@keyframes kr-meniscus {
+  0%, 100% { opacity: 0.75; transform: scaleX(0.9); }
+  50% { opacity: 1; transform: scaleX(1.15); }
+}
+/* Respect gfx-quality medium & low + prefers-reduced-motion */
+.kr[data-gfx="medium"] .kr-liquid-sheen {
+  animation-duration: 6.4s;
+  opacity: 0.45;
+}
+.kr[data-gfx="medium"] .kr-liquid-meniscus {
+  animation: none;
+}
+.kr[data-gfx="low"] .kr-liquid-sheen,
+.kr[data-gfx="low"] .kr-liquid-meniscus,
+.kr.is-reduced .kr-liquid-sheen,
+.kr.is-reduced .kr-liquid-meniscus {
+  animation: none;
+}
+.kr[data-gfx="low"] .kr-liquid-sheen {
+  opacity: 0.2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kr-liquid-fill { transition: none; }
+  .kr-liquid-sheen,
+  .kr-liquid-meniscus { animation: none !important; }
+}
