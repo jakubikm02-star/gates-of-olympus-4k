@@ -157,6 +157,41 @@ export function subscribeGfx(fn: () => void): () => void {
   };
 }
 
+/**
+ * Short RAF frame-time sampler (Auto mode only): measures `frames` animation frames on any heavy
+ * surface (Pack Opening, Palubovka / Symbol Collection, etc.) and feeds the median frame interval
+ * into `reportAutoSample`. Automatically stops if choice !== "auto" or level is already "low".
+ */
+export function startAutoFrameSample(frames = 28): () => void {
+  if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return () => {};
+  if (getGfxChoice() !== "auto" || getGfxLevel() === "low") return () => {};
+  let raf = 0;
+  let prev = 0;
+  let dead = false;
+  const dts: number[] = [];
+  const step = (now: number) => {
+    if (dead) return;
+    if (prev > 0) {
+      const dt = now - prev;
+      // Ignore tab switches / background pauses (> 250 ms).
+      if (dt > 0 && dt < 250) dts.push(dt);
+    }
+    prev = now;
+    if (dts.length >= frames) {
+      dts.sort((a, b) => a - b);
+      const mid = dts[Math.floor(dts.length / 2)] ?? 0;
+      reportAutoSample(mid);
+      return;
+    }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  return () => {
+    dead = true;
+    if (raf) cancelAnimationFrame(raf);
+  };
+}
+
 /** Snapshot string for useSyncExternalStore (choice + effective level). */
 export function gfxSnapshot(): string {
   return getGfxChoice() + ":" + getGfxLevel();

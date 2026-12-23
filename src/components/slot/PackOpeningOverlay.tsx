@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent , useSyncExternalStore } from "react";
 import { ArrowRight, Check, Layers, RotateCw, SkipForward, Sparkles } from "lucide-react";
 import {
   DECK_PARTS,
@@ -27,6 +27,7 @@ import "./pack-premium.css";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
 import { Pack3D, webglAvailable } from "./Pack3D";
+import { gfxSnapshot, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
 import type { PackScenePhase } from "./pack3d/pack-scene";
 import { PartChips } from "./DeckParts";
 import { partColor } from "./deck-part-color";
@@ -127,6 +128,9 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
 
 export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother }: Props) {
   const reduced = useMemo(prefersReduced, []);
+  const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
+  const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
+  useEffect(() => startAutoFrameSample(28), []);
   const [phase, setPhase] = useState<Phase>(reduced || items.length === 0 ? "summary" : "pack");
   const [tearProgress, setTearProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -138,7 +142,8 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   const [burstN, setBurstN] = useState(0);
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
-  const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || !webglAvailable() ? "off" : "loading"));
+  const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || gfxLevel === "low" || !webglAvailable() ? "off" : "loading"));
+  useEffect(() => { if (gfxLevel === "low" && gl !== "off") setGl("off"); }, [gfxLevel, gl]);
   const [mode3d, setMode3d] = useState(false);
 
   const glRef = useRef(gl);
@@ -465,6 +470,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   return (
     <div
       data-tier={tier.index + 1}
+      data-gfx={gfxLevel}
       className={
         "pk" +
         (tier.index >= 5 ? " is-luxe" : "") +
@@ -486,6 +492,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
           pack={pack}
           phase={phase3d}
           tearProgress={tearProgress}
+          quality={gfxLevel === "medium" ? "medium" : "high"}
           stageRef={stageRef}
           onReady={() => setGl("ready")}
           onFail={() => setGl("off")}
@@ -493,7 +500,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       ) : null}
       <i className="pk-rays" aria-hidden="true" />
       <i className="pk-vig" aria-hidden="true" />
-      {reduced ? null : <Sparks color={tier.color} burstN={burstN} />}
+      {reduced || gfxLevel === "low" ? null : <Sparks color={tier.color} burstN={burstN} quality={gfxLevel} />}
 
       <header className="pk-bar">
         <span className="pk-bar-t">
@@ -792,7 +799,7 @@ function PackFace({ tier, pack, cls, hidden }: { tier: TierDef; pack: PackDef; c
   );
 }
 
-function Sparks({ color, burstN }: { color: string; burstN: number }) {
+function Sparks({ color, burstN, quality = "high" }: { color: string; burstN: number; quality?: GfxLevel }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const burstRef = useRef(burstN);
   burstRef.current = burstN;
@@ -801,7 +808,8 @@ function Sparks({ color, burstN }: { color: string; burstN: number }) {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const med = quality === "medium";
+    const dpr = med ? 1 : Math.min(2, window.devicePixelRatio || 1);
     let w = 0;
     let h = 0;
     const fit = () => {
@@ -826,13 +834,19 @@ function Sparks({ color, burstN }: { color: string; burstN: number }) {
         });
       }
     };
-    spawn(22, false);
+    spawn(med ? 10 : 22, false);
     let last = burstRef.current;
+    let lastT = 0;
     let raf = 0;
-    const tick = () => {
+    const tick = (t: number) => {
+      if (med && t - lastT < 32) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      lastT = t;
       if (burstRef.current !== last) {
         last = burstRef.current;
-        spawn(80, true);
+        spawn(med ? 35 : 80, true);
       }
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = color;
@@ -860,7 +874,7 @@ function Sparks({ color, burstN }: { color: string; burstN: number }) {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", fit);
     };
-  }, [color]);
+  }, [color, quality]);
 
   return <canvas ref={ref} className="pk-sparks" aria-hidden="true" />;
 }

@@ -3731,8 +3731,11 @@ export function useSlotGame() {
         zlatyRef.current = noteStake(zlatyRef.current, currentBet);
         const dead = sequenceX <= 0;
         const add = pityGain(scatterPeak, dead) + (specFx?.pity ?? 0);
-        if (add > 0) {
-          const nextMap = bumpPity(pityByBetRef.current, currentBet, add);
+        const drain = Math.max(0, Math.round(specFx?.drain ?? 0));
+        const net = add - drain;
+        if (add > 0 || drain > 0) {
+          const before = readPity(pityByBetRef.current, currentBet);
+          const nextMap = bumpPity(pityByBetRef.current, currentBet, net);
           const stored = readPity(nextMap, currentBet);
           if (stored >= PITY_GOAL) {
             pityByBetRef.current = spendPity(nextMap, currentBet);
@@ -3764,10 +3767,14 @@ export function useSlotGame() {
             persistNow();
           } else {
             pityByBetRef.current = nextMap;
+            if (drain > 0 && stored !== before) persistNow();
           }
           pityAdd = add;
-          setPityDelta(add);
-          window.setTimeout(() => setPityDelta(0), 1100);
+          const actualDelta = stored >= PITY_GOAL ? add : stored - before;
+          if (actualDelta !== 0) {
+            setPityDelta(actualDelta);
+            window.setTimeout(() => setPityDelta(0), 1100);
+          }
           setPityByBet({ ...pityByBetRef.current });
         }
       }

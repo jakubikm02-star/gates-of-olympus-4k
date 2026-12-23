@@ -794,3 +794,34 @@
     display: none !important;
   }
 }
+
+
+/* ULT-66: detekcia výkonu (gfx-quality) pre otváranie balíčkov (Pack Opening). */
+.pk[data-gfx="medium"] .pk-spot,
+.pk[data-gfx="low"] .pk-spot {
+  display: none !important;
+}
+
+.pk[data-gfx="medium"] .pk-rays {
+  animation: none !important;
+  opacity: 0.35;
+}
+
+.pk[data-gfx="low"] .pk-rays,
+.pk[data-gfx="low"] .pk-sparks {
+  display: none !important;
+}
+
+.pk[data-gfx="low"] *,
+.pk[data-gfx="low"] *::before,
+.pk[data-gfx="low"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+.pk[data-gfx="low"] .pk-card-foil,
+.pk[data-gfx="low"] .pk-spark,
+.pk[data-gfx="low"] .pk-sb {
+  animation: none !important;
+}

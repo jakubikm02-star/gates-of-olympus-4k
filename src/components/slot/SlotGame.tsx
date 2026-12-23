@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
+import { gfxSnapshot, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
@@ -299,6 +300,8 @@ export function SlotGame() {
   const perfLite = useSyncExternalStore(subscribePerfLite, isPerfLite, () => false);
   // Still under 30 fps in lite during ZÁSAH: the police haze freezes (PoliceSmog).
   const fxStill = useSyncExternalStore(subscribePerfLite, isFxStill, () => false);
+  const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
+  const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
   const resolving =
     spinning ||
     g.phase === "eval" ||
@@ -326,6 +329,7 @@ export function SlotGame() {
 
   return (
     <div
+      data-gfx={gfxLevel}
       className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
     >
       {g.stale ? (
@@ -556,7 +560,7 @@ export function SlotGame() {
                 </div>
               ) : (
                 <div className="meter-split">
-                  <div className={`pity-bar ${g.pityDelta ? "is-feed" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
+                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
                     {g.goldOn && !g.duel ? <ZlatyBarBadge waiting={g.goldWaiting} onOpen={() => g.setGoldSheet(true)} /> : null}
                     <span className="pity-kicker" title="CASHBACK BONUS: plný bar spustí náhodne KONTROLU, Ž-BOX alebo KOLESO NEŠŤASTIA">CASHBACK BONUS</span>
                     {g.specHud.cashback > 0 && !g.duel ? (
@@ -1444,73 +1448,106 @@ function JobCardCompact({
   const spinsLeft = /^(ešte \d+ |\d+ točen|↻ \d+$)/.test(clockText) || clockText === "posledné točenie" ? Math.max(0, left) : null;
   const rotClock = spinsLeft != null ? `${spinsLeft} ↻` : clockText;
   const rotItems = ticketRotItems({ profit: rotProfit, name: rotName, clock: flag && bonus.split ? null : rotClock });
+  // ULT-66: zlúčený, re-entrancy chránený layout efekt s pevným zoznamom závislostí.
+  // Zabraňuje nekonečnej ResizeObserver slučke a 30× reflow na snímku pri dlhých feature tiketoch (napr. Cashback 2×).
+  const meterText = jobMeter(job);
   useLayoutEffect(() => {
     const chip = chipRef.current;
     if (!chip) return;
-    const goalEl = chip.querySelector<HTMLElement>(":scope > .jc-row > .jc-goal");
-    if (!goalEl) return;
-    const apply = () => {
-      const w = Math.max(goalEl.getBoundingClientRect().width, goalEl.scrollWidth);
-      if (w > 0) chip.style.setProperty("--ult41-goal-w", `${Math.ceil(w + 7)}px`);
-    };
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(goalEl);
-    for (const c of goalEl.querySelectorAll("*")) ro.observe(c);
-    return () => ro.disconnect();
-  });
-  // ULT-56: keď sa podstatné údaje (cieľ hore, priebeh dole) ani po skrytí lišty priebehu nezmestia vedľa
-  // rotujúceho slotu, zmenší sa ich písmo presne tak, aby boli celé viditeľné (žiadne orezanie ani „…“).
-  useLayoutEffect(() => {
-    const chip = chipRef.current;
-    if (!chip) return;
-    const rows = [...chip.querySelectorAll<HTMLElement>(":scope > .jc-row")];
-    const fit = () => {
-      const goals = [...chip.querySelectorAll<HTMLElement>(".jc-goal .tf-goal")];
-      const meters = [...chip.querySelectorAll<HTMLElement>(".jc-meter, .tb-legs")];
-      for (const el of [...goals, ...meters]) el.style.removeProperty("zoom");
-      chip.classList.remove("ult56-nobar");
-      // ULT-59: na PC lištu priebehu nikdy neskrývaj a cieľ ani priebeh nezmenšuj do nečitateľna.
-      // Keď je málo miesta, PC lišta tiketu sa zalomí (CSS), takže fit tu končí.
-      const stageEl = chip.closest(".stage");
-      if (stageEl?.classList.contains("shell-pc") && !stageEl.classList.contains("is-land")) return;
-      const single = rows.length > 0 && getComputedStyle(rows[0]).display === "contents";
-      const boxes: { box: HTMLElement; els: HTMLElement[] }[] = single
-        ? [{ box: chip, els: [...goals, ...meters] }]
-        : rows.map((r, i) => ({ box: r, els: i === 0 ? goals : meters }));
-      // Pretečenie: riadok sám, alebo obsah vnútri cieľa / priebehu (tie majú vlastné overflow a riadok potom nepretiekne).
-      const over = (b: HTMLElement) => {
-        if (b.scrollWidth > b.clientWidth + 0.5) return true;
-        const right = b.getBoundingClientRect().right - (parseFloat(getComputedStyle(b).paddingRight) || 0);
-        for (const el of b.querySelectorAll<HTMLElement>(".jc-goal, .jc-goal .tf-goal, .jc-goal .tf-leg, .jc-meter, .tb-legs, .jc-rot, .jc-rot-item")) {
-          if (el.getClientRects().length === 0) continue;
-          if (el.scrollWidth > el.clientWidth + 1) return true;
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.right > right + 0.5) return true;
+    let alive = true;
+    let running = false;
+    let rafId = 0;
+    let lastChipW = -1;
+    let lastGoalW = -1;
+
+    const measure = () => {
+      if (!alive || running) return;
+      running = true;
+      try {
+        lastChipW = chip.clientWidth;
+        const stageEl = chip.closest(".stage");
+        const isPcPortrait = Boolean(stageEl?.classList.contains("shell-pc") && !stageEl.classList.contains("is-land"));
+
+        // 1) ULT-56: fit zoom (len mimo PC — na PC sa lišta zalamuje v CSS).
+        const goals = [...chip.querySelectorAll<HTMLElement>(".jc-goal .tf-goal")];
+        const meters = [...chip.querySelectorAll<HTMLElement>(".jc-meter, .tb-legs")];
+        if (isPcPortrait) {
+          for (const el of [...goals, ...meters]) {
+            if (el.style.getPropertyValue("zoom")) el.style.removeProperty("zoom");
+          }
+          chip.classList.remove("ult56-nobar");
+        } else {
+          for (const el of [...goals, ...meters]) el.style.removeProperty("zoom");
+          chip.classList.remove("ult56-nobar");
+          const rows = [...chip.querySelectorAll<HTMLElement>(":scope > .jc-row")];
+          const single = rows.length > 0 && getComputedStyle(rows[0]).display === "contents";
+          const boxes: { box: HTMLElement; els: HTMLElement[] }[] = single
+            ? [{ box: chip, els: [...goals, ...meters] }]
+            : rows.map((r, i) => ({ box: r, els: i === 0 ? goals : meters }));
+          const over = (b: HTMLElement) => {
+            if (b.scrollWidth > b.clientWidth + 0.5) return true;
+            const right = b.getBoundingClientRect().right - (parseFloat(getComputedStyle(b).paddingRight) || 0);
+            for (const el of b.querySelectorAll<HTMLElement>(".jc-goal, .jc-goal .tf-goal, .jc-goal .tf-leg, .jc-meter, .tb-legs, .jc-rot, .jc-rot-item")) {
+              if (el.getClientRects().length === 0) continue;
+              if (el.scrollWidth > el.clientWidth + 1) return true;
+              const r = el.getBoundingClientRect();
+              if (r.width > 0 && r.right > right + 0.5) return true;
+            }
+            return false;
+          };
+          if (boxes.some(({ box }) => over(box))) chip.classList.add("ult56-nobar");
+          for (const { box, els } of boxes) {
+            if (!els.length || !over(box)) continue;
+            // Binárne vyhľadávanie (max 6 iterácií namiesto 30 reflowov).
+            let lo = 0.3;
+            let hi = 1.0;
+            for (let n = 0; n < 6; n++) {
+              const mid = (lo + hi) * 0.5;
+              const z = mid.toFixed(3);
+              els.forEach((e) => e.style.setProperty("zoom", z));
+              if (over(box)) hi = mid;
+              else lo = mid;
+            }
+            els.forEach((e) => e.style.setProperty("zoom", lo.toFixed(3)));
+          }
         }
-        return false;
-      };
-      if (boxes.some(({ box }) => over(box))) chip.classList.add("ult56-nobar");
-      for (const { box, els } of boxes) {
-        if (!els.length || !over(box)) continue;
-        // zoom (nie font-size): deti cieľa (.tf-n, ikony) majú vlastné rem veľkosti a font-size rodiča ich nezmenší.
-        let k = 1;
-        for (let n = 0; n < 30 && over(box) && k > 0.3; n++) {
-          k *= 0.95;
-          els.forEach((e) => e.style.setProperty("zoom", k.toFixed(3)));
+
+        // 2) ULT-41e: šírka cieľa pre spodný riadok na mobile (zapíše sa len pri zmene px).
+        const goalEl = chip.querySelector<HTMLElement>(":scope > .jc-row > .jc-goal");
+        if (goalEl) {
+          const w = Math.ceil(Math.max(goalEl.getBoundingClientRect().width, goalEl.scrollWidth) + 7);
+          if (w > 7 && w !== lastGoalW) {
+            lastGoalW = w;
+            chip.style.setProperty("--ult41-goal-w", `${w}px`);
+          }
         }
+      } finally {
+        running = false;
       }
     };
-    fit();
-    const ro = new ResizeObserver(fit);
+
+    const schedule = () => {
+      if (!alive || rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (!alive) return;
+        // Prepočítaj len keď sa naozaj zmenila šírka kontajnera (nie vlastné zoom/CSS var mutácie).
+        if (Math.abs(chip.clientWidth - lastChipW) > 1) measure();
+      });
+    };
+
+    measure();
+    const ro = new ResizeObserver(schedule);
     ro.observe(chip);
-    let alive = true;
-    document.fonts?.ready.then(() => alive && fit()).catch(() => {});
+    if (document.fonts && document.fonts.status !== "loaded") {
+      document.fonts.ready.then(() => alive && measure()).catch(() => {});
+    }
     return () => {
       alive = false;
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  });
+  }, [goal, meterText, flag, bonus.need, bonus.dual, bonus.split, cta, duo, seal, rotClock]);
   return (
     <>
       <button

@@ -24,6 +24,7 @@ export interface PackSceneOptions {
   price: number;
   tokenSrc: string;
   luxe: boolean;
+  quality?: "high" | "medium";
   onLost?: () => void;
 }
 
@@ -371,9 +372,10 @@ const BEAM_FS = [
 /* ───────────── scéna ───────────── */
 
 export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
-  const renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  const med = o.quality === "medium";
+  const renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: !med, alpha: false, powerPreference: "high-performance" });
   if (!renderer.getContext()) throw new Error("WebGL nedostupné");
-  renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(med ? 1 : 1.75, window.devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.7;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -696,6 +698,7 @@ export async function createPackScene(o: PackSceneOptions): Promise<PackScene> {
       last = t;
       return;
     }
+    if (med && t - last < 32) return;
     const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
     last = t;
     now += dt;

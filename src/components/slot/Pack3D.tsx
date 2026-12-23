@@ -34,12 +34,13 @@ interface Props {
   pack: PackDef;
   phase: PackScenePhase;
   tearProgress?: number;
+  quality?: "high" | "medium";
   stageRef: RefObject<HTMLElement | null>;
   onReady: () => void;
   onFail: () => void;
 }
 
-export function Pack3D({ tier, pack, phase, tearProgress = 0, stageRef, onReady, onFail }: Props) {
+export function Pack3D({ tier, pack, phase, tearProgress = 0, quality = "high", stageRef, onReady, onFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<PackScene | null>(null);
   const phaseRef = useRef(phase);
@@ -67,6 +68,7 @@ export function Pack3D({ tier, pack, phase, tearProgress = 0, stageRef, onReady,
           price: pack.price,
           tokenSrc: TOKEN.src,
           luxe: tier.index >= 5,
+          quality,
           onLost: fail,
         }),
       )

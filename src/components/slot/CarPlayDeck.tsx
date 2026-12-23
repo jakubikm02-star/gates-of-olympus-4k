@@ -51,6 +51,7 @@ import {
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { preloadPack3D, webglAvailable } from "./Pack3D";
 import "./carplay-deck.css";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
@@ -104,6 +105,9 @@ interface PackFx {
 }
 
 export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: Props) {
+  const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
+  const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
+  useEffect(() => (open ? startAutoFrameSample(28) : undefined), [open]);
   const deck = useDeckState();
   const [tab, setTab] = useState<Tab>("zostava");
   const [slot, setSlot] = useState<SlotNo | null>(null);
@@ -223,9 +227,10 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
   const viewKey = slot ? "slot-" + slot : tab;
 
   return (
-    <div className="cpd-overlay" role="dialog" aria-modal="true" aria-label="Zostava, palubný displej" onClick={onClose}>
+    <div className="cpd-overlay" data-gfx={gfxLevel} role="dialog" aria-modal="true" aria-label="Zostava, palubný displej" onClick={onClose}>
       <div className="cpd-bezel" onClick={(e) => e.stopPropagation()} style={{ "--tier": tier.color, "--tier-ink": tier.ink } as CSSProperties}>
         <div className="cpd-screen">
+          {gfxLevel === "low" ? null : (
           <div className="cpd-live" aria-hidden="true">
             <i className="cpd-blob b1" />
             <i className="cpd-blob b2" />
@@ -238,6 +243,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab }: P
             </svg>
             <i className="cpd-vignette" />
           </div>
+          )}
 
           <header className="cpd-status">
             <span className="cpd-clock">{clock}</span>

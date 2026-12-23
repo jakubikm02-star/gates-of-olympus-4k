@@ -1321,6 +1321,15 @@
   filter: brightness(1.15);
 }
 
+.pity-bar.is-drain {
+  border-color: #ff4a5e;
+  box-shadow: 0 0 12px rgb(255 48 76 / 0.5);
+}
+
+.pity-bar.is-drain .pity-track i {
+  background: linear-gradient(90deg, #b3122a, #ff5a6a);
+}
+
 .pity-bar.is-hot {
   box-shadow: 0 0 16px rgb(226 74 18 / 0.45);
   border-color: var(--color-fine);
@@ -1956,7 +1965,8 @@
   left: 50%;
   top: 6%;
   transform: translateX(-50%);
-  max-width: 140%;
+  width: max-content;
+  max-width: calc(100% - 4px);
   padding: 0 3px;
   border-radius: 3px;
   background: rgb(8 8 10 / 0.82);
@@ -1965,8 +1975,11 @@
   font-size: 7.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.1;
+  white-space: normal;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   pointer-events: none;
   text-shadow: 0 1px 0 #000;
 }
@@ -10004,7 +10017,8 @@ html:-webkit-full-screen {
 }
 
 @keyframes tb-now {
-  to { filter: brightness(1.25); box-shadow: 0 0 0 1px #fff, 0 0 16px rgb(255 255 255 / 0.5); }
+  from { opacity: 0.86; }
+  to { opacity: 1; }
 }
 
 /* Strip frame takes the colour of the requirement, so it reads at first glance. */
@@ -11630,11 +11644,16 @@ html:-webkit-full-screen {
 .cell.is-spec .spec-tag {
   top: auto;
   bottom: 2%;
-  padding: 1px 5px 2px;
+  width: max-content;
+  max-width: calc(100% - 4px);
+  padding: 1px 4px 2px;
   border-radius: 6px;
-  font-size: clamp(7px, 1.6vmin, 11px);
+  font-size: clamp(6.5px, 1.3vmin, 10px);
   font-weight: 900;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
+  line-height: 1.08;
+  white-space: normal;
+  text-align: center;
   color: #fff;
   background: linear-gradient(180deg, color-mix(in srgb, var(--spec-hex, #fff) 92%, #fff) 0%, var(--spec-hex, #fff) 48%, color-mix(in srgb, var(--spec-hex, #fff) 55%, #000) 100%);
   border: 1.5px solid rgb(10 6 14 / 0.9);
@@ -13044,4 +13063,17 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
+}
+
+
+/* ULT-66: kvalita grafiky (Nízka / Stredná) mimo 4KA TV pozadia – menej bluru a tieňov pre slabé PC (i3). */
+.stage[data-gfx="medium"] [class*="backdrop"],
+.stage[data-gfx="low"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.stage[data-gfx="low"] .tb-pill.is-now,
+.stage[data-gfx="low"] .pity-bar.is-gold,
+.stage[data-gfx="low"] .pity-bar.is-gold .pity-track i {
+  animation: none !important;
 }
