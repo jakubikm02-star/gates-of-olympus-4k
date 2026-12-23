@@ -30,6 +30,7 @@ import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/l
 import "./pack-premium.css";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
+import "./pack-rip-premium.css";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
 import { preloadPackImage } from "./PharmacyShop";
 import { PartChips } from "./DeckParts";
@@ -263,11 +264,11 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       safe(playClick);
       safe(() => playSoftHit("riser"));
 
-      const ripMs = fromDrag ? 140 : 280;
+      // ULT-78: žiadny biely záblesk ani tras — pás odletí, z hrdla stúpa tierové svetlo a karta sa vysúva
+      const ripMs = fromDrag ? 120 : 240;
       later(() => {
-        bump();
+        setBurstN((n) => n + 1);
         safe(playZboxOpen);
-        setWhiteout("peak");
       }, ripMs);
 
       later(() => {
@@ -286,9 +287,9 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
         enterCard(0);
         setWhiteout("fade");
         later(() => setWhiteout("off"), 400);
-      }, ripMs + 145);
+      }, ripMs + 760);
     },
-    [bump, enterCard, items.length, later],
+    [enterCard, items.length, later],
   );
 
   const skipToSummary = useCallback(() => {
@@ -548,6 +549,19 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                   <PackFace tier={tier} pack={pack} cls="pk-top" hidden />
                 </button>
                 <i className="pk-leak" aria-hidden="true" />
+                {phase === "ripping" ? (
+                  <>
+                    <i className="pk-mouth-shaft" aria-hidden="true" />
+                    <span className="pk-mouth-sparks" aria-hidden="true">
+                      {[0, 1, 2, 3, 4, 5, 6, 7].map((k) => (
+                        <i key={k} style={{ "--sx": ((k * 37) % 100) + "%", "--sd": k * 70 + "ms", "--sr": ((k % 3) - 1) * 14 + "px" } as CSSProperties} />
+                      ))}
+                    </span>
+                    <span className="pk-emerge-card" aria-hidden="true">
+                      <i />
+                    </span>
+                  </>
+                ) : null}
               </div>
 
               {/* Prerušovaná čiara a animovaná šípka doprava */}
@@ -702,7 +716,6 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       </div>
 
       {/* Plnoobrazovkový biely záblesk */}
-      {whiteout !== "off" ? <i className={"pk-whiteout is-" + whiteout} aria-hidden="true" /> : null}
 
       <footer className={"pk-foot" + (phase === "reveal" ? " is-seq" : "")} onClick={(e) => e.stopPropagation()}>
         {phase === "pack" ? (

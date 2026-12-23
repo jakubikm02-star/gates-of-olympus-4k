@@ -1,0 +1,123 @@
+/* ULT-78: Prémiové 3D roztrhnutie fóliového sáčku — žiadne biele zábleskové stroby, iba GPU (transform/opacity/clip-path) */
+
+/* 1. Váha a perspektíva sáčku */
+.pk .pk-packwrap { perspective: 1100px; }
+.pk .pk-pack {
+  transform: rotateY(calc((var(--mx, 0.5) - 0.5) * 16deg)) rotateX(calc((0.5 - var(--my, 0.5)) * 12deg));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 26px 22px rgb(0 0 0 / 0.55)) drop-shadow(0 0 1.5px color-mix(in srgb, var(--acc) 85%, #fff));
+}
+.pk .pk-pack[data-t] { transition: transform 0.12s linear; }
+/* uzemnený mäkký tieň pod sáčkom */
+.pk .pk-packwrap::after {
+  content: ""; position: absolute; left: 14%; right: 14%; bottom: -7%; height: 9%;
+  border-radius: 50%; pointer-events: none; z-index: -1;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), transparent);
+  transition: opacity 0.4s, transform 0.4s;
+}
+.pk .pk-packwrap.burst::after { opacity: 0; transform: scale(0.7); }
+/* hodvábny kovový odlesk len v silueteve sáčku (maska = obal), bez blikania */
+.pk .pk-face.is-med .pk-sheen {
+  -webkit-mask: var(--pack-mask) center / contain no-repeat; mask: var(--pack-mask) center / contain no-repeat;
+  background: linear-gradient(112deg, transparent 36%, rgb(255 255 255 / 0.08) 44%, rgb(255 250 235 / 0.34) 50%, rgb(255 255 255 / 0.08) 56%, transparent 64%);
+  mix-blend-mode: soft-light; opacity: 1;
+  animation: pk-silk 4.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes pk-silk { 0% { translate: -130% 0; } 60%, 100% { translate: 130% 0; } }
+
+/* 2. Kovový šev pri ťahaní (tierová farba, nie biely pruh) */
+.pk .pk-tear-slit {
+  height: calc(2px + var(--tear, 0) * 4px);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 40%, #c9d2dc), color-mix(in srgb, var(--acc) 30%, #fff6dc) 85%, #fff8e6);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 70%, transparent), 0 0 18px color-mix(in srgb, var(--acc) 40%, transparent);
+  opacity: clamp(0, calc(var(--tear, 0) * 1.2), 0.9);
+}
+.pk .pk-tear-slit::after { width: 12px; height: 12px; background: radial-gradient(circle, #fff8e6 0%, color-mix(in srgb, var(--acc) 60%, transparent) 50%, transparent 72%); }
+.pk .pk-packwrap.is-tearing .pk-leak {
+  height: calc(2px + var(--tear, 0) * 3px);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--acc) 35%, #fff6dc) 20% 80%, transparent);
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--acc) 70%, transparent);
+  opacity: calc(var(--tear, 0) * 0.9);
+}
+.pk .pk-packwrap.is-tearing .pk-top {
+  transform: translate3d(calc(var(--tear, 0) * 3%), calc(var(--tear, 0) * -3%), 0) rotateZ(calc(var(--tear, 0) * -5deg)) rotateX(calc(var(--tear, 0) * 14deg));
+}
+
+/* 3. Roztrhnutie: pás fyzicky odletí, telo ostáva a potom klesá za kartu */
+.pk .pk-packwrap.burst { animation: none; opacity: 1; transform: none; }
+.pk .pk-packwrap.burst .pk-pack { transform: none; transition: none; z-index: 2; }
+.pk .pk-packwrap.burst .pk-leak { z-index: 3; }
+.pk .pk-packwrap.burst .pk-top { animation: pk-strip-fly 0.62s cubic-bezier(0.3, 0.6, 0.35, 1) both; transform-origin: 0% 100%; }
+@keyframes pk-strip-fly {
+  0% { transform: translate3d(3%, -3%, 0) rotateZ(-5deg) rotateX(14deg); opacity: 1; }
+  35% { transform: translate3d(14%, -16%, 0) rotateZ(-14deg) rotateX(38deg); opacity: 1; }
+  100% { transform: translate3d(70%, -120%, 0) rotateZ(-48deg) rotateX(70deg); opacity: 0; }
+}
+.pk .pk-packwrap.burst .pk-body { animation: pk-body-down 0.62s cubic-bezier(0.55, 0, 0.75, 0.4) 0.3s both; }
+@keyframes pk-body-down { from { transform: translate3d(0, 0, 0); opacity: 1; } to { transform: translate3d(0, 22%, 0) scale(0.94); opacity: 0; } }
+.pk .pk-packwrap.burst .pk-leak { opacity: 0.9; transform: none; height: 3px; animation: none; }
+.pk.is-burst .pk-rays { opacity: 0.35; }
+
+/* 4. Fokusovaný volumetrický lúč iba z hrdla sáčku */
+.pk-mouth-shaft {
+  position: absolute; left: 8%; right: 8%; bottom: calc(100% - var(--ty)); height: 70%;
+  pointer-events: none; z-index: 0; transform-origin: 50% 100%;
+  background: linear-gradient(to top, color-mix(in srgb, var(--acc) 70%, #fff6dc) 0%, color-mix(in srgb, var(--acc) 35%, transparent) 30%, transparent 100%);
+  clip-path: polygon(6% 100%, 94% 100%, 74% 0, 26% 0);
+  opacity: 0; mix-blend-mode: screen;
+  animation: pk-shaft 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+@keyframes pk-shaft { 0% { opacity: 0; transform: scaleY(0.2); } 40% { opacity: 0.75; transform: scaleY(1); } 100% { opacity: 0.5; transform: scaleY(1.06); } }
+.pk-mouth-sparks { position: absolute; left: 12%; right: 12%; top: var(--ty); height: 0; z-index: 4; pointer-events: none; }
+.pk-mouth-sparks i {
+  position: absolute; left: var(--sx); top: 0; width: 3px; height: 3px; border-radius: 50%;
+  background: color-mix(in srgb, var(--acc) 40%, #fff6dc); box-shadow: 0 0 6px color-mix(in srgb, var(--acc) 80%, transparent);
+  opacity: 0; animation: pk-mspark 0.9s ease-out var(--sd) both;
+}
+@keyframes pk-mspark { 0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--sr), -110px, 0) scale(1); } }
+
+/* 5. Karta sa fyzicky vysúva z hrdla (zadná strana), potom nadviaže reveal */
+.pk-emerge-card {
+  position: absolute; left: 22%; right: 22%; top: calc(var(--ty) - 2%); aspect-ratio: 5 / 7; z-index: 1;
+  pointer-events: none; perspective: 900px;
+  animation: pk-emerge 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.05) 0.18s both;
+}
+.pk-emerge-card i {
+  position: absolute; inset: 0; border-radius: 10px;
+  background:
+    linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.25) 48%, transparent 62%),
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 9px),
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--acc) 60%, #241a08) 0%, #14121c 58%, #08070c 100%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 70%, #fff), 0 0 22px color-mix(in srgb, var(--acc) 55%, transparent);
+}
+@keyframes pk-emerge {
+  0% { transform: translate3d(0, 48px, 0) scale(0.72) rotateX(18deg); opacity: 0.9; }
+  100% { transform: translate3d(0, -58%, 0) scale(1) rotateX(0deg); opacity: 1; }
+}
+
+/* 6. Prvá karta pokračuje z výšky hrdla — plynule, s pružinou */
+.pk .pk-solo-wrap.is-first-in { animation: pk-rise-hero 0.62s cubic-bezier(0.18, 1.25, 0.4, 1) both; }
+@keyframes pk-rise-hero {
+  0% { transform: translate3d(0, 48px, 0) scale(0.72) rotateX(18deg); opacity: 0.6; }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotateX(0); opacity: 1; }
+}
+/* lens flare: mäkký kovový prechod namiesto bieleho bliku */
+.pk .pk-lens-flare { animation: pk-flare-soft 0.5s ease-out forwards; mix-blend-mode: screen; }
+@keyframes pk-flare-soft { 0% { opacity: 0; transform: translate3d(-30%, 0, 0); } 40% { opacity: 0.45; } 100% { opacity: 0; transform: translate3d(30%, 0, 0); } }
+.pk .pk-stage.is-shake { animation: none; }
+.pk-whiteout { display: none !important; }
+
+/* 7. Výkon a prístupnosť */
+.pk[data-gfx="low"] .pk-mouth-sparks, .gfx-low .pk-mouth-sparks { display: none; }
+.pk[data-gfx="low"] .pk-face.is-med .pk-sheen, .gfx-low .pk-face.is-med .pk-sheen { animation: none; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .pk-mouth-shaft, .pk-mouth-sparks, .pk-emerge-card { display: none; }
+  .pk .pk-packwrap.burst .pk-top, .pk .pk-packwrap.burst .pk-body, .pk .pk-solo-wrap.is-first-in, .pk .pk-face.is-med .pk-sheen { animation: none !important; }
+  .pk .pk-packwrap.burst .pk-top { opacity: 0; }
+}
+
+.pk-emerge-card i::after {
+  content: ""; position: absolute; left: 50%; top: 38%; width: 42%; aspect-ratio: 1; translate: -50% -50%; rotate: 45deg;
+  border: 1.5px solid color-mix(in srgb, var(--acc) 65%, #fff); border-radius: 18%;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 60%, transparent), inset 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent);
+}
