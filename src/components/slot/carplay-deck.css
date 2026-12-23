@@ -84,44 +84,27 @@
   inset: 0;
   z-index: -1;
   overflow: hidden;
-  background: radial-gradient(140% 120% at 20% 10%, #0b2a63 0%, #061639 38%, #020815 80%);
+  background: radial-gradient(140% 120% at 20% 10%, #141a4a 0%, #0a0c2a 42%, #03040d 85%);
 }
 
-.cpd-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(46px);
-  opacity: 0.75;
-  will-change: transform;
-}
-
-.cpd-blob.b1 { width: 62%; height: 90%; left: -12%; top: -30%; background: radial-gradient(circle, #1e5bff 0%, transparent 68%); animation: cpd-drift1 19s ease-in-out infinite alternate; }
-.cpd-blob.b2 { width: 55%; height: 80%; right: -10%; top: 10%; background: radial-gradient(circle, #00c2d8 0%, transparent 66%); opacity: 0.5; animation: cpd-drift2 23s ease-in-out infinite alternate; }
-.cpd-blob.b3 { width: 50%; height: 70%; left: 25%; bottom: -35%; background: radial-gradient(circle, #0f9b8e 0%, transparent 65%); opacity: 0.55; animation: cpd-drift3 27s ease-in-out infinite alternate; }
-.cpd-blob.b4 { width: 34%; height: 50%; left: 45%; top: -18%; background: radial-gradient(circle, #5a3dff 0%, transparent 64%); opacity: 0.35; animation: cpd-drift1 31s ease-in-out infinite alternate-reverse; }
-
-@keyframes cpd-drift1 { to { transform: translate(18%, 22%) scale(1.18); } }
-@keyframes cpd-drift2 { to { transform: translate(-22%, -14%) scale(0.86); } }
-@keyframes cpd-drift3 { to { transform: translate(-14%, -20%) scale(1.22); } }
-
-.cpd-waves {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 220%;
-  height: 62%;
-  opacity: 0.9;
-}
-
-.cpd-waves path { transform-box: fill-box; }
-.cpd-waves .w1 { fill: rgb(40 120 255 / 0.16); animation: cpd-wave 16s linear infinite; }
-.cpd-waves .w2 { fill: rgb(0 210 220 / 0.12); animation: cpd-wave 22s linear infinite reverse; }
-.cpd-waves .w3 { fill: rgb(20 200 160 / 0.1); animation: cpd-wave 28s linear infinite; }
-
-@keyframes cpd-wave {
-  from { transform: translateX(0); }
-  to { transform: translateX(-25%); }
-}
+/* iOS-style silk mesh: GPU-only, mathematically perfect loop.
+   Each orb = wrapper with linear 360deg orbit (offset via transform-origin)
+   + child with counter-rotation; 0% === 100% so the loop never snaps. */
+.cpd-orb { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: cpd-orbit linear infinite; will-change: transform; }
+.cpd-orb b { position: absolute; display: block; border-radius: 50%; transform: translate3d(-50%, -50%, 0); animation: cpd-counter linear infinite; animation-duration: inherit; animation-direction: inherit; contain: strict; }
+.cpd-orb.o1 { animation-duration: 36s; }
+.cpd-orb.o1 b { width: 150vmax; height: 150vmax; left: -22vmax; top: -26vmax; background: radial-gradient(closest-side, rgb(46 92 255 / 0.62), rgb(46 92 255 / 0.22) 45%, transparent 100%); }
+.cpd-orb.o2 { animation-duration: 48s; animation-direction: reverse; }
+.cpd-orb.o2 b { width: 130vmax; height: 130vmax; left: 24vmax; top: 10vmax; background: radial-gradient(closest-side, rgb(124 58 237 / 0.55), rgb(124 58 237 / 0.18) 50%, transparent 100%); }
+.cpd-orb.o3 { animation-duration: 60s; }
+.cpd-orb.o3 b { width: 110vmax; height: 110vmax; left: 8vmax; top: 34vmax; background: radial-gradient(closest-side, rgb(0 196 230 / 0.38), rgb(0 196 230 / 0.12) 50%, transparent 100%); }
+.cpd-orb.o4 { animation-duration: 72s; animation-direction: reverse; }
+.cpd-orb.o4 b { width: 80vmax; height: 80vmax; left: -30vmax; top: 26vmax; background: radial-gradient(closest-side, rgb(255 176 72 / 0.22), rgb(255 176 72 / 0.06) 55%, transparent 100%); }
+@keyframes cpd-orbit { from { transform: rotate(0deg) translate3d(7vmax, 0, 0); } to { transform: rotate(360deg) translate3d(7vmax, 0, 0); } }
+@keyframes cpd-counter { from { transform: translate3d(-50%, -50%, 0) rotate(0deg); } to { transform: translate3d(-50%, -50%, 0) rotate(-360deg); } }
+.cpd-sheen { position: absolute; inset: 0; background: linear-gradient(160deg, rgb(255 255 255 / 0.06), transparent 40%), radial-gradient(90% 60% at 50% 110%, rgb(3 6 20 / 0.7), transparent 70%); }
+.gfx-low .cpd-orb, .gfx-low .cpd-orb b { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .cpd-orb, .cpd-orb b { animation: none !important; } }
 
 .cpd-vignette {
   position: absolute;
@@ -895,7 +878,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cpd-overlay, .cpd-bezel, .cpd-view, .cpd-tile, .cpd-partcard, .cpd-bp, .cpd-pack, .cpd-flash { animation: none !important; }
-  .cpd-blob, .cpd-waves path, .cpd-power-bar i, .cpd-badge, .cpd-art.st3 img, .cpd-art.st3::before, .cpd-cta::after, .cpd-pack::after { animation: none !important; }
+  .cpd-orb, .cpd-orb b, .cpd-power-bar i, .cpd-badge, .cpd-art.st3 img, .cpd-art.st3::before, .cpd-cta::after, .cpd-pack::after { animation: none !important; }
   .cpd-tile.is-pulse .cpd-tile-sq, .cpd-hero.is-pulse .cpd-art { animation: none !important; }
 }
 
@@ -1297,8 +1280,8 @@
   -webkit-backdrop-filter: none !important;
 }
 
-.cpd-overlay[data-gfx="medium"] .cpd-blob,
-.cpd-overlay[data-gfx="medium"] .cpd-waves path {
+.cpd-overlay[data-gfx="low"] .cpd-orb,
+.cpd-overlay[data-gfx="low"] .cpd-orb b {
   animation: none !important;
 }
 

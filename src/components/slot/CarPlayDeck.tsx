@@ -304,15 +304,11 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
         <div className="cpd-screen">
           {gfxLevel === "low" ? null : (
           <div className="cpd-live" aria-hidden="true">
-            <i className="cpd-blob b1" />
-            <i className="cpd-blob b2" />
-            <i className="cpd-blob b3" />
-            <i className="cpd-blob b4" />
-            <svg className="cpd-waves" viewBox="0 0 1200 400" preserveAspectRatio="none">
-              <path className="w1" d="M0 260 C 150 200 300 320 450 260 S 750 200 900 260 S 1200 320 1350 260 L1350 400 L0 400 Z" />
-              <path className="w2" d="M0 300 C 200 250 350 350 600 300 S 1000 240 1200 300 S 1500 350 1600 300 L1600 400 L0 400 Z" />
-              <path className="w3" d="M0 330 C 180 300 360 370 540 330 S 900 290 1080 330 S 1440 370 1620 330 L1620 400 L0 400 Z" />
-            </svg>
+            <i className="cpd-orb o1"><b /></i>
+            <i className="cpd-orb o2"><b /></i>
+            <i className="cpd-orb o3"><b /></i>
+            <i className="cpd-orb o4"><b /></i>
+            <i className="cpd-sheen" />
             <i className="cpd-vignette" />
           </div>
           )}
