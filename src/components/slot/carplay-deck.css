@@ -1512,3 +1512,7 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
 @media (prefers-reduced-motion: reduce) {
   .cpd-art-probg { animation: none !important; }
 }
+
+/* Zostava: art musí vyplniť celý štvorec dlaždice (ULT-70 .cpd-art{position:relative} ho zmenšil → pod ním trčal prázdny rám .cpd-tile-sq). */
+.cpd-tile-sq > .cpd-art { position: absolute; inset: 0; }
+.cpd-tile-sq > .cpd-art > img { position: absolute; }
