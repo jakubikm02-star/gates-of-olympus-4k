@@ -40,6 +40,7 @@ import { TierBackground } from "./TierBackground";
 import { tierBgOrient } from "@/lib/slot/tier-bg";
 import "./tier-bg.css";
 import "./orient-fallback.css";
+import { ProMilestoneSlider } from "./ProMilestoneSlider";
 
 function subscribeVpWide(cb: () => void) {
   window.addEventListener("resize", cb);
@@ -1288,6 +1289,7 @@ export function SlotGame() {
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
+      <ProMilestoneSlider deck={deckState} />
       <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} />
       <TierUpOverlay event={g.tierUpEvent} onClose={g.dismissTierUp} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />

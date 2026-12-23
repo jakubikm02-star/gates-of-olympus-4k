@@ -603,6 +603,30 @@ export function recordSymbolWins(state: DeckState, payIds: Iterable<PayId>): Dec
   return changed ? { ...state, owned } : state;
 }
 
+/** Míľnik postupu Base → PRO (každých 50 výhier). */
+export interface ProWinMilestone { id: string; milestone: number; required: number; ready: boolean }
+export const PRO_WIN_MILESTONE_STEP = 50;
+/**
+ * Čistá detekcia prekročených míľnikov výhier na PRO medzi dvoma stavmi decku.
+ * Hlási iba symboly s odomknutým počítaním (duplikát) a ešte nie PRO; pri skoku cez viac
+ * hraníc vráti najvyšší prekročený míľnik.
+ */
+export function detectProWinMilestones(before: DeckState, after: DeckState, step = PRO_WIN_MILESTONE_STEP): ProWinMilestone[] {
+  const out: ProWinMilestone[] = [];
+  if (before === after || step <= 0) return out;
+  for (const id of Object.keys(after.owned)) {
+    if ((after.blueprints[id] ?? 0) < 1) continue;
+    if (proRankOf(after, id) > 0) continue;
+    const req = PRO_WINS_REQUIRED;
+    const a = Math.min(req, winsOf(after, id));
+    const b = Math.min(req, winsOf(before, id));
+    if (a <= b) continue;
+    const m = Math.floor(a / step) * step;
+    if (m > 0 && m > b) out.push({ id, milestone: m, required: req, ready: m >= req });
+  }
+  return out;
+}
+
 export function deckPower(state: DeckState): number {
   return equippedDefs(state).reduce((a, d) => a + symbolPower(d, levelOf(state, d.id) || 1, proRankOf(state, d.id)), 0);
 }

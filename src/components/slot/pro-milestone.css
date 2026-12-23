@@ -1,0 +1,29 @@
+.pms{position:fixed;top:64px;right:10px;z-index:90;pointer-events:none;display:flex;gap:10px;align-items:center;
+width:min(250px,calc(100vw - 20px));padding:9px 12px 9px 9px;border-radius:14px;
+background:linear-gradient(160deg,rgba(30,34,44,.96),rgba(12,14,20,.96));border:1px solid rgba(214,180,96,.55);
+box-shadow:0 10px 28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#f3ead2;
+transform-origin:top right;will-change:transform,opacity}
+.pms.is-in{animation:pms-in .42s cubic-bezier(.2,.9,.25,1.15) both}
+.pms.is-out{animation:pms-out .38s ease-in both}
+@keyframes pms-in{from{opacity:0;transform:translate3d(0,-10px,0) scale(.82)}to{opacity:1;transform:none}}
+@keyframes pms-out{to{opacity:0;transform:translate3d(0,-10px,0) scale(.86)}}
+.pms-arrow{position:absolute;width:11px;height:11px;transform:rotate(45deg);background:rgb(30,34,44);
+}
+.pms-art{width:46px;height:46px;object-fit:contain;flex:none;border-radius:10px;background:rgba(255,255,255,.05)}
+.pms-body{display:grid;gap:3px;min-width:0;flex:1}
+.pms-tag{font-size:10px;letter-spacing:.14em;font-weight:800;color:#d6b460}
+.pms-name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pms-bar{height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
+.pms-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9c7a2e,#f3d27a)}
+.pms-count{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.pms.is-ready{border-color:#f3d27a;box-shadow:0 0 22px rgba(243,210,122,.45),0 10px 28px rgba(0,0,0,.55)}
+.pms.is-ready .pms-tag{color:#7dffb0}
+.pms.is-ready .pms-bar i{background:linear-gradient(90deg,#3fcf7d,#b6ffcf)}
+@media (prefers-reduced-motion:reduce){.pms.is-in,.pms.is-out{animation-duration:.01s}}
+.pms.is-above{top:auto;transform-origin:bottom left}
+.pms.is-below .pms-arrow{top:-6px;border-left:1px solid rgba(214,180,96,.55);border-top:1px solid rgba(214,180,96,.55)}
+.pms.is-above .pms-arrow{bottom:-6px;border-right:1px solid rgba(214,180,96,.55);border-bottom:1px solid rgba(214,180,96,.55)}
+.pms.is-left .pms-arrow{left:16px}.pms.is-right .pms-arrow{right:16px}
+.pms.is-above.is-in{animation-name:pms-in-up}.pms.is-above.is-out{animation-name:pms-out-up}
+@keyframes pms-in-up{from{opacity:0;transform:translate3d(0,12px,0) scale(.82)}to{opacity:1;transform:none}}
+@keyframes pms-out-up{to{opacity:0;transform:translate3d(0,12px,0) scale(.86)}}
