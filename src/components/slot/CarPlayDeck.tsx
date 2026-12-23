@@ -49,8 +49,11 @@ import {
   sellMixedContrabandForPredpis,
   formatPayCompact,
   formatPayRange,
+  compareSlotSymbol,
+  potentialAttentionIds,
   slotAttention,
   swapAttentionIds,
+  type SymbolPowerComparison,
   swapSlotSymbol,
   symbolArt,
   symbolDef,
@@ -442,6 +445,33 @@ function SymbolArt({ def, level, proRank = 0, big }: { def: SymbolDef; level: nu
   );
 }
 
+function PowerCompareTags({ cmp, compact = false }: { cmp: SymbolPowerComparison; compact?: boolean }) {
+  if (cmp.relation === "stronger_now") {
+    return (
+      <span className="cpd-cmp">
+        <i className="cpd-cmp-chip is-stronger">Silnejší teraz (+{cmp.currentDelta})</i>
+      </span>
+    );
+  }
+  if (cmp.relation === "potential") {
+    const proTag = cmp.potentialProRank > 0 ? " " + PRO_RANK_SHORT[cmp.potentialProRank] : "";
+    const curText =
+      cmp.currentDelta < 0
+        ? (compact ? "Aktuálny silnejší (" : "Aktuálny zatiaľ silnejší (") + cmp.currentDelta + ")"
+        : "Rovnaká sila teraz";
+    const potText = cmp.canSurpassWithCurrentResources
+      ? (compact ? "Vylepšením: " : "Vylepšením teraz: ") + cmp.affordablePower + " · max " + cmp.potentialPower + proTag
+      : (compact ? "Potenciál: " : "Potenciál po vylepšení: ") + cmp.potentialPower + proTag + " (+" + cmp.potentialGain + ")";
+    return (
+      <span className="cpd-cmp">
+        <i className="cpd-cmp-chip is-cur">{curText}</i>
+        <i className={"cpd-cmp-chip is-potential" + (cmp.canSurpassWithCurrentResources ? " is-now" : "")}>{potText}</i>
+      </span>
+    );
+  }
+  return null;
+}
+
 function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: DeckState; credits: number; mute: boolean; bet: number; pulse: string | null; onOpen: (s: SlotNo) => void; onPacks: () => void }) {
   return (
     <div className="cpd-grid">
@@ -449,7 +479,14 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
         const def = symbolDef(deck.equipped[i]!)!;
         const lvl = levelOf(deck, def.id) || 1;
         const pr = proRankOf(deck, def.id);
-        const badge = slotAttention(deck, s, credits, mute).total;
+        const sa = slotAttention(deck, s, credits, mute);
+        const badge = sa.total;
+        const badgeTone =
+          sa.swap > 0 && sa.upgrade === 0 && sa.blueprint === 0
+            ? " is-stronger"
+            : sa.potential > 0 && sa.swap === 0 && sa.upgrade === 0 && sa.blueprint === 0
+              ? " is-potential"
+              : "";
         const pay = symbolTierPayouts(def, lvl, bet, pr);
         return (
           <button key={s} type="button" className={"cpd-tile" + (pulse === def.id ? " is-pulse" : "")} onClick={() => onOpen(s)} style={{ "--i": i } as CSSProperties}>
@@ -459,7 +496,7 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
                 <span className="cpd-chip">
                   S{s} · Lv {lvl}
                 </span>
-                {badge > 0 ? <span className="cpd-badge">{badge}</span> : null}
+                {badge > 0 ? <span className={"cpd-badge" + badgeTone}>{badge}</span> : null}
               </span>
             </span>
             <span className="cpd-tile-name">{def.name}</span>
@@ -468,6 +505,11 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
               <em className="cpd-pay-full">{formatPayRange(pay)}</em>
               <em className="cpd-pay-top">až {formatPayCompact(pay.max)} €</em>
             </span>
+            {sa.swap > 0 ? (
+              <span className="cpd-tile-hint is-stronger" title="V slote máš symbol silnejší už teraz">▲ Silnejší</span>
+            ) : sa.potential > 0 ? (
+              <span className="cpd-tile-hint is-potential" title="Aktuálny symbol je zatiaľ silnejší, ale v slote máš kartu s vyšším potenciálom po vylepšení">⚡ Potenciál</span>
+            ) : null}
           </button>
         );
       })}
@@ -535,6 +577,7 @@ function SlotDetail({
   const pay = symbolTierPayouts(def, lvl, bet, pr);
   const payNext = maxed ? null : symbolTierPayouts(def, lvl + 1, bet, pr);
   const swapDots = new Set(swapAttentionIds(deck, slot));
+  const potentialDots = new Set(potentialAttentionIds(deck, slot));
   const short = PART_IDS.some((id) => deck.parts[id] < cost.parts[id]);
   const why = maxed ? "MAX" : short ? "Chýba kontraband" : credits < cost.credits ? "Málo kreditu" : "";
   // Swipe: vodorovné potiahnutie prstom / myšou prepne na susedný symbol. Zvislý posun ostáva scrollovaniu.
@@ -709,17 +752,43 @@ function SlotDetail({
         <h3>
           <ArrowRightLeft size={14} /> Vymeniť v slote {slot} <small>slot je vždy plný</small>
         </h3>
+        {swapDots.size > 0 ? (
+          <p className="cpd-swap-banner is-stronger">
+            V slote máš neosadený symbol, ktorý je <b>silnejší už teraz</b> — výmenou hneď zvýšiš silu.
+          </p>
+        ) : potentialDots.size > 0 ? (
+          <p className="cpd-swap-banner is-potential">
+            <b>Aktuálny symbol je zatiaľ silnejší</b>, ale máš tu symbol s vyšším potenciálom po vylepšení.
+          </p>
+        ) : null}
         <div className="cpd-swap-row">
           {symbolsForSlot(slot).map((d) => {
             const l = levelOf(deck, d.id);
             const on = d.id === def.id;
             const bp = deck.blueprints[d.id] ?? 0;
-            const dot = swapDots.has(d.id) || blueprintAttention(deck, d.id, credits);
+            const cmp = compareSlotSymbol(deck, slot, d.id, credits);
+            const isStrongerDot = swapDots.has(d.id);
+            const isPotentialDot = !isStrongerDot && potentialDots.has(d.id);
+            const isBpDot = blueprintAttention(deck, d.id, credits);
+            const dotClass = isStrongerDot ? " is-stronger" : isPotentialDot ? " is-potential" : "";
+            const dotLabel = isStrongerDot
+              ? "Silnejší už teraz"
+              : isPotentialDot
+                ? "Aktuálny zatiaľ silnejší, vyšší potenciál po vylepšení"
+                : "Nový blueprint pripravený";
             const dpr = proRankOf(deck, d.id);
             const dpay = symbolTierPayouts(d, l || 1, bet, dpr);
+            const hasCardOrBp = l > 0 || bp > 0;
+            const cardTone = !on && hasCardOrBp
+              ? cmp.relation === "stronger_now"
+                ? " is-stronger"
+                : cmp.relation === "potential"
+                  ? " is-potential"
+                  : ""
+              : "";
             return (
-              <div key={d.id} className={"cpd-swapcard" + (on ? " is-on" : "") + (l ? "" : " is-locked")} style={{ "--acc": tierOf(d.tierIndex).color } as CSSProperties}>
-                {dot ? <i className="cpd-dot" aria-label="Pripravené" /> : null}
+              <div key={d.id} className={"cpd-swapcard" + (on ? " is-on" : "") + (l ? "" : " is-locked") + cardTone} style={{ "--acc": tierOf(d.tierIndex).color } as CSSProperties}>
+                {isStrongerDot || isPotentialDot || isBpDot ? <i className={"cpd-dot" + dotClass} aria-label={dotLabel} title={dotLabel} /> : null}
                 <SymbolArt def={d} level={l || 1} proRank={dpr} />
                 <span className="cpd-swap-meta">
                   <b>{d.name}</b>
@@ -745,6 +814,7 @@ function SlotDetail({
                     <Lock size={11} /> Blueprint z balíčkov
                   </span>
                 )}
+                {on ? null : <PowerCompareTags cmp={cmp} />}
               </div>
             );
           })}
@@ -799,13 +869,23 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
           const owned = levelOf(deck, d.id) > 0;
           const bp = deck.blueprints[d.id] ?? 0;
           const t = tierOf(d.tierIndex);
-          const dot = blueprintAttention(deck, d.id, credits);
-          const bpay = symbolTierPayouts(d, levelOf(deck, d.id) || 1, bet);
+          const dpr = proRankOf(deck, d.id);
+          const cmp = compareSlotSymbol(deck, d.slot, d.id, credits);
+          const isBpDot = blueprintAttention(deck, d.id, credits);
+          const isStrongerOwned = owned && cmp.relation === "stronger_now";
+          const isPotentialOwned = owned && cmp.relation === "potential";
+          const bpDotClass = isBpDot ? "" : isStrongerOwned ? " is-stronger" : isPotentialOwned ? " is-potential" : "";
+          const bpDotLabel = isBpDot
+            ? "Nový blueprint pripravený"
+            : isStrongerOwned
+              ? "Silnejší už teraz"
+              : "Aktuálny zatiaľ silnejší, vyšší potenciál po vylepšení";
+          const bpay = symbolTierPayouts(d, levelOf(deck, d.id) || 1, bet, dpr);
           return (
             <div key={d.id} className={"cpd-bp" + (owned ? " is-owned" : bp ? " is-ready" : " is-locked")} style={{ "--acc": t.color, "--i": i } as CSSProperties}>
-              {dot ? <i className="cpd-dot" aria-label="Nový blueprint pripravený" /> : null}
+              {isBpDot || isStrongerOwned || isPotentialOwned ? <i className={"cpd-dot" + bpDotClass} aria-label={bpDotLabel} title={bpDotLabel} /> : null}
               <button type="button" className="cpd-bp-art" onClick={() => onOpen(d.slot)} aria-label={"Slot " + d.slot}>
-                <SymbolArt def={d} level={levelOf(deck, d.id) || 1} />
+                <SymbolArt def={d} level={levelOf(deck, d.id) || 1} proRank={dpr} />
               </button>
               <div className="cpd-bp-meta">
                 <b>{d.name}</b>
@@ -813,6 +893,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
                   Slot {d.slot} · {t.name} · sila {d.basePower}+{d.powerStep}/Lv
                 </small>
                 <small className="cpd-swap-pay">{formatPayRange(bpay)}</small>
+                <PowerCompareTags cmp={cmp} compact />
               </div>
               {owned ? (
                 bp > 0 ? (() => {

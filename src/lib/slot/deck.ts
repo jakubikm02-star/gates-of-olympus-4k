@@ -950,18 +950,177 @@ export function upgradeAttention(state: DeckState, slot: SlotNo, credits: number
   return canUpgradeSymbol(state, equippedDef(state, slot).id, credits);
 }
 
-/** Vlastnené nevybavené karty slotu, ktoré sú prísne silnejšie než vybavená (výmena sa oplatí). */
+export type SymbolPowerRelation = "equipped" | "stronger_now" | "potential" | "weaker";
+
+export interface SymbolPowerComparison {
+  symbolId: string;
+  equippedId: string;
+  owned: boolean;
+  relation: SymbolPowerRelation;
+  /** Sila aktuálne nasadeného symbolu. */
+  equippedPower: number;
+  /** Aktuálna sila kandidáta (pri neodomknutom = sila na Lv 1 Base). */
+  currentPower: number;
+  /** Rozdiel currentPower - equippedPower (> 0 ak je už teraz silnejší, <= 0 ak je aktuálny zatiaľ silnejší/rovnaký). */
+  currentDelta: number;
+  /** PRO stupeň použitý pre férové porovnanie potenciálu (max z PRO stupňa kandidáta a nasadeného). */
+  potentialProRank: ProRank;
+  /** Maximálna sila kandidáta po vylepšení na MAX_LEVEL pri potentialProRank. */
+  potentialPower: number;
+  /** Maximálna sila nasadeného symbolu na MAX_LEVEL pri potentialProRank. */
+  equippedPotential: number;
+  /** Rozdiel potentialPower - equippedPower (o koľko vie kandidát predbehnúť aktuálnu silu nasadeného). */
+  potentialGain: number;
+  /** Dosiahnuteľná sila kandidáta za aktuálne zdroje (kredit + kontraband + dostupný PRO/Fortify, pri blueprinte po odomknutí). */
+  affordablePower: number;
+  /** Dosiahnuteľný level za aktuálne zdroje. */
+  affordableLevel: number;
+  /** Dosiahnuteľný PRO stupeň za aktuálne zdroje. */
+  affordableProRank: ProRank;
+  /** Či ho už za aktuálne zdroje vieš vylepšiť na silu prísne vyššiu než aktuálne nasadený symbol. */
+  canSurpassWithCurrentResources: boolean;
+}
+
+function simulateAffordableUpgrade(
+  state: DeckState,
+  def: SymbolDef,
+  credits: number,
+): { level: number; proRank: ProRank; power: number } {
+  let remCredits = Math.max(0, Number.isFinite(credits) ? credits : 0);
+  const parts: PartBag = { ...state.parts };
+  let bpLeft = state.blueprints[def.id] ?? 0;
+  let lvl = levelOf(state, def.id);
+  let pr: ProRank = lvl > 0 ? proRankOf(state, def.id) : 0;
+
+  if (lvl === 0) {
+    const unlock = unlockCredits(def);
+    if (bpLeft < 1 || remCredits + 1e-9 < unlock) {
+      return { level: 1, proRank: 0, power: symbolPower(def, 1, 0) };
+    }
+    remCredits -= unlock;
+    bpLeft -= 1;
+    lvl = 1;
+  }
+
+  while (pr < MAX_PRO_RANK && bpLeft >= 1) {
+    if (pr === 0 && winsOf(state, def.id) < proWinsRequired(def)) break;
+    pr = (pr + 1) as ProRank;
+    bpLeft -= 1;
+  }
+
+  while (lvl < MAX_LEVEL) {
+    const cost = upgradeCost(def, lvl);
+    if (remCredits + 1e-9 < cost.credits || !hasParts(parts, cost.parts)) break;
+    remCredits -= cost.credits;
+    for (const id of PART_IDS) parts[id] -= cost.parts[id];
+    lvl += 1;
+  }
+
+  return { level: lvl, proRank: pr, power: symbolPower(def, lvl, pr) };
+}
+
+/**
+ * Porovná silu symbolu (vlastneného aj neodomknutého) proti aktuálne nasadenému symbolu v jeho slote.
+ * Presne rozlišuje:
+ * - "stronger_now": neosadený symbol je už teraz prísne silnejší než aktuálne nasadený.
+ * - "potential": aktuálny symbol je zatiaľ silnejší (alebo rovnaký), ale tento symbol má vylepšovaním prísne vyšší potenciál než aktuálny.
+ * - "weaker": slabší teraz aj po max. vylepšení (žiadna zavádzajúca notifikácia o sile).
+ */
+export function compareSlotSymbol(
+  state: DeckState,
+  slot: SlotNo,
+  symbolId: string,
+  credits = 0,
+): SymbolPowerComparison {
+  const eq = equippedDef(state, slot);
+  const eqLvl = levelOf(state, eq.id) || 1;
+  const eqPr = proRankOf(state, eq.id);
+  const equippedPower = symbolPower(eq, eqLvl, eqPr);
+  const def = symbolDef(symbolId);
+  if (!def || def.slot !== slot) {
+    return {
+      symbolId,
+      equippedId: eq.id,
+      owned: false,
+      relation: "weaker",
+      equippedPower,
+      currentPower: 0,
+      currentDelta: -equippedPower,
+      potentialProRank: eqPr,
+      potentialPower: 0,
+      equippedPotential: symbolPower(eq, MAX_LEVEL, eqPr),
+      potentialGain: -equippedPower,
+      affordablePower: 0,
+      affordableLevel: 1,
+      affordableProRank: 0,
+      canSurpassWithCurrentResources: false,
+    };
+  }
+  const owned = levelOf(state, def.id) > 0;
+  const curLvl = owned ? levelOf(state, def.id) : 1;
+  const curPr: ProRank = owned ? proRankOf(state, def.id) : 0;
+  const currentPower = symbolPower(def, curLvl, curPr);
+  const currentDelta = currentPower - equippedPower;
+  const potentialProRank = Math.max(curPr, eqPr) as ProRank;
+  const potentialPower = symbolPower(def, MAX_LEVEL, potentialProRank);
+  const equippedPotential = symbolPower(eq, MAX_LEVEL, potentialProRank);
+  const potentialGain = potentialPower - equippedPower;
+  const aff = simulateAffordableUpgrade(state, def, credits);
+  const canSurpassWithCurrentResources = aff.power > equippedPower;
+
+  let relation: SymbolPowerRelation;
+  if (def.id === eq.id) {
+    relation = "equipped";
+  } else if (currentPower > equippedPower) {
+    relation = "stronger_now";
+  } else if (potentialPower > equippedPower && potentialPower > equippedPotential) {
+    relation = "potential";
+  } else {
+    relation = "weaker";
+  }
+
+  return {
+    symbolId: def.id,
+    equippedId: eq.id,
+    owned,
+    relation,
+    equippedPower,
+    currentPower,
+    currentDelta,
+    potentialProRank,
+    potentialPower,
+    equippedPotential,
+    potentialGain,
+    affordablePower: aff.power,
+    affordableLevel: aff.level,
+    affordableProRank: aff.proRank,
+    canSurpassWithCurrentResources,
+  };
+}
+
+/** Vlastnené nevybavené karty slotu, ktoré sú prísne silnejšie než vybavená už teraz (výmena sa oplatí hneď). */
 export function swapAttentionIds(state: DeckState, slot: SlotNo): string[] {
   const eq = equippedDef(state, slot);
-  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1, proRankOf(state, eq.id));
   return symbolsForSlot(slot)
-    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && symbolPower(d, levelOf(state, d.id), proRankOf(state, d.id)) > eqPower)
+    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && compareSlotSymbol(state, slot, d.id, 0).relation === "stronger_now")
+    .map((d) => d.id);
+}
+
+/**
+ * Vlastnené nevybavené karty slotu, pri ktorých je aktuálne nasadený symbol zatiaľ silnejší (alebo rovnaký),
+ * ale vylepšovaním majú prísne vyšší potenciál predbehnúť aktuálne nasadený symbol.
+ */
+export function potentialAttentionIds(state: DeckState, slot: SlotNo): string[] {
+  const eq = equippedDef(state, slot);
+  return symbolsForSlot(slot)
+    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && compareSlotSymbol(state, slot, d.id, 0).relation === "potential")
     .map((d) => d.id);
 }
 
 export interface SlotAttention {
   upgrade: number;
   swap: number;
+  potential: number;
   blueprint: number;
   total: number;
 }
@@ -970,8 +1129,9 @@ export interface SlotAttention {
 export function slotAttention(state: DeckState, slot: SlotNo, credits: number, muteUpgrades = false): SlotAttention {
   const upgrade = !muteUpgrades && upgradeAttention(state, slot, credits) ? 1 : 0;
   const swap = swapAttentionIds(state, slot).length;
+  const potential = potentialAttentionIds(state, slot).length;
   const blueprint = symbolsForSlot(slot).filter((d) => blueprintAttention(state, d.id, credits)).length;
-  return { upgrade, swap, blueprint, total: upgrade + swap + blueprint };
+  return { upgrade, swap, potential, blueprint, total: upgrade + swap + potential + blueprint };
 }
 
 export interface DeckAttention {
@@ -981,7 +1141,10 @@ export interface DeckAttention {
   upgrades: number;
   /** Karta Blueprinty: nové, vyššie, odomknuteľné blueprinty. */
   blueprints: number;
+  /** Vlastnené nevybavené karty silnejšie už teraz. */
   swaps: number;
+  /** Vlastnené nevybavené karty zatiaľ slabšie, ale s vyšším potenciálom po vylepšení. */
+  potentials: number;
   bySlot: Record<SlotNo, SlotAttention>;
 }
 
@@ -990,14 +1153,16 @@ export function deckAttention(state: DeckState, credits: number, muteUpgrades = 
   let upgrades = 0;
   let blueprints = 0;
   let swaps = 0;
+  let potentials = 0;
   for (const s of SLOTS) {
     const a = slotAttention(state, s, credits, muteUpgrades);
     bySlot[s] = a;
     upgrades += a.upgrade;
     blueprints += a.blueprint;
     swaps += a.swap;
+    potentials += a.potential;
   }
-  return { total: upgrades + blueprints + swaps, upgrades, blueprints, swaps, bySlot };
+  return { total: upgrades + blueprints + swaps + potentials, upgrades, blueprints, swaps, potentials, bySlot };
 }
 
 /** Červený badge slotu (pozri slotAttention). */
