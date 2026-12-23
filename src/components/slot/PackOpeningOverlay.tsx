@@ -745,7 +745,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                       if (r !== null) setProDone(r);
                     }}
                   >
-                    <Sparkles size={15} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : "PRO (" + proCheck.winsHave + "/" + proCheck.winsNeed + " výhier)"}
+                    <Sparkles size={15} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (proCheck.currentRank === 0 && proCheck.winsHave < proCheck.winsNeed ? "Chýba " + (proCheck.winsNeed - proCheck.winsHave) + " výhier symbolom (" + proCheck.winsHave + "/" + proCheck.winsNeed + ")" : proCheck.reason ?? "PRO")}
                   </button>
                 ) : null}
                 <button type="button" className="pk-btn" onClick={convert}>

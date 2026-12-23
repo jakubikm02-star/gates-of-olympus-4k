@@ -630,7 +630,7 @@ function SlotDetail({
               <dt>PRO stupeň</dt>
               <dd className={"cpd-pro-val is-p" + pr}>
                 {PRO_RANK_NAMES[pr]}
-                {pr === 0 ? <small className="cpd-sub">Výhry: {wins}/{winsNeed}</small> : pr < MAX_PRO_RANK ? <small className="cpd-up"> → {PRO_RANK_NAMES[(pr + 1) as ProRank]}</small> : <small className="cpd-sub">MAX FORTIFY</small>}
+                {pr === 0 ? <small className="cpd-sub">{Math.min(wins, winsNeed)} / {winsNeed} výhier</small> : pr < MAX_PRO_RANK ? <small className="cpd-up"> → {PRO_RANK_NAMES[(pr + 1) as ProRank]}</small> : <small className="cpd-sub">MAX FORTIFY</small>}
               </dd>
             </div>
             <div>
@@ -693,7 +693,7 @@ function SlotDetail({
                     title={proCheck.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[proCheck.nextRank!] : proCheck.reason}
                     onClick={() => onProUpgrade(def.id)}
                   >
-                    <Sparkles size={12} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : "PRO (výhry " + wins + "/" + winsNeed + ")"}
+                    <Sparkles size={12} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (proCheck.currentRank === 0 && wins < winsNeed ? "Chýba " + (winsNeed - wins) + " výhier symbolom (" + wins + "/" + winsNeed + ")" : proCheck.reason ?? "PRO")}
                   </button>
                 ) : null}
                 <button type="button" className="cpd-pill is-gold" onClick={() => onDismantle(def.id)}>
@@ -827,7 +827,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
                           title={pc.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[pc.nextRank!] : pc.reason}
                           onClick={() => onProUpgrade?.(d.id)}
                         >
-                          <Sparkles size={11} /> {pc.ok ? PRO_RANK_SHORT[pc.nextRank!] : pc.winsHave + "/" + pc.winsNeed}
+                          <Sparkles size={11} /> {pc.ok ? PRO_RANK_SHORT[pc.nextRank!] : (pc.currentRank === 0 ? Math.min(pc.winsHave, pc.winsNeed) + "/" + pc.winsNeed + " výhier" : "Duplikát")}
                         </button>
                       ) : null}
                       <button

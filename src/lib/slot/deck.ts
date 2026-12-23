@@ -226,9 +226,16 @@ export function clampProRank(r: unknown): ProRank {
   if (typeof r !== "number" || !Number.isFinite(r)) return 0;
   return Math.min(MAX_PRO_RANK, Math.max(0, Math.floor(r))) as ProRank;
 }
-/** Počet výhier symbolom potrebný na zlúčenie Base → PRO (nahrádza WWE played matches). */
-export function proWinsRequired(def: SymbolDef): number {
-  return 5 + 3 * def.tierIndex;
+/**
+ * Pevná podmienka: symbol musí vyhrať 200× (výherný payout daným symbolom v spine/tumble),
+ * kým sa dá zlúčiť Base → PRO. Platí pre všetky tiery rovnako. Fortify kroky
+ * (PRO → PRO PLUS → PRO MAX → ULTRA) už výhry nevyžadujú, iba duplikát.
+ * Staré uložené decky bez počítadla majú wins = 0 (fallback vo winsOf).
+ */
+export const PRO_WINS_REQUIRED = 200;
+/** Počet výhier symbolom potrebný na zlúčenie Base → PRO. */
+export function proWinsRequired(_def?: SymbolDef): number {
+  return PRO_WINS_REQUIRED;
 }
 /**
  * Kalibrovaný násobič PRO podľa WWE výskumu:
@@ -808,7 +815,7 @@ export function canProUpgrade(state: DeckState, symbolId: string): ProUpgradeChe
   if (currentRank === 0 && winsHave < winsNeed) {
     return {
       ok: false,
-      reason: `Potrebuješ ešte ${winsNeed - winsHave} výhier týmto symbolom (${winsHave}/${winsNeed})`,
+      reason: `Chýba ${winsNeed - winsHave} výhier symbolom (${winsHave}/${winsNeed})`,
       currentRank,
       nextRank: 1,
       winsHave,

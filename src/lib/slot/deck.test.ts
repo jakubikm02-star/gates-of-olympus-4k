@@ -1280,4 +1280,27 @@ describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
     assert.ok(Math.abs(pp.tierFrac - 2 / 3) < 0.01);
     assert.equal(T.deckTierForPower(n.minPower).tier.id, n.id);
   });
+
+  it("PRO vyžaduje presne 200 výhier symbolom; staré decky bez počítadla = 0", () => {
+    assert.equal(T.PRO_WINS_REQUIRED, 200);
+    let s = T.starterDeck();
+    s = { ...s, blueprints: { rj45: 3 } };
+    for (const id of Object.keys(s.owned)) assert.equal(T.proWinsRequired(T.symbolDef(id)!), 200);
+    const owned = { ...s.owned } as any;
+    owned.rj45 = { ...owned.rj45 }; delete owned.rj45.wins;
+    const legacy = { ...s, owned };
+    assert.equal(T.winsOf(legacy, "rj45"), 0);
+    const c0 = T.canProUpgrade(legacy, "rj45");
+    assert.equal(c0.ok, false); assert.equal(c0.winsHave, 0); assert.equal(c0.winsNeed, 200);
+    assert.equal(T.applyProUpgrade(legacy, "rj45").ok, false);
+    let w = legacy;
+    for (let i = 0; i < 199; i++) w = T.recordSymbolWins(w, ["rj45"]);
+    assert.equal(T.winsOf(w, "rj45"), 199);
+    assert.equal(T.canProUpgrade(w, "rj45").ok, false);
+    assert.equal(T.applyProUpgrade(w, "rj45").ok, false);
+    w = T.recordSymbolWins(w, ["rj45"]);
+    assert.equal(T.canProUpgrade(w, "rj45").ok, true);
+    const r = T.applyProUpgrade(w, "rj45");
+    assert.ok(r.ok); assert.equal(r.proRank, 1);
+  });
 });
