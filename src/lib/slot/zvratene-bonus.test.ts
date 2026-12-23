@@ -17,6 +17,10 @@ import {
   ZVRATENE_CAP_X,
   ZVRATENE_HAND_SIZE,
   ZVRATENE_ROUNDS,
+  evaluateCodeBreakerGuess,
+  encodeZvratenePick,
+  decodeZvratenePick,
+  zvrateneSecretCode,
 } from "./zvratene-bonus.ts";
 import { dealFeature, featureGoal, tickJob, type JobCard } from "./spend.ts";
 import { kindFromHow, pickHow } from "./win-label.ts";
@@ -179,5 +183,33 @@ describe("Zvrátené karty: Cashback rotation, win-label & 4 meaningful tickets"
     assert.equal(t4Run1.have, 3);
     const t4Run2 = tickJob(t4Run1, { spun: false, win: 0, bonus: { mode: "zvratene", x: 9, safes: 2, cleared: false, canSum: 0, rounds: 3 } });
     assert.equal(t4Run2.have, 6);
+  });
+});
+
+describe("Zvrátené karty: Code Breaker (Mastermind)", () => {
+  it("all 4 exact", () => assert.deepEqual(evaluateCodeBreakerGuess([1, 2, 3, 0], [1, 2, 3, 0]), { exact: 4, partial: 0, miss: 0 }));
+  it("no matches", () => assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [2, 3, 2, 3]), { exact: 0, partial: 0, miss: 4 }));
+  it("partials only", () => assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [3, 2, 1, 0]), { exact: 0, partial: 4, miss: 0 }));
+  it("duplicates in guess are not double counted", () => {
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [0, 0, 0, 0]), { exact: 1, partial: 0, miss: 3 });
+    assert.deepEqual(evaluateCodeBreakerGuess([1, 0, 2, 3], [0, 0, 0, 2]), { exact: 1, partial: 1, miss: 2 });
+  });
+  it("duplicates in secret are not double counted", () => {
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [1, 2, 0, 3]), { exact: 0, partial: 2, miss: 2 });
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [0, 1, 1, 0]), { exact: 2, partial: 2, miss: 0 });
+  });
+  it("pick encoding round-trips and legacy picks have no guess", () => {
+    const g = ["politika", "cierny", "drzost", "absurd"] as const;
+    for (let c = 0; c < 4; c++) assert.deepEqual(decodeZvratenePick(encodeZvratenePick(c, [...g])), { cardIdx: c, guess: [...g] });
+    assert.deepEqual(decodeZvratenePick(2), { cardIdx: 2, guess: null });
+  });
+  it("cracking the code triggers the golden buzzer and pays code X", () => {
+    const show = dealZvrateneShow(createRng(77));
+    const code = zvrateneSecretCode(show);
+    const o = resolveZvrateneShow(show, [encodeZvratenePick(0, code), 0, 0]);
+    assert.equal(o.cracked, true);
+    assert.equal(o.goldenBuzzer, true);
+    assert.ok(o.rounds[0].codeX > 0);
+    assert.equal(resolveZvrateneShow(show, [0, 0, 0]).rounds[0].codeX, 0);
   });
 });

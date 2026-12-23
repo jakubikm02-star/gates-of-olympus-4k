@@ -68,6 +68,12 @@ export interface ZvrateneRoundResult {
   /** Strict mood match (counts toward 3/3 Golden Buzzer) */
   moodHit: boolean;
   multX: number;
+  /** Code Breaker: player's 4-slot style guess this round (null = no guess, e.g. Preskočiť) */
+  guess: HumorStyle[] | null;
+  /** Code Breaker feedback for the guess */
+  feedback: CodeBreakerFeedback | null;
+  /** Code Breaker payout for this round (× bet) */
+  codeX: number;
 }
 
 export interface ZvrateneOutcome {
@@ -85,6 +91,62 @@ export interface ZvrateneOutcome {
   totalX: number;
   /** Contraband parts and/or Predpis tokens won */
   kontraDrops: KontraDrop;
+  /** Judges' secret 4-slot humor code */
+  code: HumorStyle[];
+  /** True when a guess matched the secret code exactly (4× ✓) */
+  cracked: boolean;
+}
+
+// ───────── Code Breaker (Mastermind) ─────────
+export const CODE_LEN = 4;
+export const CODE_EXACT_X = 0.6;
+export const CODE_PARTIAL_X = 0.25;
+export interface CodeBreakerFeedback { exact: number; partial: number; miss: number }
+
+/** Classic Mastermind scoring: exact = right style right slot, partial = right style wrong slot (no double counting). */
+export function evaluateCodeBreakerGuess<T>(secret: readonly T[], guess: readonly T[]): CodeBreakerFeedback {
+  const n = Math.min(secret.length, guess.length);
+  let exact = 0;
+  const restS = new Map<T, number>();
+  const restG: T[] = [];
+  for (let i = 0; i < n; i++) {
+    if (secret[i] === guess[i]) exact++;
+    else { restS.set(secret[i], (restS.get(secret[i]) ?? 0) + 1); restG.push(guess[i]); }
+  }
+  let partial = 0;
+  for (const g of restG) {
+    const c = restS.get(g) ?? 0;
+    if (c > 0) { partial++; restS.set(g, c - 1); }
+  }
+  return { exact, partial, miss: n - exact - partial };
+}
+
+/** Deterministic secret code from the dealt cards (no RNG draw → existing deals/replays unchanged). */
+export function zvrateneSecretCode(show: ZvrateneShowDeal): HumorStyle[] {
+  let h = 2166136261;
+  const key = show.rounds.map((r) => r.black.id + ":" + r.hand.map((o) => o.card.id).join(",")).join("|");
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  const out: HumorStyle[] = [];
+  for (let i = 0; i < CODE_LEN; i++) { out.push(HUMOR_STYLES[h & 3]); h = (Math.imul(h ^ (h >>> 13), 2654435761) >>> 0); }
+  return out;
+}
+
+/** Pick encoding: cardIdx + HAND_SIZE * (1 + guessCode). Values < HAND_SIZE = card only (no guess). */
+export function encodeZvratenePick(cardIdx: number, guess: readonly HumorStyle[] | null): number {
+  if (!guess) return cardIdx;
+  let code = 0;
+  for (let i = 0; i < CODE_LEN; i++) code = code * 4 + Math.max(0, HUMOR_STYLES.indexOf(guess[i]));
+  return cardIdx + ZVRATENE_HAND_SIZE * (1 + code);
+}
+export function decodeZvratenePick(v: number): { cardIdx: number; guess: HumorStyle[] | null } {
+  const n = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  const cardIdx = n % ZVRATENE_HAND_SIZE;
+  const q = Math.floor(n / ZVRATENE_HAND_SIZE);
+  if (q < 1 || q > 256) return { cardIdx, guess: null };
+  let code = q - 1;
+  const g: HumorStyle[] = [];
+  for (let i = 0; i < CODE_LEN; i++) { g.unshift(HUMOR_STYLES[code % 4]); code = Math.floor(code / 4); }
+  return { cardIdx, guess: g };
 }
 
 function pickFrom<T>(arr: readonly T[], rng: () => number): T {
@@ -363,11 +425,17 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
   let moodHits = 0;
   let hits = 0;
   let sumX = 0;
+  const code = zvrateneSecretCode(show);
+  let cracked = false;
 
   for (let r = 0; r < show.rounds.length; r++) {
     const deal = show.rounds[r];
-    const rawIdx = typeof picks[r] === "number" && Number.isFinite(picks[r]) ? Math.floor(picks[r]) : 0;
-    const pickedIndex = Math.max(0, Math.min(deal.hand.length - 1, rawIdx));
+    const dec = decodeZvratenePick(typeof picks[r] === "number" ? picks[r] : 0);
+    const pickedIndex = Math.max(0, Math.min(deal.hand.length - 1, dec.cardIdx));
+    const feedback = dec.guess ? evaluateCodeBreakerGuess(code, dec.guess) : null;
+    if (feedback && feedback.exact === CODE_LEN) cracked = true;
+    const codeX = feedback ? round2((feedback.exact * CODE_EXACT_X + feedback.partial * CODE_PARTIAL_X) * (show.gold ? 1.35 : 1)) : 0;
+    sumX += codeX;
     const offer = deal.hand[pickedIndex];
     const moodHit = offer.matchesMood;
     const hit = offer.matchesMood || offer.wildcardLaugh;
@@ -383,10 +451,13 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
       hit,
       moodHit,
       multX: offer.multX,
+      guess: dec.guess,
+      feedback,
+      codeX,
     });
   }
 
-  const goldenBuzzer = moodHits === ZVRATENE_ROUNDS;
+  const goldenBuzzer = moodHits === ZVRATENE_ROUNDS || cracked;
   const buzzerBonusX = goldenBuzzer ? show.buzzerBonusX : 0;
   // ZERO artificial cap
   const totalX = round2(sumX + buzzerBonusX);
@@ -406,6 +477,8 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
     buzzerBonusX,
     totalX,
     kontraDrops,
+    code,
+    cracked,
   };
 }
 

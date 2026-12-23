@@ -21,6 +21,13 @@ import type { ChaseModKind } from "@/lib/slot/zasah";
 import * as sfx from "@/lib/slot/audio";
 import { CountUp } from "./CountUp";
 import { KontraIcons } from "./KontraIcons";
+import {
+  CODE_LEN,
+  decodeZvratenePick,
+  encodeZvratenePick,
+  zvrateneSecretCode,
+} from "@/lib/slot/zvratene-bonus";
+import { HUMOR_STYLES as CB_STYLES, HUMOR_STYLE_META as CB_META, type HumorStyle as CBStyle } from "@/lib/slot/zvratene-cards";
 import "./zvratene.css";
 
 export interface ZvrateneBonusProps {
@@ -74,6 +81,15 @@ export function ZvrateneBonus({
     picks0.length >= ZVRATENE_ROUNDS ? "summary" : "pick",
   );
   const [activePick, setActivePick] = useState<number | null>(null);
+  const secretCode = useMemo(() => zvrateneSecretCode(show), [show]);
+  const [guess, setGuess] = useState<CBStyle[]>(() => {
+    const last = picks0.length ? decodeZvratenePick(picks0[picks0.length - 1]).guess : null;
+    return last ?? Array.from({ length: CODE_LEN }, () => CB_STYLES[0]);
+  });
+  const cycleSlot = useCallback((i: number) => {
+    sfx.playClick();
+    setGuess((g) => g.map((v, k) => (k === i ? CB_STYLES[(CB_STYLES.indexOf(v) + 1) % CB_STYLES.length] : v)));
+  }, []);
   const timerRef = useRef<number | null>(null);
 
   const roundIndex = Math.min(picks.length, ZVRATENE_ROUNDS - 1);
@@ -89,14 +105,11 @@ export function ZvrateneBonus({
     let s = 0;
     for (let i = 0; i < picks.length; i++) {
       const deal = show.rounds[i];
-      const offer = deal?.hand[picks[i]];
+      const offer = deal?.hand[decodeZvratenePick(picks[i]).cardIdx];
       if (offer) s += offer.multX;
     }
-    const allMoodHits =
-      picks.length === ZVRATENE_ROUNDS &&
-      picks.every((p, i) => show.rounds[i]?.hand[p]?.matchesMood);
-    if (allMoodHits) s += show.buzzerBonusX;
-    return Math.round(s * 100) / 100;
+    if (picks.length === 0) return 0;
+    return resolveZvrateneShow(show, picks).totalX;
   }, [show, picks]);
 
   const settled = useMemo(() => {
@@ -114,7 +127,7 @@ export function ZvrateneBonus({
     (cardIdx: number) => {
       if (phase !== "pick") return;
       sfx.playClick();
-      const nextPicks = [...picks, cardIdx];
+      const nextPicks = [...picks, encodeZvratenePick(cardIdx, guess)];
       setPicks(nextPicks);
       setActivePick(cardIdx);
       onPicks(nextPicks);
@@ -122,7 +135,7 @@ export function ZvrateneBonus({
 
       if (timerRef.current != null) window.clearTimeout(timerRef.current);
     },
-    [phase, picks, onPicks, reduced],
+    [phase, picks, onPicks, guess],
   );
 
   const handleNext = useCallback(() => {
@@ -184,7 +197,7 @@ export function ZvrateneBonus({
   const isGoldenBuzzerNow =
     (phase === "summary" || (phase === "reveal" && picks.length === ZVRATENE_ROUNDS)) &&
     picks.length === ZVRATENE_ROUNDS &&
-    picks.every((p, i) => show.rounds[i]?.hand[p]?.matchesMood);
+    (partialOutcome?.cracked || picks.every((p, i) => show.rounds[i]?.hand[decodeZvratenePick(p).cardIdx]?.matchesMood));
 
   const moodMeta = HUMOR_STYLE_META[currentDeal.mood];
 
@@ -226,7 +239,7 @@ export function ZvrateneBonus({
             <span className="zv-round-dots">
               {Array.from({ length: ZVRATENE_ROUNDS }, (_, i) => {
                 const picked = picks[i];
-                const offer = picked != null ? show.rounds[i]?.hand[picked] : null;
+                const offer = picked != null ? show.rounds[i]?.hand[decodeZvratenePick(picked).cardIdx] : null;
                 const cls = offer
                   ? offer.matchesMood
                     ? "is-hit"
@@ -308,6 +321,38 @@ export function ZvrateneBonus({
                 <span className="zv-mood-txt">
                   {moodMeta.judgeAsk}: <b>{moodMeta.label}</b>
                 </span>
+              </div>
+
+              <div className="zv-cb" aria-label="Code Breaker poroty">
+                <div className="zv-cb-head">
+                  <span>🔐 KÓD POROTY · prelom 4 témy</span>
+                  <span className="zv-cb-legend">✓ miesto · ◯ iné miesto · ✕ nie</span>
+                </div>
+                {partialOutcome?.rounds.filter((rr) => rr.feedback).map((rr) => (
+                  <div key={rr.round} className={`zv-cb-row is-past${phase === "reveal" && rr.round === picks.length - 1 ? " is-new" : ""}`}>
+                    <span className="zv-cb-k">K{rr.round + 1}</span>
+                    {rr.guess!.map((st, k) => (
+                      <span key={k} className="zv-cb-chip" style={{ ["--cb" as string]: CB_META[st].accent }}>{CB_META[st].badge}</span>
+                    ))}
+                    <span className="zv-cb-fb">
+                      <b className="ok">✓{rr.feedback!.exact}</b>
+                      <b className="near">◯{rr.feedback!.partial}</b>
+                      <b className="no">✕{rr.feedback!.miss}</b>
+                      {rr.codeX > 0 ? <i>+{fmtX(rr.codeX)}</i> : null}
+                    </span>
+                  </div>
+                ))}
+                {phase === "pick" ? (
+                  <div className="zv-cb-row is-input">
+                    <span className="zv-cb-k">TIP</span>
+                    {guess.map((st, k) => (
+                      <button key={k} type="button" className="zv-cb-chip is-btn" style={{ ["--cb" as string]: CB_META[st].accent }} onClick={() => cycleSlot(k)} aria-label={`Miesto ${k + 1}: ${CB_META[st].short}`}>
+                        {CB_META[st].badge}<small>{CB_META[st].short}</small>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {partialOutcome?.cracked && phase === "reveal" ? <div className="zv-cb-cracked">★ KÓD PRELOMENÝ! ZLATÝ BZUČIAK</div> : null}
               </div>
 
               <div className={`zv-black-card${revealOffer ? (revealOffer.matchesMood ? " is-hit" : revealOffer.wildcardLaugh ? " is-wild" : " is-miss") : ""}`}>

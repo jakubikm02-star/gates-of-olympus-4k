@@ -83,7 +83,7 @@ export interface PendingBonus {
 /** ZVRÁTENÉ KARTY white-card choices from a save: integers 0..3, at most 3. */
 export function sanitizeZvratenePicks(raw: unknown): number[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  return raw.slice(0, 3).map((x) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 3 ? x : 0));
+  return raw.slice(0, 3).map((x) => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 1027 ? x : 0));
 }
 
 export function sanitizeKolesoPicks(raw: unknown): (string | null)[] | undefined {
