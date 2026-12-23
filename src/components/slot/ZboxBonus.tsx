@@ -115,6 +115,12 @@ const balik = (n: number) => `${n} ${pl(n, "balík", "balíky", "balíkov")}`;
 const okno = (n: number) => `${n} ${pl(n, "okno", "okná", "okien")}`;
 const MOD_BY = Object.fromEntries(ZBOX_MODS.map((m) => [m.mod, m])) as Record<ZMod, (typeof ZBOX_MODS)[number]>;
 
+/** ULT-94: size of kontraband pieces inside an open locker — shrinks with the piece count so a row never clips. */
+function kxSize(kx: { parts: Record<string, number | undefined>; tokens: number }, portrait: boolean, base: number, landscape: number): number {
+  const n = Object.values(kx.parts).filter((v) => (v ?? 0) > 0).length + (kx.tokens > 0 ? 1 : 0);
+  const b = portrait ? base : landscape;
+  return n <= 1 ? b : n === 2 ? Math.round(b * 0.82) : Math.round(b * 0.66);
+}
 type Banner = { kind: "full" | "close" | "can" | "mod" | "kontra"; title: string; sub?: string; mod?: ZMod; kx?: { parts: import("@/lib/slot/deck").PartBag; tokens: number } } | null;
 type Fly = { id: number; kind: "val" | "can"; text: string; img?: string; x0: number; y0: number; x1: number; y1: number };
 type Status = { t: string; s?: string; tone?: "ok" | "bad" | "info" | "mod" };
@@ -724,7 +730,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                           {p.kontraOnly && p.kontra ? (
                             <span className="zb-val is-kontra">
                               <i>KONTRABAND</i>
-                              <KontraIcons drop={p.kontra} size={view.portrait ? 104 : 60} className="zb-kx" />
+                              <KontraIcons drop={p.kontra} size={kxSize(p.kontra, view.portrait, 104, 60)} className="zb-kx" />
                             </span>
                           ) : (
                             <span className="zb-val">
@@ -733,7 +739,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                                 <CellVal value={(vals[c.id] ?? p.x) * bet} rise={fresh.includes(c.id) && !reduced} />
                                 &nbsp;€
                               </b>
-                              {p.bundledKontra ? <KontraIcons drop={p.bundledKontra} size={view.portrait ? 104 : 56} className="zb-kx zb-kx-bundled" /> : null}
+                              {p.bundledKontra ? <KontraIcons drop={p.bundledKontra} size={kxSize(p.bundledKontra, view.portrait, 64, 34)} className="zb-kx zb-kx-bundled" /> : null}
                             </span>
                           )}
                         </>

@@ -13305,9 +13305,11 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   }
   .kx-ring, .kx-sheen { display: none; }
 }
-.zb-kx-bundled { flex-direction: column; flex-wrap: nowrap; gap: 14px; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 3; }
+/* ULT-94 · pribalené dieliky v skrinke: kompaktný riadok nad sumou, nikdy nie orezané okrajom skrinky */
+.zb-kx-bundled { flex-direction: row; flex-wrap: nowrap; align-items: flex-end; gap: 6px; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 3; pointer-events: none; }
+.zb-root.is-portrait .zb-kx-bundled { gap: 8px; bottom: calc(100% + 8px); }
 .zb-val.is-kontra { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .kn-kx { margin-top: 8px; }
 .zb-banner-kx { margin: 8px 0 4px; }
 .pk-kx { margin: 4px 0 2px; }
-.zb-kx:not(.zb-kx-bundled) { flex-direction: column; gap: 14px; }
+.zb-kx:not(.zb-kx-bundled) { flex-direction: row; flex-wrap: nowrap; gap: 6px; }
