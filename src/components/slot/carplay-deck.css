@@ -1329,3 +1329,186 @@
 .cpd-overlay[data-gfx="low"] .cpd-screen {
   background: linear-gradient(180deg, #0d1420 0%, #090e17 100%);
 }
+
+/* ═══ ULT-70: Blender PRO→ULTRA live pozadia v kolekcii, duplikát voľba, 3D Tier emblémy ═══ */
+.cpd-art {
+  position: relative;
+  overflow: hidden;
+}
+.cpd-art-probg {
+  position: absolute;
+  inset: 0;
+  background-image: var(--pro-bg);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.72;
+  z-index: 0;
+  pointer-events: none;
+}
+.cpd-art.pro-1 .cpd-art-probg,
+.cpd-art.pro-2 .cpd-art-probg,
+.cpd-art.pro-3 .cpd-art-probg,
+.cpd-art.pro-4 .cpd-art-probg {
+  opacity: 0.94;
+}
+html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-1 .cpd-art-probg,
+html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-2 .cpd-art-probg,
+html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-3 .cpd-art-probg,
+html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
+  animation: cpd-pro-breathe 5.5s ease-in-out infinite alternate;
+}
+.cpd-art > img {
+  position: relative;
+  z-index: 1;
+}
+.cpd-art-pro {
+  position: absolute;
+  top: 26px;
+  left: 6px;
+  z-index: 2;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: #081018;
+  background: linear-gradient(135deg, #7cf4ff, #2ad4f5);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.cpd-art-pro.is-p2 { background: linear-gradient(135deg, #86ffbc, #1ed976); }
+.cpd-art-pro.is-p3 { background: linear-gradient(135deg, #ff8ee2, #d42cff); color: #fff; }
+.cpd-art-pro.is-p4 { background: linear-gradient(135deg, #fff1a6, #ffa71c); color: #1a0d00; box-shadow: 0 0 12px rgba(255, 188, 42, 0.75); }
+
+.cpd-proranks i {
+  font-size: 9px !important;
+  padding: 2px 6px !important;
+}
+.cpd-proranks i.is-r1 { border-color: #2ad4f5; color: #8af4ff; }
+.cpd-proranks i.is-r2 { border-color: #1ed976; color: #8effc0; }
+.cpd-proranks i.is-r3 { border-color: #e24bff; color: #ffb5f8; }
+.cpd-proranks i.is-r4 { border-color: #ffb829; color: #ffe799; }
+
+.cpd-pro-val.is-p1 { color: #6ef0ff; }
+.cpd-pro-val.is-p2 { color: #6effad; }
+.cpd-pro-val.is-p3 { color: #f68eff; }
+.cpd-pro-val.is-p4 { color: #ffd45c; text-shadow: 0 0 10px rgba(255, 196, 48, 0.5); }
+
+.cpd-dupbox {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(42, 212, 245, 0.12), rgba(255, 184, 41, 0.1));
+  border: 1px solid rgba(255, 200, 74, 0.34);
+}
+.cpd-dupbox-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.cpd-dupbox-head b {
+  font-size: 12px;
+  color: #ffe89c;
+}
+.cpd-dupbox-head small {
+  font-size: 11px;
+  opacity: 0.78;
+}
+.cpd-dupbox-acts,
+.cpd-bp-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.cpd-pill.is-pro {
+  background: linear-gradient(135deg, #27d3f5, #1f8bff);
+  color: #06121d;
+  font-weight: 800;
+  border-color: rgba(140, 240, 255, 0.65);
+}
+.cpd-pill.is-pro:disabled {
+  opacity: 0.52;
+  filter: grayscale(0.4);
+}
+
+.cpd-pack-drops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  margin-top: 3px;
+}
+.cpd-pack-drops em {
+  font-style: normal;
+  opacity: 0.92;
+}
+
+.cpd-dock-emblem {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+.cpd-tier-badge {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+}
+.cpd-tier-badge > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.cpd-tier-row {
+  display: grid !important;
+  grid-template-columns: 48px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.cpd-tier-emblem {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  transform: scale(1.12);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+}
+.cpd-tier-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cpd-tier-meta b {
+  font-size: 14px;
+  color: var(--acc);
+}
+.cpd-tier-meta small {
+  font-size: 11px;
+  opacity: 0.78;
+}
+.cpd-tier-bet {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.cpd-tier-you {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: #0b0e14;
+}
+
+@keyframes cpd-pro-breathe {
+  from { transform: scale(1) translateY(0); filter: brightness(0.95); }
+  to { transform: scale(1.07) translateY(-2px); filter: brightness(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cpd-art-probg { animation: none !important; }
+}

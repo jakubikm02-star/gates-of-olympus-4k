@@ -175,6 +175,67 @@ export interface SymbolDef {
 export type EvolutionStage = 1 | 2 | 3;
 export const STAGE_NAMES: Readonly<Record<EvolutionStage, string>> = { 1: "Štádium I", 2: "Štádium II", 3: "Štádium III" };
 
+/**
+ * ULT-70: WWE SuperCard PRO / Fortified systém (nahrádza Štádium v UI).
+ * 0 = BASE, 1 = PRO (zlúčenie duplikátu + výhry symbolom), 2 = PRO PLUS (F1, +5 %), 3 = PRO MAX (F2, +10 %), 4 = ULTRA (F3, +15 %).
+ */
+export type ProRank = 0 | 1 | 2 | 3 | 4;
+export const MAX_PRO_RANK: ProRank = 4;
+export const PRO_RANKS: readonly ProRank[] = [0, 1, 2, 3, 4];
+export const PRO_RANK_NAMES: Readonly<Record<ProRank, string>> = {
+  0: "BASE",
+  1: "PRO",
+  2: "PRO PLUS",
+  3: "PRO MAX",
+  4: "ULTRA",
+};
+export const PRO_RANK_SHORT: Readonly<Record<ProRank, string>> = {
+  0: "BASE",
+  1: "PRO",
+  2: "PRO+",
+  3: "PRO MAX",
+  4: "ULTRA",
+};
+export const PRO_RANK_FORTIFY_BONUS: Readonly<Record<ProRank, number>> = {
+  0: 0,
+  1: 0,
+  2: 0.05,
+  3: 0.1,
+  4: 0.15,
+};
+export const PRO_RANK_BG: Readonly<Record<ProRank, string>> = {
+  0: "/deck/pro-bg/base.webp",
+  1: "/deck/pro-bg/pro.webp",
+  2: "/deck/pro-bg/pro-plus.webp",
+  3: "/deck/pro-bg/pro-max.webp",
+  4: "/deck/pro-bg/ultra.webp",
+};
+export function tierEmblemSrc(tierIndex: number): string {
+  const n = Math.min(TIER_COUNT, Math.max(1, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0) + 1));
+  return "/deck/tiers/tier-" + n + ".webp";
+}
+export function clampProRank(r: unknown): ProRank {
+  if (typeof r !== "number" || !Number.isFinite(r)) return 0;
+  return Math.min(MAX_PRO_RANK, Math.max(0, Math.floor(r))) as ProRank;
+}
+/** Počet výhier symbolom potrebný na zlúčenie Base → PRO (nahrádza WWE played matches). */
+export function proWinsRequired(def: SymbolDef): number {
+  return 5 + 3 * def.tierIndex;
+}
+/**
+ * Kalibrovaný násobič PRO podľa WWE výskumu:
+ * - Max PRO tieru N je vždy silnejší než Max Base tieru N+1.
+ * - PRO PLUS (+5 %), PRO MAX (+10 %), ULTRA (+15 %) nad PRO.
+ * - Max ULTRA tieru N ostáva tesne pod Max PRO tieru N+1.
+ */
+const PRO_TIER_BASE_MULT: readonly number[] = [1.68, 1.48, 1.42, 1.42, 1.42, 1.48, 1.56, 1.66, 1.78];
+export function proPowerMultiplier(tierIndex: number, proRank: ProRank): number {
+  if (proRank <= 0) return 1;
+  const t = Math.min(PRO_TIER_BASE_MULT.length - 1, Math.max(0, Math.floor(tierIndex)));
+  const basePro = PRO_TIER_BASE_MULT[t] ?? 1.38;
+  return round(basePro * (1 + PRO_RANK_FORTIFY_BONUS[proRank]), 4);
+}
+
 /** 3 evolučné štádiá cez 10 levelov: Lv 1–4 → I, Lv 5–8 → II, Lv 9–10 → III (MAX / PRO). */
 export function evolutionStageForLevel(level: number): EvolutionStage {
   const l = clampLevel(level);
@@ -359,12 +420,17 @@ export function symbolsForSlot(slot: SlotNo): SymbolDef[] {
 /** Najvyšší tier, ktorý má zatiaľ nadefinované karty. */
 export const MAX_SYMBOL_TIER = Math.max(...DECK_SYMBOLS.map((s) => s.tierIndex));
 
-export function symbolPower(def: SymbolDef, level: number): number {
+export function symbolPower(def: SymbolDef, level: number, proRank: ProRank = 0): number {
   const l = clampLevel(level);
-  return def.basePower + def.powerStep * (l - 1);
+  const base = def.basePower + def.powerStep * (l - 1);
+  if (proRank <= 0) return base;
+  return Math.round(base * proPowerMultiplier(def.tierIndex, proRank));
 }
-export function symbolPayMult(def: SymbolDef, level: number): number {
-  return round(def.basePayMult + def.payStep * (clampLevel(level) - 1), 3);
+export function symbolPayMult(def: SymbolDef, level: number, proRank: ProRank = 0): number {
+  const base = def.basePayMult + def.payStep * (clampLevel(level) - 1);
+  if (proRank <= 0) return round(base, 3);
+  const pm = proPowerMultiplier(def.tierIndex, proRank);
+  return round(base * (1 + (pm - 1) * 0.55), 3);
 }
 function clampLevel(level: number): number {
   return Math.min(MAX_LEVEL, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)));
@@ -378,8 +444,8 @@ export interface DeckState {
   v: 1;
   tokens: number;
   parts: PartBag;
-  /** Vlastnené karty → level. */
-  owned: Record<string, { level: number }>;
+  /** Vlastnené karty → level, PRO stupeň (0..4) a počet výhier symbolom. */
+  owned: Record<string, { level: number; proRank?: ProRank; wins?: number }>;
   /** equipped[slot - 1] = id karty v slote. Vždy 9/9. */
   equipped: string[];
   /** Neodomknuté blueprinty (počet kusov). */
@@ -417,12 +483,19 @@ export function sanitizeDeckState(raw: unknown): DeckState {
   const parts = emptyParts();
   const rp = (r.parts && typeof r.parts === "object" ? r.parts : {}) as Record<string, unknown>;
   for (const id of PART_IDS) parts[id] = count(rp[id]);
-  const owned: Record<string, { level: number }> = {};
+  const owned: Record<string, { level: number; proRank?: ProRank; wins?: number }> = {};
   const ro = (r.owned && typeof r.owned === "object" ? r.owned : {}) as Record<string, unknown>;
   for (const [id, v] of Object.entries(ro)) {
     if (!symbolDef(id)) continue;
-    const lvl = v && typeof v === "object" ? (v as { level?: unknown }).level : undefined;
-    owned[id] = { level: clampLevel(typeof lvl === "number" ? lvl : 1) };
+    const obj = v && typeof v === "object" ? (v as { level?: unknown; proRank?: unknown; wins?: unknown }) : {};
+    const entry: { level: number; proRank?: ProRank; wins?: number } = {
+      level: clampLevel(typeof obj.level === "number" ? obj.level : 1),
+    };
+    const pr = clampProRank(obj.proRank);
+    if (pr > 0) entry.proRank = pr;
+    const w = count(obj.wins);
+    if (w > 0) entry.wins = w;
+    owned[id] = entry;
   }
   for (const id of SLOT_PAY_IDS) if (!owned[id]) owned[id] = { level: 1 };
   const re = Array.isArray(r.equipped) ? r.equipped : [];
@@ -477,10 +550,39 @@ export function equippedDefs(state: DeckState): SymbolDef[] {
 export function levelOf(state: DeckState, id: string): number {
   return state.owned[id]?.level ?? 0;
 }
+export function proRankOf(state: DeckState, id: string): ProRank {
+  return clampProRank(state.owned[id]?.proRank);
+}
+export function winsOf(state: DeckState, id: string): number {
+  return state.owned[id]?.wins ?? 0;
+}
+
+/** Zaznamená výhru vybaveným symbolom pre každý výherný payId spinu (nahrádza WWE played matches). */
+export function recordSymbolWins(state: DeckState, payIds: Iterable<PayId>): DeckState {
+  const unique = new Set<PayId>();
+  for (const pid of payIds) unique.add(pid);
+  if (unique.size === 0) return state;
+  let changed = false;
+  const owned = { ...state.owned };
+  for (const pid of unique) {
+    const slotIdx = SLOT_PAY_IDS.indexOf(pid);
+    if (slotIdx < 0) continue;
+    const eqId = state.equipped[slotIdx];
+    if (!eqId || !owned[eqId]) continue;
+    const cur = owned[eqId]!;
+    owned[eqId] = { ...cur, wins: Math.min(1_000_000, (cur.wins ?? 0) + 1) };
+    changed = true;
+  }
+  return changed ? { ...state, owned } : state;
+}
 
 export function deckPower(state: DeckState): number {
-  return equippedDefs(state).reduce((a, d) => a + symbolPower(d, levelOf(state, d.id) || 1), 0);
+  return equippedDefs(state).reduce((a, d) => a + symbolPower(d, levelOf(state, d.id) || 1, proRankOf(state, d.id)), 0);
 }
+
+/** Pod-tier v rámci tieru: 0 = Tier, 1 = Tier+, 2 = Tier++. */
+export type SubTier = 0 | 1 | 2;
+export const SUB_TIER_SUFFIX: Readonly<Record<SubTier, "" | "+" | "++">> = { 0: "", 1: "+", 2: "++" };
 
 export interface DeckTierInfo {
   power: number;
@@ -490,6 +592,17 @@ export interface DeckTierInfo {
   nextAt: number | null;
   /** 0..100 v rámci aktuálneho tieru. */
   fill: number;
+  /** Pod-tier 0 (Tier) → 1 (Tier+) → 2 (Tier++). */
+  subTier: SubTier;
+  subSuffix: "" | "+" | "++";
+  /** Zobrazovaný názov vrátane + / ++ (napr. "OPTIKA+"). */
+  displayName: string;
+  /** 0..100 v rámci aktuálneho pod-tieru. */
+  subFill: number;
+  /** Prah ďalšieho pod-tieru alebo ďalšieho tieru. */
+  subNextAt: number | null;
+  /** Názov najbližšieho cieľa (napr. "OPTIKA+", "OPTIKA++", "DUO"). */
+  nextLabel: string | null;
 }
 
 export function tierForPower(power: number): TierDef {
@@ -503,7 +616,57 @@ export function deckTier(state: DeckState): DeckTierInfo {
   const tier = tierForPower(power);
   const next = DECK_TIERS[tier.index + 1] ?? null;
   const fill = next ? Math.min(100, Math.max(0, round(((power - tier.minPower) / (next.minPower - tier.minPower)) * 100, 1))) : 100;
-  return { power, tier, next, nextAt: next ? next.minPower : null, fill };
+
+  let subTier: SubTier = 0;
+  let subFill = 100;
+  let subNextAt: number | null = null;
+  let nextLabel: string | null = null;
+
+  if (next) {
+    const span = Math.max(1, next.minPower - tier.minPower);
+    const frac = Math.min(0.999999, Math.max(0, (power - tier.minPower) / span));
+    subTier = Math.min(2, Math.floor(frac * 3)) as SubTier;
+    const bandStart = tier.minPower + Math.round((span * subTier) / 3);
+    const bandEnd = subTier === 2 ? next.minPower : tier.minPower + Math.round((span * (subTier + 1)) / 3);
+    subFill = Math.min(100, Math.max(0, round(((power - bandStart) / Math.max(1, bandEnd - bandStart)) * 100, 1)));
+    subNextAt = bandEnd;
+    nextLabel = subTier === 0 ? tier.name + "+" : subTier === 1 ? tier.name + "++" : next.name;
+  } else {
+    // Najvyšší tier (4-FTTB): ďalšie + / ++ prahy po +450 sily
+    const step = 450;
+    const over = Math.max(0, power - tier.minPower);
+    if (over < step) {
+      subTier = 0;
+      subFill = round((over / step) * 100, 1);
+      subNextAt = tier.minPower + step;
+      nextLabel = tier.name + "+";
+    } else if (over < step * 2) {
+      subTier = 1;
+      subFill = round(((over - step) / step) * 100, 1);
+      subNextAt = tier.minPower + step * 2;
+      nextLabel = tier.name + "++";
+    } else {
+      subTier = 2;
+      subFill = 100;
+      subNextAt = null;
+      nextLabel = null;
+    }
+  }
+
+  const subSuffix = SUB_TIER_SUFFIX[subTier];
+  return {
+    power,
+    tier,
+    next,
+    nextAt: next ? next.minPower : null,
+    fill,
+    subTier,
+    subSuffix,
+    displayName: tier.name + subSuffix,
+    subFill,
+    subNextAt,
+    nextLabel,
+  };
 }
 
 /* ───────────────────────── Upgrade ───────────────────────── */
@@ -553,7 +716,7 @@ export function applyUpgrade(state: DeckState, symbolId: string, credits: number
   for (const id of PART_IDS) parts[id] -= cost.parts[id];
   return {
     ok: true,
-    state: { ...state, parts, owned: { ...state.owned, [symbolId]: { level: lvl + 1 } } },
+    state: { ...state, parts, owned: { ...state.owned, [symbolId]: { ...state.owned[symbolId]!, level: lvl + 1 } } },
     creditCost: cost.credits,
     level: lvl + 1,
   };
@@ -574,6 +737,95 @@ export function duplicateParts(def: SymbolDef): PartBag {
   out[b] += 2 * tm;
   out[c] += 1 * tm;
   return out;
+}
+
+export interface ProUpgradeCheck {
+  ok: boolean;
+  reason?: string;
+  currentRank: ProRank;
+  nextRank?: ProRank;
+  winsHave: number;
+  winsNeed: number;
+  duplicatesHave: number;
+}
+
+/**
+ * Kontrola, či možno duplicitný blueprint zlúčiť na PRO / PRO PLUS / PRO MAX / ULTRA.
+ * BASE → PRO vyžaduje dosiahnutý počet výhier symbolom; Fortify (PRO → PRO PLUS → PRO MAX → ULTRA) žerie duplikát priamo.
+ */
+export function canProUpgrade(state: DeckState, symbolId: string): ProUpgradeCheck {
+  const def = symbolDef(symbolId);
+  const currentRank = proRankOf(state, symbolId);
+  const winsHave = winsOf(state, symbolId);
+  const winsNeed = def ? proWinsRequired(def) : 0;
+  const duplicatesHave = state.blueprints[symbolId] ?? 0;
+  if (!def) return { ok: false, reason: "Neznámy symbol", currentRank, winsHave, winsNeed, duplicatesHave };
+  if (!state.owned[symbolId]) return { ok: false, reason: "Symbol najprv odomkni", currentRank, winsHave, winsNeed, duplicatesHave };
+  if (currentRank >= MAX_PRO_RANK) return { ok: false, reason: "Maximálny stupeň ULTRA", currentRank, winsHave, winsNeed, duplicatesHave };
+  if (duplicatesHave < 1) return { ok: false, reason: "Potrebuješ duplicitný blueprint", currentRank, winsHave, winsNeed, duplicatesHave };
+  if (currentRank === 0 && winsHave < winsNeed) {
+    return {
+      ok: false,
+      reason: `Potrebuješ ešte ${winsNeed - winsHave} výhier týmto symbolom (${winsHave}/${winsNeed})`,
+      currentRank,
+      nextRank: 1,
+      winsHave,
+      winsNeed,
+      duplicatesHave,
+    };
+  }
+  return {
+    ok: true,
+    currentRank,
+    nextRank: (currentRank + 1) as ProRank,
+    winsHave,
+    winsNeed,
+    duplicatesHave,
+  };
+}
+
+/** Zlúči 1 duplicitný blueprint do PRO / PRO PLUS / PRO MAX / ULTRA (hráčova voľba namiesto rozobratia). */
+export function applyProUpgrade(state: DeckState, symbolId: string): DeckResult<{ proRank: ProRank }> {
+  const check = canProUpgrade(state, symbolId);
+  if (!check.ok || check.nextRank === undefined) {
+    return { ok: false, reason: check.reason ?? "Nedá sa vylepšiť na PRO" };
+  }
+  const blueprints = { ...state.blueprints };
+  const left = (blueprints[symbolId] ?? 0) - 1;
+  if (left > 0) blueprints[symbolId] = left;
+  else delete blueprints[symbolId];
+  const cur = state.owned[symbolId]!;
+  return {
+    ok: true,
+    state: {
+      ...state,
+      blueprints,
+      owned: { ...state.owned, [symbolId]: { ...cur, proRank: check.nextRank } },
+    },
+    creditCost: 0,
+    proRank: check.nextRank,
+  };
+}
+
+/** Rozoberie 1 duplicitný blueprint vlastneného symbolu na kontraband (hráčova voľba namiesto PRO). */
+export function applyDismantleDuplicate(state: DeckState, symbolId: string): DeckResult<{ converted: PartBag }> {
+  const def = symbolDef(symbolId);
+  if (!def) return { ok: false, reason: "Neznámy symbol" };
+  if (!state.owned[symbolId]) return { ok: false, reason: "Symbol nevlastníš" };
+  const have = state.blueprints[symbolId] ?? 0;
+  if (have < 1) return { ok: false, reason: "Nemáš duplicitný blueprint" };
+  const blueprints = { ...state.blueprints };
+  if (have - 1 > 0) blueprints[symbolId] = have - 1;
+  else delete blueprints[symbolId];
+  const converted = duplicateParts(def);
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] += converted[id];
+  return {
+    ok: true,
+    state: { ...state, parts, blueprints },
+    creditCost: 0,
+    converted,
+  };
 }
 
 export function applyUnlockBlueprint(
@@ -649,9 +901,9 @@ export function upgradeAttention(state: DeckState, slot: SlotNo, credits: number
 /** Vlastnené nevybavené karty slotu, ktoré sú prísne silnejšie než vybavená (výmena sa oplatí). */
 export function swapAttentionIds(state: DeckState, slot: SlotNo): string[] {
   const eq = equippedDef(state, slot);
-  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1);
+  const eqPower = symbolPower(eq, levelOf(state, eq.id) || 1, proRankOf(state, eq.id));
   return symbolsForSlot(slot)
-    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && symbolPower(d, levelOf(state, d.id)) > eqPower)
+    .filter((d) => d.id !== eq.id && levelOf(state, d.id) > 0 && symbolPower(d, levelOf(state, d.id), proRankOf(state, d.id)) > eqPower)
     .map((d) => d.id);
 }
 
@@ -809,18 +1061,111 @@ export interface PackLoot {
  * Blueprint z balíčka: tier balíčka (KREDIT balíček dáva SLOBODA), najviac najvyšší tier s kartami.
  * Ak v tom tieri žiadna karta nie je, berie najbližší nižší tier s kartami (nikdy prázdny výsledok).
  */
-export function packBlueprintPool(packTierIndex: number): SymbolDef[] {
-  let tier = Math.max(1, Math.min(Math.floor(packTierIndex), MAX_SYMBOL_TIER));
-  while (tier >= 1) {
-    const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === tier);
-    if (pool.length) return pool;
-    tier -= 1;
-  }
-  return [];
+export interface TierDropEntry {
+  tierIndex: number;
+  weight: number;
+  /** Zaokrúhlená šanca 0..100 %. */
+  pct: number;
 }
 
-export function rollPackBlueprint(packTierIndex: number, rng: () => number): string | null {
-  const pool = packBlueprintPool(packTierIndex);
+/**
+ * WWE SuperCard pod-tier drop tabuľka (Tier → Tier+ → Tier++).
+ * - Každé '+' zvyšuje šancu na vlastný tier aj na vyšší tier (N+1).
+ * - Opravuje bug v najvyšších tieroch (DUO, 5G, NEKONEČNO, 4-FTTB), kde doteraz všetko padalo na jedinú DUO kartu:
+ *   ak má najvyšší tier < 3 karty alebo 0 kariet, váhy sa rozdelia medzi najvyššie osadené tiery (DUO ako vzácny chase + OPTIKA + 4KA TV).
+ */
+export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): TierDropEntry[] {
+  const populated = Array.from(new Set(DECK_SYMBOLS.filter((s) => s.tierIndex >= 1).map((s) => s.tierIndex))).sort((a, b) => a - b);
+  if (!populated.length) return [];
+
+  const target = Math.max(1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 1));
+  const split =
+    subTier === 2
+      ? { lower: 0.30, own: 0.48, next: 0.22 }
+      : subTier === 1
+        ? { lower: 0.46, own: 0.42, next: 0.12 }
+        : { lower: 0.62, own: 0.33, next: 0.05 };
+
+  const weights = new Map<number, number>();
+  const addW = (ti: number, w: number) => {
+    if (w <= 0) return;
+    weights.set(ti, (weights.get(ti) ?? 0) + w);
+  };
+
+  const countIn = (ti: number) => DECK_SYMBOLS.filter((s) => s.tierIndex === ti).length;
+  const maxPop = populated[populated.length - 1]!;
+
+  if (target >= maxPop) {
+    // Top tiery (DUO, 5G NA DOMA, NEKONEČNO, 4-FTTB): rozložiť medzi najvyššie osadené tiery, nikdy nie 100 % 1 karta!
+    const top1 = populated[populated.length - 1]!;
+    const top2 = populated[populated.length - 2] ?? top1;
+    const top3 = populated[populated.length - 3] ?? top2;
+    const chaseCap = countIn(top1) < 3 ? 0.22 + 0.06 * subTier : 0.42 + 0.08 * subTier;
+    addW(top1, chaseCap);
+    addW(top2, 0.46 + 0.02 * subTier);
+    addW(top3, Math.max(0.10, 1 - chaseCap - (0.46 + 0.02 * subTier)));
+  } else {
+    const hasOwn = countIn(target) > 0;
+    const hasNext = countIn(target + 1) > 0;
+    const lowers = populated.filter((ti) => ti < target);
+
+    let ownW = hasOwn ? split.own : 0;
+    let nextW = hasNext ? split.next : 0;
+    // Ak má next tier menej ako 3 karty (napr. DUO má 1), obmedz jeho strop aby neprevalcoval pool
+    if (hasNext && countIn(target + 1) < 3) {
+      const cap = 0.05 + 0.05 * subTier;
+      if (nextW > cap) {
+        ownW += nextW - cap;
+        nextW = cap;
+      }
+    }
+    let lowerW = lowers.length ? split.lower : 0;
+    if (!lowers.length) ownW += split.lower;
+    if (!hasNext) ownW += split.next;
+
+    if (hasOwn) addW(target, ownW);
+    if (hasNext) addW(target + 1, nextW);
+    if (lowers.length) {
+      // Bližší nižší tier má najväčšiu váhu (geometrický spád 2^k)
+      const raw = lowers.map((ti, idx) => ({ ti, r: 2 ** idx }));
+      const sumR = raw.reduce((a, x) => a + x.r, 0);
+      for (const x of raw) addW(x.ti, lowerW * (x.r / sumR));
+    }
+  }
+
+  const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
+  return Array.from(weights.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([tierIndex, w]) => ({
+      tierIndex,
+      weight: w / total,
+      pct: round((w / total) * 100, 1),
+    }));
+}
+
+/**
+ * Všetky karty dostupné z daného balíčka (vrátane viacerých tierov pri top balíčkoch — nikdy pád na jedinú DUO kartu).
+ */
+export function packBlueprintPool(packTierIndex: number, subTier: SubTier = 0): SymbolDef[] {
+  const table = packTierDropTable(packTierIndex, subTier);
+  const tiers = new Set(table.map((e) => e.tierIndex));
+  return DECK_SYMBOLS.filter((s) => tiers.has(s.tierIndex));
+}
+
+export function rollPackBlueprint(packTierIndex: number, rng: () => number, subTier: SubTier = 0): string | null {
+  const table = packTierDropTable(packTierIndex, subTier);
+  if (!table.length) return null;
+  let r = Math.min(Math.max(rng(), 0), 0.999999999);
+  let chosenTier = table[table.length - 1]!.tierIndex;
+  for (const e of table) {
+    r -= e.weight;
+    if (r < 0) {
+      chosenTier = e.tierIndex;
+      break;
+    }
+  }
+  const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === chosenTier);
+  if (!pool.length) return null;
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
 }
 

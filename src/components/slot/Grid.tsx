@@ -8,6 +8,9 @@ import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter
 import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, equippedPayName, equippedPaySrc, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
+import { deckTier } from "@/lib/slot/deck";
+import { getDeck } from "@/lib/slot/deck-store";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
@@ -141,7 +144,8 @@ const CellView = memo(function CellView({
   const kontra = cell.kind === "mult" && !specOn && cell.kontra ? cell.kontra : null;
   const fsCell = isFsCell(cell, fsSym);
   const ticketId = cell.ticket ?? "stat";
-  const ticketCustom = cell.kind === "park" && ticketLabel(ticketId) !== TICKETS[ticketId].name;
+  const activePotLabel = cell.kind === "park" ? tierPotLabel(deckTier(getDeck()).tier.index, ticketId, ticketLabel(ticketId)) : "";
+  const ticketCustom = cell.kind === "park" && activePotLabel !== TICKETS[ticketId].name;
   const style = {
     ["--r"]: String(r),
     ["--c"]: String(c),
@@ -205,7 +209,7 @@ const CellView = memo(function CellView({
       )}
       {!cell.gone && cell.kind === "scatter" && !fsCell && <span className="scatter-label">SCATTER</span>}
       {!cell.gone && cell.kind === "park" && ticketCustom && (
-        <span className="scatter-label">{ticketLabel(ticketId)}</span>
+        <span className="scatter-label">{activePotLabel}</span>
       )}
       {!cell.gone && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
       {!cell.gone && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}

@@ -29,6 +29,7 @@ import { RulesKontraCan, RulesQuick, RulesSpektrum, RulesTiketSpin, RulesZostava
 import { levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
+import { tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
 import type { DeskDay } from "@/lib/slot/desk-api";
 import { HEAT_MAX } from "@/lib/slot/heat";
 import { MUST_HIT_SPINS, POOL_ELIGIBLE_BET, TIERS } from "@/lib/slot/jackpot";
@@ -53,6 +54,7 @@ interface Props {
   bet: number;
   desk?: DeskDay;
   mine?: DeskDay;
+  tierIndex?: number;
 }
 
 /** Slovak decimal comma for factors (1.13 → 1,13). */
@@ -116,7 +118,7 @@ function canStats() {
  * Pravidlá: the game manual. Every number is read from the code it describes (symbols, ranks, zasah, zbox,
  * jackpot, pick-bonus, duel-deposit), so the text cannot drift from the game. Jump chips scroll inside the card.
  */
-export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props) {
+export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierIndex = 0 }: Props) {
   const [, names] = useState(0);
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -322,12 +324,12 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine }: Props
             <div className="pay-row">
               <img src={TICKETS.ulica.src} alt="" className="pay-ico" />
               <div>
-                <div className="pay-name">LÍSTOK · kľúč k jackpotu</div>
+                <div className="pay-name">LÍSTOK · {tierPotTheme(tierIndex).mark} ({tierPotTheme(tierIndex).subtitle})</div>
                 <div className="pay-vals">
-                  <span>SIVÝ {ticketLabel("ulica")}</span>
-                  <span>MODRÝ {ticketLabel("okres")}</span>
-                  <span>FIALOVÝ {ticketLabel("kraj")}</span>
-                  <span>ZLATÝ {ticketLabel("stat")}</span>
+                  <span>SIVÝ {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))}</span>
+                  <span>MODRÝ {tierPotLabel(tierIndex, "okres", ticketLabel("okres"))}</span>
+                  <span>FIALOVÝ {tierPotLabel(tierIndex, "kraj", ticketLabel("kraj"))}</span>
+                  <span>ZLATÝ {tierPotLabel(tierIndex, "stat", ticketLabel("stat"))}</span>
                 </div>
                 <p className="man-p">
                   Neráta sa do 8+ ani do násobiča, najviac 1 na spin. 1-FTTB už od stávky 1 € (šanca úmerná stávke), 2–4 FTTB od stávky {POOL_ELIGIBLE_BET} (pozri <a onClick={() => go("jackpoty")}>Jackpoty</a>).

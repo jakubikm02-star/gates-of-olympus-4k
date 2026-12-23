@@ -4,7 +4,11 @@ import {
   DECK_PARTS,
   DECK_TIERS,
   TOKEN,
+  MAX_PRO_RANK,
+  PRO_RANK_NAMES,
   duplicateParts,
+  type ProRank,
+  type ProUpgradeCheck,
   symbolArt,
   symbolDef,
   type PackDef,
@@ -142,6 +146,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   const [burstN, setBurstN] = useState(0);
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
+  const [proDone, setProDone] = useState<ProRank | null>(null);
   const [gl, setGl] = useState<"off" | "loading" | "ready">(() => (reduced || gfxLevel === "low" || !webglAvailable() ? "off" : "loading"));
   useEffect(() => { if (gfxLevel === "low" && gl !== "off") setGl("off"); }, [gfxLevel, gl]);
   const [mode3d, setMode3d] = useState(false);
@@ -729,10 +734,26 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
           </>
         ) : (
           <>
-            {bp?.duplicate && !converted ? (
-              <button type="button" className="pk-btn is-gold" onClick={convert}>
-                <ArrowRight size={16} /> Premeniť na kontraband
-              </button>
+            {bp?.duplicate && !converted && !proDone ? (
+              <>
+                {onProUpgrade && proCheck && proCheck.currentRank < MAX_PRO_RANK ? (
+                  <button
+                    type="button"
+                    className="pk-btn is-gold"
+                    disabled={!proCheck.ok}
+                    title={proCheck.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[proCheck.nextRank!] : proCheck.reason}
+                    onClick={() => {
+                      const r = onProUpgrade(bp.id);
+                      if (r !== null) setProDone(r);
+                    }}
+                  >
+                    <Sparkles size={15} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : "PRO (" + proCheck.winsHave + "/" + proCheck.winsNeed + " výhier)"}
+                  </button>
+                ) : null}
+                <button type="button" className="pk-btn" onClick={convert}>
+                  <ArrowRight size={16} /> Rozobrať na kontraband
+                </button>
+              </>
             ) : null}
             {onOpenAnother ? (
               <button type="button" className="pk-btn" disabled={!canOpenAnother} onClick={onOpenAnother}>

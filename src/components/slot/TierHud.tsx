@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
+import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips } from "./DeckParts";
@@ -10,15 +10,16 @@ const num = (n: number) => Math.round(n).toLocaleString("sk-SK");
 /** Tier bar v hlavičke. Sila 9-slotovej zostavy, tier, progres do ďalšieho tieru; ťuk otvorí Zostavu / Tiery. */
 export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => void }) {
   const t = info.tier;
-  const label = "Tier " + t.name + ", sila zostavy " + num(info.power) + (info.next ? ", do " + info.next.name + " " + num(info.next.minPower - info.power) : ", maximum");
+  const nextTarget = info.subNextAt !== null && info.nextLabel ? ", do " + info.nextLabel + " " + num(Math.max(0, info.subNextAt - info.power)) : ", maximum";
+  const label = "Tier " + info.displayName + ", sila zostavy " + num(info.power) + nextTarget;
   return (
     <button
       type="button"
-      className={"tier-bar tb-" + t.id}
+      className={"tier-bar tb-" + t.id + (info.subTier > 0 ? " is-sub-" + info.subTier : "")}
       onClick={onOpen}
       aria-label={label}
       title={label}
-      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": info.fill + "%" } as CSSProperties}
+      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": info.subFill + "%" } as CSSProperties}
     >
       <span className="tb-pips" aria-hidden="true">
         {DECK_TIERS.map((d) => (
@@ -26,14 +27,22 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
         ))}
       </span>
       <span className="tb-row">
-        <b className="tb-name">{t.name}</b>
+        <span className="tb-id">
+          <img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />
+          <b className="tb-name">{info.displayName}</b>
+        </span>
         <span className="tb-pow">
           <strong>{num(info.power)}</strong>
-          <small>{info.nextAt !== null ? "/" + num(info.nextAt) : "MAX"}</small>
+          <small>{info.subNextAt !== null ? "/" + num(info.subNextAt) : "MAX"}</small>
         </span>
       </span>
       <span className="tb-track" aria-hidden="true">
         <i />
+      </span>
+      <span className="tb-subpips" aria-hidden="true">
+        <em className={info.subTier >= 0 ? "is-on" : ""}>•</em>
+        <em className={info.subTier >= 1 ? "is-on" : ""}>+</em>
+        <em className={info.subTier >= 2 ? "is-on" : ""}>++</em>
       </span>
     </button>
   );

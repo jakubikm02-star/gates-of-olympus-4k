@@ -13077,3 +13077,22 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .stage[data-gfx="low"] .pity-bar.is-gold .pity-track i {
   animation: none !important;
 }
+
+/* ═══ ULT-70: Tierové poty — vlastný vzhľad a farebná identita potov pre každý z 9 tierov ═══ */
+.jp-stack[data-pot-tier] {
+  border-color: color-mix(in srgb, var(--pot-acc, #e2b01a) 55%, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 color-mix(in srgb, var(--pot-acc, #e2b01a) 35%, transparent), 0 0 18px var(--pot-glow, transparent);
+}
+.jp-stack[data-pot-tier] .jp-mark {
+  color: var(--pot-acc, #ffe89c);
+  text-shadow: 0 0 10px var(--pot-glow, transparent);
+}
+.jp-stack[data-pot-tier="kredit"] { background: linear-gradient(165deg, rgba(36, 40, 46, 0.94), rgba(16, 18, 22, 0.96)); }
+.jp-stack[data-pot-tier="sloboda"] { background: linear-gradient(165deg, rgba(58, 34, 18, 0.94), rgba(22, 12, 7, 0.96)); }
+.jp-stack[data-pot-tier="smart"] { background: linear-gradient(165deg, rgba(36, 46, 58, 0.94), rgba(14, 18, 25, 0.96)); }
+.jp-stack[data-pot-tier="telka"] { background: linear-gradient(165deg, rgba(64, 48, 12, 0.94), rgba(22, 16, 5, 0.96)); }
+.jp-stack[data-pot-tier="optika"] { background: linear-gradient(165deg, rgba(10, 48, 60, 0.94), rgba(5, 18, 26, 0.96)); }
+.jp-stack[data-pot-tier="duo"] { background: linear-gradient(165deg, rgba(16, 36, 72, 0.94), rgba(7, 14, 30, 0.96)); }
+.jp-stack[data-pot-tier="fiveg"] { background: linear-gradient(165deg, rgba(48, 18, 72, 0.94), rgba(18, 7, 30, 0.96)); }
+.jp-stack[data-pot-tier="nekonecno"] { background: linear-gradient(165deg, rgba(70, 14, 24, 0.94), rgba(24, 5, 10, 0.96)); }
+.jp-stack[data-pot-tier="fttb4"] { background: linear-gradient(165deg, rgba(72, 42, 8, 0.95), rgba(24, 13, 3, 0.97)); }

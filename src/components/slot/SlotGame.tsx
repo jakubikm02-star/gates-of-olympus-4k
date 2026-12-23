@@ -83,6 +83,8 @@ import { Leaderboard, NickAsk } from "./Leaderboard";
 import { StatsSheet } from "./StatsSheet";
 import { HEAT_MAX } from "@/lib/slot/heat";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
+import { tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
+import { TierUpOverlay } from "./TierUpOverlay";
 import { depositTotal, writeAppReloadMarker } from "@/lib/slot/duel-deposit";
 import "./duel-ui.css";
 import "./zbox.css";
@@ -504,9 +506,11 @@ export function SlotGame() {
           <div className={`head-end is-jp-only${taxBoardOn && taxBoardAt === "head" ? " has-tax-board" : ""}`}>
             <div
               className={`jp-stack is-strip ${g.jpHit ? "is-hit" : ""} ${g.poolEligible ? "is-live" : "is-feed"}`}
-              aria-label="Park jackpoty"
+              data-pot-tier={tierPotTheme(g.tierIndex).tierId}
+              style={{ "--pot-acc": tierPotTheme(g.tierIndex).accent, "--pot-glow": tierPotTheme(g.tierIndex).glow } as CSSProperties}
+              aria-label={"Park jackpoty · " + tierPotTheme(g.tierIndex).mark}
             >
-              <span className="jp-mark">{g.inFs ? "4KA TV" : "PARKIZMUS"}</span>
+              <span className="jp-mark">{g.inFs ? "4KA TV" : tierPotTheme(g.tierIndex).mark}</span>
               {(["stat", "kraj", "okres", "ulica"] as const).map((id) => {
                 const t = g.pots[id];
                 const def = TIER_BY_ID[id];
@@ -519,7 +523,7 @@ export function SlotGame() {
                     data-fttb-pot={id === "ulica" ? "" : undefined}
                     title={stash > 0 ? `V 1-FTTB poti máš odložených ${formatMoney(stash)} z výhier, ktoré ti zobral PRÍPLATOK. Vyplatia sa s 1-FTTB.` : undefined}
                   >
-                    <span>{ticketLabel(id)}</span>
+                    <span>{tierPotLabel(g.tierIndex, id, ticketLabel(id))}</span>
                     <b>
                       <CountUp
                         value={g.jpHit?.id === id && g.jpHit.poolBefore > 0 ? g.jpHit.poolBefore : t.pool + stash}
@@ -532,10 +536,10 @@ export function SlotGame() {
               })}
               {g.jpHit ? (
                 <em>
-                  {ticketLabel(g.jpHit.id)} · {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}
+                  {tierPotLabel(g.tierIndex, g.jpHit.id, ticketLabel(g.jpHit.id))} · {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}
                 </em>
               ) : g.poolEligible ? null : (
-                <em title="Pod stávkou 100 hráš len o 1-FTTB, so šancou úmernou stávke. 2–4 FTTB od stávky 100.">1-FTTB od 1 €</em>
+                <em title={"Pod stávkou 100 hráš len o " + tierPotTheme(g.tierIndex).labels.ulica + ", so šancou úmernou stávke. Vyššie poty od stávky 100."}>{tierPotTheme(g.tierIndex).lowBetNote}</em>
               )}
             </div>
             </div>
@@ -1229,11 +1233,13 @@ export function SlotGame() {
         bet={g.bet}
         desk={g.desk}
         mine={g.mine}
+        tierIndex={g.tierIndex}
       />
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
       <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} />
+      <TierUpOverlay event={g.tierUpEvent} onClose={g.dismissTierUp} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />
       <MoveTargetLayer busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
@@ -1359,7 +1365,7 @@ export function SlotGame() {
       {g.jpHit && (
         <div className="ticket-banner" onClick={g.dismissJp}>
           <strong>
-            <b>{ticketLabel(g.jpHit.id)}</b>
+            <b>{tierPotLabel(g.tierIndex, g.jpHit.id, ticketLabel(g.jpHit.id))}</b>
             {g.jpHit.poolBefore > 0 ? <em>{formatMoney(g.jpHit.poolBefore)}</em> : null}
             <span>
               tvoj podiel {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}

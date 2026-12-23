@@ -493,10 +493,10 @@ describe("16 symbolov z Google Drive", () => {
     assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-doktor-magneto"]);
 
     const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
-    for (const [packTier, expectTier] of [[0, 1], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [8, 5]] as const) {
+    for (const packTier of [0, 1, 2, 3, 4, 5, 6, 7, 8] as const) {
       const pool = packBlueprintPool(packTier);
-      assert.ok(pool.length > 0, "pool " + packTier);
-      assert.ok(pool.every((d) => d.tierIndex === expectTier), "pool tier " + packTier);
+      assert.ok(pool.length > 1, "pool " + packTier + " nesmie spadnúť na jedinú kartu");
+      assert.ok(pool.every((d) => d.tierIndex >= 1), "pool tier " + packTier);
     }
     assert.ok(packBlueprintPool(5).some((d) => driveIds.has(d.id)));
     // balíček naozaj niekedy dropne nový blueprint
@@ -1045,5 +1045,73 @@ describe("2 nové symboly 17. 12. 2026: BROKOLNICA a 3-FTTHAF", () => {
   it("zaplnili len voľné miesta OPTIKA, slot 1 má BROKOLNICU a slot 3 má 3-FTTHAF", () => {
     assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica"]);
     assert.equal(DECK_TIERS[4]!.name, "OPTIKA");
+  });
+});
+
+describe("ULT-70: PRO → PRO PLUS → PRO MAX → ULTRA, Tier+/Tier++, WWE dropy a tierové poty", () => {
+  it("WWE škálovanie: pre všetky 72 slot×tier kombinácie platí PRO(N) > BASE(N+1), F1<F2<F3 a ULTRA(N) < PRO(N+1)", () => {
+    for (const slot of T.SLOTS) {
+      for (let t = 0; t < T.TIER_COUNT - 1; t++) {
+        const dN = { ...T.tierStats(slot, t), slot, tierIndex: t } as T.SymbolDef;
+        const dN1 = { ...T.tierStats(slot, t + 1), slot, tierIndex: t + 1 } as T.SymbolDef;
+        const baseN1 = T.symbolPower(dN1, T.MAX_LEVEL, 0);
+        const proN = T.symbolPower(dN, T.MAX_LEVEL, 1);
+        const f1N = T.symbolPower(dN, T.MAX_LEVEL, 2);
+        const f2N = T.symbolPower(dN, T.MAX_LEVEL, 3);
+        const ultraN = T.symbolPower(dN, T.MAX_LEVEL, 4);
+        const proN1 = T.symbolPower(dN1, T.MAX_LEVEL, 1);
+        assert.ok(proN > baseN1, `slot ${slot} T${t}: PRO ${proN} > BASE(N+1) ${baseN1}`);
+        assert.ok(proN < f1N && f1N < f2N && f2N < ultraN, `slot ${slot} T${t}: monotonic fortify`);
+        assert.ok(ultraN < proN1, `slot ${slot} T${t}: ULTRA ${ultraN} < PRO(N+1) ${proN1}`);
+      }
+    }
+  });
+
+  it("BASE → PRO vyžaduje výhry symbolom; duplikát sa dá zlúčiť do PRO/ULTRA alebo rozobrať na kontraband", () => {
+    let s = T.starterDeck();
+    s = { ...s, blueprints: { rj45: 5 } };
+    const need = T.proWinsRequired(T.symbolDef("rj45")!);
+    // Bez výhier nejde PRO
+    assert.equal(T.canProUpgrade(s, "rj45").ok, false);
+    // Nazbierame výhry symbolom
+    for (let i = 0; i < need; i++) s = T.recordSymbolWins(s, ["rj45"]);
+    assert.equal(T.winsOf(s, "rj45"), need);
+    assert.equal(T.canProUpgrade(s, "rj45").ok, true);
+    // PRO -> PRO PLUS -> PRO MAX -> ULTRA (4 zlúčenia)
+    for (const expected of [1, 2, 3, 4] as const) {
+      const r = T.applyProUpgrade(s, "rj45");
+      assert.ok(r.ok);
+      assert.equal(r.proRank, expected);
+      s = r.state;
+    }
+    assert.equal(T.proRankOf(s, "rj45"), 4);
+    assert.equal(s.blueprints.rj45, 1);
+    // Zvyšný 5. duplikát rozoberieme na kontraband
+    const dis = T.applyDismantleDuplicate(s, "rj45");
+    assert.ok(dis.ok);
+    assert.equal(dis.state.blueprints.rj45, undefined);
+  });
+
+  it("Tier → Tier+ → Tier++ postup a vyššie WWE šance v Tier++ oproti Tier", () => {
+    const t0 = T.deckTier(T.starterDeck());
+    assert.ok(t0.subTier >= 0 && t0.subTier <= 2);
+    assert.equal(t0.displayName, t0.tier.name + t0.subSuffix);
+
+    const drop0 = T.packTierDropTable(2, 0);
+    const drop2 = T.packTierDropTable(2, 2);
+    const next0 = drop0.find((e) => e.tierIndex === 3)?.weight ?? 0;
+    const next2 = drop2.find((e) => e.tierIndex === 3)?.weight ?? 0;
+    const own0 = drop0.find((e) => e.tierIndex === 2)?.weight ?? 0;
+    const own2 = drop2.find((e) => e.tierIndex === 2)?.weight ?? 0;
+    assert.ok(next2 > next0, "Tier++ má vyššiu šancu na vyšší tier");
+    assert.ok(own2 > own0, "Tier++ má vyššiu šancu na vlastný tier");
+
+    // Top tiery (5G, NEKONEČNO, 4-FTTB) nesmú padať len na jedinú DUO kartu
+    for (const top of [5, 6, 7, 8]) {
+      const tbl = T.packTierDropTable(top, 0);
+      assert.ok(tbl.length >= 2, "top tier " + top + " má pestrý pool");
+      const duoShare = tbl.find((e) => e.tierIndex === 5)?.weight ?? 0;
+      assert.ok(duoShare < 0.5, "DUO nie je 100 % jednokartový fallback");
+    }
   });
 });

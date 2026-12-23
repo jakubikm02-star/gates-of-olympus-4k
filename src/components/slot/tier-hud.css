@@ -235,3 +235,37 @@
   .icon-btn.is-deck.is-trunk-hit, .icon-btn.is-deck.is-trunk-hit::before, .icon-btn.is-deck.is-trunk-soft::before { animation: none !important; }
   .icon-btn.is-deck.is-trunk-hit::before, .icon-btn.is-deck.is-trunk-soft::before { opacity: 1; transform: rotate(-30deg); }
 }
+
+/* ULT-70: 3D Blender tier emblem + Tier / Tier+ / Tier++ sub-pips */
+.tb-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.tb-emblem {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.7));
+}
+.tb-subpips {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+}
+.tb-subpips em {
+  font-style: normal;
+  opacity: 0.28;
+  color: var(--tb-ink);
+}
+.tb-subpips em.is-on {
+  opacity: 1;
+  color: var(--tb);
+  text-shadow: 0 0 6px var(--tb);
+}

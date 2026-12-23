@@ -105,7 +105,9 @@ import {
   deckPayBoost,
   deckPayNames,
   deckReelArt,
+  DECK_TIERS,
   deckTier,
+  recordSymbolWins,
   executeBankruptcy,
   maxBetIndexFor,
   perkRankOfTier,
@@ -117,6 +119,7 @@ import {
 import { collectKontra, markKontraCans } from "@/lib/slot/kontra-can";
 import { RAIL_STORAGE_KEY, bagTotal, parseRail, serializeRail, type RailDrop } from "@/lib/slot/kontra-rail";
 import { getDeck, getServerDeck, setDeck, subscribeDeck, updateDeck } from "@/lib/slot/deck-store";
+import type { TierUpEvent } from "@/components/slot/TierUpOverlay";
 import { snapshotDeck, writeBestDeck } from "@/lib/slot/board-deck";
 import type { LastCombo } from "@/lib/slot/spektrum-summary";
 import { MIRROR_MS, RIP_MS, ripTimes, type FttbRipFx, type MirrorFx } from "@/lib/slot/fttb-rip";
@@ -447,6 +450,8 @@ export function useSlotGame() {
   const maxBetIndexRef = useRef(maxBetIndex);
   maxBetIndexRef.current = maxBetIndex;
   const prevTierRef = useRef<number | null>(null);
+  const [tierUpEvent, setTierUpEvent] = useState<TierUpEvent | null>(null);
+  const dismissTierUp = useCallback(() => setTierUpEvent(null), []);
   /** Fronta dropov na animáciu „padá do kufra“ (DeckDropFly ich odoberie cez consumeDeckDrops). */
   const [deckDrops, setDeckDrops] = useState<{ id: number; parts: PartBag; tokens: number; source: DropSource }[]>([]);
   const dropSeq = useRef(0);
@@ -4113,6 +4118,9 @@ export function useSlotGame() {
       }
 
       const missBy = missT.result();
+      if (payHits.size > 0 && !duelRef.current && !duelLinkRef.current) {
+        updateDeck((d) => recordSymbolWins(d, payHits));
+      }
       const missShown = jobRef.current?.payId ? (missBy[jobRef.current.payId] ?? 0) : 0;
       const boughtFs = Boolean(opts?.free && fsSessionRef.current.bought);
       const liveSpin = Boolean(isFree || inFsRef.current);
@@ -5675,6 +5683,13 @@ export function useSlotGame() {
     const prev = prevTierRef.current;
     const cur = tierInfo.tier.index;
     prevTierRef.current = cur;
+    if (prev !== null && cur > prev) {
+      const fromTier = DECK_TIERS[prev];
+      const toTier = DECK_TIERS[cur];
+      if (fromTier && toTier) {
+        setTierUpEvent({ fromTier, toTier, fromBet: fromTier.bet, toBet: toTier.bet });
+      }
+    }
     setBetIndex((i) => (prev !== null && cur > prev ? maxBetIndex : Math.min(i, maxBetIndex)));
   }, [hydrated, busy, inFs, job, duel, duelLink, tierInfo.tier.index, maxBetIndex]);
   const tierStand: Standing = useMemo(() => {
@@ -6363,5 +6378,8 @@ export function useSlotGame() {
       pendingRematchRef.current = { names: info.names, round: info.round, ante: info.ante };
       flushRematch();
     },
+    tierIndex: tierInfo.tier.index,
+    tierUpEvent,
+    dismissTierUp,
   };
 }
