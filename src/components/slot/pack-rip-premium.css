@@ -19,6 +19,7 @@
 /* hodvábny kovový odlesk len v silueteve sáčku (maska = obal), bez blikania */
 .pk .pk-face.is-med .pk-sheen {
   -webkit-mask: var(--pack-mask) center / contain no-repeat; mask: var(--pack-mask) center / contain no-repeat;
+  mask-mode: luminance; -webkit-mask-source-type: luminance;
   background: linear-gradient(112deg, transparent 36%, rgb(255 255 255 / 0.08) 44%, rgb(255 250 235 / 0.34) 50%, rgb(255 255 255 / 0.08) 56%, transparent 64%);
   mix-blend-mode: soft-light; opacity: 1;
   animation: pk-silk 4.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;

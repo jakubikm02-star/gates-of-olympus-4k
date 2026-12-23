@@ -253,7 +253,9 @@
 .pk-face.is-med .pk-crimp { display: none !important; }
 .pk-med-img { filter: none !important; }
 .pk-face.is-med .pk-foil-pearl, .pk-face.is-med .pk-foil-sheen, .pk-face.is-med .pk-holo, .pk-face.is-med .pk-sheen { inset: 0 !important; border-radius: 0 !important;
-  -webkit-mask-image: var(--pack-mask); mask-image: var(--pack-mask); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+  -webkit-mask-image: var(--pack-mask); mask-image: var(--pack-mask); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center;
+  /* ULT-108: maska musí brať jas (silueta sáčku na tmavom/priehľadnom pozadí) – v alfa režime Chrome masku z WebP neuplatnil a perleť/odlesk kreslili obdĺžnikový „ghost“ štvorec okolo balíka */
+  mask-mode: luminance; -webkit-mask-source-type: luminance; }
 .pk-face.is-med .pk-med-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 1 !important; }
 .pk-face.is-med .pk-foil-pearl { opacity: 0.6; }
 .pk-face.is-med .pk-tearlbl { display: none; }
