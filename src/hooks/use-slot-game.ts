@@ -2826,7 +2826,7 @@ export function useSlotGame() {
       let granted: { pack: PackDef; items: RevealItem[] } | null = null;
       updateDeck((st) => {
         const res = grantFreePack(st, deckTier(st).tier.index, Math.random);
-        granted = { pack: res.pack, items: packRevealItems(res.loot, st.owned) };
+        granted = { pack: res.pack, items: packRevealItems(res.loot, st.owned, st.blueprints) };
         return res.state;
       });
       if (granted) {

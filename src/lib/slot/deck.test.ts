@@ -507,7 +507,8 @@ describe("16 symbolov z Google Drive", () => {
     for (const packTier of [0, 1, 2, 3, 4, 5, 6, 7, 8] as const) {
       const pool = packBlueprintPool(packTier);
       assert.ok(pool.length > 1, "pool " + packTier + " nesmie spadnúť na jedinú kartu");
-      assert.ok(pool.every((d) => d.tierIndex >= 1), "pool tier " + packTier);
+      assert.ok(pool.some((d) => d.tierIndex === 0), "pool tier " + packTier + " obsahuje base (tier 0) symboly");
+      assert.ok(pool.some((d) => d.tierIndex >= 1), "pool tier " + packTier + " obsahuje aj vyššie tiery");
     }
     assert.ok(packBlueprintPool(5).some((d) => driveIds.has(d.id)));
     // balíček naozaj niekedy dropne nový blueprint
@@ -542,7 +543,9 @@ describe("odhalenie balíčka (animácia otvárania)", () => {
     const parts = emptyParts();
     parts.cip = 1;
     const dup = packRevealItems({ parts, blueprint: "rj45-t2" }, { "rj45-t2": { level: 1 } }).at(-1)!;
-    assert.deepEqual(dup, { kind: "blueprint", id: "rj45-t2", duplicate: true });
+    assert.deepEqual(dup, { kind: "blueprint", id: "rj45-t2", duplicate: true, unlockStage: 1 });
+    const dupMax = packRevealItems({ parts, blueprint: "rj45-t2" }, { "rj45-t2": { level: 1, proRank: 4 } }).at(-1)!;
+    assert.deepEqual(dupMax, { kind: "blueprint", id: "rj45-t2", duplicate: true });
     const fresh = packRevealItems({ parts, blueprint: "rj45-t2" }, {}).at(-1)!;
     assert.deepEqual(fresh, { kind: "blueprint", id: "rj45-t2", duplicate: false });
     assert.ok(packRevealItems({ parts, blueprint: null }, {}).every((i) => i.kind === "part"));

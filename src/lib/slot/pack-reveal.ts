@@ -4,6 +4,8 @@ import {
   symbolPayMult,
   symbolPower,
   DECK_TIERS,
+  MAX_PRO_RANK,
+  PRO_RANK_NAMES,
   type RevealItem,
   type TierDef,
 } from "./deck.ts";
@@ -45,12 +47,19 @@ export function computeTearProgress(dx: number, packWidth: number): number {
 
 export interface CardBadge {
   text: string;
-  kind: "new" | "dupe" | "count";
+  kind: "new" | "dupe" | "pro" | "ultra" | "count";
 }
 
 export function highRarityBadge(item: RevealItem): CardBadge {
   if (item.kind === "blueprint") {
-    return item.duplicate ? { text: "DUPLICITA", kind: "dupe" } : { text: "NOVÁ", kind: "new" };
+    if (!item.duplicate) return { text: "NOVÁ", kind: "new" };
+    if (item.unlockStage) {
+      return {
+        text: PRO_RANK_NAMES[item.unlockStage],
+        kind: item.unlockStage >= MAX_PRO_RANK ? "ultra" : "pro",
+      };
+    }
+    return { text: "DUPLICITA", kind: "dupe" };
   }
   return { text: "+" + item.n, kind: "count" };
 }

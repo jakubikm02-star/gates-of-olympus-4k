@@ -45,7 +45,7 @@ describe("ULT-72 ZÁSAH obkľuka: kúpa bonusu berie spiny", () => {
 });
 
 describe("ULT-72 WWE SuperCard drop tabuľka", () => {
-  const pop = new Set(D.DECK_SYMBOLS.filter((s) => s.tierIndex >= 1).map((s) => s.tierIndex));
+  const pop = new Set(D.DECK_SYMBOLS.filter((s) => s.tierIndex >= 0).map((s) => s.tierIndex));
   const minPop = Math.min(...pop);
   it("vyššie balíky majú nenulovú šancu na všetky nižšie tiery, súčet 1, reálne karty", () => {
     for (let t = 2; t < D.TIER_COUNT; t++) for (const st of [0, 1, 2] as const) {

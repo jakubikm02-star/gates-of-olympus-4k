@@ -90,7 +90,7 @@ interface Props {
   tier: TierDef;
   items: RevealItem[];
   /** Zmení duplicitný blueprint na dieliky; vráti ich, alebo null ak sa nepodarilo. */
-  onConvert: (symbolId: string) => PartBag | null;
+  onConvert?: (symbolId: string) => PartBag | null;
   onClose: () => void;
   /** Voliteľné: otvorí ďalší rovnaký balíček priamo zo súhrnu. */
   canOpenAnother?: boolean;
@@ -115,10 +115,14 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
     const t = def ? DECK_TIERS[def.tierIndex] ?? packTier : packTier;
     return {
       tierLabel: t.name,
-      qty: item.duplicate ? "DUPL." : "BP",
+      qty: item.duplicate ? (item.unlockStage ? PRO_RANK_SHORT[item.unlockStage] : "DUPL.") : "BP",
       img: def ? symbolArt(def, 1) : TOKEN.src,
       name: def?.name ?? item.id,
-      sub: item.duplicate ? "Duplicitný blueprint" : "Blueprint · Slot " + (def?.slot ?? ""),
+      sub: item.duplicate
+        ? item.unlockStage
+          ? "Odomyká " + PRO_RANK_NAMES[item.unlockStage] + " · Slot " + (def?.slot ?? "")
+          : "Duplicitný blueprint"
+        : "Blueprint · Slot " + (def?.slot ?? ""),
       accent: t.color,
     };
   }
@@ -150,6 +154,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   const [shake, setShake] = useState(false);
   const [converted, setConverted] = useState<PartBag | null>(null);
   const [proDone, setProDone] = useState<ProRank | null>(null);
+  const [confirmDismantle, setConfirmDismantle] = useState(false);
   const [packReady, setPackReady] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -353,10 +358,11 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   }, [onClose]);
 
   const convert = () => {
-    if (!bp || converted) return;
+    if (!bp || converted || !onConvert) return;
     const bag = onConvert(bp.id);
     if (bag) {
       setConverted(bag);
+      setConfirmDismantle(false);
       safe(playCollect);
     }
   };
@@ -420,6 +426,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   /* ── Klávesnica (Space / Enter posúva, Escape preskočí/zavrie) ── */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (confirmDismantle) return;
       if (e.key === "Escape") {
         e.preventDefault();
         if (phaseRef.current === "summary") finish();
@@ -437,7 +444,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [advance, finish, skipToSummary]);
+  }, [advance, confirmDismantle, finish, skipToSummary]);
 
   useEffect(() => {
     if (phase === "summary" || phase === "pack") primaryRef.current?.focus({ preventScroll: true });
@@ -696,8 +703,27 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                     className={"pk-sum-card" + (isBp ? " is-bp" : "")}
                     style={{ "--c-acc": m.accent } as CSSProperties}
                   >
-                    <span className="pk-sum-tag">
-                      {isBp ? (converted ? "PREMENENÉ" : it.duplicate ? "DUPLICITA" : "NOVÁ") : m.qty}
+                    <span
+                      className={
+                        "pk-sum-tag" +
+                        (isBp && !converted && !proDone && it.duplicate && it.unlockStage
+                          ? it.unlockStage >= MAX_PRO_RANK
+                            ? " is-ultra"
+                            : " is-pro"
+                          : "")
+                      }
+                    >
+                      {isBp
+                        ? proDone
+                          ? PRO_RANK_NAMES[proDone]
+                          : converted
+                            ? "PREMENENÉ"
+                            : it.duplicate
+                              ? it.unlockStage
+                                ? PRO_RANK_NAMES[it.unlockStage]
+                                : "DUPLICITA"
+                              : "NOVÁ"
+                        : m.qty}
                     </span>
                     <img className="pk-sum-img" src={m.img} alt="" draggable={false} />
                     <span className="pk-sum-name">{m.name}</span>
@@ -705,10 +731,20 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                 );
               })}
             </div>
-            {preview ? (
+            {preview && !proDone ? (
               <div className="pk-sum-conv">
-                <span>{converted ? "Premenené na kontraband" : "Duplicita → kontraband"}</span>
+                <span>
+                  {converted
+                    ? "Premenené na kontraband"
+                    : bp?.unlockStage
+                      ? PRO_RANK_NAMES[bp.unlockStage] + " · alebo rozobrať → kontraband"
+                      : "Duplicita → kontraband"}
+                </span>
                 <PartChips bag={converted ?? preview} size="sm" />
+              </div>
+            ) : proDone ? (
+              <div className="pk-sum-conv is-pro-done">
+                <span>Zlúčené → {PRO_RANK_NAMES[proDone]}</span>
               </div>
             ) : null}
           </div>
@@ -761,9 +797,11 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                     <Sparkles size={15} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (proCheck.duplicatesHave < 1 ? "Vyžaduje duplikát pre postup" : proCheck.currentRank === 0 && proCheck.winsHave < proCheck.winsNeed ? "Chýba " + (proCheck.winsNeed - proCheck.winsHave) + " výhier symbolom (" + proCheck.winsHave + "/" + proCheck.winsNeed + ")" : proCheck.reason ?? "PRO")}
                   </button>
                 ) : null}
-                <button type="button" className="pk-btn" onClick={convert}>
-                  <ArrowRight size={16} /> Rozobrať na kontraband
-                </button>
+                {onConvert ? (
+                  <button type="button" className="pk-btn" onClick={() => setConfirmDismantle(true)}>
+                    <ArrowRight size={16} /> Rozobrať na kontraband
+                  </button>
+                ) : null}
               </>
             ) : null}
             {onOpenAnother ? (
@@ -779,6 +817,24 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
           </>
         )}
       </footer>
+
+      {confirmDismantle && bp ? (
+        <DismantleConfirmModal
+          symbolId={bp.id}
+          targetStage={
+            bp.unlockStage
+              ? {
+                  nextRank: bp.unlockStage,
+                  label: PRO_RANK_NAMES[bp.unlockStage],
+                  shortLabel: PRO_RANK_SHORT[bp.unlockStage],
+                }
+              : null
+          }
+          canProNow={Boolean(proCheck?.ok)}
+          onCancel={() => setConfirmDismantle(false)}
+          onConfirm={convert}
+        />
+      ) : null}
 
       <p className="pk-sr" role="status" aria-live="polite">
         {announce}

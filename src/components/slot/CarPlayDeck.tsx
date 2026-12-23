@@ -39,6 +39,7 @@ import {
   deckAttention,
   deckTier,
   duplicateParts,
+  duplicateUnlockTarget,
   evolutionStageForLevel,
   levelOf,
   openPack,
@@ -75,6 +76,7 @@ import {
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { tierPotTheme } from "@/lib/slot/tier-pots";
 import { PharmacyShop } from "./PharmacyShop";
@@ -139,6 +141,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
   const [slot, setSlot] = useState<SlotNo | null>(null);
   const [flash, setFlash] = useState<{ text: ReactNode; ok: boolean; key: number } | null>(null);
   const [packFx, setPackFx] = useState<PackFx | null>(null);
+  const [dismantleAsk, setDismantleAsk] = useState<string | null>(null);
   const [pulse, setPulse] = useState<string | null>(null);
   const clock = useClock(open);
   const info = useMemo(() => deckTier(deck), [deck]);
@@ -232,7 +235,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
     const res = openPack(deck, id, Math.random);
     if (!res.ok) return say(res.reason, false);
     const pack = DECK_PACKS.find((p) => p.id === id)!;
-    const items = packRevealItems(res.loot, deck.owned);
+    const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
     setDeck(res.state);
     setPackFx({ key: Date.now(), pack, loot: res.loot, items });
   };
@@ -242,7 +245,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       say(res.reason, false);
       return null;
     }
-    const items = packRevealItems(res.loot, deck.owned);
+    const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
     setDeck(res.state);
     setPackFx({ key: Date.now(), pack: res.pack, loot: res.loot, items });
     return res.pack;
@@ -349,14 +352,14 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   onEquip={equip}
                   onUnlock={unlock}
                   onProUpgrade={proUpgrade}
-                  onDismantle={dismantle}
+                  onDismantle={(id) => setDismantleAsk(id)}
                 />
               ) : tab === "zostava" ? (
                 <Lineup deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
               ) : tab === "dieliky" ? (
                 <PartsView deck={deck} />
               ) : tab === "blueprinty" ? (
-                <BlueprintView deck={deck} credits={credits} bet={tier.bet} onUnlock={unlock} onProUpgrade={proUpgrade} onDismantle={dismantle} onOpen={setSlot} />
+                <BlueprintView deck={deck} credits={credits} bet={tier.bet} onUnlock={unlock} onProUpgrade={proUpgrade} onDismantle={(id) => setDismantleAsk(id)} onOpen={setSlot} />
               ) : tab === "balicky" ? (
                 <PharmacyShop deck={deck} tierIndex={tier.index} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
               ) : (
@@ -405,6 +408,20 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
               <small>Späť do automatu</small>
             </button>
           </aside>
+
+          {dismantleAsk ? (
+            <DismantleConfirmModal
+              symbolId={dismantleAsk}
+              targetStage={duplicateUnlockTarget(deck.owned, dismantleAsk, 0)}
+              canProNow={canProUpgrade(deck, dismantleAsk).ok}
+              onCancel={() => setDismantleAsk(null)}
+              onConfirm={() => {
+                const targetId = dismantleAsk;
+                setDismantleAsk(null);
+                dismantle(targetId);
+              }}
+            />
+          ) : null}
 
           {packFx ? (
             <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onProUpgrade={proUpgrade} proCheck={packFx.loot.blueprint ? canProUpgrade(deck, packFx.loot.blueprint) : null} onClose={() => setPackFx(null)} canOpenAnother={!packFx.pack.rxRequired && deck.tokens >= packFx.pack.price} onOpenAnother={() => buyPack(packFx.pack.id)} />
@@ -721,11 +738,22 @@ function SlotDetail({
               )}
             </button>
           </div>
-          {dupCount > 0 ? (
+          {dupCount > 0 ? (() => {
+            const dupTarget = duplicateUnlockTarget(deck.owned, def.id, 0);
+            return (
             <div className="cpd-dupbox">
               <div className="cpd-dupbox-head">
-                <b>Duplicitný blueprint ×{dupCount}</b>
-                <small>{pr < MAX_PRO_RANK ? "Vyber si: PRO / Fortify alebo rozobrať na kontraband" : "ULTRA MAX · môžeš rozobrať na kontraband"}</small>
+                <span className="cpd-dupbox-title">
+                  <span className={"cpd-stage-badge " + (dupTarget ? "is-r" + dupTarget.nextRank : "is-dupe")}>
+                    {dupTarget ? dupTarget.label : "DUPLICITA"}
+                  </span>
+                  <b>
+                    {dupTarget
+                      ? "Postup na " + dupTarget.label + (dupCount > 1 ? " ×" + dupCount : "")
+                      : "Duplicita ×" + dupCount}
+                  </b>
+                </span>
+                <small>{dupTarget ? "Vyber si: zlúčiť na " + dupTarget.label + " alebo rozobrať na kontraband" : "ULTRA MAX · môžeš rozobrať na kontraband"}</small>
               </div>
               <div className="cpd-dupbox-acts">
                 {pr < MAX_PRO_RANK ? (
@@ -744,7 +772,8 @@ function SlotDetail({
                 </button>
               </div>
             </div>
-          ) : null}
+            );
+          })() : null}
         </div>
       </div>
 
@@ -858,11 +887,11 @@ function PartsView({ deck }: { deck: DeckState }) {
 }
 
 function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onDismantle }: { deck: DeckState; credits: number; bet: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void; onProUpgrade?: (id: string) => unknown; onDismantle?: (id: string) => void }) {
-  const list = [...DECK_SYMBOLS.filter((d) => d.tierIndex > 0)].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
+  const list = [...DECK_SYMBOLS.filter((d) => d.tierIndex > 0 || (deck.blueprints[d.id] ?? 0) > 0)].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
-        Blueprinty <small>vyšší tier v tom istom slote · duplicita = kontraband</small>
+        Blueprinty <small>vyšší tier v tom istom slote · duplicita = PRO / ULTRA alebo kontraband</small>
       </h2>
       <div className="cpd-bps">
         {list.map((d, i) => {
@@ -898,19 +927,22 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
               {owned ? (
                 bp > 0 ? (() => {
                   const pc = canProUpgrade(deck, d.id);
+                  const dupTarget = duplicateUnlockTarget(deck.owned, d.id, 0);
                   return (
                     <span className="cpd-bp-choice">
-                      {pc.currentRank < MAX_PRO_RANK ? (
+                      {dupTarget ? (
                         <button
                           type="button"
-                          className="cpd-pill is-pro"
+                          className={"cpd-pill is-pro is-r" + dupTarget.nextRank}
                           disabled={!pc.ok}
-                          title={pc.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[pc.nextRank!] : pc.reason}
+                          title={pc.ok ? "Zlúčiť duplikát na " + dupTarget.label : pc.reason}
                           onClick={() => onProUpgrade?.(d.id)}
                         >
-                          <Sparkles size={11} /> {pc.ok ? PRO_RANK_SHORT[pc.nextRank!] : (pc.currentRank === 0 ? Math.min(pc.winsHave, pc.winsNeed) + "/" + pc.winsNeed + " výhier" : "Duplikát")}
+                          <Sparkles size={11} /> {pc.ok ? dupTarget.label : (pc.currentRank === 0 ? dupTarget.label + " · " + Math.min(pc.winsHave, pc.winsNeed) + "/" + pc.winsNeed : dupTarget.label)}
                         </button>
-                      ) : null}
+                      ) : (
+                        <span className="cpd-pill is-dupe">DUPLICITA</span>
+                      )}
                       <button
                         type="button"
                         className="cpd-pill is-gold"

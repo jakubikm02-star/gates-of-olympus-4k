@@ -836,6 +836,49 @@ export function canProUpgrade(state: DeckState, symbolId: string): ProUpgradeChe
   };
 }
 
+export interface DuplicateStageInfo {
+  /** Cieľový stupeň, ktorý duplicita umožňuje (1=PRO, 2=PRO PLUS, 3=PRO MAX, 4=ULTRA). */
+  nextRank: ProRank;
+  /** Plný názov cieľového stupňa: "PRO" | "PRO PLUS" | "PRO MAX" | "ULTRA". */
+  label: string;
+  /** Krátky štítok cieľového stupňa: "PRO" | "PRO+" | "PRO MAX" | "ULTRA". */
+  shortLabel: string;
+}
+
+/**
+ * Určí, aký nový stav symbolu umožňuje duplicitný blueprint.
+ * Ak symbol ešte nie je vlastnený alebo už dosiahol ULTRA (vrátane už držaných duplikátov), vráti null (obyčajná DUPLICITA).
+ */
+export function duplicateUnlockTarget(
+  owned: DeckState["owned"],
+  symbolId: string,
+  priorDuplicates = 0,
+): DuplicateStageInfo | null {
+  const entry = owned[symbolId];
+  if (!entry) return null;
+  const rank = (entry.proRank ?? 0) as ProRank;
+  const effective = rank + Math.max(0, Math.floor(priorDuplicates));
+  if (effective >= MAX_PRO_RANK) return null;
+  const nextRank = (effective + 1) as ProRank;
+  return {
+    nextRank,
+    label: PRO_RANK_NAMES[nextRank],
+    shortLabel: PRO_RANK_SHORT[nextRank],
+  };
+}
+
+/**
+ * Štítok pre duplicitný blueprint: názov cieľového stupňa ("PRO", "PRO PLUS", "PRO MAX", "ULTRA"),
+ * ak duplicita umožňuje postup na nový stav, inak "DUPLICITA".
+ */
+export function duplicateStageLabel(
+  owned: DeckState["owned"],
+  symbolId: string,
+  priorDuplicates = 0,
+): string {
+  return duplicateUnlockTarget(owned, symbolId, priorDuplicates)?.label ?? "DUPLICITA";
+}
+
 /** Zlúči 1 duplicitný blueprint do PRO / PRO PLUS / PRO MAX / ULTRA (hráčova voľba namiesto rozobratia). */
 export function applyProUpgrade(state: DeckState, symbolId: string): DeckResult<{ proRank: ProRank }> {
   const check = canProUpgrade(state, symbolId);
@@ -1416,9 +1459,9 @@ export interface TierDropEntry {
  *   ak má najvyšší tier < 3 karty alebo 0 kariet, váhy sa rozdelia medzi najvyššie osadené tiery (DUO ako vzácny chase + OPTIKA + 4KA TV).
  */
 export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): TierDropEntry[] {
-  // ULT-72 WWE SuperCard: vyšší balík ťahá aj všetky nižšie tiery až po SLOBODU (PRO duplikáty),
-  // jadro váhy je vlastný + susedný tier (+ chase vyšší), nižší chvost plynule klesá.
-  const populated = Array.from(new Set(DECK_SYMBOLS.filter((s) => s.tierIndex >= 1).map((s) => s.tierIndex))).sort((a, b) => a - b);
+  // ULT-86 + ULT-72 WWE SuperCard: balíky ťahajú aj základné (tier 0 / KREDIT) symboly pre PRO/ULTRA verzie,
+  // jadro váhy ostáva vlastný + susedný tier (+ chase vyšší), nižší chvost plynule klesá až po KREDIT (base).
+  const populated = Array.from(new Set(DECK_SYMBOLS.filter((s) => s.tierIndex >= 0).map((s) => s.tierIndex))).sort((a, b) => a - b);
   if (!populated.length) return [];
   const st = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
   const maxPop = populated[populated.length - 1]!;
@@ -1429,10 +1472,10 @@ export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): 
   const own = top ? Math.max(minPop, maxPop - 1) : Math.min(want, maxPop);
   const next = top ? maxPop : own + 1;
   const W = {
-    own: [0.34, 0.39, 0.44][st]!,
+    own: [0.36, 0.41, 0.46][st]!,
     next: (top ? [0.12, 0.16, 0.2] : [0.08, 0.12, 0.16])[st]!,
     adj: [0.28, 0.25, 0.22][st]!,
-    tail: [0.3, 0.24, 0.18][st]!,
+    tail: [0.28, 0.22, 0.16][st]!,
   };
   const has = (ti: number) => countIn(ti) > 0;
   const weights = new Map<number, number>();
@@ -1442,11 +1485,22 @@ export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): 
   let ownW = W.own;
   let adjW = W.adj;
   if (has(next) && next !== own) addW(next, W.next); else ownW += W.next;
-  if (tail.length) {
+  if (tail.length === 1) {
+    // Jednoprvkový chvost (tier 0 v SMART balíku) neprebíja susedný tier: ostáva pod adj, zvyšok ide do own + adj.
+    const tailShare = W.tail * 0.7;
+    const rem = W.tail - tailShare;
+    addW(tail[0]!, tailShare);
+    ownW += rem * 0.65;
+    adjW += rem * 0.35;
+  } else if (tail.length > 1) {
     const raw = tail.map((ti) => ({ ti, r: 0.6 ** (own - 2 - ti) }));
     const sum = raw.reduce((a, x) => a + x.r, 0);
     for (const x of raw) addW(x.ti, W.tail * (x.r / sum));
-  } else adjW += W.tail;
+  } else {
+    // Bez chvosta (KREDIT / SLOBODA balík): vlastný tier ostáva dominantný, KREDIT base dostáva férový podiel na PRO.
+    ownW += W.tail * 0.65;
+    adjW += W.tail * 0.35;
+  }
   if (adjOk) addW(own - 1, adjW); else ownW += adjW;
   addW(has(own) ? own : populated.filter((t) => t <= own).pop() ?? minPop, ownW);
   const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
@@ -1572,7 +1626,7 @@ export function openRandomRxPack(state: DeckState, rng: () => number): DeckResul
 
 export type RevealItem =
   | { kind: "part"; id: PartId; n: number }
-  | { kind: "blueprint"; id: string; duplicate: boolean };
+  | { kind: "blueprint"; id: string; duplicate: boolean; unlockStage?: ProRank };
 
 /** Dieliky v poradí PART_IDS (od najčastejšieho po najvzácnejší), nulové vynechá. */
 export function bagEntries(bag: PartBag): { id: PartId; n: number }[] {
@@ -1583,9 +1637,21 @@ export function bagEntries(bag: PartBag): { id: PartId; n: number }[] {
  * Poradie odhaľovania balíčka: dieliky od najčastejšieho po najvzácnejší, blueprint vždy posledný.
  * `owned` je stav PRED otvorením: blueprint na kartu, ktorú už vlastníš, je duplicita (premení sa na dieliky).
  */
-export function packRevealItems(loot: PackLoot, owned: DeckState["owned"]): RevealItem[] {
+export function packRevealItems(
+  loot: PackLoot,
+  owned: DeckState["owned"],
+  priorBlueprints?: DeckState["blueprints"],
+): RevealItem[] {
   const items: RevealItem[] = bagEntries(loot.parts).map((e) => ({ kind: "part", id: e.id, n: e.n }));
-  if (loot.blueprint) items.push({ kind: "blueprint", id: loot.blueprint, duplicate: !!owned[loot.blueprint] });
+  if (loot.blueprint) {
+    const duplicate = !!owned[loot.blueprint];
+    const target = duplicate ? duplicateUnlockTarget(owned, loot.blueprint, priorBlueprints?.[loot.blueprint] ?? 0) : null;
+    items.push(
+      target
+        ? { kind: "blueprint", id: loot.blueprint, duplicate: true, unlockStage: target.nextRank }
+        : { kind: "blueprint", id: loot.blueprint, duplicate },
+    );
+  }
   return items;
 }
 

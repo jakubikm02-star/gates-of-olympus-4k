@@ -825,3 +825,35 @@
 .pk[data-gfx="low"] .pk-sb {
   animation: none !important;
 }
+
+/* ULT-86: odznaky PRO / PRO PLUS / PRO MAX / ULTRA na duplicite */
+.pk-pull-badge.is-pro {
+  color: #041926;
+  background: linear-gradient(180deg, #a6f8ff, #2ad4f5);
+  border: 1.5px solid #e6fdff;
+  box-shadow: 0 0 24px rgb(42 212 245 / 0.85), 0 6px 16px rgb(0 0 0 / 0.55);
+}
+.pk-pull-badge.is-ultra {
+  color: #241000;
+  background: linear-gradient(135deg, #fff5b8, #ffb321 55%, #ff7a18);
+  border: 1.5px solid #fffbe0;
+  box-shadow: 0 0 28px rgb(255 184 41 / 0.92), 0 6px 18px rgb(0 0 0 / 0.6);
+}
+.pk-sum-tag.is-pro {
+  color: #041926;
+  background: linear-gradient(135deg, #98f6ff, #2ad4f5);
+  padding: 2px 7px;
+  border-radius: 99px;
+  box-shadow: 0 0 12px rgb(42 212 245 / 0.55);
+}
+.pk-sum-tag.is-ultra {
+  color: #241000;
+  background: linear-gradient(135deg, #fff3ad, #ffb321);
+  padding: 2px 7px;
+  border-radius: 99px;
+  box-shadow: 0 0 14px rgb(255 184 41 / 0.7);
+}
+.pk-sum-conv.is-pro-done {
+  border-color: rgb(42 212 245 / 0.55);
+  color: #98f6ff;
+}
