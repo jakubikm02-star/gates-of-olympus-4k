@@ -19,7 +19,7 @@ export type BonusNeed = "buy" | "fs" | "trigger" | FeatureNeed;
  * - "kontrola": only a KONTROLA counts (a Ž-BOX or KOLESO from the bar does not),
  * - "zbox":     only a Ž-BOX counts (KONTROLA / KOLESO do not).
  */
-export type FeatureNeed = "zasah" | "bar" | "kontrola" | "zbox";
+export type FeatureNeed = "zasah" | "bar" | "kontrola" | "zbox" | "zvratene" | "drmax";
 
 const FEATURE_NOTE: Record<FeatureNeed, { badge: string; pill: string; hint: string }> = {
   zasah: {
@@ -46,10 +46,22 @@ const FEATURE_NOTE: Record<FeatureNeed, { badge: string; pill: string; hint: str
     hint:
       "Ráta sa len Ž-BOX. Plný bar Cashback bonusu losuje režim (každý 1/3), KONTROLA ani KOLESO sa pri tomto tikete nepočítajú (limit je na to nastavený). Bonus spustený posledným točením sa ešte odohrá.",
   },
+  zvratene: {
+    badge: "LEN V ZVRÁTENÝCH KARTÁCH",
+    pill: "ZVRÁTENÉ",
+    hint:
+      "Rátajú sa len Zvrátené karty z Cashback bonus baru. Bonus spustený posledným točením sa ešte odohrá.",
+  },
+  drmax: {
+    badge: "LEKÁREŇ DR. MAX BET",
+    pill: "DR. MAX",
+    hint:
+      "Úloha pre lekáreň DR. MAX BET v Kufríku (výkup kontrabandu, výdaj na 1 Predpis, kúpa odomknutého lieku alebo pretočenie spinov bez návštevy lekárne). Limit je vždy najviac 100 spinov.",
+  },
 };
 
 export function isFeatureNeed(need: BonusNeed | null | undefined): need is FeatureNeed {
-  return need === "zasah" || need === "bar" || need === "kontrola" || need === "zbox";
+  return need === "zasah" || need === "bar" || need === "kontrola" || need === "zbox" || need === "zvratene" || need === "drmax";
 }
 
 export interface TicketLeg {
@@ -87,7 +99,7 @@ export interface TicketBonus {
   cta: "buy" | "ante" | null;
 }
 
-const RANK: Record<BonusNeed, number> = { buy: 3, fs: 2, trigger: 1, zasah: 1, bar: 1, kontrola: 1, zbox: 1 };
+const RANK: Record<BonusNeed, number> = { buy: 3, fs: 2, trigger: 1, zasah: 1, bar: 1, kontrola: 1, zbox: 1, zvratene: 1, drmax: 1 };
 
 export function legNeed(kind: JobCard["kind"], scope: JobCard["scope"], template?: string): BonusNeed | null {
   const feat = featureOf(template);

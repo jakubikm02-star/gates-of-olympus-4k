@@ -43,9 +43,9 @@ describe("feature tickets: generator", () => {
           assert.equal(j.limit % 5, 0);
           assert.ok(j.limit <= 400);
           assert.ok(j.payout > j.stake, "pays more than the stake");
-          const tag = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS" }[featureOf(id)!];
+          const tag = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS", zvratene: "ZVRÁTENÉ KARTY", drmax: "DR. MAX BET" }[featureOf(id)!];
           assert.ok(j.detail.endsWith(`· ${tag}`), j.detail);
-          assert.match(j.goal ?? "", /ZÁSAH|KONTROL|Ž-BOX|baru/);
+          assert.match(j.goal ?? "", /ZÁSAH|KONTROL|Ž-BOX|baru|Zvráten|DR\. MAX BET/);
         }
       }
     }
@@ -235,7 +235,7 @@ describe("feature tickets: achievable on the real engine", () => {
     const streams = [makeStream(200_000, 31), makeStream(200_000, 32)];
     const rng = createRng(8);
     const target: Record<JobFloor, number> = { lacna: 0.766, stred: 0.593, draha: 0.396 };
-    for (const id of FEATURE_TEMPLATE_IDS) {
+    for (const id of FEATURE_TEMPLATE_IDS.filter((x) => featureOf(x) !== "drmax" && featureOf(x) !== "zvratene")) {
       for (const floor of id === "priplatok" ? (["draha"] as JobFloor[]) : FLOORS) {
         let ok = 0;
         const n = 300;

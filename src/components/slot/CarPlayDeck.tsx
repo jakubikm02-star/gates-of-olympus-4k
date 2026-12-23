@@ -79,6 +79,7 @@ import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { tierPotTheme } from "@/lib/slot/tier-pots";
+import type { DrMaxAction } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
 import "./carplay-deck.css";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
@@ -109,6 +110,8 @@ interface Props {
   /** Karta, na ktorej sa displej otvorí (Tier bar v hlavičke otvára Tiery). */
   startTab?: Tab;
   userName?: string;
+  /** Callback pre DR. MAX BET tikety pri predaji kontrabandu, výdaji na predpis alebo kúpe lieku. */
+  onDrMaxAction?: (action: DrMaxAction) => void;
 }
 
 const tierOf = (i: number) => DECK_TIERS[Math.min(DECK_TIERS.length - 1, Math.max(0, i))]!;
@@ -132,7 +135,7 @@ interface PackFx {
   items: RevealItem[];
 }
 
-export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, userName }: Props) {
+export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, userName, onDrMaxAction }: Props) {
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
   useEffect(() => (open ? startAutoFrameSample(28) : undefined), [open]);
@@ -237,6 +240,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
     const pack = DECK_PACKS.find((p) => p.id === id)!;
     const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
     setDeck(res.state);
+    onDrMaxAction?.({ type: "buy", packId: id });
     setPackFx({ key: Date.now(), pack, loot: res.loot, items });
   };
   const buyRandomRx = (): PackDef | null => {
@@ -247,6 +251,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
     }
     const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
     setDeck(res.state);
+    onDrMaxAction?.({ type: "rx" });
     setPackFx({ key: Date.now(), pack: res.pack, loot: res.loot, items });
     return res.pack;
   };
@@ -257,6 +262,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       return false;
     }
     setDeck(res.state);
+    onDrMaxAction?.({ type: "sell" });
     say("Výkup: −" + res.sold + "× " + DECK_PARTS[partId].name + " → +1 Predpis", true);
     return true;
   };
@@ -267,6 +273,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       return false;
     }
     setDeck(res.state);
+    onDrMaxAction?.({ type: "sell" });
     say("Zmiešaný výkup kontrabandu → +1 Predpis", true);
     return true;
   };

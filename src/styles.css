@@ -10236,6 +10236,12 @@ html:-webkit-full-screen {
   background: linear-gradient(180deg, #ff5a4f, #b3121c);
   box-shadow: 0 0 0 1px rgb(255 160 150 / 0.5), 0 0 10px rgb(230 40 40 / 0.45);
 }
+.tb-pill.is-drmax,
+.tb-note.is-drmax .tb-badge {
+  color: #fff;
+  background: linear-gradient(180deg, #10b981, #047857);
+  box-shadow: 0 0 0 1px rgb(110 231 183 / 0.55), 0 0 10px rgb(16 185 129 / 0.45);
+}
 .tb-note.is-zasah {
   border-color: rgb(110 130 255 / 0.75);
   background: linear-gradient(180deg, rgb(40 14 30 / 0.9), rgb(10 14 40 / 0.92));
@@ -10250,6 +10256,10 @@ html:-webkit-full-screen {
 .tb-note.is-zbox {
   border-color: rgb(255 90 79 / 0.75);
   background: linear-gradient(180deg, rgb(60 10 12 / 0.9), rgb(20 6 6 / 0.92));
+}
+.tb-note.is-drmax {
+  border-color: rgb(16 185 129 / 0.8);
+  background: linear-gradient(180deg, rgb(6 46 34 / 0.92), rgb(4 20 16 / 0.94));
 }
 
 .tb-note .tb-hint,
@@ -10353,6 +10363,7 @@ html:-webkit-full-screen {
 .spend-job.has-bonus.is-bar { border-color: rgb(232 138 18 / 0.85); }
 .spend-job.has-bonus.is-kontrola { border-color: rgb(76 125 255 / 0.85); }
 .spend-job.has-bonus.is-zbox { border-color: rgb(255 90 79 / 0.85); }
+.spend-job.has-bonus.is-drmax { border-color: rgb(16 185 129 / 0.85); }
 
 .spend-job.has-bonus .tb-note.is-zasah .tb-badge,
 .otrs-note .tb-note.is-zasah .tb-badge,

@@ -226,10 +226,11 @@ const KINDS: JobCard["kind"][] = [
   "bar",
   "bonus",
   "bonusBest",
+  "drmax",
   "bet",
 ];
 /** Feature tickets: the goal is not one-per-spin, so the window is not stretched to the goal. */
-const LOOSE_KINDS: JobCard["kind"][] = ["collect", "bar", "zasahBest", "bonus", "bonusBest", "zasah"];
+const LOOSE_KINDS: JobCard["kind"][] = ["collect", "bar", "zasahBest", "bonus", "bonusBest", "zasah", "drmax"];
 const SCOPES: JobCard["scope"][] = ["base", "live", "any"];
 
 function jobSave(raw: unknown): JobCard | null {
@@ -265,6 +266,7 @@ function jobSave(raw: unknown): JobCard | null {
     limit: (() => {
       const spunNow = Math.min(400, Math.max(0, Math.floor(num(r.spun, 0))));
       let spins = Math.min(800, Math.max(5, Math.floor(num(r.limit, 40))));
+      if (kind === "drmax") spins = Math.min(100, spins);
       if (!cash && !LOOSE_KINDS.includes(kind)) spins = Math.max(spins, Math.min(need, 200));
       if (kindB && (cash || kindB === "cash") && spins > 160) spins = Math.max(110, spunNow);
       return Math.max(spins, spunNow);
@@ -303,6 +305,8 @@ function jobSave(raw: unknown): JobCard | null {
     })(),
     ...(r.diff == null ? {} : { diff: Math.min(5, Math.max(1, Math.round(num(r.diff, 3)))) }),
     ...(r.veducko === "swap" || r.veducko === "gift" ? { veducko: r.veducko } : {}),
+    ...(typeof r.packId === "string" ? { packId: r.packId.slice(0, 40) } : {}),
+    ...(typeof r.packName === "string" ? { packName: r.packName.slice(0, 64) } : {}),
     ...(() => {
       if (kind !== "bet") return {};
       const b = r.bet as Record<string, unknown> | null | undefined;

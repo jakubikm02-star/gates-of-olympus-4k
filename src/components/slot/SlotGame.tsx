@@ -1296,7 +1296,7 @@ export function SlotGame() {
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
       <ProMilestoneSlider deck={deckState} />
-      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} />
+      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} onDrMaxAction={g.noteDrMaxAction} />
       <TierUpOverlay event={g.tierUpEvent} onClose={g.dismissTierUp} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />

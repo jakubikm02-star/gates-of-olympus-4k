@@ -2,6 +2,21 @@ import { PAY_SYMBOLS, defaultPayName, payName, resolveSymbolText, type PayId } f
 import { formatMoney } from "./format.ts";
 import type { TierId } from "./jackpot";
 import { betVerdict, FLOOR_RATE, BET_SPIN_DIST, planBet, urokRate, type BetMode } from "./bet-ticket.ts";
+import { unlockedShelfPacks } from "./deck.ts";
+
+/** Tvrdý strop spinov pre všetky DR. MAX BET tikety (nikdy viac ako 100 spinov). */
+export const DRMAX_MAX_SPINS = 100;
+
+/** Akcia vykonaná hráčom v lekárni DR. MAX BET, ktorá sa premieta do DR. MAX BET tiketov. */
+export type DrMaxAction =
+  | { type: "sell" }
+  | { type: "rx" }
+  | { type: "buy"; packId: string };
+
+/** Kontext hráča pri rozdávaní tiketov (tier pre odomknuté voľnopredajné lieky v DR. MAX BET). */
+export interface DealContext {
+  tierIndex?: number;
+}
 
 /** Reference credit for sizing a ticket; tickets open at any credit (below it the stake follows the real credit). */
 export const JOB_BANK = 100;
@@ -37,12 +52,13 @@ export interface JobCard {
     | "chain"
     | "collect"
     | "cash"
-    // Feature tickets (FEATURE_TEMPLATES): ZÁSAH starts, best of one ZÁSAH, bonus bar points, bar bonuses, best of one bar bonus.
+    // Feature tickets (FEATURE_TEMPLATES): ZÁSAH starts, best of one ZÁSAH, bonus bar points, bar bonuses, best of one bar bonus, DR. MAX BET.
     | "zasah"
     | "zasahBest"
     | "bar"
     | "bonus"
     | "bonusBest"
+    | "drmax"
     // BURZA (ULT-33): TUTOVKA / POISTKA / ÚROKOVÁ SADZBA bet on the net result over the window.
     | "bet";
   scope?: "base" | "live" | "any";
@@ -72,6 +88,10 @@ export interface JobCard {
   bet?: BetState;
   /** Dealt by Vedúcko. gift: added next to the running ticket for free (nothing paid, nothing lost on fail). */
   veducko?: "swap" | "gift";
+  /** DR. MAX BET: ID konkrétneho odomknutého liekového balíčka (pre tiket drmaxLiek). */
+  packId?: string;
+  /** DR. MAX BET: názov konkrétneho lieku zobrazený v texte tiketu. */
+  packName?: string;
 }
 
 export interface BetState {
@@ -159,7 +179,7 @@ const TEMPLATES: {
 ];
 
 /** Which game feature a feature ticket is about (on-card marker, Slovak copy, counting). */
-export type FeatureId = "zasah" | "kontrola" | "zbox" | "bar" | "zvratene";
+export type FeatureId = "zasah" | "kontrola" | "zbox" | "bar" | "zvratene" | "drmax";
 
 type Template = (typeof TEMPLATES)[number] & {
   feat?: FeatureId;
@@ -200,7 +220,13 @@ const FEATURE_TEMPLATES: Template[] = [
   { id: "porotaVsoku", titles: ["POROTA V ŠOKU", "TRIKRÁT ÁNO", "ZLATÝ BZUČIAK"], kind: "bonusBest", scope: "base", need: [2, 3], until: [200, 390], line: "trafení vkusu poroty v jednej hre Zvrátených kariet", feat: "zvratene" },
   { id: "bezCenzury", titles: ["BEZ CENZÚRY", "ČIERNY HUMOR PLATÍ", "PRIME-TIME"], kind: "bonusBest", scope: "base", need: [8, 18], until: [190, 380], line: "× stávky v Zvrátených kartách", feat: "zvratene" },
   { id: "zvratenyKomediant", titles: ["ZVRÁTENÝ KOMEDIANT", "KRÁĽ PÓDIA", "FINÁLE TALENTU"], kind: "bonus", scope: "base", need: [6, 6], until: [260, 400], line: "víťazných bielych kariet v Zvrátených kartách", feat: "zvratene" },
+  { id: "drmaxPredaj", titles: ["VÝKUP KONTRABANDU", "DOKTOR VYKUPUJE", "ČIERNY VÝKUP"], kind: "drmax", scope: "base", need: [1, 3], until: [55, 100], line: "predať kontraband v DR. MAX BET", feat: "drmax" },
+  { id: "drmaxPredpis", titles: ["VÝDAJ NA PREDPIS", "VYBRAŤ PREDPIS", "RECEPT U LEKÁRNIKA"], kind: "drmax", scope: "base", need: [1, 3], until: [50, 100], line: "vybrať predpis v DR. MAX BET", feat: "drmax" },
+  { id: "drmaxLiek", titles: ["LIEK Z REGÁLU", "VOĽNOPREDAJNÝ", "KONKRÉTNY LIEK"], kind: "drmax", scope: "base", need: [1, 2], until: [55, 100], line: "kúpiť liek v DR. MAX BET", feat: "drmax" },
+  { id: "drmaxPrepad", titles: ["PREPADNUTÝ RECEPT", "NECHAŤ PREPADNÚŤ", "ČAKÁREŇ DR. MAX BET"], kind: "drmax", scope: "base", need: [20, 100], until: [20, 100], line: "pretočiť a nechať prepadnúť spiny bez DR. MAX BET", feat: "drmax" },
 ];
+
+export const DRMAX_TEMPLATE_IDS = ["drmaxPredaj", "drmaxPredpis", "drmaxLiek", "drmaxPrepad"] as const;
 
 const ALL_TEMPLATES: Template[] = [...TEMPLATES, ...FEATURE_TEMPLATES];
 
@@ -213,7 +239,7 @@ export function featureOf(template: string | undefined): FeatureId | null {
 }
 
 export function isFeatureKind(kind: JobCard["kind"] | undefined): boolean {
-  return kind === "zasah" || kind === "zasahBest" || kind === "bar" || kind === "bonus" || kind === "bonusBest";
+  return kind === "zasah" || kind === "zasahBest" || kind === "bar" || kind === "bonus" || kind === "bonusBest" || kind === "drmax";
 }
 
 /** Slovak count word: 1 / 2–4 / 0 and 5+ (Slovak: 22 bodov, 133 bodov). */
@@ -224,7 +250,7 @@ export function skCount(n: number, one: string, few: string, many: string): stri
 }
 
 /** Plain goal line of a feature ticket (picker, strip, sheet). */
-export function featureGoal(template: string, need: number): string {
+export function featureGoal(template: string, need: number, packName?: string): string {
   switch (template) {
     case "zasah":
       return `${need}× spustiť ZÁSAH`;
@@ -256,6 +282,16 @@ export function featureGoal(template: string, need: number): string {
       return `Vyhraj aspoň ${need}× stávku v Zvrátených kartách`;
     case "zvratenyKomediant":
       return `Vylož spolu ${need} víťazných bielych kariet v Zvrátených kartách`;
+    case "drmaxPredaj":
+      return need === 1 ? "Predať kontraband v DR. MAX BET" : `${need}× predať kontraband v DR. MAX BET`;
+    case "drmaxPredpis":
+      return need === 1 ? "Vybrať predpis v DR. MAX BET" : `${need}× vybrať predpis v DR. MAX BET`;
+    case "drmaxLiek": {
+      const med = packName || "Paralen 500";
+      return need === 1 ? `Kúpiť ${med} v DR. MAX BET` : `${need}× kúpiť ${med} v DR. MAX BET`;
+    }
+    case "drmaxPrepad":
+      return `Pretočiť a nechať prepadnúť ${need} ${spinWord(need)} bez DR. MAX BET`;
     default:
       return `${need}×`;
   }
@@ -653,6 +689,11 @@ export const JOB_RANGES: Record<string, Record<JobFloor, { need: Span; window: S
   porotaVsoku: { lacna: { need: [2, 2], window: [250, 380] }, stred: { need: [2, 2], window: [210, 320] }, draha: { need: [3, 3], window: [240, 360] } },
   bezCenzury: { lacna: { need: [8, 10], window: [240, 360] }, stred: { need: [10, 14], window: [220, 330] }, draha: { need: [14, 18], window: [190, 290] } },
   zvratenyKomediant: { lacna: { need: [6, 6], window: [300, 400] }, stred: { need: [6, 6], window: [280, 380] }, draha: { need: [6, 6], window: [260, 360] } },
+  // DR. MAX BET tikety: tvrdý strop vždy <= 100 spinov.
+  drmaxPredaj: { lacna: { need: [1, 1], window: [55, 85] }, stred: { need: [1, 2], window: [60, 90] }, draha: { need: [2, 3], window: [65, 100] } },
+  drmaxPredpis: { lacna: { need: [1, 1], window: [50, 80] }, stred: { need: [1, 2], window: [55, 90] }, draha: { need: [2, 3], window: [65, 100] } },
+  drmaxLiek: { lacna: { need: [1, 1], window: [55, 85] }, stred: { need: [1, 1], window: [60, 95] }, draha: { need: [1, 2], window: [70, 100] } },
+  drmaxPrepad: { lacna: { need: [20, 45], window: [20, 45] }, stred: { need: [45, 70], window: [45, 70] }, draha: { need: [70, 100], window: [70, 100] } },
 };
 
 /**
@@ -740,6 +781,7 @@ function makeJob(
   rng: () => number,
   extraPay = 1,
   mystery = false,
+  ctx?: DealContext,
 ): JobCard {
   const b = Math.max(0.01, bet);
   const f = FLOOR_PCT[floor];
@@ -759,6 +801,8 @@ function makeJob(
   let needB: number | undefined;
   let haveB: number | undefined;
   let needNow = need;
+  let packId: string | undefined;
+  let packName: string | undefined;
   let betPlan: ReturnType<typeof planBet> | null = null;
   let payScale = 1;
   if (t.kind === "symbol" && payId) {
@@ -811,6 +855,18 @@ function makeJob(
     limit = winD.v;
     needNow = Math.max(roundStake(b * 3), roundStake(b * limit * rate.v));
     hards.push(rate.hard);
+  } else if (t.kind === "drmax") {
+    limit = Math.min(DRMAX_MAX_SPINS, snapFive(winD.v));
+    if (t.id === "drmaxLiek") {
+      const unlocked = unlockedShelfPacks(ctx?.tierIndex ?? 0);
+      const chosen = pickOne(unlocked, rng);
+      packId = chosen.id;
+      packName = chosen.name;
+    } else if (t.id === "drmaxPrepad") {
+      needNow = limit;
+    }
+    if (range.need[0] !== range.need[1] && t.id !== "drmaxPrepad") hards.push(needD.hard);
+    if (range.window[0] !== range.window[1]) hards.push(winD.hard);
   } else {
     if (range.need[0] !== range.need[1]) hards.push(needD.hard);
     if (range.window[0] !== range.window[1] && t.kind !== "deads") hards.push(winD.hard);
@@ -842,7 +898,7 @@ function makeJob(
   const goal = betState
     ? betGoal(betState, limit)
     : t.feat
-    ? featureGoal(t.id, needNow)
+    ? featureGoal(t.id, needNow, packName)
     : t.kind === "cash"
       ? `Nazbieraj ${formatMoney(needNow)} € vo výhrach do ${limit} ${spinWord(limit)}`
       : t.kind === "hydra"
@@ -871,13 +927,14 @@ function makeJob(
     needB,
     haveB,
     ...(betState ? { bet: betState } : {}),
+    ...(packId ? { packId, packName } : {}),
     diff: difficultyOf(floor, hards, mystery),
   };
   legMeta.set(card, { hards, plainPay });
   return card;
 }
 
-const FEATURE_TAG: Record<FeatureId, string> = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS", zvratene: "ZVRÁTENÉ KARTY" };
+const FEATURE_TAG: Record<FeatureId, string> = { zasah: "ZÁSAH", kontrola: "KONTROLA", zbox: "Ž-BOX", bar: "CASHBACK BONUS", zvratene: "ZVRÁTENÉ KARTY", drmax: "DR. MAX BET" };
 
 /** Drawn difficulty and untilted payout of a dealt goal, so OTRS can tilt the whole ticket once. */
 const legMeta = new WeakMap<JobCard, { hards: number[]; plainPay: number }>();
@@ -1026,10 +1083,10 @@ export function dealOtrs(rng: () => number, credit: number, bet: number): JobCar
 export const FEATURE_DEAL = { daily: 0.5, mystery: 0.2 };
 
 /** Test/sim hook: one feature ticket of a given template and floor, dealt like any card. */
-export function dealFeature(id: string, floor: JobFloor, rng: () => number, credit: number, bet: number): JobCard {
+export function dealFeature(id: string, floor: JobFloor, rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard {
   const t = FEATURE_TEMPLATES.find((x) => x.id === id);
   if (!t) throw new Error(`no feature template ${id}`);
-  return makeJob(t, floor, credit, bet, rng);
+  return makeJob(t, floor, credit, bet, rng, 1, false, ctx);
 }
 
 /** ULT-32 (21:44): TIKET POT is dealt only from bet 50. Below that 1-FTTB still drops (from 1 €), but POT cards are replaced by a normal ticket. */
@@ -1059,7 +1116,7 @@ function potLowBetLimit(limit: number, bet: number): number {
 /** Drahá POHOTOVOSŤ payout boost (ULT-32), so the ticket no longer loses money once the bonus buy is counted. */
 export const NOC_DRAHA_PAY = 1.25;
 
-export function dealJobs(rng: () => number, credit: number, bet: number): JobCard[] {
+export function dealJobs(rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard[] {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];
   const bag = shuffle(withoutPot(TEMPLATES, bet), rng);
   const threeT = bag.slice(0, 3);
@@ -1079,13 +1136,13 @@ export function dealJobs(rng: () => number, credit: number, bet: number): JobCar
     const at = Math.floor(rng() * deck.length);
     deck[at] = featureFor(floors[at] ?? "stred", rng);
   }
-  const three = floors.map((floor, i) => makeJob(deck[i % deck.length], floor, credit, bet, rng));
+  const three = floors.map((floor, i) => makeJob(deck[i % deck.length], floor, credit, bet, rng, 1, false, ctx));
   const bonusFloor = floors[Math.floor(rng() * floors.length)] ?? "stred";
   const single = rng() < FEATURE_DEAL.mystery ? featureFor(bonusFloor, rng) : pickOne(withoutPot(TEMPLATES, bet), rng);
   const bonus =
     rng() < 0.25
       ? makeOtrs(rng, credit, bet)
-      : makeJob(single, bonusFloor, credit, bet, rng, drawReal(rng, PAY_RANGES.mystery).v, true);
+      : makeJob(single, bonusFloor, credit, bet, rng, drawReal(rng, PAY_RANGES.mystery).v, true, ctx);
   return [...three, bonus];
 }
 
@@ -1122,8 +1179,8 @@ export interface DailyBoard {
 }
 
 /** The three visible tickets. OTRS is not part of the daily board. */
-export function freshDaily(rng: () => number, credit: number, bet: number, day: string): DailyBoard {
-  const cards = dealJobs(rng, credit, bet).filter((c) => !c.mystery).slice(0, 3);
+export function freshDaily(rng: () => number, credit: number, bet: number, day: string, ctx?: DealContext): DailyBoard {
+  const cards = dealJobs(rng, credit, bet, ctx).filter((c) => !c.mystery).slice(0, 3);
   return { day, cards, marks: [null, null, null] };
 }
 
@@ -1180,6 +1237,8 @@ export interface JobEvent {
   bonusArmed?: boolean;
   /** A bar bonus just paid (its own event, spun: false). */
   bonus?: BonusResult;
+  /** Akcia v lekárni DR. MAX BET (predaj kontrabandu, výber predpisu, kúpa konkrétneho lieku; spun: false). */
+  drmax?: DrMaxAction;
   /** PARKVOLT SPEKTRUM: orange PRÍPLATOK adds one step on a unit-count ticket. */
   spectrumStep?: boolean;
   /** What this paid spin cost (bet, ante or ZÁSAH price). BURZA counts it; missing = the ticket's locked bet. */
@@ -1239,8 +1298,36 @@ function featureWaits(job: JobCard, ev: JobEvent): boolean {
   return false;
 }
 
+/** DR. MAX BET tickets: pharmacy actions count (spun: false) or drmaxPrepad counts base spins without visiting DR. MAX BET. */
+function tickDrMax(job: JobCard, ev: JobEvent): JobCard {
+  const live = Boolean(ev.liveSpin || ev.bought);
+  if (job.template === "drmaxPrepad") {
+    if (ev.drmax) {
+      return { ...job, seal: undefined, spun: job.limit };
+    }
+    const counts = !live && ev.spun !== false;
+    if (!counts) return job;
+    const spun = Math.min(job.limit, job.spun + 1);
+    const have = Math.min(job.need, job.have + 1);
+    return { ...job, have, spun };
+  }
+  if (ev.drmax) {
+    const hit =
+      (job.template === "drmaxPredaj" && ev.drmax.type === "sell") ||
+      (job.template === "drmaxPredpis" && ev.drmax.type === "rx") ||
+      (job.template === "drmaxLiek" && ev.drmax.type === "buy" && ev.drmax.packId === job.packId);
+    if (!hit) return job;
+    return { ...job, have: Math.min(job.need, job.have + 1) };
+  }
+  const counts = !live && ev.spun !== false;
+  if (!counts) return job;
+  const spun = Math.min(job.limit, job.spun + 1);
+  return { ...job, spun };
+}
+
 /** Feature tickets: base-game spins only (ZÁSAH spins count, 4KA TV spins and the bonus itself do not). */
 function tickFeature(job: JobCard, ev: JobEvent): JobCard {
+  if (job.kind === "drmax") return tickDrMax(job, ev);
   const live = Boolean(ev.liveSpin || ev.bought);
   const have = live ? null : featureHave(job, ev);
   const nextHave = have == null ? job.have : Math.min(job.need, have);
@@ -1494,8 +1581,8 @@ export function tickJob(job: JobCard, ev: JobEvent): JobCard {
 function tickJobCore(job: JobCard, ev: JobEvent): JobCard {
   if (job.kind === "bet") return tickBet(job, ev);
   if (isFeatureKind(job.kind) && !job.kindB) return tickFeature(job, ev);
-  // A bar bonus result is only for feature tickets: the classic ones never saw KONTROLA (no spin, no win).
-  if (ev.bonus) return job;
+  // A bar bonus result or DR. MAX BET action is only for feature tickets: classic tickets ignore them.
+  if (ev.bonus || ev.drmax) return job;
   if (job.seal) {
     if (!ev.featureOver) return job;
     return jobDone(job) ? { ...job, seal: false } : { ...job, seal: false, spun: job.limit };

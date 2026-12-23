@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ClipboardCheck, Gauge, Package, RotateCw, ShoppingCart, Siren, Tv, Zap } from "lucide-react";
+import { ClipboardCheck, Gauge, Package, Pill, RotateCw, ShoppingCart, Siren, Tv, Zap } from "lucide-react";
 import { formatMoney } from "@/lib/slot/format";
 import type { BonusNeed, TicketBonus, TicketLeg } from "@/lib/slot/ticket-bonus";
 
@@ -12,6 +12,7 @@ export function BonusIcon({ need, size = 12 }: { need: BonusNeed | "base" | "ant
   if (need === "bar") return <Gauge size={size} strokeWidth={2.6} aria-hidden="true" />;
   if (need === "kontrola") return <ClipboardCheck size={size} strokeWidth={2.6} aria-hidden="true" />;
   if (need === "zbox") return <Package size={size} strokeWidth={2.6} aria-hidden="true" />;
+  if (need === "drmax") return <Pill size={size} strokeWidth={2.6} aria-hidden="true" />;
   return <RotateCw size={size} strokeWidth={2.6} aria-hidden="true" />;
 }
 

@@ -1460,6 +1460,12 @@ export const DECK_PACKS: readonly PackDef[] = DECK_TIERS.map((t) => {
   };
 });
 
+/** Odomknuté voľnopredajné liekové balíčky v DR. MAX BET pre daný tier hráča (nikdy nie zamknuté ani Rx-only). */
+export function unlockedShelfPacks(tierIndex: number): PackDef[] {
+  const maxTier = Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0));
+  return DECK_PACKS.filter((p) => !p.rxRequired && p.tierIndex <= maxTier);
+}
+
 export interface PackLoot {
   parts: PartBag;
   blueprint: string | null;

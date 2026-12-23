@@ -221,6 +221,7 @@ import {
   JOB_BANK,
   type DailyBoard,
   type JobCard,
+  type DrMaxAction,
   type JobEvent,
 } from "@/lib/slot/spend";
 import { nextFrame } from "@/lib/slot/frame-loop";
@@ -475,6 +476,8 @@ export function useSlotGame() {
   const tierRankId = perkRankOfTier(tierInfo.tier.id);
   const tierRankRef = useRef(tierRankId);
   tierRankRef.current = tierRankId;
+  const tierIndexRef = useRef(tierInfo.tier.index);
+  tierIndexRef.current = tierInfo.tier.index;
   const maxBetIndex = maxBetIndexFor(BETS, tierInfo.tier.bet);
   const maxBetIndexRef = useRef(maxBetIndex);
   maxBetIndexRef.current = maxBetIndex;
@@ -2408,6 +2411,23 @@ export function useSlotGame() {
     if (nextB && stB && stB !== "run") finishJob(nextB, stB);
     if (nextA && stA && stA !== "run") finishJob(nextA, stA);
   }, [finishJob]);
+
+  /** Akcia v lekárni DR. MAX BET (výkup kontrabandu, výdaj na 1 Predpis, kúpa lieku) -> progres DR. MAX BET tiketov. */
+  const noteDrMaxAction = useCallback((action: DrMaxAction) => {
+    settleJob({
+      win: false,
+      dead: false,
+      tumbles: 0,
+      live: false,
+      ticket: null,
+      pdf: false,
+      signal: 0,
+      clusters: 0,
+      orbs: false,
+      spun: false,
+      drmax: action,
+    });
+  }, [settleJob]);
 
   const failParknetJob = useCallback((cur: JobCard, line = "NEÚSPEŠNÝ TIKET · MÁLO KREDITU NA 4KA TV") => {
     const burned = { ...cur, seal: false, spun: cur.limit };
@@ -5303,7 +5323,7 @@ export function useSlotGame() {
       }
       return fixed;
     }
-    const next = freshDaily(createRng(), balanceRef.current, BETS[betIndexRef.current], day);
+    const next = freshDaily(createRng(), balanceRef.current, BETS[betIndexRef.current], day, { tierIndex: tierIndexRef.current });
     dailyRef.current = next;
     setDaily(next);
     return next;
@@ -5319,7 +5339,7 @@ export function useSlotGame() {
     if (!canSpend(balanceRef.current)) return;
     ensureDaily();
     if (!jobRef.current) {
-      const dealt = dealJobs(createRng(), balanceRef.current, BETS[betIndexRef.current]);
+      const dealt = dealJobs(createRng(), balanceRef.current, BETS[betIndexRef.current], { tierIndex: tierIndexRef.current });
       setJobOffer(dealt.filter((c) => c.mystery));
     }
     setSpendOpen(true);
@@ -5344,7 +5364,7 @@ export function useSlotGame() {
     if (jobNeedsPot(card) && !potOffered(betNow)) {
       ensureDaily();
       if (card.mystery) {
-        const dealt = dealJobs(createRng(), balanceRef.current, betNow);
+        const dealt = dealJobs(createRng(), balanceRef.current, betNow, { tierIndex: tierIndexRef.current });
         setJobOffer(dealt.filter((c) => c.mystery));
       }
       return;
@@ -6634,5 +6654,6 @@ export function useSlotGame() {
     tierIndex: tierInfo.tier.index,
     tierUpEvent,
     dismissTierUp,
+    noteDrMaxAction,
   };
 }
