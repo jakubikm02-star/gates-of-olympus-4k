@@ -10,12 +10,15 @@ import {
   formatCompletedJokeParts,
   HUMOR_STYLE_META,
   HUMOR_STYLES,
+  isSentenceAnswerSlot,
+  selectSentenceSlotCards,
   ZVRATENE_JUDGES,
   type HumorStyle,
   type JudgeId,
 } from "@/lib/slot/zvratene-cards";
 import {
   CODE_LEN,
+  computeRoundSlotAssignments,
   computeStackState,
   decodeZvratenePick,
   encodeZvratenePick,
@@ -124,12 +127,18 @@ export function ZvrateneBonus({
   const revealRound =
     phase === "reveal" && partialOutcome ? partialOutcome.rounds[picks.length - 1] ?? null : null;
 
+  const slotAssignments = useMemo(
+    () => computeRoundSlotAssignments(currentDeal.black, draftSlots, stackState.draftCards),
+    [currentDeal.black, draftSlots, stackState.draftCards],
+  );
+
   const liveAnswerCards = useMemo(() => {
-    if (phase === "reveal" && revealRound) {
-      return revealRound.answerCards;
-    }
-    return stackState.draftCards.slice(0, requiredAnswers);
-  }, [phase, revealRound, stackState.draftCards, requiredAnswers]);
+    const source = phase === "reveal" && revealRound ? revealRound.answerCards : stackState.draftCards;
+    return selectSentenceSlotCards(currentDeal.black, source);
+  }, [phase, revealRound, stackState.draftCards, currentDeal.black]);
+
+  const nextEmptySlot = draftSlots.indexOf(null);
+  const nextIsSentenceSlot = nextEmptySlot >= 0 && isSentenceAnswerSlot(currentDeal.black, nextEmptySlot);
 
   const formattedJoke = useMemo(
     () => formatCompletedJokeParts(currentDeal.black, liveAnswerCards),
@@ -643,89 +652,109 @@ export function ZvrateneBonus({
                   </div>
                 ) : null}
 
-                {phase === "reveal" ? (
-                  <button type="button" className="zv-next-btn" onClick={handleNext} autoFocus>
-                    {picks.length >= ZVRATENE_ROUNDS
-                      ? "Výsledok →"
-                      : picks.length === ZVRATENE_CLUE_ROUNDS
-                        ? "Finálne kolo →"
-                        : "Ďalej →"}
-                  </button>
-                ) : null}
               </div>
+            </section>
 
-              {/* Active 4-card play slots + submit button */}
-              {phase === "pick" ? (
-                <div className="zv-play-bar" aria-label="4 sloty pre tvoje zahrané karty">
-                  <div className="zv-play-slots">
-                    {draftSlots.map((st, idx) => {
-                      const card = stackState.draftCards[idx];
-                      const m = st ? HUMOR_STYLE_META[st] : null;
-                      const slotLabel =
-                        idx < requiredAnswers
-                          ? requiredAnswers >= 2
-                            ? `${idx + 1}. odpoveď`
-                            : "Odpoveď"
-                          : `Slot ${idx + 1}`;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={`zv-play-slot${m ? " is-filled" : ""}${idx < requiredAnswers ? " is-answer-slot" : ""}`}
-                          style={m ? { ["--cb" as string]: m.accent } : undefined}
-                          disabled={!m}
-                          onClick={() => handleRemoveSlot(idx)}
-                          title={m ? `Klikni pre odobratie karty zo slotu ${idx + 1}` : `Prázdny ${slotLabel}`}
-                        >
-                          <span className="zv-slot-lbl">{slotLabel}</span>
-                          {m && card ? (
+            {/* Dedicated in-flow action bar (never overlaps white cards on PC or mobile) */}
+            {phase === "reveal" ? (
+              <div className="zv-reveal-bar">
+                <button type="button" className="zv-next-btn" onClick={handleNext} autoFocus>
+                  {picks.length >= ZVRATENE_ROUNDS
+                    ? "Výsledok →"
+                    : picks.length === ZVRATENE_CLUE_ROUNDS
+                      ? "Finálne kolo →"
+                      : "Ďalej →"}
+                </button>
+              </div>
+            ) : (
+              <div className="zv-play-bar" aria-label="4 sloty pre tvoje zahrané karty a kód">
+                <div className="zv-play-slots">
+                  {slotAssignments.map((slot) => {
+                    const idx = slot.slotIndex;
+                    const m = slot.style ? HUMOR_STYLE_META[slot.style] : null;
+                    const slotLabel = slot.isSentenceSlot
+                      ? requiredAnswers >= 2
+                        ? `${idx + 1}. odpoveď`
+                        : "Odpoveď"
+                      : `Kód ${idx + 1}`;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={`zv-play-slot${m ? " is-filled" : ""}${
+                          slot.isSentenceSlot ? " is-answer-slot" : " is-code-slot"
+                        }`}
+                        style={m ? { ["--cb" as string]: m.accent } : undefined}
+                        disabled={!m}
+                        onClick={() => handleRemoveSlot(idx)}
+                        title={
+                          m
+                            ? `Klikni pre odobratie zo slotu ${idx + 1}`
+                            : slot.isSentenceSlot
+                              ? `Prázdny slot vety (${slotLabel})`
+                              : `Prázdna šípka kódu (${slotLabel})`
+                        }
+                      >
+                        <span className="zv-slot-lbl">{slotLabel}</span>
+                        {m ? (
+                          slot.isSentenceSlot && slot.card ? (
                             <>
                               <span className="zv-slot-arr">
                                 {m.arrow} {m.badge}
                               </span>
-                              <span className="zv-slot-txt">{card.text}</span>
+                              <span className="zv-slot-txt">{slot.card.text}</span>
                             </>
                           ) : (
-                            <span className="zv-slot-empty">+</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="zv-play-actions">
-                    {filledCount > 0 ? (
-                      <button type="button" className="zv-clear-btn" onClick={handleClearSlots}>
-                        Vymazať
+                            <>
+                              <span className="zv-slot-arr">
+                                {m.arrow} {m.badge}
+                              </span>
+                              <span className="zv-slot-code-tag">Len šípka kódu</span>
+                            </>
+                          )
+                        ) : (
+                          <span className="zv-slot-empty">{slot.isSentenceSlot ? "+" : "→"}</span>
+                        )}
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={`zv-submit-btn${currentDeal.isFinal ? " is-final" : ""}`}
-                      disabled={!canSubmit}
-                      onClick={handleSubmitRound}
-                    >
-                      {currentDeal.isFinal
-                        ? `ZADAŤ FINÁLNY KÓD (${filledCount}/4) ↵`
-                        : `ODOSLAŤ 4 KARTY (${filledCount}/4) ↵`}
-                    </button>
-                  </div>
+                    );
+                  })}
                 </div>
-              ) : null}
-            </section>
+
+                <div className="zv-play-actions">
+                  {filledCount > 0 ? (
+                    <button type="button" className="zv-clear-btn" onClick={handleClearSlots}>
+                      Vymazať
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={`zv-submit-btn${currentDeal.isFinal ? " is-final" : ""}`}
+                    disabled={!canSubmit}
+                    onClick={handleSubmitRound}
+                  >
+                    {currentDeal.isFinal
+                      ? `ZADAŤ FINÁLNY KÓD (${filledCount}/4) ↵`
+                      : `ODOSLAŤ KÓD (${filledCount}/4) ↵`}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* 4 Arrow Stacks (16-card pool: 4× ←, 4× →, 4× ↑, 4× ↓) */}
-            <section className="zv-hand-area" aria-label="4 kôpky bielych kariet podľa šípok">
+            <section className={`zv-hand-area${phase === "reveal" ? " is-reveal" : ""}`} aria-label="4 kôpky bielych kariet podľa šípok">
               <div className="zv-hand-grid">
                 {HUMOR_STYLES.map((style) => {
                   const st = HUMOR_STYLE_META[style];
                   const top = stackState.topCards[style];
                   const isDisabled = phase !== "pick" || filledCount >= CODE_LEN;
+                  const codeOnlyPick = phase === "pick" && nextEmptySlot >= 0 && !nextIsSentenceSlot;
                   return (
                     <button
                       key={style}
                       type="button"
-                      className={`zv-white-card zv-stack-card${phase === "reveal" ? " is-dim" : ""}`}
+                      className={`zv-white-card zv-stack-card${phase === "reveal" ? " is-dim" : ""}${
+                        codeOnlyPick ? " is-code-only" : ""
+                      }`}
                       disabled={isDisabled}
                       onClick={() => handlePlayFromStack(style)}
                       style={{ ["--card-accent" as string]: st.accent }}
@@ -740,7 +769,13 @@ export function ZvrateneBonus({
                       </span>
                       <span className="zv-white-body">{top.card.text}</span>
                       <span className="zv-white-foot">
-                        <span className="zv-play-cue">PRIDAŤ DO SLOTU +</span>
+                        <span className="zv-play-cue">
+                          {codeOnlyPick
+                            ? `ŠÍPKA DO KÓDU ${nextEmptySlot + 1} +`
+                            : requiredAnswers >= 2 && nextEmptySlot >= 0
+                              ? `DO ${nextEmptySlot + 1}. ODPOVEDE +`
+                              : "DO VETY +"}
+                        </span>
                       </span>
                     </button>
                   );

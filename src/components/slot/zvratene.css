@@ -39,8 +39,9 @@
   position: relative;
   z-index: 2;
   width: min(1080px, 100%);
-  height: min(696px, 100%);
+  height: min(920px, 100%);
   max-height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -356,10 +357,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   flex: 1 1 auto;
-  justify-content: center;
   min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 2px 2px 4px;
 }
 
 .zv-mood-banner {
@@ -488,6 +494,8 @@
 .zv-verdict-strip.is-miss { background: rgb(220 38 38 / 0.25); color: #fca5a5; border: 1px solid rgb(248 113 113 / 0.4); }
 
 .zv-hand-area {
+  position: relative;
+  z-index: 2;
   flex-shrink: 0;
 }
 
@@ -1231,4 +1239,64 @@
   .zv-play-bar { max-width: 780px; }
   .zv-center-stage { min-height: 0; }
   .zv-next-btn { margin-top: 6px; min-height: 38px; padding: 6px 20px; }
+}
+
+/* Dedicated in-flow action bar (prevents PC button overlap / soft-lock on cards) */
+.zv-cb,
+.zv-black-card {
+  flex-shrink: 0;
+}
+
+.zv-reveal-bar {
+  position: relative;
+  z-index: 6;
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.zv-reveal-bar .zv-next-btn {
+  margin: 0;
+}
+
+.zv-play-bar {
+  position: relative;
+  z-index: 5;
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.zv-play-slot.is-code-slot:not(.is-filled) {
+  border-color: rgb(148 163 184 / 0.34);
+  background: rgb(15 23 42 / 0.5);
+}
+
+.zv-slot-code-tag {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.zv-stack-card.is-code-only .zv-white-body {
+  opacity: 0.55;
+}
+
+.zv-stack-card.is-code-only .zv-play-cue {
+  opacity: 0.9;
+  color: #0f172a;
+}
+
+@media (min-width: 761px) and (max-height: 840px) {
+  .zv-shell { gap: 6px; }
+  .zv-judge-portrait { width: 82px; height: 82px; border-radius: 12px 12px 6px 6px; }
+  .zv-desk-rail { height: 20px; }
+  .zv-dome { width: 18px; height: 18px; font-size: 0.64rem; }
+  .zv-dome.is-gold-dome { width: 22px; height: 22px; }
+  .zv-black-card { padding: 11px 16px; gap: 6px; }
+  .zv-white-card { min-height: 104px; padding: 9px 11px 8px; gap: 6px; }
+  .zv-white-body { font-size: 0.82rem; }
+  .zv-play-slot { min-height: 50px; padding: 4px 6px; }
 }

@@ -7,6 +7,8 @@ import {
   blackCardPickCount,
   formatCompletedJoke,
   formatCompletedJokeParts,
+  isSentenceAnswerSlot,
+  selectSentenceSlotCards,
   HUMOR_STYLE_META,
   HUMOR_STYLES,
   ZVRATENE_BLACK_CARDS,
@@ -15,6 +17,7 @@ import {
 } from "./zvratene-cards.ts";
 import {
   CODE_LEN,
+  computeRoundSlotAssignments,
   computeStackState,
   dealZvrateneShow,
   decodeZvratenePick,
@@ -307,5 +310,88 @@ describe("Zvrátené karty: Cashback rotation, persistence (4 rounds) & tickets"
     const t4Run1 = tickJob(t4, { spun: false, win: 0, bonus: { mode: "zvratene", x: 8, safes: 2, cleared: false, canSum: 0, rounds: 3 } });
     const t4Run2 = tickJob(t4Run1, { spun: false, win: 0, bonus: { mode: "zvratene", x: 9, safes: 2, cleared: false, canSum: 0, rounds: 3 } });
     assert.equal(t4Run2.have, 6);
+  });
+});
+
+describe("Zvrátené karty: strict slot-only sentence filling (no extra cards leaked into sentences)", () => {
+  it("restricts sentence filling strictly to black card slots (1, 2, or 3) even when 4 Code Breaker cards are played", () => {
+    const singleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 1)!;
+    const doubleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 2)!;
+    const tripleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 3)!;
+    const fourWhites = ZVRATENE_WHITE_CARDS.slice(0, 4);
+
+    // Even if pick metadata were corrupted to 4 on a 1-blank card, actual blank count (1) governs
+    assert.equal(blackCardPickCount({ text: "Jedna medzera _____.", pick: 4 }), 1);
+
+    // isSentenceAnswerSlot strictly allows only 0..pickCount-1
+    assert.equal(isSentenceAnswerSlot(singleBlank, 0), true);
+    assert.equal(isSentenceAnswerSlot(singleBlank, 1), false);
+    assert.equal(isSentenceAnswerSlot(singleBlank, 2), false);
+    assert.equal(isSentenceAnswerSlot(singleBlank, 3), false);
+    assert.equal(isSentenceAnswerSlot(singleBlank, -1), false);
+
+    assert.equal(isSentenceAnswerSlot(doubleBlank, 0), true);
+    assert.equal(isSentenceAnswerSlot(doubleBlank, 1), true);
+    assert.equal(isSentenceAnswerSlot(doubleBlank, 2), false);
+    assert.equal(isSentenceAnswerSlot(doubleBlank, 3), false);
+
+    // selectSentenceSlotCards drops all non-sentence Code Breaker slots
+    assert.deepEqual(
+      selectSentenceSlotCards(singleBlank, fourWhites).map((c) => c?.id),
+      [fourWhites[0].id],
+    );
+    assert.deepEqual(
+      selectSentenceSlotCards(doubleBlank, fourWhites).map((c) => c?.id),
+      [fourWhites[0].id, fourWhites[1].id],
+    );
+    assert.deepEqual(
+      selectSentenceSlotCards(tripleBlank, fourWhites).map((c) => c?.id),
+      [fourWhites[0].id, fourWhites[1].id, fourWhites[2].id],
+    );
+
+    // formatCompletedJokeParts NEVER leaks 4th (or 2nd/3rd on 1-blank) card into segments or answers
+    const f1 = formatCompletedJokeParts(singleBlank, fourWhites);
+    assert.equal(f1.requiredAnswers, 1);
+    assert.equal(f1.answers.length, 1);
+    assert.equal(f1.segments.filter((s) => s.kind === "answer").length, 1);
+
+    const f2 = formatCompletedJokeParts(doubleBlank, fourWhites);
+    assert.equal(f2.requiredAnswers, 2);
+    assert.equal(f2.answers.length, 2);
+    assert.equal(f2.segments.filter((s) => s.kind === "answer").length, 2);
+
+    // computeRoundSlotAssignments keeps card text ONLY on sentence slots; Code-only slots have card === null
+    const styles = ["cierny", "absurd", "politika", "drzost"] as const;
+    const assign1 = computeRoundSlotAssignments(singleBlank, styles, fourWhites);
+    assert.equal(assign1.length, CODE_LEN);
+    assert.equal(assign1[0].isSentenceSlot, true);
+    assert.equal(assign1[0].card?.id, fourWhites[0].id);
+    for (let i = 1; i < CODE_LEN; i++) {
+      assert.equal(assign1[i].isSentenceSlot, false);
+      assert.equal(assign1[i].sentenceIndex, null);
+      assert.equal(assign1[i].card, null, "non-sentence Code Breaker slot must never carry sentence card text");
+      assert.equal(assign1[i].style, styles[i]);
+    }
+
+    const assign2 = computeRoundSlotAssignments(doubleBlank, styles, fourWhites);
+    assert.equal(assign2[0].isSentenceSlot, true);
+    assert.equal(assign2[1].isSentenceSlot, true);
+    assert.equal(assign2[0].card?.id, fourWhites[0].id);
+    assert.equal(assign2[1].card?.id, fourWhites[1].id);
+    assert.equal(assign2[2].isSentenceSlot, false);
+    assert.equal(assign2[2].card, null);
+    assert.equal(assign2[3].isSentenceSlot, false);
+    assert.equal(assign2[3].card, null);
+  });
+
+  it("resolveZvrateneShow never assigns more answerCards than each round's blackCardPickCount", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { outcome } = playZvratene(createRng(seed), { picks: [0, 85, 170, 255] });
+      for (const rr of outcome.rounds) {
+        const expected = blackCardPickCount(rr.black);
+        assert.equal(rr.answerCards.length, expected);
+        assert.ok(rr.answerCards.length <= 3, "never puts all 4 Code Breaker cards into sentence answers");
+      }
+    }
   });
 });

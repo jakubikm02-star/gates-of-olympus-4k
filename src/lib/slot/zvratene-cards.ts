@@ -63,11 +63,31 @@ import DECK from "./zvratene-deck.json" with { type: "json" };
 
 const BLANK_RE = /_{3,}/g;
 
-/** Counts how many answers a black card requires, cross-checking _____ blanks with explicit pick metadata. */
+/** Counts how many sentence slots a black card actually has (1..3).
+ * When the black card contains _____ blanks, the exact blank count governs (never over-filling beyond blanks).
+ * For question cards without blanks, explicit pick metadata (clamped 1..3) governs. */
 export function blackCardPickCount(black: Pick<ZvrateneBlackCard, "text" | "pick">): number {
   const blanks = (black.text.match(BLANK_RE) ?? []).length;
+  if (blanks > 0) return Math.min(3, blanks);
   const declared = typeof black.pick === "number" && Number.isFinite(black.pick) ? Math.floor(black.pick) : 1;
-  return Math.max(1, Math.min(4, Math.max(blanks, declared)));
+  return Math.max(1, Math.min(3, declared));
+}
+
+/** True ONLY for Code Breaker slot indices that correspond to a sentence slot on the black card. */
+export function isSentenceAnswerSlot(
+  black: Pick<ZvrateneBlackCard, "text" | "pick">,
+  slotIndex: number,
+): boolean {
+  return Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < blackCardPickCount(black);
+}
+
+/** Strictly extracts ONLY the cards placed into sentence slots (0 .. pickCount-1); ignores extra Code Breaker slots. */
+export function selectSentenceSlotCards<T>(
+  black: Pick<ZvrateneBlackCard, "text" | "pick">,
+  slotCards: readonly (T | null | undefined)[],
+): (T | null)[] {
+  const count = blackCardPickCount(black);
+  return Array.from({ length: count }, (_, i) => slotCards[i] ?? null);
 }
 
 /**
@@ -174,15 +194,16 @@ export function formatCompletedJokeParts(
   whites: readonly (ZvrateneWhiteCard | null | undefined)[],
 ): FormattedJokeParts {
   const requiredAnswers = blackCardPickCount(black);
+  const slotWhites = selectSentenceSlotCards(black, whites);
   const parts = black.text.split(BLANK_RE);
   if (parts.length > 1) {
     const segments: JokeSegment[] = [];
     const answers: (string | null)[] = [];
-    const blankCount = parts.length - 1;
+    const blankCount = Math.min(requiredAnswers, parts.length - 1);
     for (let i = 0; i < parts.length; i++) {
       if (parts[i]) segments.push({ kind: "text", text: parts[i] });
       if (i < blankCount) {
-        const w = whites[i];
+        const w = slotWhites[i];
         if (w) {
           const inserted = cleanInlineAnswer(w.text, parts[i]);
           segments.push({ kind: "answer", text: inserted, index: i });
@@ -193,14 +214,10 @@ export function formatCompletedJokeParts(
         }
       }
     }
-    for (let i = blankCount; i < requiredAnswers; i++) {
-      const w = whites[i];
-      answers.push(w ? w.text : null);
-    }
     return { isBlank: true, requiredAnswers, segments, answers };
   }
 
-  const answers = Array.from({ length: requiredAnswers }, (_, i) => whites[i]?.text ?? null);
+  const answers = slotWhites.map((w) => w?.text ?? null);
   return {
     isBlank: false,
     requiredAnswers,

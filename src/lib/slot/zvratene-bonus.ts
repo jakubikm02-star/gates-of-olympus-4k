@@ -16,6 +16,8 @@ import { emptyKontraDrop, PART_IDS, type PartBag, type PartId } from "./deck.ts"
 import {
   blackCardPickCount,
   HUMOR_STYLES,
+  isSentenceAnswerSlot,
+  selectSentenceSlotCards,
   ZVRATENE_BLACK_CARDS,
   ZVRATENE_JUDGES,
   ZVRATENE_WHITE_CARDS,
@@ -269,6 +271,41 @@ export function computeStackState(
   }
 
   return { pastCards, draftCards, topCards };
+}
+
+
+export interface RoundSlotAssignment {
+  slotIndex: number;
+  /** True ONLY for slots that fill a blank/answer on the current black card (0 .. pickCount-1). */
+  isSentenceSlot: boolean;
+  /** 0-based blank/answer index on the black card, or null for Code-Breaker-only slots. */
+  sentenceIndex: number | null;
+  style: HumorStyle | null;
+  /** White card text ONLY for sentence slots; always null for Code-Breaker-only arrow slots. */
+  card: ZvrateneWhiteCard | null;
+}
+
+/**
+ * Maps the 4 Code Breaker draft slots onto the current black card:
+ * ONLY slots 0 .. blackCardPickCount(black)-1 carry white cards into the sentence;
+ * remaining slots are arrow-only Code Breaker slots (card = null).
+ */
+export function computeRoundSlotAssignments(
+  black: Pick<ZvrateneBlackCard, "text" | "pick">,
+  draftSlots: readonly (HumorStyle | null)[],
+  draftCards: readonly (ZvrateneWhiteCard | null)[],
+): RoundSlotAssignment[] {
+  return Array.from({ length: CODE_LEN }, (_, slotIndex) => {
+    const isSentence = isSentenceAnswerSlot(black, slotIndex);
+    const style = draftSlots[slotIndex] ?? null;
+    return {
+      slotIndex,
+      isSentenceSlot: isSentence,
+      sentenceIndex: isSentence ? slotIndex : null,
+      style,
+      card: isSentence && style ? (draftCards[slotIndex] ?? null) : null,
+    };
+  });
 }
 
 /** Picks 1 random unrevealed slot index (0..3) for the ? Hint button, or null if all 4 are already revealed. */
@@ -598,8 +635,9 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
     const deal = show.rounds[r];
     const guess = guesses[r];
     const playedCards = pastCards[r];
-    const reqAnswers = blackCardPickCount(deal.black);
-    const answerCards = playedCards.slice(0, reqAnswers);
+    const answerCards = selectSentenceSlotCards(deal.black, playedCards).filter(
+      (c): c is ZvrateneWhiteCard => c !== null,
+    );
 
     const feedback = evaluateCodeBreakerGuess(code, guess);
     const primaryStyle = answerCards.find((c) => c.style === deal.mood)?.style ?? guess[0];
