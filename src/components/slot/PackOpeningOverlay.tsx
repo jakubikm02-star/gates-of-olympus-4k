@@ -632,12 +632,12 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
               }
             >
               {currentChoreo === "high" && highStep === "starburst" ? (
-                <div className="pk-pull-silhouette" aria-label="Odhaľuje sa vzácna karta" />
+                <div className="pk-pull-silhouette" aria-label="Odhaľuje sa vzácny symbol" />
               ) : (
                 <>
                   {/* Vysunutý stats panel z ľavej hrany */}
                   {curStats ? (
-                    <aside className="pk-stats-panel" aria-label="Štatistiky karty">
+                    <aside className="pk-stats-panel" aria-label="Štatistiky symbolu">
                       {curStats.map((r) => (
                         <div key={r.label} className="pk-stat-row">
                           <em>{r.label}</em>

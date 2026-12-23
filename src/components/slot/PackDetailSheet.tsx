@@ -111,11 +111,11 @@ function PackBody({ pack, tierIndex }: { pack: PackDef; tierIndex: number }) {
           <b>
             <ScrollText size={13} /> {fmtPct(info.blueprintPct)}
           </b>
-          <span>šanca na 1 kartu (blueprint)</span>
+          <span>šanca na 1 symbol (blueprint)</span>
         </div>
       </div>
 
-      <h4 className="pkd-sub">Aké tiery kariet môžu padnúť</h4>
+      <h4 className="pkd-sub">Aké tiery symbolov môžu padnúť</h4>
       <ul className="pkd-list">
         {info.tiers.map((x) => (
           <li key={x.tierIndex} style={{ "--tc": x.color, "--w": (x.pct / max) * 100 + "%" } as React.CSSProperties}>
@@ -124,7 +124,7 @@ function PackBody({ pack, tierIndex }: { pack: PackDef; tierIndex: number }) {
               <b>{x.name}</b>
               <small>
                 {x.tierIndex === 0 ? "base · " : ""}
-                {x.cards} {x.cards === 1 ? "karta" : x.cards < 5 ? "karty" : "kariet"}
+                {x.cards} {x.cards === 1 ? "symbol" : x.cards < 5 ? "symboly" : "symbolov"}
               </small>
             </span>
             <span className="pkd-bar" aria-hidden="true">
@@ -141,7 +141,7 @@ function PackBody({ pack, tierIndex }: { pack: PackDef; tierIndex: number }) {
         {info.hasBase
           ? "Obsahuje aj základné (base / KREDIT) symboly – ich duplicity slúžia na postup PRO → ULTRA."
           : "Základné (base / KREDIT) symboly v tomto balíčku nepadajú."}{" "}
-        Percentá idú priamo zo živej drop tabuľky hry: prvý stĺpec je šanca na tier, keď karta padne, druhý celková šanca na balík.
+        Percentá idú priamo zo živej drop tabuľky hry: prvý stĺpec je šanca na tier, keď symbol padne, druhý celková šanca na balík.
       </p>
     </>
   );
@@ -196,7 +196,7 @@ function RxBody({ tierIndex }: { tierIndex: number }) {
           </li>
         ))}
       </ul>
-      <p className="pkd-note">Vyšší tier automatu odomkne ďalšie balíčky vo výdaji. Detail tierov kariet nájdeš po ťuknutí na balíček v regáli.</p>
+      <p className="pkd-note">Vyšší tier automatu odomkne ďalšie balíčky vo výdaji. Detail tierov symbolov nájdeš po ťuknutí na balíček v regáli.</p>
     </>
   );
 }

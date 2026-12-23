@@ -1043,7 +1043,7 @@ export function SlotGame() {
         <div className="buy-ask bust-ask" role="dialog" aria-label="Exekúcia">
           <p>EXEKÚCIA</p>
           <strong>Exekútor siahne na Zostavu</strong>
-          <span>Náhodne zoberie polovicu alebo všetok kontraband, zhodí level karty, alebo zabaví Predpisy. Za Punish Points dostaneš kredit.</span>
+          <span>Náhodne zoberie polovicu alebo všetok kontraband, zhodí level symbolu, alebo zabaví Predpisy. Za Punish Points dostaneš kredit.</span>
           <em>Kredit aspoň na 200 otočov v tvojom tieri</em>
           <div className="buy-ask-btns">
             <button type="button" className="buy-x" onClick={g.cancelBust} aria-label="Zrušiť">

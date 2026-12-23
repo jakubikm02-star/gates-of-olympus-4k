@@ -50,7 +50,7 @@ export function RulesQuick() {
         <p>{MAX_WIN_X.toLocaleString("sk-SK")}× stávky. Ukončí 4KA TV.</p>
       </Card>
       <Card icon={<img src={TOKEN.src} alt="" />} title="ZOSTAVA" tone="violet">
-        <p>Sila kariet = tier = tvoja max stávka.</p>
+        <p>Sila symbolov = tier = tvoja max stávka.</p>
       </Card>
     </div>
   );
@@ -146,7 +146,7 @@ export function RulesZostava() {
   return (
     <>
       <p className="rc-lead">
-        <b>Sila</b> = súčet 9 kariet v slotoch. Vyššia sila = vyšší tier = vyššia max stávka a výplata.
+        <b>Sila</b> = súčet 9 symbolov v slotoch. Vyššia sila = vyšší tier = vyššia max stávka a výplata.
       </p>
       <div className="rc-tiers" role="table" aria-label="Tiery: sila a max stávka">
         {DECK_TIERS.map((t) => (
@@ -186,7 +186,7 @@ export function RulesZostava() {
           </p>
         </Card>
         <Card icon={<b>⚖</b>} title="EXEKÚCIA" tone="bad">
-          <p>Kredit pod min. stávku: exekútor zoberie Kontraband, levely kariet alebo Predpisy.</p>
+          <p>Kredit pod min. stávku: exekútor zoberie Kontraband, levely symbolov alebo Predpisy.</p>
           <p className="rc-sub">Dostaneš kredit na 200–600 spinov.</p>
         </Card>
       </div>

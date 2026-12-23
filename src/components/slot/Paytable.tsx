@@ -236,7 +236,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             </li>
             <li>
               <b>EXEKÚCIA:</b> keď kredit klesne pod najnižšiu stávku ({formatMoney(BETS[0])}), exekútor náhodne siahne na Zostavu: polovica alebo všetok
-              kontraband, jedna karta na Lv 1, viac kariet na polovicu levelov, alebo Predpisy. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
+              kontraband, jeden symbol na Lv 1, viac symbolov na polovicu levelov, alebo Predpisy. Zo zabavenej hodnoty sa zrátajú Punish Points a kredit
               = (200 + min(400, 100 × log2(1 + PP / 25))) otočov × stávka tvojho tieru po exekúcii, teda vždy aspoň 200 otočov.
             </li>
             <li>
@@ -499,7 +499,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
           <RulesZostava />
         </Sec>
 
-        <Sec id="ranky" lead={`Tiery: ${RANKS.map((r) => r.name).join(" → ")}. Tier určuje sila tvojej Zostavy (9 nasadených kariet), nie body. Každý tier má svoje výhody:`}>
+        <Sec id="ranky" lead={`Tiery: ${RANKS.map((r) => r.name).join(" → ")}. Tier určuje sila tvojej Zostavy (9 nasadených symbolov), nie body. Každý tier má svoje výhody:`}>
           <div className="man-ranks">
             {RANKS.map((r) => {
               const p = RANK_PERKS.find((x) => x.id === r.id);

@@ -525,7 +525,7 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
             {sa.swap > 0 ? (
               <span className="cpd-tile-hint is-stronger" title="V slote máš symbol silnejší už teraz">▲ Silnejší</span>
             ) : sa.potential > 0 ? (
-              <span className="cpd-tile-hint is-potential" title="Aktuálny symbol je zatiaľ silnejší, ale v slote máš kartu s vyšším potenciálom po vylepšení">⚡ Potenciál</span>
+              <span className="cpd-tile-hint is-potential" title="Aktuálny symbol je zatiaľ silnejší, ale v slote máš symbol s vyšším potenciálom po vylepšení">⚡ Potenciál</span>
             ) : null}
           </button>
         );

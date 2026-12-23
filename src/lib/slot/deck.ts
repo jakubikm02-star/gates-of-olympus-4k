@@ -1829,8 +1829,8 @@ export type PunishKind = "parts_half" | "parts_all" | "card_reset_one" | "cards_
 export const PUNISH_NAMES: Readonly<Record<PunishKind, string>> = {
   parts_half: "Exekútor zhabal polovicu kontrabandu",
   parts_all: "Exekútor vybral všetok kontraband",
-  card_reset_one: "Karta spadla na Lv 1",
-  cards_halve_multi: "Karty stratili polovicu levelov",
+  card_reset_one: "Symbol spadol na Lv 1",
+  cards_halve_multi: "Symboly stratili polovicu levelov",
   tokens_confiscate: "Zabavené Predpisy",
   empty: "Prázdne vrecká",
 };
