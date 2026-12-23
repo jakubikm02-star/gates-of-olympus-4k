@@ -1121,10 +1121,21 @@ export const MEDICINE_LADDER: readonly MedicineMeta[] = [
     humorSub: "Pri pretrvávajúcej chudobe navštív vedúcka.",
   },
   {
+    slug: "jebalgin",
+    medicine: "JEBALGIN 400",
+    strengthLabel: "Modrý pruh · 48 tbl.",
+    rxRequired: false,
+    accent: "#d946ef",
+    pearlColor: "#f5d0fe",
+    pearlTint: "rgba(217, 70, 239, 0.44)",
+    humorLine: "Originál z temnej lekárne. 400 mg pravdy.",
+    humorSub: "Tlmí bolesť hlavy, zubov aj životných volieb.",
+  },
+  {
     slug: "flector",
     medicine: "Flector Rapid 50",
-    strengthLabel: "Granulát · 50 mg",
-    rxRequired: false,
+    strengthLabel: "Na predpis · Granulát 50 mg",
+    rxRequired: true,
     accent: "#f97316",
     pearlColor: "#fed7aa",
     pearlTint: "rgba(249, 115, 22, 0.36)",
@@ -1165,17 +1176,6 @@ export const MEDICINE_LADDER: readonly MedicineMeta[] = [
     humorSub: "Neužívať pred podpisom zmluvy s operátorom.",
   },
   {
-    slug: "jebalgin",
-    medicine: "JEBALGIN 400",
-    strengthLabel: "Modrý pruh · 48 tbl.",
-    rxRequired: true,
-    accent: "#d946ef",
-    pearlColor: "#f5d0fe",
-    pearlTint: "rgba(217, 70, 239, 0.44)",
-    humorLine: "Originál z temnej lekárne. 400 mg pravdy.",
-    humorSub: "Tlmí bolesť hlavy, zubov aj životných volieb.",
-  },
-  {
     slug: "morfium",
     medicine: "Morfium 5 mg/10 ml",
     strengthLabel: "Prísny opiát · IV/Epidural",
@@ -1200,6 +1200,7 @@ export interface PackDef extends MedicineMeta {
 
 /** Priama kúpa z regálu je zámerne ~2,5× drahšia; RNG výdaj na predpis stojí vždy 1 Predpis. */
 export const RX_RANDOM_PRICE = 1;
+/** Ceny priamej kúpy; Tier 5–9 (na predpis) sa priamo kúpiť nedá, len cez RNG výdaj. */
 const PACK_PRICES = [3, 5, 8, 13, 20, 30, 45, 65, 100] as const;
 
 /** 9 liekových balíčkov, jeden na tier. Kúpiť sa dá balíček do svojho Tieru automatu za Predpisy. */
@@ -1337,6 +1338,7 @@ export function grantFreePack(
 export function openPack(state: DeckState, packId: string, rng: () => number): DeckResult<{ loot: PackLoot }> {
   const pack = DECK_PACKS.find((p) => p.id === packId);
   if (!pack) return { ok: false, reason: "Neznámy balíček" };
+  if (pack.rxRequired) return { ok: false, reason: "Iba na predpis – len RNG výdaj u lekárnika" };
   if (pack.tierIndex > deckTier(state).tier.index) return { ok: false, reason: "Balíček je nad tvojím tierom" };
   if (state.tokens < pack.price) return { ok: false, reason: "Málo Predpisov" };
   const gained = emptyParts();

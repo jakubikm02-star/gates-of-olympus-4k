@@ -408,7 +408,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
           </aside>
 
           {packFx ? (
-            <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onProUpgrade={proUpgrade} proCheck={packFx.loot.blueprint ? canProUpgrade(deck, packFx.loot.blueprint) : null} onClose={() => setPackFx(null)} canOpenAnother={deck.tokens >= packFx.pack.price} onOpenAnother={() => buyPack(packFx.pack.id)} />
+            <PackOpeningOverlay key={packFx.key} pack={packFx.pack} tier={tierOf(packFx.pack.tierIndex)} items={packFx.items} onConvert={convertDup} onProUpgrade={proUpgrade} proCheck={packFx.loot.blueprint ? canProUpgrade(deck, packFx.loot.blueprint) : null} onClose={() => setPackFx(null)} canOpenAnother={!packFx.pack.rxRequired && deck.tokens >= packFx.pack.price} onOpenAnother={() => buyPack(packFx.pack.id)} />
           ) : null}
         </div>
         <i className="cpd-glare" aria-hidden="true" />

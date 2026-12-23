@@ -653,3 +653,25 @@
 .dmb-rx-badge { display: inline-block; align-self: flex-start; margin-bottom: 3px; padding: 2px 8px; border-radius: 999px; font: 800 10px/1.4 system-ui, sans-serif; font-style: normal; letter-spacing: .04em; text-transform: uppercase; color: #06210f; background: linear-gradient(90deg, #7dffb0, #e9ff8a); box-shadow: 0 0 14px rgb(125 255 176 / .55); }
 .dmb-direct-tag { font-size: 9px; opacity: .7; margin-left: 3px; font-weight: 600; }
 .dmb-pack-pearl { -webkit-mask-image: var(--pack-mask); mask-image: var(--pack-mask); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; inset: 0 !important; border-radius: 0 !important; }
+
+.dmb-rx-only { display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; line-height: 1.15; letter-spacing: .03em; text-align: left; color: #fecaca; }
+
+/* ─── Mobil na výšku: stojíš pri pulte DR. MAX BET a nakupuješ u lekárnika ─── */
+@media (max-width: 600px) and (orientation: portrait) {
+  .dmb-page { position: relative; isolation: isolate; }
+  .dmb-page::before {
+    content: ""; position: absolute; inset: -14px -14px 0; z-index: -1; pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(6, 18, 11, 0.35) 0, rgba(6, 18, 11, 0.78) 380px, rgba(6, 14, 10, 0.96) 640px),
+      url("/deck/pharmacy/dr-max-bet-bg.webp") 50% 0 / auto 520px no-repeat,
+      #06120b;
+  }
+  .dmb-counter-stage { min-height: 400px; height: auto !important; max-height: none !important; flex-shrink: 0; background: transparent; }
+  .dmb-counter-stage > .dmb-bg, .dmb-counter-stage > .dmb-scrim { border-radius: 16px; }
+  .dmb-bg { object-fit: cover; object-position: 50% 30%; opacity: 1; }
+  .dmb-scrim { background: linear-gradient(180deg, rgba(6, 18, 11, 0.5) 0%, rgba(6, 18, 11, 0.05) 30%, rgba(6, 18, 11, 0.25) 52%, rgba(6, 20, 12, 0.92) 78%); }
+  .dmb-stage-mid { grid-template-columns: 1fr; justify-items: center; gap: 6px; padding: 0 10px 10px; }
+  .dmb-host-wrap { width: 190px; height: 200px; margin: 0 auto -4px; align-self: center; }
+  .dmb-bubble-col { width: 100%; }
+  .dmb-speech { text-align: center; }
+}

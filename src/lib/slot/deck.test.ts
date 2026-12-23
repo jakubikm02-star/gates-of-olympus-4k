@@ -1163,12 +1163,15 @@ describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a z
     }
   });
 
-  it("9 liekových balíčkov od Paralenu po Morfium vrátane JEBALGIN 400 na pozícii #8 + Blender WebP", () => {
+  it("9 liekových balíčkov od Paralenu po Morfium JEBALGIN 400 ako posledný voľnopredajný (#4), Flector prvý na predpis (#5) + Blender WebP", () => {
     assert.equal(DECK_PACKS.length, 9);
     assert.equal(MEDICINE_LADDER.length, 9);
     assert.equal(DECK_PACKS[0]!.slug, "paralen");
-    assert.equal(DECK_PACKS[7]!.slug, "jebalgin");
-    assert.equal(DECK_PACKS[8]!.slug, "morfium");
+    assert.deepEqual(DECK_PACKS.map((p) => p.slug), ["paralen", "panadol", "nalgesin", "jebalgin", "flector", "novalgin", "novocaine", "lexaurin", "morfium"]);
+    assert.equal(DECK_PACKS[3]!.rxRequired, false);
+    assert.equal(DECK_PACKS[3]!.packSrc, "/deck/packs/pack-jebalgin.webp");
+    assert.equal(DECK_PACKS[4]!.rxRequired, true);
+    assert.equal(DECK_PACKS[4]!.packSrc, "/deck/packs/pack-flector.webp");
     for (const p of DECK_PACKS) {
       assert.ok(p.humorLine.length > 10, p.slug + " má text");
       assert.ok(existsSync(new URL("../../../public" + p.packSrc, import.meta.url)), p.packSrc + " existuje");
@@ -1179,6 +1182,12 @@ describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a z
     assert.equal(RX_RANDOM_PRICE, 1);
     assert.deepEqual(DECK_PACKS.map((p) => p.price), [3, 5, 8, 13, 20, 30, 45, 65, 100]);
     for (const p of DECK_PACKS) assert.ok(p.price >= 3 * RX_RANDOM_PRICE);
+    const rich: DeckState = { ...starterDeck(), tokens: 999 };
+    for (const p of DECK_PACKS) assert.equal(p.rxRequired, p.tierIndex >= 4);
+    for (const p of DECK_PACKS.filter((x) => x.rxRequired)) {
+      const res = openPack(rich, p.id, createRng(3));
+      assert.equal(res.ok, false, "Rx liek sa nedá kúpiť priamo: " + p.id);
+    }
     const rng = createRng(1337);
     let st: DeckState = { ...starterDeck(), tokens: 300 };
     let spent = 0;

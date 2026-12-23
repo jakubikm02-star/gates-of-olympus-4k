@@ -301,7 +301,7 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                 <span>
                   <em className="dmb-rx-badge">Najvýhodnejšie · 1 Predpis</em>
                   <b>Predložiť 1 Predpis</b>
-                  <small>RNG liek z regálu (Tier 1–{tierIndex + 1}) · priamy výber od 3 Predpisov</small>
+                  <small>Jediná cesta k liekom na predpis (Flector → Morfium) · Tier 1–{tierIndex + 1}</small>
                 </span>
               </button>
 
@@ -388,7 +388,8 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
         <div className="dmb-shelf-grid">
           {DECK_PACKS.map((p, i) => {
             const t = DECK_TIERS[p.tierIndex]!;
-            const locked = p.tierIndex > tierIndex;
+            const rxOnly = p.rxRequired;
+            const locked = rxOnly || p.tierIndex > tierIndex;
             const poor = deck.tokens < p.price;
             const pulling = busyPackId === p.id;
             return (
@@ -441,7 +442,11 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                     disabled={locked || poor || busyPackId !== null}
                     onClick={() => handleShelfBuy(p)}
                   >
-                    {locked ? (
+                    {rxOnly ? (
+                      <span className="dmb-rx-only">
+                        <Lock size={12} /> IBA NA PREDPIS · RNG U LEKÁRNIKA
+                      </span>
+                    ) : locked ? (
                       <>
                         <Lock size={12} /> od {t.name}
                       </>
