@@ -372,6 +372,45 @@ export function ZvrateneBonus({
     [currentDeal.black, liveAnswerCards],
   );
 
+  // ULT-104: po kompletnom zložení vety ju vytiahni do zorného poľa (mobil) + krátky zlatý pulz
+  const prevCanSubmitRef = useRef(false);
+  useEffect(() => {
+    const was = prevCanSubmitRef.current;
+    prevCanSubmitRef.current = canSubmit;
+    if (!canSubmit || was) return;
+    const root = overlayRef.current;
+    const card = root?.querySelector<HTMLElement>(".zv-black-card");
+    if (!card) return;
+    let stage: HTMLElement | null = card.parentElement;
+    while (stage) {
+      const oy = window.getComputedStyle(stage).overflowY;
+      if ((oy === "auto" || oy === "scroll") && stage.scrollHeight > stage.clientHeight + 1) break;
+      stage = stage.parentElement;
+    }
+    const cr = card.getBoundingClientRect();
+    const sr = stage ? stage.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const viewTop = Math.max(sr.top, 0);
+    const viewBottom = Math.min(sr.bottom, window.innerHeight);
+    const margin = 8;
+    const fullyVisible = cr.top >= viewTop - 1 && cr.bottom <= viewBottom + 1;
+    if (!fullyVisible) {
+      const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
+      if (stage) {
+        stage.scrollTo({ top: Math.max(0, stage.scrollTop + (cr.top - viewTop) - margin), behavior });
+      } else {
+        card.scrollIntoView({ block: "start", behavior });
+      }
+    }
+    card.classList.remove("is-sentence-done");
+    void card.offsetWidth;
+    card.classList.add("is-sentence-done");
+    const t = window.setTimeout(() => card.classList.remove("is-sentence-done"), 1400);
+    return () => {
+      window.clearTimeout(t);
+      card.classList.remove("is-sentence-done");
+    };
+  }, [canSubmit, reduced]);
+
   const closeTour = useCallback(() => {
     sfx.playClick();
     markWalkthroughDone();
