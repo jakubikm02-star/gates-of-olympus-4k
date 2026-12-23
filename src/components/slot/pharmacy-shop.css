@@ -649,3 +649,7 @@
     transition: none !important;
   }
 }
+
+.dmb-rx-badge { display: inline-block; align-self: flex-start; margin-bottom: 3px; padding: 2px 8px; border-radius: 999px; font: 800 10px/1.4 system-ui, sans-serif; font-style: normal; letter-spacing: .04em; text-transform: uppercase; color: #06210f; background: linear-gradient(90deg, #7dffb0, #e9ff8a); box-shadow: 0 0 14px rgb(125 255 176 / .55); }
+.dmb-direct-tag { font-size: 9px; opacity: .7; margin-left: 3px; font-weight: 600; }
+.dmb-pack-pearl { -webkit-mask-image: var(--pack-mask); mask-image: var(--pack-mask); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; inset: 0 !important; border-radius: 0 !important; }

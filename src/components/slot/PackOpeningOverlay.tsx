@@ -47,7 +47,7 @@ import { partColor } from "./deck-part-color";
  * 4) Záverečný prehľad všetkých vytiahnutých položiek so ZAVRIEŤ / OTVORIŤ ĎALŠÍ.
  */
 
-const TEAR_Y = 17;
+const TEAR_Y = 8;
 const HIGH_STARBURST_MS = 620;
 const HIGH_APPROACH_MS = 450;
 const HIGH_FLIP_MS = 320;
@@ -94,6 +94,9 @@ interface Props {
   /** Voliteľné: otvorí ďalší rovnaký balíček priamo zo súhrnu. */
   canOpenAnother?: boolean;
   onOpenAnother?: () => void;
+  /** PRO zlúčenie duplikátu blueprintu. */
+  onProUpgrade?: (symbolId: string) => ProRank | null;
+  proCheck?: ProUpgradeCheck | null;
 }
 
 function itemAccent(item: RevealItem, packTier: TierDef): string {
@@ -129,7 +132,7 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
   };
 }
 
-export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother }: Props) {
+export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother, onProUpgrade, proCheck }: Props) {
   const reduced = useMemo(prefersReduced, []);
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
@@ -792,7 +795,7 @@ function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: 
 
 function PackFace({ pack, cls, hidden }: { tier: TierDef; pack: PackDef; cls: string; hidden?: boolean }) {
   return (
-    <span className={"pk-face is-med " + cls} aria-hidden={hidden ? "true" : undefined}>
+    <span className={"pk-face is-med " + cls} style={{ ["--pack-mask" as string]: "url(" + pack.packSrc + ")" } as CSSProperties} aria-hidden={hidden ? "true" : undefined}>
       <img className="pk-med-img" src={pack.packSrc} alt={hidden ? "" : pack.medicine} decoding="sync" draggable={false} />
       <i className="pk-foil-pearl" aria-hidden="true" />
       <i className="pk-holo pk-foil-sheen" aria-hidden="true" />

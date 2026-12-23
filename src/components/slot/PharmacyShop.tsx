@@ -299,8 +299,9 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
               >
                 <img src={TOKEN.src} alt="" draggable={false} />
                 <span>
+                  <em className="dmb-rx-badge">Najvýhodnejšie · 1 Predpis</em>
                   <b>Predložiť 1 Predpis</b>
-                  <small>RNG liek z regálu (Tier 1–{tierIndex + 1})</small>
+                  <small>RNG liek z regálu (Tier 1–{tierIndex + 1}) · priamy výber od 3 Predpisov</small>
                 </span>
               </button>
 
@@ -414,7 +415,7 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
 
                 <div className="dmb-pack-art">
                   <img src={p.packSrc} alt={p.medicine} loading="eager" decoding="async" draggable={false} />
-                  <i className="dmb-pack-pearl" aria-hidden="true" />
+                  <i className="dmb-pack-pearl" aria-hidden="true" style={{ ["--pack-mask" as string]: "url(" + p.packSrc + ")" } as CSSProperties} />
                 </div>
 
                 <div className="dmb-pack-info">
@@ -436,6 +437,7 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                   <button
                     type="button"
                     className="dmb-buy-btn"
+                    title="Priamy výber z regálu – RNG výdaj na predpis stojí len 1 Predpis"
                     disabled={locked || poor || busyPackId !== null}
                     onClick={() => handleShelfBuy(p)}
                   >
@@ -445,7 +447,7 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                       </>
                     ) : (
                       <>
-                        <img src={TOKEN.src} alt="" /> {p.price}
+                        <img src={TOKEN.src} alt="" /> {formatPredpis(p.price)}
                       </>
                     )}
                   </button>

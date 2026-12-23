@@ -1173,7 +1173,9 @@ export interface PackDef extends MedicineMeta {
   blueprintChance: number;
 }
 
-const PACK_PRICES = [1, 2, 3, 5, 8, 12, 18, 26, 40] as const;
+/** Priama kúpa z regálu je zámerne ~2,5× drahšia; RNG výdaj na predpis stojí vždy 1 Predpis. */
+export const RX_RANDOM_PRICE = 1;
+const PACK_PRICES = [3, 5, 8, 13, 20, 30, 45, 65, 100] as const;
 
 /** 9 liekových balíčkov, jeden na tier. Kúpiť sa dá balíček do svojho Tieru automatu za Predpisy. */
 export const DECK_PACKS: readonly PackDef[] = DECK_TIERS.map((t) => {
@@ -1333,7 +1335,7 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
 
 /** Výdaj na 1 Predpis v DR. MAX BET: hráč predloží 1 Predpis a lekárnik vytiahne RNG liekový balík z regálu. */
 export function openRandomRxPack(state: DeckState, rng: () => number): DeckResult<{ pack: PackDef; loot: PackLoot }> {
-  if (state.tokens < 1) return { ok: false, reason: "Málo Predpisov" };
+  if (state.tokens < RX_RANDOM_PRICE) return { ok: false, reason: "Málo Predpisov" };
   const maxTier = deckTier(state).tier.index;
   const unlocked = DECK_PACKS.slice(0, maxTier + 1);
   const weights = unlocked.map((_, i) => Math.pow(0.38, i));
@@ -1357,7 +1359,7 @@ export function openRandomRxPack(state: DeckState, rng: () => number): DeckResul
   if (blueprint) blueprints[blueprint] = (blueprints[blueprint] ?? 0) + 1;
   return {
     ok: true,
-    state: { ...state, tokens: state.tokens - 1, parts, blueprints },
+    state: { ...state, tokens: state.tokens - RX_RANDOM_PRICE, parts, blueprints },
     creditCost: 0,
     pack: picked,
     loot: { parts: gained, blueprint },
@@ -1557,7 +1559,7 @@ export const TOKEN_PUNISH_VALUE: number = (() => {
   const avgPart = PART_IDS.reduce((a, id) => a + (DECK_PARTS[id].ticketWeight / total) * partPunishValue(id), 0);
   const pool = packBlueprintPool(pack.tierIndex);
   const avgBp = pool.length ? pool.reduce((a, d) => a + bagPunishValue(duplicateParts(d)), 0) / pool.length : 0;
-  return round((pack.parts * avgPart + pack.blueprintChance * avgBp) / pack.price, 2);
+  return round((pack.parts * avgPart + pack.blueprintChance * avgBp) / RX_RANDOM_PRICE, 2);
 })();
 
 /* ───────────────────────── Výkup kontrabandu za Predpisy (prísne záporné RTP) ───────────────────────── */

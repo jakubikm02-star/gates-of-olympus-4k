@@ -790,7 +790,7 @@ function PartsView({ deck }: { deck: DeckState }) {
   );
 }
 
-function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckState; credits: number; bet: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void }) {
+function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onDismantle }: { deck: DeckState; credits: number; bet: number; onUnlock: (id: string) => void; onOpen: (s: SlotNo) => void; onProUpgrade?: (id: string) => unknown; onDismantle?: (id: string) => void }) {
   const list = [...DECK_SYMBOLS.filter((d) => d.tierIndex > 0)].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
   return (
     <div className="cpd-page">
@@ -828,7 +828,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
                           className="cpd-pill is-pro"
                           disabled={!pc.ok}
                           title={pc.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[pc.nextRank!] : pc.reason}
-                          onClick={() => onProUpgrade(d.id)}
+                          onClick={() => onProUpgrade?.(d.id)}
                         >
                           <Sparkles size={11} /> {pc.ok ? PRO_RANK_SHORT[pc.nextRank!] : pc.winsHave + "/" + pc.winsNeed}
                         </button>
@@ -836,7 +836,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
                       <button
                         type="button"
                         className="cpd-pill is-gold"
-                        onClick={() => onDismantle(d.id)}
+                        onClick={() => onDismantle?.(d.id)}
                         aria-label={"Rozobrať duplikát na kontraband"}
                         title={"Rozobrať na kontraband: " + bagEntries(duplicateParts(d)).map((e) => DECK_PARTS[e.id].name + " ×" + e.n).join(", ")}
                       >
@@ -884,7 +884,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen }: { deck: DeckSta
   );
 }
 
-function TierView({ power, tierIndex }: { power: number; tierIndex: number }) {
+function TierView({ power, tierIndex, subTier, displayName }: { power: number; tierIndex: number; subTier?: SubTier; displayName?: string }) {
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">

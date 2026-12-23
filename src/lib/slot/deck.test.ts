@@ -42,6 +42,7 @@ import {
   CONTRABAND_PART_COST,
   CONTRABAND_TRADE_PP_PER_PREDPIS,
   CONTRABAND_TRADE_RTP,
+  RX_RANDOM_PRICE,
   MEDICINE_LADDER,
   TOKEN,
   formatPredpis,
@@ -287,7 +288,7 @@ describe("blueprinty", () => {
     const s = kit();
     const r = openPack(s, "pack-kredit", createRng(5));
     assert.ok(r.ok);
-    assert.equal(r.state.tokens, s.tokens - 1);
+    assert.equal(r.state.tokens, s.tokens - DECK_PACKS[0]!.price);
     const got = PART_IDS.reduce((a, id) => a + r.loot.parts[id], 0);
     assert.equal(got, 4);
     assert.equal(openPack(s, "pack-fttb4", createRng(5)).ok, false, "nad tierom");
@@ -1174,6 +1175,32 @@ describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a z
     }
   });
 
+  it("RNG výdaj za 1 Predpis je najvýhodnejší, priamy výber je ~2,5× drahší a cyklus RNG → výkup má RTP < 65 % a dobehne na 0", () => {
+    assert.equal(RX_RANDOM_PRICE, 1);
+    assert.deepEqual(DECK_PACKS.map((p) => p.price), [3, 5, 8, 13, 20, 30, 45, 65, 100]);
+    for (const p of DECK_PACKS) assert.ok(p.price >= 3 * RX_RANDOM_PRICE);
+    const rng = createRng(1337);
+    let st: DeckState = { ...starterDeck(), tokens: 300 };
+    let spent = 0;
+    let earned = 0;
+    for (let i = 0; i < 5000; i++) {
+      if (st.tokens >= 1) {
+        const b = openRandomRxPack(st, rng);
+        assert.equal(b.ok, true);
+        if (b.ok) { st = b.state; spent += 1; }
+      } else {
+        const q = quoteMixedContrabandTrade(st.parts);
+        if (q.maxPredpis < 1) break;
+        const s = sellMixedContrabandForPredpis(st, 1);
+        assert.equal(s.ok, true);
+        if (s.ok) { st = s.state; earned += 1; }
+      }
+    }
+    assert.equal(st.tokens, 0);
+    assert.ok(quoteMixedContrabandTrade(st.parts).maxPredpis < 1);
+    assert.ok(earned / spent < 0.65, "RTP=" + earned / spent);
+  });
+
   it("výkup kontrabandu za Predpisy má prísne záporné RTP (< 65 %) a pri opakovanom cykle klesne na 0", () => {
     assert.ok(CONTRABAND_TRADE_RTP > 0.45 && CONTRABAND_TRADE_RTP < 0.65, "RTP=" + CONTRABAND_TRADE_RTP);
     assert.equal(CONTRABAND_TRADE_PP_PER_PREDPIS, 29);
@@ -1193,7 +1220,7 @@ describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a z
     let rounds = 0;
     while (rounds < 2000) {
       if (st.tokens > 0) {
-        const b = openPack(st, DECK_PACKS[0]!.id, rng);
+        const b = openRandomRxPack(st, rng);
         assert.equal(b.ok, true);
         if (b.ok) st = b.state;
       } else {
