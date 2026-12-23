@@ -9,12 +9,13 @@ export const HUMOR_STYLES: readonly HumorStyle[] = ["cierny", "absurd", "politik
 
 export const HUMOR_STYLE_META: Record<
   HumorStyle,
-  { label: string; short: string; badge: string; accent: string; judgeAsk: string }
+  { label: string; short: string; badge: string; arrow: "←" | "→" | "↑" | "↓"; accent: string; judgeAsk: string }
 > = {
   cierny: {
     label: "Čierny humor",
     short: "Čierny",
     badge: "💀",
+    arrow: "←",
     accent: "#c084fc",
     judgeAsk: "Porota chce čierny humor",
   },
@@ -22,6 +23,7 @@ export const HUMOR_STYLE_META: Record<
     label: "Absurdita",
     short: "Absurd",
     badge: "🤡",
+    arrow: "→",
     accent: "#38bdf8",
     judgeAsk: "Porota chce čistú absurditu",
   },
@@ -29,6 +31,7 @@ export const HUMOR_STYLE_META: Record<
     label: "Politika & SK",
     short: "SK realita",
     badge: "🏛️",
+    arrow: "↑",
     accent: "#f59e0b",
     judgeAsk: "Porota chce slovenskú realitu",
   },
@@ -36,6 +39,7 @@ export const HUMOR_STYLE_META: Record<
     label: "Drzosť",
     short: "Drzosť",
     badge: "🔥",
+    arrow: "↓",
     accent: "#fb7185",
     judgeAsk: "Porota chce maximálnu drzosť",
   },
@@ -45,8 +49,8 @@ export interface ZvrateneBlackCard {
   id: string;
   text: string;
   kind: "blank" | "question";
-  /** Number of blanks on the printed card (multi-blank cards get the answer in the first blank). */
-  pick?: number;
+  /** Number of answers required on the printed black card (1, 2, or 3). */
+  pick: number;
 }
 
 export interface ZvrateneWhiteCard {
@@ -57,6 +61,15 @@ export interface ZvrateneWhiteCard {
 
 import DECK from "./zvratene-deck.json" with { type: "json" };
 
+const BLANK_RE = /_{3,}/g;
+
+/** Counts how many answers a black card requires, cross-checking _____ blanks with explicit pick metadata. */
+export function blackCardPickCount(black: Pick<ZvrateneBlackCard, "text" | "pick">): number {
+  const blanks = (black.text.match(BLANK_RE) ?? []).length;
+  const declared = typeof black.pick === "number" && Number.isFinite(black.pick) ? Math.floor(black.pick) : 1;
+  return Math.max(1, Math.min(4, Math.max(blanks, declared)));
+}
+
 /**
  * FULL authentic deck (generated from /workspace/zvratene-karty-apk: CAH SK base + SK Expanzia 2025/2026
  * from web/src/data/cards.ts, admin overrides/additions from offline/data/card-overrides.json and
@@ -66,12 +79,16 @@ import DECK from "./zvratene-deck.json" with { type: "json" };
 const STYLE_BY_INDEX: readonly HumorStyle[] = ["cierny", "absurd", "politika", "drzost"];
 const RAW = DECK as { b: [string, number][]; w: [string, number][] };
 
-export const ZVRATENE_BLACK_CARDS: readonly ZvrateneBlackCard[] = RAW.b.map(([text, pick], i) => ({
-  id: "b" + i,
-  text,
-  kind: text.includes("_____") ? "blank" : "question",
-  pick,
-}));
+export const ZVRATENE_BLACK_CARDS: readonly ZvrateneBlackCard[] = RAW.b.map(([text, pick], i) => {
+  const blanks = (text.match(BLANK_RE) ?? []).length;
+  const req = Math.max(1, Math.min(4, Math.max(blanks, pick || 1)));
+  return {
+    id: "b" + i,
+    text,
+    kind: blanks > 0 ? "blank" : "question",
+    pick: req,
+  };
+});
 
 export const ZVRATENE_WHITE_CARDS: readonly ZvrateneWhiteCard[] = RAW.w.map(([text, st], i) => ({
   id: "w" + i,
@@ -107,7 +124,7 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
       "Toto neni rap, toto je hlásenie z obecného rozhlasu.",
       "X! Choď si to ešte pocvičiť pred zrkadlom v Tescu.",
     ],
-    goldLine: "ZLATÝ BZUČIAK, BRÁCHO! Rytmus ulice hovorí jasne – ideš rovno na vrchol!",
+    goldLine: "ZLATÝ BZUČIAK, BRÁCHO! Kód prelomený, môj odpor je na nule!",
   },
   {
     id: "marcipan",
@@ -115,7 +132,7 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
     role: "TV Legenda",
     yesLines: ["Bravó, publikum šalie!", "To je čistý prime-time!", "Mlynská dolina tlieska!"],
     noLines: ["Toto vystrihneme z vysielania.", "Réžia, pustite reklamu!", "Bzučiak! Studené jak štúdio."],
-    goldLine: "TRIKRÁT ÁNO A ZLATÝ BZUČIAK! Šou roka!",
+    goldLine: "KÓD PRELOMENÝ A ZLATÝ BZUČIAK! Šou roka!",
   },
   {
     id: "lekarnik",
@@ -123,28 +140,91 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
     role: "DR. MAX BET",
     yesLines: ["Na toto netreba ani predpis.", "Silnejší efekt než Jebalgin!", "Dávkovanie presne do žily."],
     noLines: ["Na taký vtip máme len Paralen.", "Slabá dávka, skúste silnejšie.", "Toto nezaberá, ďalší pacient."],
-    goldLine: "ZLATÝ PREDPIS! Výdaj bez čakania!",
+    goldLine: "ZLATÝ PREDPIS! Kód sedí na miligram!",
   },
 ];
 
+function cleanInlineAnswer(whiteText: string, preceding: string): string {
+  const clean = whiteText.replace(/\.+$/, "");
+  if (preceding.trim().length > 0 && !/[.!?:"„]\s*$/.test(preceding)) {
+    return clean.charAt(0).toLowerCase() + clean.slice(1);
+  }
+  return clean;
+}
+
+export interface JokeSegment {
+  kind: "text" | "answer" | "blank";
+  text: string;
+  index?: number;
+}
+
+export interface FormattedJokeParts {
+  isBlank: boolean;
+  requiredAnswers: number;
+  segments: JokeSegment[];
+  answers: (string | null)[];
+}
+
 /**
- * Formats a completed Black + White card joke so the UI can highlight the inserted punchline
- * directly inside the _____ blank, or cleanly below a question black card.
+ * Formats a Black Card with 0, 1, 2, or 3 White Card answers filled live into every _____ blank
+ * (or cleanly listed as 1. / 2. odpoveď beneath a question card).
+ */
+export function formatCompletedJokeParts(
+  black: ZvrateneBlackCard,
+  whites: readonly (ZvrateneWhiteCard | null | undefined)[],
+): FormattedJokeParts {
+  const requiredAnswers = blackCardPickCount(black);
+  const parts = black.text.split(BLANK_RE);
+  if (parts.length > 1) {
+    const segments: JokeSegment[] = [];
+    const answers: (string | null)[] = [];
+    const blankCount = parts.length - 1;
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i]) segments.push({ kind: "text", text: parts[i] });
+      if (i < blankCount) {
+        const w = whites[i];
+        if (w) {
+          const inserted = cleanInlineAnswer(w.text, parts[i]);
+          segments.push({ kind: "answer", text: inserted, index: i });
+          answers.push(inserted);
+        } else {
+          segments.push({ kind: "blank", text: blankCount > 1 ? `${i + 1}. odpoveď` : "odpoveď", index: i });
+          answers.push(null);
+        }
+      }
+    }
+    for (let i = blankCount; i < requiredAnswers; i++) {
+      const w = whites[i];
+      answers.push(w ? w.text : null);
+    }
+    return { isBlank: true, requiredAnswers, segments, answers };
+  }
+
+  const answers = Array.from({ length: requiredAnswers }, (_, i) => whites[i]?.text ?? null);
+  return {
+    isBlank: false,
+    requiredAnswers,
+    segments: [{ kind: "text", text: black.text }],
+    answers,
+  };
+}
+
+/**
+ * Legacy-compatible single/multi-card joke formatter.
  */
 export function formatCompletedJoke(
   black: ZvrateneBlackCard,
-  white: ZvrateneWhiteCard,
-): { before: string; inserted: string; after: string; isBlank: boolean } {
-  const idx = black.text.indexOf("_____");
-  if (idx >= 0) {
-    const before = black.text.slice(0, idx);
-    const after = black.text.slice(idx + 5).split("_____").join("…");
-    // Strip trailing period when slotted mid-sentence (or before punctuation)
-    const clean = white.text.replace(/\.+$/, "");
-    const inserted = before.trim().length > 0 && !/[.!?:"„]\s*$/.test(before)
-      ? clean.charAt(0).toLowerCase() + clean.slice(1)
-      : clean;
-    return { before, inserted, after, isBlank: true };
+  white: ZvrateneWhiteCard | readonly ZvrateneWhiteCard[],
+): { before: string; inserted: string; after: string; isBlank: boolean; parts: FormattedJokeParts } {
+  const list = Array.isArray(white) ? white : [white];
+  const parts = formatCompletedJokeParts(black, list);
+  if (parts.isBlank) {
+    const firstAnsIdx = parts.segments.findIndex((s) => s.kind === "answer");
+    const before = firstAnsIdx > 0 ? parts.segments.slice(0, firstAnsIdx).map((s) => s.text).join("") : "";
+    const inserted = firstAnsIdx >= 0 ? parts.segments[firstAnsIdx].text : "";
+    const after = firstAnsIdx >= 0 ? parts.segments.slice(firstAnsIdx + 1).map((s) => s.text).join("") : "";
+    return { before, inserted, after, isBlank: true, parts };
   }
-  return { before: black.text, inserted: white.text, after: "", isBlank: false };
+  const joined = parts.answers.filter((a): a is string => Boolean(a)).join(" · ");
+  return { before: black.text, inserted: joined, after: "", isBlank: false, parts };
 }

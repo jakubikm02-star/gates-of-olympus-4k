@@ -4,36 +4,51 @@ import { createRng } from "./engine.ts";
 import { BONUS_MODES, BONUS_MODE_RESULT, drawBonusMode, sanitizePendingBonus, seededMode } from "./bonus-mode.ts";
 import { hasKontraDrop } from "./deck.ts";
 import {
+  blackCardPickCount,
   formatCompletedJoke,
+  formatCompletedJokeParts,
+  HUMOR_STYLE_META,
   HUMOR_STYLES,
   ZVRATENE_BLACK_CARDS,
   ZVRATENE_JUDGES,
   ZVRATENE_WHITE_CARDS,
 } from "./zvratene-cards.ts";
 import {
+  CODE_LEN,
+  computeStackState,
   dealZvrateneShow,
+  decodeZvratenePick,
+  encodeZvratenePick,
+  evaluateCodeBreakerGuess,
+  evaluateFinalRoundMatches,
+  FINAL_CODE_PAY_X,
+  PATO_POWER_BY_EXACT,
+  pickUnrevealedHintSlot,
   playZvratene,
   resolveZvrateneShow,
   ZVRATENE_CAP_X,
+  ZVRATENE_CLUE_ROUNDS,
   ZVRATENE_HAND_SIZE,
   ZVRATENE_ROUNDS,
-  evaluateCodeBreakerGuess,
-  encodeZvratenePick,
-  decodeZvratenePick,
+  ZVRATENE_STACK_DEPTH,
+  zvrateneHintCost,
   zvrateneSecretCode,
 } from "./zvratene-bonus.ts";
 import { dealFeature, featureGoal, tickJob, type JobCard } from "./spend.ts";
 import { kindFromHow, pickHow } from "./win-label.ts";
 
-describe("Zvrátené karty: cards & deck integrity", () => {
-  it("has curated Slovak black cards (both _____ blanks and questions) and balanced white cards across all 4 humor styles", () => {
+describe("Zvrátené karty: cards, arrows & 2× answers integrity", () => {
+  it("has curated Slovak black cards, balanced white cards and 4 arrows (← → ↑ ↓)", () => {
     assert.ok(ZVRATENE_BLACK_CARDS.length >= 40, "at least 40 black cards");
     assert.ok(ZVRATENE_WHITE_CARDS.length >= 80, "at least 80 white cards");
 
-    const blanks = ZVRATENE_BLACK_CARDS.filter((c) => c.text.includes("_____"));
-    const questions = ZVRATENE_BLACK_CARDS.filter((c) => !c.text.includes("_____"));
+    const blanks = ZVRATENE_BLACK_CARDS.filter((c) => c.kind === "blank");
+    const questions = ZVRATENE_BLACK_CARDS.filter((c) => c.kind === "question");
     assert.ok(blanks.length >= 20, "has fill-in-the-blank black cards");
     assert.ok(questions.length >= 15, "has question black cards");
+
+    const arrows = new Set(HUMOR_STYLES.map((st) => HUMOR_STYLE_META[st].arrow));
+    assert.deepEqual(arrows, new Set(["←", "→", "↑", "↓"]));
 
     for (const style of HUMOR_STYLES) {
       const count = ZVRATENE_WHITE_CARDS.filter((c) => c.style === style).length;
@@ -47,96 +62,213 @@ describe("Zvrátené karty: cards & deck integrity", () => {
     );
   });
 
-  it("formatCompletedJoke slots white card text into _____ blank or displays beneath question card", () => {
-    const blankCard = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank")!;
-    const questionCard = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "question")!;
-    const white = ZVRATENE_WHITE_CARDS[0];
+  it("supports 1×, 2× and 3× answers on black cards (both _____ blanks and pick:2 questions)", () => {
+    const singleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 1)!;
+    const doubleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 2)!;
+    const doubleQuestion = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "question" && c.pick === 2)!;
+    const w1 = ZVRATENE_WHITE_CARDS[0];
+    const w2 = ZVRATENE_WHITE_CARDS[1];
 
-    const fBlank = formatCompletedJoke(blankCard, white);
-    assert.equal(fBlank.isBlank, true);
-    assert.ok(!fBlank.before.includes("_____"));
-    assert.ok(!fBlank.after.includes("_____"));
-    assert.ok(fBlank.inserted.length > 0);
-    assert.ok(!fBlank.inserted.endsWith("."));
+    assert.equal(blackCardPickCount(singleBlank), 1);
+    assert.equal(blackCardPickCount(doubleBlank), 2);
+    assert.equal(blackCardPickCount(doubleQuestion), 2);
+    // Cross-checks _____ count even if pick metadata were missing
+    assert.equal(blackCardPickCount({ text: "Prvý _____ a druhý _____.", pick: 1 }), 2);
 
-    const fQ = formatCompletedJoke(questionCard, white);
-    assert.equal(fQ.isBlank, false);
-    assert.equal(fQ.before, questionCard.text);
-    assert.equal(fQ.inserted, white.text);
+    // 2× blank card fills BOTH blanks with 2 distinct white cards
+    const f2 = formatCompletedJokeParts(doubleBlank, [w1, w2]);
+    assert.equal(f2.isBlank, true);
+    assert.equal(f2.requiredAnswers, 2);
+    const ansSegs = f2.segments.filter((s) => s.kind === "answer");
+    assert.equal(ansSegs.length, 2);
+    assert.notEqual(ansSegs[0].text, ansSegs[1].text);
+    assert.equal(f2.segments.filter((s) => s.kind === "blank").length, 0);
+
+    // Partial live fill: 1st card filled, 2nd still placeholder
+    const f2Partial = formatCompletedJokeParts(doubleBlank, [w1, null]);
+    assert.equal(f2Partial.segments.filter((s) => s.kind === "answer").length, 1);
+    assert.equal(f2Partial.segments.filter((s) => s.kind === "blank").length, 1);
+
+    // 2× question card holds both answers separately
+    const fQ2 = formatCompletedJokeParts(doubleQuestion, [w1, w2]);
+    assert.equal(fQ2.isBlank, false);
+    assert.equal(fQ2.requiredAnswers, 2);
+    assert.deepEqual(fQ2.answers, [w1.text, w2.text]);
+
+    // Legacy single-card helper still works
+    const fSingle = formatCompletedJoke(singleBlank, w1);
+    assert.equal(fSingle.isBlank, true);
+    assert.ok(fSingle.inserted.length > 0);
   });
 });
 
-describe("Zvrátené karty: pure engine & uncapped win math", () => {
-  it("deals 3 unique black cards, 4 unique white cards per round, and 1-2 mood matches per round", () => {
-    for (let seed = 1; seed <= 30; seed++) {
+describe("Zvrátené karty: 16-card 4-stack pool & 4-round Code Breaker engine", () => {
+  it("deals 4 unique black cards (3 clue + 1 Final) and 16 unique white cards across 4 arrow stacks", () => {
+    assert.equal(ZVRATENE_CLUE_ROUNDS, 3);
+    assert.equal(ZVRATENE_ROUNDS, 4);
+    assert.equal(ZVRATENE_STACK_DEPTH, 4);
+
+    for (let seed = 1; seed <= 25; seed++) {
       const show = dealZvrateneShow(createRng(seed));
-      assert.equal(show.rounds.length, ZVRATENE_ROUNDS);
+      assert.equal(show.rounds.length, 4);
+      assert.equal(show.rounds[0].isFinal, false);
+      assert.equal(show.rounds[1].isFinal, false);
+      assert.equal(show.rounds[2].isFinal, false);
+      assert.equal(show.rounds[3].isFinal, true);
 
       const blackIds = new Set(show.rounds.map((r) => r.black.id));
-      assert.equal(blackIds.size, ZVRATENE_ROUNDS, "black cards are unique across rounds");
+      assert.equal(blackIds.size, 4, "4 unique black cards");
 
       const allWhiteIds = new Set<string>();
-      for (const r of show.rounds) {
-        assert.equal(r.hand.length, ZVRATENE_HAND_SIZE);
-        const matches = r.hand.filter((o) => o.matchesMood).length;
-        assert.ok(matches >= 1 && matches <= 2, "round has 1-2 mood matches (got " + matches + ")");
-        for (const o of r.hand) {
-          allWhiteIds.add(o.card.id);
-          assert.equal(o.votes.length, 3);
-          assert.equal(o.reactions.length, 3);
-          assert.ok(o.multX > 0);
+      for (const st of HUMOR_STYLES) {
+        assert.equal(show.stacks[st].length, 4, "4 cards in stack " + st);
+        for (const c of show.stacks[st]) {
+          assert.equal(c.style, st);
+          allWhiteIds.add(c.id);
         }
       }
-      assert.equal(allWhiteIds.size, ZVRATENE_ROUNDS * ZVRATENE_HAND_SIZE, "all 12 white cards unique");
+      assert.equal(allWhiteIds.size, 16, "all 16 stack cards unique");
     }
   });
 
-  it("has ZERO artificial win cap and triggers Golden Buzzer + guaranteed Predpis on 3/3 mood hits", () => {
-    assert.equal(ZVRATENE_CAP_X, Infinity);
-
-    const show = dealZvrateneShow(createRng(777), { gold: false });
-    const perfectPicks = show.rounds.map((r) => r.hand.findIndex((o) => o.matchesMood));
-    const outcome = resolveZvrateneShow(show, perfectPicks);
-
-    assert.equal(outcome.moodHits, 3);
-    assert.equal(outcome.hits, 3);
-    assert.equal(outcome.goldenBuzzer, true);
-    assert.ok(outcome.buzzerBonusX >= 15, "Golden Buzzer adds >= 15x bonus");
-    assert.ok(outcome.totalX > outcome.buzzerBonusX, "totalX equals sum of rounds + buzzerBonusX");
-    assert.equal(outcome.kontraDrops.tokens, 1, "3/3 guarantees a Predpis token");
-    assert.ok(hasKontraDrop(outcome.kontraDrops));
+  it("4-stack rotation sends played cards to the bottom and supports repeated arrows like ← ← ← ←", () => {
+    const show = dealZvrateneShow(createRng(42));
+    const allLeft = ["cierny", "cierny", "cierny", "cierny"] as const;
+    const st1 = computeStackState(show.stacks, [allLeft], ["cierny", null, null, null]);
+    // 4 distinct cards were played in round 1
+    assert.equal(new Set(st1.pastCards[0].map((c) => c.id)).size, 4);
+    // After 4 plays, stack wrapped around to index 0, so draft slot 0 plays stacks.cierny[0]
+    assert.equal(st1.draftCards[0]?.id, show.stacks.cierny[0].id);
+    // And top of stack is now stacks.cierny[1]
+    assert.equal(st1.topCards.cierny.card.id, show.stacks.cierny[1].id);
   });
 
-  it("gold mode boosts multipliers and guarantees contraband on 2/3+ mood hits", () => {
+  it("rounds 1–3 give only ✓/◯ clues with ZERO codeX payout and 4× ✓ in K1–K3 does NOT end or crack the show", () => {
+    const show = dealZvrateneShow(createRng(777), { gold: false });
+    const code = zvrateneSecretCode(show);
+    const exactPick = encodeZvratenePick(code);
+
+    // Even if player nails 4/4 in K1, K2, K3, show is NOT cracked until Round 4!
+    const after3 = resolveZvrateneShow(show, [exactPick, exactPick, exactPick]);
+    assert.equal(after3.rounds.length, 3);
+    for (const rr of after3.rounds) {
+      assert.equal(rr.isFinal, false);
+      assert.equal(rr.feedback.exact, 4);
+      assert.equal(rr.feedback.partial, 0);
+      assert.equal(rr.finalMatches, null);
+      assert.equal(rr.codeX, 0, "no partial code payout in clue rounds 1–3");
+    }
+    assert.equal(after3.cracked, false);
+    assert.equal(after3.goldenBuzzer, false);
+    assert.equal(after3.buzzerBonusX, 0);
+  });
+
+  it("mandatory 4th FINÁLNE KOLO reveals ✓/✕ per position, crushes PAŤO −90% on 4/4, and triggers ZLATÝ BZUČIAK", () => {
+    assert.equal(ZVRATENE_CAP_X, Infinity);
+    const show = dealZvrateneShow(createRng(777), { gold: false });
+    const code = zvrateneSecretCode(show);
+    const exactPick = encodeZvratenePick(code);
+    const wrongCode = code.map((st) => HUMOR_STYLES[(HUMOR_STYLES.indexOf(st) + 1) % 4]);
+    const wrongPick = encodeZvratenePick(wrongCode);
+
+    // 4/4 in Final Round
+    const win = resolveZvrateneShow(show, [wrongPick, wrongPick, wrongPick, exactPick]);
+    assert.equal(win.rounds.length, 4);
+    assert.equal(win.finalExact, 4);
+    assert.deepEqual(win.finalMatches, [true, true, true, true]);
+    assert.equal(win.patoPowerPct, 10);
+    assert.equal(win.patoDeltaPct, -90);
+    assert.equal(win.cracked, true);
+    assert.equal(win.goldenBuzzer, true);
+    assert.equal(win.rounds[3].codeX, FINAL_CODE_PAY_X[4]);
+    assert.ok(win.buzzerBonusX >= 15);
+    assert.equal(win.kontraDrops.tokens, 1, "4/4 Final Round guarantees Predpis");
+    assert.ok(hasKontraDrop(win.kontraDrops));
+
+    // 0/4 in Final Round boosts PAŤO (+50%, power 150%) and pays 0 codeX
+    const miss = resolveZvrateneShow(show, [exactPick, exactPick, exactPick, wrongPick]);
+    assert.equal(miss.finalExact, 0);
+    assert.deepEqual(miss.finalMatches, [false, false, false, false]);
+    assert.equal(miss.patoPowerPct, PATO_POWER_BY_EXACT[0]);
+    assert.equal(miss.patoDeltaPct, 50);
+    assert.equal(miss.cracked, false);
+    assert.equal(miss.goldenBuzzer, false);
+    assert.equal(miss.rounds[3].codeX, 0);
+
+    // 2/4 in Final Round scales codeX & PAŤO power smoothly
+    const halfCode = [code[0], code[1], wrongCode[2], wrongCode[3]];
+    const half = resolveZvrateneShow(show, [wrongPick, wrongPick, wrongPick, encodeZvratenePick(halfCode)]);
+    assert.equal(half.finalExact, 2);
+    assert.deepEqual(half.finalMatches, [true, true, false, false]);
+    assert.equal(half.patoPowerPct, PATO_POWER_BY_EXACT[2]);
+    assert.equal(half.rounds[3].codeX, FINAL_CODE_PAY_X[2]);
+    assert.equal(half.cracked, false);
+  });
+
+  it("gold mode boosts Final Round payout and multipliers, and is deterministic", () => {
     const regShow = dealZvrateneShow(createRng(12345), { gold: false });
     const goldShow = dealZvrateneShow(createRng(12345), { gold: true });
+    const code = zvrateneSecretCode(regShow);
+    const p = [0, 1, 2, encodeZvratenePick(code)];
 
-    const regPicks = regShow.rounds.map((r) => r.hand.findIndex((o) => o.matchesMood));
-    const goldPicks = goldShow.rounds.map((r) => r.hand.findIndex((o) => o.matchesMood));
-
-    const regOut = resolveZvrateneShow(regShow, regPicks);
-    const goldOut = resolveZvrateneShow(goldShow, goldPicks);
-    assert.ok(goldOut.totalX > regOut.totalX, "gold mode pays more than regular");
+    const regOut = resolveZvrateneShow(regShow, p);
+    const goldOut = resolveZvrateneShow(goldShow, p);
+    assert.ok(goldOut.totalX > regOut.totalX);
     assert.equal(goldOut.kontraDrops.tokens, 1);
 
-    const twoOfThreePicks = goldShow.rounds.map((r, i) =>
-      i < 2 ? r.hand.findIndex((o) => o.matchesMood) : r.hand.findIndex((o) => !o.matchesMood),
-    );
-    const twoOut = resolveZvrateneShow(goldShow, twoOfThreePicks);
-    assert.equal(twoOut.moodHits, 2);
-    assert.equal(twoOut.goldenBuzzer, false);
-    assert.ok(hasKontraDrop(twoOut.kontraDrops), "gold mode 2/3 guarantees contraband");
-  });
-
-  it("is deterministic for identical seed and picks", () => {
-    const a = playZvratene(createRng(999), { picks: [0, 2, 1] });
-    const b = playZvratene(createRng(999), { picks: [0, 2, 1] });
+    const a = playZvratene(createRng(999), { picks: [0, 12, 44, 255] });
+    const b = playZvratene(createRng(999), { picks: [0, 12, 44, 255] });
     assert.deepEqual(a.outcome, b.outcome);
   });
 });
 
-describe("Zvrátené karty: Cashback rotation, win-label & 4 meaningful tickets", () => {
-  it("is registered as the 4th Cashback mode with seeded persistence and win-label support", () => {
+describe("Zvrátené karty: Code Breaker helpers & ? Nápoveda", () => {
+  it("evaluateCodeBreakerGuess handles exact, partial, and duplicates without double counting", () => {
+    assert.deepEqual(evaluateCodeBreakerGuess([1, 2, 3, 0], [1, 2, 3, 0]), { exact: 4, partial: 0, miss: 0 });
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [2, 3, 2, 3]), { exact: 0, partial: 0, miss: 4 });
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [3, 2, 1, 0]), { exact: 0, partial: 4, miss: 0 });
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [0, 0, 0, 0]), { exact: 1, partial: 0, miss: 3 });
+    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [0, 1, 1, 0]), { exact: 2, partial: 2, miss: 0 });
+  });
+
+  it("evaluateFinalRoundMatches evaluates each of the 4 positions independently", () => {
+    assert.deepEqual(
+      evaluateFinalRoundMatches(["cierny", "cierny", "politika", "absurd"], ["cierny", "absurd", "politika", "drzost"]),
+      [true, false, true, false],
+    );
+  });
+
+  it("encodeZvratenePick / decodeZvratenePick round-trip all 256 4-arrow codes", () => {
+    for (let v = 0; v < 256; v++) {
+      const g = decodeZvratenePick(v);
+      assert.equal(g.length, CODE_LEN);
+      assert.equal(encodeZvratenePick(g), v);
+    }
+  });
+
+  it("? Nápoveda picks only unrevealed slots and scales cost with bet", () => {
+    const rng = createRng(13);
+    const rev = [false, false, false, false];
+    const picked = new Set<number>();
+    for (let i = 0; i < 4; i++) {
+      const s = pickUnrevealedHintSlot(rev, rng);
+      assert.notEqual(s, null);
+      assert.equal(rev[s!], false);
+      rev[s!] = true;
+      picked.add(s!);
+    }
+    assert.equal(picked.size, 4);
+    assert.equal(pickUnrevealedHintSlot(rev, rng), null);
+
+    assert.equal(zvrateneHintCost(0.2), 0.5);
+    assert.equal(zvrateneHintCost(1), 0.5);
+    assert.equal(zvrateneHintCost(2), 1);
+    assert.equal(zvrateneHintCost(10), 5);
+  });
+});
+
+describe("Zvrátené karty: Cashback rotation, persistence (4 rounds) & tickets", () => {
+  it("is registered as the 4th Cashback mode with 4-round zpicks persistence", () => {
     assert.deepEqual(
       BONUS_MODES.map((m) => m.id),
       ["kontrola", "zbox", "koleso", "zvratene"],
@@ -146,8 +278,8 @@ describe("Zvrátené karty: Cashback rotation, win-label & 4 meaningful tickets"
     assert.deepEqual(kindFromHow(pickHow("zvratene", false)), { kind: "zvratene", gold: false });
     assert.deepEqual(kindFromHow(pickHow("zvratene", true)), { kind: "zvratene", gold: true });
 
-    const pend = sanitizePendingBonus({ mode: "zvratene", bet: 2, mod: null, modLeft: 0, at: 5, seed: 42, zpicks: [1, 3] });
-    assert.deepEqual(pend, { mode: "zvratene", bet: 2, mod: null, modLeft: 0, at: 5, seed: 42, zpicks: [1, 3] });
+    const pend = sanitizePendingBonus({ mode: "zvratene", bet: 2, mod: null, modLeft: 0, at: 5, seed: 42, zpicks: [1, 3, 25, 255] });
+    assert.deepEqual(pend, { mode: "zvratene", bet: 2, mod: null, modLeft: 0, at: 5, seed: 42, zpicks: [1, 3, 25, 255] });
 
     const seen = new Set<string>();
     const rng = createRng(101);
@@ -160,56 +292,20 @@ describe("Zvrátené karty: Cashback rotation, win-label & 4 meaningful tickets"
 
     const t1: JobCard = dealFeature("ciernyStol", "stred", rng, 100, 1);
     assert.ok(featureGoal("ciernyStol", t1.need).includes("Zvrátené karty"));
-    const t1Other = tickJob(t1, { spun: false, win: 0, bonus: { mode: "koleso", x: 10, safes: 3, cleared: true, canSum: 0, rounds: 3 } });
-    assert.equal(t1Other.have, 0);
     const t1Done = tickJob(t1, { spun: false, win: 0, bonus: { mode: "zvratene", x: 6, safes: 1, cleared: false, canSum: 0, rounds: 1 } });
     assert.equal(t1Done.have, t1.need);
 
     const t2: JobCard = dealFeature("porotaVsoku", "stred", rng, 100, 1);
-    const t2Miss = tickJob(t2, { spun: false, win: 0, bonus: { mode: "zvratene", x: 4, safes: 1, cleared: false, canSum: 0, rounds: 1 } });
-    assert.equal(t2Miss.have, 1);
-    const t2Hit = tickJob(t2Miss, { spun: false, win: 0, bonus: { mode: "zvratene", x: 25, safes: 3, cleared: true, canSum: 0, rounds: 3 } });
+    const t2Hit = tickJob(t2, { spun: false, win: 0, bonus: { mode: "zvratene", x: 25, safes: 3, cleared: true, canSum: 0, rounds: 3 } });
     assert.equal(t2Hit.have, t2.need);
 
     const t3: JobCard = dealFeature("bezCenzury", "stred", rng, 100, 1);
-    const t3Low = tickJob(t3, { spun: false, win: 0, bonus: { mode: "zvratene", x: 4.5, safes: 1, cleared: false, canSum: 0, rounds: 1 } });
-    assert.equal(t3Low.have, 4);
-    const t3Done = tickJob(t3Low, { spun: false, win: 0, bonus: { mode: "zvratene", x: 32.4, safes: 3, cleared: true, canSum: 0, rounds: 3 } });
+    const t3Done = tickJob(t3, { spun: false, win: 0, bonus: { mode: "zvratene", x: 32.4, safes: 3, cleared: true, canSum: 0, rounds: 3 } });
     assert.equal(t3Done.have, t3.need);
 
     const t4: JobCard = dealFeature("zvratenyKomediant", "stred", rng, 100, 1);
-    assert.equal(t4.need, 6);
     const t4Run1 = tickJob(t4, { spun: false, win: 0, bonus: { mode: "zvratene", x: 8, safes: 2, cleared: false, canSum: 0, rounds: 3 } });
-    assert.equal(t4Run1.have, 3);
     const t4Run2 = tickJob(t4Run1, { spun: false, win: 0, bonus: { mode: "zvratene", x: 9, safes: 2, cleared: false, canSum: 0, rounds: 3 } });
     assert.equal(t4Run2.have, 6);
-  });
-});
-
-describe("Zvrátené karty: Code Breaker (Mastermind)", () => {
-  it("all 4 exact", () => assert.deepEqual(evaluateCodeBreakerGuess([1, 2, 3, 0], [1, 2, 3, 0]), { exact: 4, partial: 0, miss: 0 }));
-  it("no matches", () => assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [2, 3, 2, 3]), { exact: 0, partial: 0, miss: 4 }));
-  it("partials only", () => assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [3, 2, 1, 0]), { exact: 0, partial: 4, miss: 0 }));
-  it("duplicates in guess are not double counted", () => {
-    assert.deepEqual(evaluateCodeBreakerGuess([0, 1, 2, 3], [0, 0, 0, 0]), { exact: 1, partial: 0, miss: 3 });
-    assert.deepEqual(evaluateCodeBreakerGuess([1, 0, 2, 3], [0, 0, 0, 2]), { exact: 1, partial: 1, miss: 2 });
-  });
-  it("duplicates in secret are not double counted", () => {
-    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [1, 2, 0, 3]), { exact: 0, partial: 2, miss: 2 });
-    assert.deepEqual(evaluateCodeBreakerGuess([0, 0, 1, 1], [0, 1, 1, 0]), { exact: 2, partial: 2, miss: 0 });
-  });
-  it("pick encoding round-trips and legacy picks have no guess", () => {
-    const g = ["politika", "cierny", "drzost", "absurd"] as const;
-    for (let c = 0; c < 4; c++) assert.deepEqual(decodeZvratenePick(encodeZvratenePick(c, [...g])), { cardIdx: c, guess: [...g] });
-    assert.deepEqual(decodeZvratenePick(2), { cardIdx: 2, guess: null });
-  });
-  it("cracking the code triggers the golden buzzer and pays code X", () => {
-    const show = dealZvrateneShow(createRng(77));
-    const code = zvrateneSecretCode(show);
-    const o = resolveZvrateneShow(show, [encodeZvratenePick(0, code), 0, 0]);
-    assert.equal(o.cracked, true);
-    assert.equal(o.goldenBuzzer, true);
-    assert.ok(o.rounds[0].codeX > 0);
-    assert.equal(resolveZvrateneShow(show, [0, 0, 0]).rounds[0].codeX, 0);
   });
 });

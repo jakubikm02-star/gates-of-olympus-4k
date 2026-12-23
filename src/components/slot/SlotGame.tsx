@@ -1018,6 +1018,8 @@ export function SlotGame() {
           onPicks={g.zvratene.onPicks}
           settle={g.zvratene.settle}
           bet={g.zvratene.bet}
+          balance={g.balance}
+          onSpendHint={g.zvratene.spendHint}
           gold={g.zvratene.gold}
           reduced={reducedMotion}
           onFinish={g.finishZvratene}
@@ -1034,6 +1036,8 @@ export function SlotGame() {
             return { gross: +(o.totalX * 1).toFixed(2), net: +(o.totalX * 1).toFixed(2), tax: null };
           }}
           bet={1}
+          balance={100}
+          onSpendHint={() => true}
           gold={window.location.search.includes("gold=1")}
           reduced={reducedMotion}
           onFinish={() => {}}

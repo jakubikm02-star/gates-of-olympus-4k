@@ -90,7 +90,7 @@ import type { ZlatyResultInfo } from "@/components/slot/Zlaty";
 import { setZboxHelpOff, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { pauseTicket, resumePlan, ticketCounts, tickUnlessPaused, ticketReserve, type TicketPause } from "@/lib/slot/ticket-pause";
 import { playKoleso, kolesoVipOf, type KPlay } from "@/lib/slot/koleso";
-import { dealZvrateneShow, replayBags, resolveZvrateneShow, zvrateneSessionBags, type ZvrateneShowDeal } from "@/lib/slot/zvratene-bonus";
+import { dealZvrateneShow, replayBags, resolveZvrateneShow, ZVRATENE_ROUNDS, zvrateneSessionBags, type ZvrateneShowDeal } from "@/lib/slot/zvratene-bonus";
 import { postLiveHit } from "@/lib/slot/live-hit";
 import { kolesoHelpOff, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import { suchoLeague } from "@/lib/slot/sucho";
@@ -450,6 +450,7 @@ export function useSlotGame() {
     settle: (picks: readonly number[]) => { gross: number; net: number; tax: ChaseModKind | null };
     picks0: number[];
     onPicks: (picks: number[]) => void;
+    spendHint: (cost: number) => boolean;
     bet: number;
     gold: boolean;
     key: number;
@@ -3030,8 +3031,16 @@ export function useSlotGame() {
       const onPicks = (picks: number[]) => {
         const cur = bonusPendingRef.current;
         if (!cur || cur.mode !== "zvratene") return;
-        bonusPendingRef.current = { ...cur, zpicks: picks.slice(0, 3) };
+        bonusPendingRef.current = { ...cur, zpicks: picks.slice(0, ZVRATENE_ROUNDS) };
         persistNow();
+      };
+      const spendHint = (cost: number): boolean => {
+        if (!Number.isFinite(cost) || cost <= 0) return true;
+        if (balanceRef.current + 1e-6 < cost) return false;
+        balanceRef.current = +Math.max(0, balanceRef.current - cost).toFixed(2);
+        setBalance(balanceRef.current);
+        persistNow();
+        return true;
       };
       setZvratene({
         show,
@@ -3041,6 +3050,7 @@ export function useSlotGame() {
         },
         picks0,
         onPicks,
+        spendHint,
         bet: betNow,
         gold: Boolean(gold),
         key: Date.now(),
@@ -3092,7 +3102,7 @@ export function useSlotGame() {
         bonus: {
           mode: "zvratene",
           x: outcome.totalX,
-          safes: outcome.moodHits,
+          safes: outcome.goldenBuzzer ? Math.max(outcome.moodHits, 3) : outcome.moodHits,
           cleared: outcome.goldenBuzzer,
           canSum: 0,
           rounds: outcome.hits,
