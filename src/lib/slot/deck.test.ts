@@ -1283,6 +1283,12 @@ describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
 
   it("PRO vyžaduje presne 200 výhier symbolom; staré decky bez počítadla = 0", () => {
     assert.equal(T.PRO_WINS_REQUIRED, 200);
+    // Bez duplikátu sa výhry nepočítajú
+    let nd = T.starterDeck();
+    nd = { ...nd, blueprints: {} };
+    for (let i = 0; i < 250; i++) nd = T.recordSymbolWins(nd, ["rj45"]);
+    assert.equal(T.winsOf(nd, "rj45"), 0);
+    assert.equal(T.canProUpgrade(nd, "rj45").reason, "Vyžaduje duplikát pre postup");
     let s = T.starterDeck();
     s = { ...s, blueprints: { rj45: 3 } };
     for (const id of Object.keys(s.owned)) assert.equal(T.proWinsRequired(T.symbolDef(id)!), 200);

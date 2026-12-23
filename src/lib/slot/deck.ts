@@ -230,6 +230,7 @@ export function clampProRank(r: unknown): ProRank {
  * Pevná podmienka: symbol musí vyhrať 200× (výherný payout daným symbolom v spine/tumble),
  * kým sa dá zlúčiť Base → PRO. Platí pre všetky tiery rovnako. Fortify kroky
  * (PRO → PRO PLUS → PRO MAX → ULTRA) už výhry nevyžadujú, iba duplikát.
+ * Výhry sa počítajú až keď hráč vlastní duplikát (blueprint) symbolu; dovtedy "Vyžaduje duplikát pre postup".
  * Staré uložené decky bez počítadla majú wins = 0 (fallback vo winsOf).
  */
 export const PRO_WINS_REQUIRED = 200;
@@ -593,6 +594,8 @@ export function recordSymbolWins(state: DeckState, payIds: Iterable<PayId>): Dec
     if (slotIdx < 0) continue;
     const eqId = state.equipped[slotIdx];
     if (!eqId || !owned[eqId]) continue;
+    // Postup k 200 výhrám je zamknutý, kým hráč nemá duplikát symbolu.
+    if ((state.blueprints[eqId] ?? 0) < 1) continue;
     const cur = owned[eqId]!;
     owned[eqId] = { ...cur, wins: Math.min(1_000_000, (cur.wins ?? 0) + 1) };
     changed = true;
@@ -811,7 +814,7 @@ export function canProUpgrade(state: DeckState, symbolId: string): ProUpgradeChe
   if (!def) return { ok: false, reason: "Neznámy symbol", currentRank, winsHave, winsNeed, duplicatesHave };
   if (!state.owned[symbolId]) return { ok: false, reason: "Symbol najprv odomkni", currentRank, winsHave, winsNeed, duplicatesHave };
   if (currentRank >= MAX_PRO_RANK) return { ok: false, reason: "Maximálny stupeň ULTRA", currentRank, winsHave, winsNeed, duplicatesHave };
-  if (duplicatesHave < 1) return { ok: false, reason: "Potrebuješ duplicitný blueprint", currentRank, winsHave, winsNeed, duplicatesHave };
+  if (duplicatesHave < 1) return { ok: false, reason: "Vyžaduje duplikát pre postup", currentRank, winsHave, winsNeed, duplicatesHave };
   if (currentRank === 0 && winsHave < winsNeed) {
     return {
       ok: false,

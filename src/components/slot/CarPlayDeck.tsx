@@ -630,7 +630,7 @@ function SlotDetail({
               <dt>PRO stupeň</dt>
               <dd className={"cpd-pro-val is-p" + pr}>
                 {PRO_RANK_NAMES[pr]}
-                {pr === 0 ? <small className="cpd-sub">{Math.min(wins, winsNeed)} / {winsNeed} výhier</small> : pr < MAX_PRO_RANK ? <small className="cpd-up"> → {PRO_RANK_NAMES[(pr + 1) as ProRank]}</small> : <small className="cpd-sub">MAX FORTIFY</small>}
+                {pr === 0 ? <small className="cpd-sub">{dupCount < 1 ? "Vyžaduje duplikát pre postup" : Math.min(wins, winsNeed) + " / " + winsNeed + " výhier"}</small> : pr < MAX_PRO_RANK ? <small className="cpd-up"> → {PRO_RANK_NAMES[(pr + 1) as ProRank]}</small> : <small className="cpd-sub">MAX FORTIFY</small>}
               </dd>
             </div>
             <div>
@@ -693,7 +693,7 @@ function SlotDetail({
                     title={proCheck.ok ? "Zlúčiť duplikát na " + PRO_RANK_NAMES[proCheck.nextRank!] : proCheck.reason}
                     onClick={() => onProUpgrade(def.id)}
                   >
-                    <Sparkles size={12} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (proCheck.currentRank === 0 && wins < winsNeed ? "Chýba " + (winsNeed - wins) + " výhier symbolom (" + wins + "/" + winsNeed + ")" : proCheck.reason ?? "PRO")}
+                    <Sparkles size={12} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (dupCount < 1 ? "Vyžaduje duplikát pre postup" : proCheck.currentRank === 0 && wins < winsNeed ? "Chýba " + (winsNeed - wins) + " výhier symbolom (" + wins + "/" + winsNeed + ")" : proCheck.reason ?? "PRO")}
                   </button>
                 ) : null}
                 <button type="button" className="cpd-pill is-gold" onClick={() => onDismantle(def.id)}>
