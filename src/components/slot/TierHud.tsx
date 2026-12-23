@@ -74,6 +74,9 @@ function DropBadge({ src, n, color, label, idx }: { src: string; n: number; colo
       <b className="dfly-n" aria-hidden="true">
         +{n}
       </b>
+      <em className="dfly-name" aria-hidden="true">
+        {label}
+      </em>
     </span>
   );
 }

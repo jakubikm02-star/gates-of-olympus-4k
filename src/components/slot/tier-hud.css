@@ -127,7 +127,7 @@
   animation: dfly-tag-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 .dfly.is-flying .dfly-tag { animation: dfly-tag-out 0.3s ease forwards; }
-.dfly-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 16px; }
+.dfly-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 30px 16px; }
 .dfly-slot { display: inline-grid; will-change: transform, opacity; }
 .dfly-item {
   --rar: #ffd666;
@@ -308,3 +308,23 @@
 .tb-seg + .tb-seg { border-left: 1px solid color-mix(in srgb, var(--tb) 50%, #fff); }
 .tb-seg img { width: 9px; height: 9px; filter: drop-shadow(0 0 2px #000); }
 @media (prefers-reduced-motion: reduce) { .tb-meter-fill { transition: none; } }
+
+.dfly-name {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: #fff9db;
+  background: rgb(10 14 20 / 0.9);
+  border: 1px solid color-mix(in srgb, var(--rar) 75%, transparent);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+.dfly.is-flying .dfly-name { opacity: 0; transition: opacity 0.18s ease; }

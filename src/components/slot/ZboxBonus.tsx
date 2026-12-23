@@ -115,7 +115,7 @@ const balik = (n: number) => `${n} ${pl(n, "balík", "balíky", "balíkov")}`;
 const okno = (n: number) => `${n} ${pl(n, "okno", "okná", "okien")}`;
 const MOD_BY = Object.fromEntries(ZBOX_MODS.map((m) => [m.mod, m])) as Record<ZMod, (typeof ZBOX_MODS)[number]>;
 
-type Banner = { kind: "full" | "close" | "can" | "mod"; title: string; sub?: string; mod?: ZMod } | null;
+type Banner = { kind: "full" | "close" | "can" | "mod" | "kontra"; title: string; sub?: string; mod?: ZMod; kx?: { parts: import("@/lib/slot/deck").PartBag; tokens: number } } | null;
 type Fly = { id: number; kind: "val" | "can"; text: string; img?: string; x0: number; y0: number; x1: number; y1: number };
 type Status = { t: string; s?: string; tone?: "ok" | "bad" | "info" | "mod" };
 type Tag = { t: string; tone: "up" | "down" | "mod"; k: number };
@@ -351,8 +351,24 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       setFresh((f) => [...f, p.id]);
       if (loud()) sfx.playZboxOpen();
       await wait(760);
+      if (p.kontraOnly && p.kontra) {
+        setStatus({ t: "KONTRABAND V SCHRÁNKE!", s: p.kontra.label, tone: "ok" });
+        setBanner({ kind: "kontra", title: "KONTRABAND!", sub: p.kontra.label, kx: p.kontra });
+        if (loud()) sfx.playMult();
+        await wait(1350);
+        setBanner(null);
+        await wait(140);
+        return;
+      }
       await fly("val", valEl(p.id), totalRef.current, `${formatMoney(p.x * bet)} €`);
       land(p.x * bet);
+      if (p.bundledKontra) {
+        setStatus({ t: "PRIBALENÝ KONTRABAND!", s: p.bundledKontra.label, tone: "ok" });
+        setBanner({ kind: "kontra", title: "PRIBALENÝ KONTRABAND!", sub: p.bundledKontra.label, kx: p.bundledKontra });
+        if (loud()) sfx.playMult();
+        await wait(1250);
+        setBanner(null);
+      }
       await coach({ id: "total", anchor: "total", text: "Hodnoty balíkov sa sčítavajú sem. Na konci ich vynásobí kuriérsky príplatok (plechovka na streche)." });
       await wait(160);
     };
@@ -852,8 +868,9 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
               <ModIcon mod={banner.mod} size={34} />
             </i>
           ) : null}
-          {banner.mod ? <em>ŠPECIÁLNY BALÍK</em> : null}
+          {banner.mod ? <em>ŠPECIÁLNY BALÍK</em> : banner.kind === "kontra" ? <em>ZÍSKANÝ DIELIK</em> : null}
           <b>{banner.title}</b>
+          {banner.kx ? <KontraIcons drop={banner.kx} size={62} showNames plusPrefix animate={!reduced} className="zb-banner-kx" /> : null}
           {banner.sub ? <span>{banner.sub}</span> : null}
         </div>
       ) : null}
@@ -982,7 +999,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
             {hasKontraDrop(play.kontraDrops) ? (
               <li className={payStep >= 2 ? "is-on is-kontra" : "is-dim"}>
                 <span>Kontraband</span>
-                <b><KontraIcons drop={play.kontraDrops} size={26} /></b>
+                <b><KontraIcons key={payStep >= 2 ? "on" : "off"} drop={play.kontraDrops} size={34} plusPrefix animate={payStep >= 2 && !reduced} /></b>
               </li>
             ) : null}
             {tax ? (

@@ -530,6 +530,14 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             setMissed(false);
           }
         }
+        if (st.bonusKontra) {
+          setPose("cheer");
+          if (loud()) sfx.playMult();
+          setBanner({ kind: "kontra", who: CAST.kontra.who, title: "KONTRABAND!", sub: st.bonusKontra.label, kx: st.bonusKontra });
+          setStatus({ t: "KONTRABAND!", s: st.bonusKontra.label, tone: "ok" });
+          await wait(1450);
+          setBanner(null);
+        }
       } else if (st.kind === "vowel") {
         setPose("point");
         say("vowel");
@@ -546,6 +554,14 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             say("none");
             if (loud()) sfx.playKolesoMiss();
           }
+        }
+        if (st.bonusKontra) {
+          setPose("cheer");
+          if (loud()) sfx.playMult();
+          setBanner({ kind: "kontra", who: CAST.kontra.who, title: "KONTRABAND!", sub: st.bonusKontra.label, kx: st.bonusKontra });
+          setStatus({ t: "KONTRABAND!", s: st.bonusKontra.label, tone: "ok" });
+          await wait(1450);
+          setBanner(null);
         }
       } else {
         setPose(cast.pose);
@@ -944,7 +960,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         <div key={banner.title + (banner.sub ?? "") + (banner.big ?? "")} className={`kn-banner is-${banner.kind}`} aria-live="assertive">
           {banner.who ? <em>{banner.who}</em> : null}
           {banner.big ? <strong>{banner.big}</strong> : null}
-          {banner.kx ? <KontraIcons drop={banner.kx} size={56} className="kn-kx" /> : null}
+          {banner.kx ? <KontraIcons drop={banner.kx} size={62} showNames plusPrefix animate={!reduced} className="kn-kx" /> : null}
           <b>{banner.title}</b>
           {banner.sub ? <span>{banner.sub}</span> : null}
         </div>
@@ -1060,7 +1076,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             {hasKontraDrop(play.kontraDrops) ? (
               <li className={payStep >= 3 ? "is-on is-kontra" : "is-dim"}>
                 <span>Kontraband</span>
-                <b><KontraIcons drop={play.kontraDrops} size={26} /></b>
+                <b><KontraIcons key={payStep >= 3 ? "on" : "off"} drop={play.kontraDrops} size={34} plusPrefix animate={payStep >= 3 && !reduced} /></b>
               </li>
             ) : null}
             <li className={payStep >= 4 ? "is-on is-cheque" : "is-dim"}>

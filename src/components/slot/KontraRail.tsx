@@ -22,7 +22,7 @@ function trunkTarget(): { x: number; y: number } {
   return { x: window.innerWidth - 28, y: 28 };
 }
 
-type Fx = { key: number; x: number; rare: boolean };
+type Fx = { key: number; x: number; rare: boolean; label: string };
 
 export interface ShelfTicketProgress {
   /** 0..100 */
@@ -90,7 +90,7 @@ export function KontraRail({
     for (const d of fresh) ids.push(...railDropIds(d));
     if (!ids.length) return;
     const key = fresh[fresh.length - 1].key;
-    const rare = ids.some((id) => id === "token" || id === "titan" || id === "jadro");
+    const rare = ids.some((id) => id === "token" || id === "zlaty_rj45" || id === "pervitin");
     const slotsNow = railSlots(drops);
     const slot = Math.min(maxVisible - 1, Math.max(0, slotsNow.length - 1));
     if (reduced) {
@@ -101,7 +101,10 @@ export function KontraRail({
     setFalling({ key, ids, slot });
     const tImpact = window.setTimeout(() => {
       const x = 14 + (slot / Math.max(1, maxVisible - 1)) * 72;
-      setFx({ key, x, rare });
+      const counts = new Map<PartId | "token", number>();
+      for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const label = [...counts.entries()].map(([id, n]) => `${nameOf(id)} +${n}`).join(" · ");
+      setFx({ key, x, rare, label });
       setLandedKey((k) => k + 1);
       if (rare) playZboxSlam();
       else playSoftHit();
@@ -173,6 +176,7 @@ export function KontraRail({
         (live ? " is-live" : "") +
         (hasTicket ? " has-ticket" : "") +
         (reduced ? " is-reduced" : "") +
+        (fx ? " is-hit" : "") +
         (sweepView ? " is-sweep" : "")
       }
       data-gfx={gfxLevel}
@@ -235,6 +239,7 @@ export function KontraRail({
       {fx ? (
         <div key={fx.key} className={"kr-impact" + (fx.rare ? " is-rare" : "")} aria-hidden="true">
           <i className="kr-flash" />
+          <span className="kr-drop-toast">{fx.label}</span>
           <i className="kr-dust kr-dust-l" />
           <i className="kr-dust kr-dust-r" />
           <i className="kr-ring" />

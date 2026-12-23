@@ -13149,12 +13149,165 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 
 
 
-/* Kontraband ikony (dielik / Predpis) */
-.kx-icons { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
-.kx-item { position: relative; display: inline-flex; width: var(--kx); height: var(--kx); border-radius: 22%; background: radial-gradient(circle at 50% 40%, rgb(52 211 153 / 0.35), rgb(4 30 22 / 0.9)); box-shadow: 0 0 0 1.5px #34d399, 0 0 10px rgb(52 211 153 / 0.6); }
-.kx-item img { width: 100%; height: 100%; object-fit: contain; padding: 8%; filter: drop-shadow(0 1px 2px #000); }
-.kx-item b { position: absolute; right: 0; bottom: 0; min-width: calc(var(--kx) * 0.5); padding: 0 calc(var(--kx) * 0.08); border-radius: 999px; background: #0b1410; border: max(1px, calc(var(--kx) * 0.04)) solid #34d399; color: #a7f3d0; font-size: max(10px, calc(var(--kx) * 0.34)); font-weight: 900; line-height: 1.35; text-align: center; }
+/* Kontraband ikony (dielik / Predpis) — ULT-81 prémiová GPU-only animácia (transform / opacity) */
+.kx-icons { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; justify-content: center; }
+.kx-icons.has-names { gap: 10px 12px; }
+.kx-card {
+  --rar: #34d399;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.kx-item {
+  position: relative;
+  display: inline-flex;
+  width: var(--kx);
+  height: var(--kx);
+  border-radius: 22%;
+  overflow: visible;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--rar) 38%, transparent), rgb(6 18 16 / 0.92));
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--rar) 88%, #fff 12%),
+    0 0 14px color-mix(in srgb, var(--rar) 48%, transparent),
+    0 4px 10px rgb(0 0 0 / 0.55);
+  will-change: transform, opacity;
+}
+.kx-item img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 8%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.85));
+}
+.kx-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 26%;
+  border: 2px solid var(--rar);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.kx-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.kx-sheen::before {
+  content: "";
+  position: absolute;
+  inset: -25%;
+  background: linear-gradient(115deg, transparent 32%, rgb(255 255 255 / 0.55) 50%, transparent 68%);
+  opacity: 0;
+  transform: translateX(-110%);
+  will-change: transform, opacity;
+}
+.kx-item b,
+.kx-count {
+  position: absolute;
+  z-index: 2;
+  right: -3px;
+  bottom: -3px;
+  min-width: calc(var(--kx) * 0.5);
+  padding: 0 calc(var(--kx) * 0.1);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #16221c, #08100c);
+  border: max(1.5px, calc(var(--kx) * 0.04)) solid var(--rar);
+  color: #f4fff9;
+  font-size: max(10px, calc(var(--kx) * 0.34));
+  font-weight: 900;
+  line-height: 1.32;
+  text-align: center;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.75);
+  will-change: transform, opacity;
+}
+.kx-name {
+  font-style: normal;
+  font-size: clamp(10px, 2.6vw, 12px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  color: #ecfdf5;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+  max-width: max(68px, calc(var(--kx) * 1.6));
+  text-align: center;
+}
+.kx-icons.is-anim .kx-item {
+  animation: kx-pop 0.54s cubic-bezier(0.2, 1.45, 0.35, 1) both;
+  animation-delay: calc(var(--kx-i, 0) * 85ms);
+}
+.kx-icons.is-anim .kx-ring {
+  animation: kx-ring 0.78s ease-out both;
+  animation-delay: calc(var(--kx-i, 0) * 85ms + 90ms);
+}
+.kx-icons.is-anim .kx-sheen::before {
+  animation: kx-sheen 0.85s ease-out both;
+  animation-delay: calc(var(--kx-i, 0) * 85ms + 180ms);
+}
+.kx-icons.is-anim .kx-count {
+  animation: kx-badge 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(var(--kx-i, 0) * 85ms + 160ms);
+}
+.kx-icons.is-anim .kx-name {
+  animation: kx-name-in 0.38s ease-out both;
+  animation-delay: calc(var(--kx-i, 0) * 85ms + 140ms);
+}
+@keyframes kx-pop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.42); }
+  62% { opacity: 1; transform: translateY(-4px) scale(1.13); }
+  82% { transform: translateY(1px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kx-ring {
+  0% { opacity: 0.85; transform: scale(0.72); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+@keyframes kx-sheen {
+  0% { opacity: 0; transform: translateX(-110%); }
+  25% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateX(115%); }
+}
+@keyframes kx-badge {
+  0% { opacity: 0; transform: scale(0.35); }
+  70% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes kx-name-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pk-fine-extra.is-kontra {
+  animation: pk-kontra-in 0.52s cubic-bezier(0.2, 1.35, 0.35, 1) 0.2s both;
+  will-change: transform, opacity;
+}
+@keyframes pk-kontra-in {
+  0% { opacity: 0; transform: translateY(12px) scale(0.88); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.is-reduced .kx-item,
+.is-reduced .kx-ring,
+.is-reduced .kx-sheen::before,
+.is-reduced .kx-count,
+.is-reduced .kx-name { animation: none !important; opacity: 1; transform: none; }
+.is-reduced .kx-ring,
+.is-reduced .kx-sheen { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .kx-item, .kx-ring, .kx-sheen::before, .kx-count, .kx-name, .pk-fine-extra.is-kontra {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .kx-ring, .kx-sheen { display: none; }
+}
 .zb-kx-bundled { flex-direction: column; flex-wrap: nowrap; gap: 14px; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 3; }
 .zb-val.is-kontra { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .kn-kx { margin-top: 8px; }
+.zb-banner-kx { margin: 8px 0 4px; }
+.pk-kx { margin: 4px 0 2px; }
 .zb-kx:not(.zb-kx-bundled) { flex-direction: column; gap: 14px; }

@@ -72,6 +72,8 @@ import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
 import { MachineFrame } from "./MachineFrame";
 import { KontraRail } from "./KontraRail";
+import { KontraIcons } from "./KontraIcons";
+import { railTotals } from "@/lib/slot/kontra-rail";
 import { SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
 import { BonusIcon, BonusNote, BonusPill, LegCounters, TicketGoals } from "./TicketBonus";
@@ -1210,6 +1212,14 @@ export function SlotGame() {
                         <td>{g.bannerTax.kind === "danUrad" ? "daňový únik −23 %" : "bez dane +23 %"}</td>
                         <td>
                           <TaxChip tax={g.bannerTax} detail />
+                        </td>
+                      </tr>
+                    ) : null}
+                    {g.kontraRail.length > 0 ? (
+                      <tr className="wb-kontra">
+                        <td>kontraband</td>
+                        <td>
+                          <KontraIcons drop={railTotals(g.kontraRail)} size={30} plusPrefix animate={!reducedMotion} />
                         </td>
                       </tr>
                     ) : null}

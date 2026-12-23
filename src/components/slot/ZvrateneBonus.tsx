@@ -397,7 +397,8 @@ export function ZvrateneBonus({
 
             {partialOutcome && hasKontraDrop(partialOutcome.kontraDrops) ? (
               <div className="zv-sum-kontra">
-                <span className="zv-sum-kontra-lbl">PRIBALENÁ ODMENA</span>                <KontraIcons drop={partialOutcome.kontraDrops} size={40} />
+                <span className="zv-sum-kontra-lbl">PRIBALENÝ KONTRABAND</span>
+                <KontraIcons drop={partialOutcome.kontraDrops} size={48} showNames plusPrefix animate={!reduced} className="zv-kx" />
               </div>
             ) : null}
 

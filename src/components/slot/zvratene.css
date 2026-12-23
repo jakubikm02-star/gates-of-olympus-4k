@@ -635,3 +635,35 @@
   .zv-style-chip { font-size: 0.64rem; }
   .zv-play-cue { display: none; }
 }
+
+/* ULT-81 · Zvrátené karty: animovaný reveal získaného kontrabandu v súhrne */
+.zv-sum-kontra {
+  margin-top: 12px;
+  padding: 10px 14px 12px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, rgb(16 185 129 / 0.16), rgb(4 30 22 / 0.72));
+  border: 1.5px solid rgb(52 211 153 / 0.65);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45), 0 0 22px rgb(16 185 129 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.15);
+  animation: zv-kontra-in 0.52s cubic-bezier(0.2, 1.35, 0.35, 1) 0.18s both;
+  will-change: transform, opacity;
+}
+.zv-sum-kontra-lbl {
+  font-family: var(--font-display, inherit);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #a7f3d0;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
+}
+@keyframes zv-kontra-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.9); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zv-sum-kontra { animation: none !important; opacity: 1; transform: none; }
+}

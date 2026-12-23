@@ -1331,3 +1331,12 @@
 .zb-val.is-kontra .zb-kontra-lbl { font-size: 13px; line-height: 1.15; color: #d1fae5; text-align: center; white-space: normal; }
 .zb-bundled-kontra { display: block; margin-top: 2px; font-style: normal; font-size: 10px; font-weight: 800; color: #6ee7b7; text-shadow: 0 1px 2px #000; line-height: 1.15; }
 .zb-pay li.is-kontra b { color: #6ee7b7; }
+
+/* ULT-81 · Ž-BOX kontraband reveal banner */
+.zb-banner.is-kontra {
+  background: radial-gradient(120% 140% at 50% 0%, rgb(6 64 46 / 0.97), rgb(3 20 15 / 0.97));
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgb(52 211 153 / 0.65), 0 0 38px rgb(16 185 129 / 0.45), 0 18px 40px rgb(0 0 0 / 0.72);
+}
+.zb-banner.is-kontra em { color: #a7f3d0; }
+.zb-banner.is-kontra b { color: #6ee7b7; }

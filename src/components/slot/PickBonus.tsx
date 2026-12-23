@@ -81,7 +81,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
               {kontraDrop?.label ? (
                 <div className="pk-fine-extra is-kontra">
                   <strong>KONTRABAND NA POKUTE</strong>
-                  <KontraIcons drop={kontraDrop} size={34} />
+                  <KontraIcons drop={kontraDrop} size={46} showNames plusPrefix className="pk-kx" />
                   <small>{kontraDrop.label}</small>
                 </div>
               ) : null}
