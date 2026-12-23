@@ -59,8 +59,13 @@ export const ZVRATENE_CAP_X = Infinity;
 export const CODE_LEN = 4;
 /** Offset used to encode sparse (pick 1/2/3) round submissions in base-5 without colliding with legacy 0..255 picks. */
 export const MODDED_PICK_OFFSET = 256;
-/** Hint cost in × bet (min 0.50 €) to reveal 1 unrevealed slot in FINÁLNE KOLO. */
-export const ZVRATENE_HINT_COST_X = 0.5;
+/**
+ * Average total Zvrátené karty win in × bet (current engine, non-gold, default picks):
+ * Monte Carlo over 20 000 games of playZvratene() = 10.016× (≈10×).
+ */
+export const ZVRATENE_AVG_WIN_X = 10;
+/** Paid ? hint cost = 50 % of the average win → 5× bet (min 0.50 €); reveals 1 unrevealed code slot. */
+export const ZVRATENE_HINT_COST_X = ZVRATENE_AVG_WIN_X * 0.5;
 
 /** Hard cap on paid ? clues per game (free 📡 SCANNER reveals remain independent). */
 export const MAX_PAID_CLUES = 1;

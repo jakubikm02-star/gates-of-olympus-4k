@@ -476,9 +476,9 @@ describe("Zvrátené karty Modded: 3 Judge roles & Round 4 Master veta", () => {
 
   it("respects hint cost, unrevealed hint selection, ZERO cap and Cashback rotation/tickets", () => {
     assert.equal(ZVRATENE_CAP_X, Infinity);
-    assert.equal(zvrateneHintCost(0.2), 0.5);
-    assert.equal(zvrateneHintCost(2), 1);
-    assert.equal(zvrateneHintCost(10), 5);
+    assert.equal(zvrateneHintCost(0.2), 1);
+    assert.equal(zvrateneHintCost(2), 10);
+    assert.equal(zvrateneHintCost(10), 50);
 
     assert.equal(pickUnrevealedHintSlot([true, true, true, true]), null);
     assert.equal(pickUnrevealedHintSlot([true, false, true, true]), 1);
