@@ -11,7 +11,7 @@ export default defineConfig({
       "src/lib/slot/koleso-softlock.test.ts",
       "src/lib/slot/center-bar.test.ts",
       "src/lib/slot/symbol-notify.test.ts",
-      "src/lib/slot/ult86.test.ts",
+      "src/lib/slot/ult86.test.ts", "src/lib/slot/pack-detail.test.ts",
     ],
   },
 });

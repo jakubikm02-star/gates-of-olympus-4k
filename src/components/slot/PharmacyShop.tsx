@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowRightLeft, Lock, Pill, Repeat, ScrollText, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowRightLeft, Info, Lock, Pill, Repeat, ScrollText, ShieldAlert, Sparkles } from "lucide-react";
 import {
   CONTRABAND_PART_COST,
   CONTRABAND_TRADE_PP_PER_PREDPIS,
@@ -17,6 +17,7 @@ import {
   type PartId,
 } from "@/lib/slot/deck";
 import "./pharmacy-shop.css";
+import { PackDetailSheet, type PackDetailTarget } from "./PackDetailSheet";
 
 export type PharmacistPose = "idle" | "greet" | "reach" | "handover" | "trade" | "smirk";
 
@@ -136,6 +137,8 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
   );
   const [busyPackId, setBusyPackId] = useState<string | null>(null);
   const [showTrade, setShowTrade] = useState(false);
+  const [detail, setDetail] = useState<PackDetailTarget | null>(null);
+  const closeDetail = useCallback(() => setDetail(null), []);
   const timerRef = useRef<number[]>([]);
 
   const clearTimers = useCallback(() => {
@@ -305,6 +308,10 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                 </span>
               </button>
 
+              <button type="button" className="dmb-rx-odds" onClick={() => setDetail({ kind: "rx" })}>
+                <Info size={13} /> Šance výdaja
+              </button>
+
               <button
                 type="button"
                 className={"dmb-trade-toggle" + (showTrade ? " is-on" : "")}
@@ -412,9 +419,18 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                   <span className={"dmb-pack-rx" + (p.rxRequired ? " is-strict" : "")}>
                     {p.rxRequired ? "NA PREDPIS" : "OTC"}
                   </span>
+                  <button
+                    type="button"
+                    className="dmb-pack-info-btn"
+                    aria-label={"Detail balíčka " + p.medicine}
+                    title="Detail balíčka – aké tiery môžu padnúť"
+                    onClick={() => setDetail({ kind: "pack", pack: p })}
+                  >
+                    <Info size={13} />
+                  </button>
                 </div>
 
-                <div className="dmb-pack-art">
+                <div className="dmb-pack-art" role="button" tabIndex={0} aria-label={"Detail balíčka " + p.medicine} onClick={() => setDetail({ kind: "pack", pack: p })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetail({ kind: "pack", pack: p }); } }}>
                   <img src={p.packSrc} alt={p.medicine} loading="eager" decoding="async" draggable={false} />
                   <i className="dmb-pack-pearl" aria-hidden="true" style={{ ["--pack-mask" as string]: "url(" + p.packSrc + ")" } as CSSProperties} />
                 </div>
@@ -462,6 +478,8 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
           })}
         </div>
       </section>
+
+      <PackDetailSheet target={detail} tierIndex={tierIndex} onClose={closeDetail} />
     </div>
   );
 }

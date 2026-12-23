@@ -1592,16 +1592,13 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
 /** Výdaj na 1 Predpis v DR. MAX BET: hráč predloží 1 Predpis a lekárnik vytiahne RNG liekový balík z regálu. */
 export function openRandomRxPack(state: DeckState, rng: () => number): DeckResult<{ pack: PackDef; loot: PackLoot }> {
   if (state.tokens < RX_RANDOM_PRICE) return { ok: false, reason: "Málo Predpisov" };
-  const maxTier = deckTier(state).tier.index;
-  const unlocked = DECK_PACKS.slice(0, maxTier + 1);
-  const weights = unlocked.map((_, i) => Math.pow(0.38, i));
-  const totalW = weights.reduce((a, b) => a + b, 0);
-  let r = Math.min(Math.max(rng(), 0), 0.999999999) * totalW;
-  let picked = unlocked[0]!;
-  for (let i = 0; i < unlocked.length; i++) {
-    r -= weights[i]!;
+  const table = rxRandomPackTable(deckTier(state).tier.index);
+  let r = Math.min(Math.max(rng(), 0), 0.999999999);
+  let picked = table[0]!.pack;
+  for (const e of table) {
+    r -= e.weight;
     if (r < 0) {
-      picked = unlocked[i]!;
+      picked = e.pack;
       break;
     }
   }
@@ -1620,6 +1617,66 @@ export function openRandomRxPack(state: DeckState, rng: () => number): DeckResul
     pack: picked,
     loot: { parts: gained, blueprint },
   };
+}
+
+/* ───────────────────────── Detail balíčka (šance zo živých drop funkcií) ───────────────────────── */
+
+export interface RxPackOdds {
+  pack: PackDef;
+  weight: number;
+  /** Zaokrúhlená šanca 0..100 %. */
+  pct: number;
+}
+
+/** Šanca na konkrétny balíček pri RNG výdaji na 1 Predpis (balíčky Tier 1..maxTier+1, váha 0,38^i). */
+export function rxRandomPackTable(maxTierIndex: number): RxPackOdds[] {
+  const max = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(maxTierIndex) ? maxTierIndex : 0)));
+  const unlocked = DECK_PACKS.slice(0, max + 1);
+  const raw = unlocked.map((_, i) => Math.pow(0.38, i));
+  const total = raw.reduce((a, b) => a + b, 0) || 1;
+  return unlocked.map((pack, i) => ({ pack, weight: raw[i]! / total, pct: round((raw[i]! / total) * 100, 1) }));
+}
+
+/** Počet kontrabandu pri RNG výdaji (vlastné pravidlo openRandomRxPack). */
+export function rxPackPartCount(pack: PackDef): number {
+  return pack.tierIndex >= 4 ? 5 : 4;
+}
+
+export interface PackDetailTier {
+  tierIndex: number;
+  name: string;
+  color: string;
+  ink: string;
+  /** Šanca na tier, keď padne karta (0..100 %). */
+  pct: number;
+  /** Absolútna šanca na kartu daného tieru v jednom balíčku (0..100 %). */
+  absPct: number;
+  cards: number;
+}
+
+export interface PackDetailInfo {
+  pack: PackDef;
+  blueprintPct: number;
+  tiers: PackDetailTier[];
+  hasBase: boolean;
+}
+
+/** Detail balíčka priamo z packTierDropTable (tie isté váhy, ktoré používa openPack / rollPackBlueprint). */
+export function packDetailInfo(pack: PackDef, subTier: SubTier = 0): PackDetailInfo {
+  const table = packTierDropTable(pack.tierIndex, subTier);
+  const tiers = table.map((e) => {
+    const t = DECK_TIERS[e.tierIndex]!;
+    return {
+      tierIndex: e.tierIndex,
+      name: t.name,
+      color: t.color,
+      ink: t.ink,
+      pct: e.pct,
+      absPct: round(e.weight * pack.blueprintChance * 100, 1),
+      cards: countIn(e.tierIndex),
+    };
+  });
+  return { pack, blueprintPct: round(pack.blueprintChance * 100, 1), tiers, hasBase: tiers.some((t) => t.tierIndex === 0) };
 }
 
 /* ───────────────────────── Odhalenie balíčka (animácia) ───────────────────────── */
