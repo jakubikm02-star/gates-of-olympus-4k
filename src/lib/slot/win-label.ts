@@ -10,7 +10,7 @@
 import { WIN_POP_X, resolveSymbolText } from "./symbols.ts";
 import type { WinRecipe } from "./win-recipe.ts";
 
-export type BoardKind = "base" | "zasah" | "fs" | "buy" | "duel" | "ticket" | "share" | "kontrola" | "zbox" | "koleso" | "zvratene" | "unknown";
+export type BoardKind = "base" | "zasah" | "fs" | "buy" | "duel" | "ticket" | "kontrola" | "zbox" | "koleso" | "zvratene" | "unknown";
 
 /** Text on the mode chip and its tooltip, per kind. A Record, so a new kind cannot ship without a display entry. */
 export const BOARD_KIND: Record<BoardKind, { label: string; title: string }> = {
@@ -20,7 +20,6 @@ export const BOARD_KIND: Record<BoardKind, { label: string; title: string }> = {
   buy: { label: "KÚPA", title: "Kúpená 4KA TV" },
   duel: { label: "VERSUS", title: "Výhra vo VERSUS (2 až 4 hráči)" },
   ticket: { label: "LÍSTOK", title: "Parkovací lístok (jackpot)" },
-  share: { label: "PODIEL", title: "Podiel z jackpotu, ktorý trafil iný hráč" },
   kontrola: { label: "KONTROLA", title: "Bonus KONTROLA" },
   zbox: { label: "Ž-BOX", title: "Bonus Ž-BOX (Pakeťák)" },
   koleso: { label: "KOLESO", title: "Bonus KOLESO NEŠŤASTIA" },
@@ -32,7 +31,6 @@ export const BOARD_KIND: Record<BoardKind, { label: string; title: string }> = {
 export const PICK_HOW = { kontrola: "KONTROLA", zbox: "Ž-BOX", koleso: "KOLESO", zvratene: "ZVRÁTENÉ" } as const;
 export type PickMode = keyof typeof PICK_HOW;
 export const GOLD_HOW = "ZLATÝ BONUS";
-export const SHARE_HOW = "LÍSTOK podiel";
 
 /** Board text of a pick bonus. A gold run (ZLATÝ BONUS, first bar bonus of the day) says so up front. */
 export function pickHow(mode: PickMode, gold = false): string {
@@ -61,7 +59,7 @@ export function kindFromHow(how: string): { kind: BoardKind; gold: boolean } {
   else if (head === "PARKNET" || head === "4KA TV") kind = "fs";
   else if (head === "KÚPA") kind = "buy";
   else if (head === "DUEL" || head === "VERSUS") kind = "duel";
-  else if (head === "LÍSTOK PODIEL" || head === "PODIEL") kind = "share";
+  else if (head === "LÍSTOK PODIEL" || head === "PODIEL") kind = "ticket"; // legacy rows: PODIEL was removed, old entries fall back to LÍSTOK
   else if (head.startsWith("LÍSTOK")) kind = "ticket";
   else if (head === "KONTROLA") kind = "kontrola";
   else if (head === "Ž-BOX" || head === "ZBOX" || head === "PAKEŤÁK") kind = "zbox";
@@ -80,7 +78,7 @@ export interface BoardMark {
 
 /** Kinds paid from a pool or another player's stake: the "× stávky" multiple means nothing there. */
 export function isPoolKind(kind: BoardKind): boolean {
-  return kind === "ticket" || kind === "share" || kind === "duel";
+  return kind === "ticket" || kind === "duel";
 }
 
 /**
@@ -90,7 +88,7 @@ export function isPoolKind(kind: BoardKind): boolean {
 export function boardMark(how: string, recipe: WinRecipe | null, best = 0, stake = 0): BoardMark {
   const text = kindFromHow(how);
   let kind: BoardKind = recipe ? recipe.mode : text.kind;
-  if (recipe && text.kind === "share") kind = "share";
+  if (recipe && /PODIEL/i.test(how)) kind = "ticket";
   if (recipe?.mode === "base" && text.kind === "zasah") kind = "zasah";
   if (recipe?.mode === "fs" && text.kind === "buy") kind = "buy";
   const massive = !isPoolKind(kind) && stake > 0 && best > 0 && best / stake >= WIN_POP_X.massive && best / stake <= 6200;

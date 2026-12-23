@@ -183,13 +183,6 @@ function ModeIcon({ mode }: { mode: BoardKind }) {
         <path d="M8 1h4l-2 3z" fill="currentColor" />
       </svg>
     );
-  if (mode === "share")
-    return (
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M2.5 5.5h15v3a1.8 1.8 0 0 0 0 3v3h-15v-3a1.8 1.8 0 0 0 0-3z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M10 5.5v9" stroke="currentColor" strokeWidth="1.3" strokeDasharray="1.6 1.4" />
-      </svg>
-    );
   if (mode === "unknown")
     return (
       <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -304,7 +297,7 @@ export function RecipeStrip({
     );
   }
   if (!recipe) {
-    // KONTROLA / Ž-BOX / KOLESO / ZLATÝ BONUS / PODIEL: the server keeps no recipe for these, the text says enough.
+    // KONTROLA / Ž-BOX / KOLESO / ZLATÝ BONUS: the server keeps no recipe for these, the text says enough.
     return (
       <div className="fb-recipe" aria-label={markSentence(mark)}>
         <ModeChip mark={mark} />
@@ -551,7 +544,7 @@ export function PriceBoard({
               <ModeIcon mode="ticket" />
               LÍSTOK
             </span>
-            <span>jackpot z parkovacieho lístka (FTTB) · PODIEL = časť jackpotu, ktorý trafil iný hráč</span>
+            <span>jackpot z parkovacieho lístka (FTTB)</span>
           </li>
           <li>
             <span className="fb-mode is-duel">

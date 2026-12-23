@@ -152,7 +152,7 @@ import { emptyBoard, isEligibleBet, ticketResolve, TIER_BY_ID, type BoardSnap, t
 import { fetchParkPool, postParkClaim, postParkSpin, withRetry, type PoolSpinResult } from "@/lib/slot/jackpot-api";
 import { bumpDesk, bumpLocalDesk, bumpTicketDesk, deskToday, emptyDesk, fetchDesk, sameDesk, ticketProfit, type DeskDay } from "@/lib/slot/desk-api";
 import { putBoard, readBestMark, readBestRecipe, readNick, saveNick, skipNick, winHow, writeBestHow, writeBestRecipe } from "@/lib/slot/board-api";
-import { pickHow, SHARE_HOW } from "@/lib/slot/win-label";
+import { pickHow } from "@/lib/slot/win-label";
 import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type SeqTally, type WinRecipe } from "@/lib/slot/win-recipe";
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
@@ -2003,15 +2003,8 @@ export function useSlotGame() {
         }),
       );
       applyBoard(res);
-      // park_jackpot_spin hands out (and deletes) this player's share of someone else's 4-FTTB hit.
-      // Pay it once, here; the board snapshot must not carry it into a later payPoolHit.
-      const credit = res.credit > 0 ? +res.credit.toFixed(2) : 0;
-      if (credit > 0) {
-        boardRef.current = { ...boardRef.current, credit: 0 };
-        setBalance((b) => +(b + credit).toFixed(2));
-        bumpToday(0, credit, SHARE_HOW, BETS[betIndexRef.current] ?? 0, null);
-        setSpinTape((t) => [{ label: "PODIEL", amount: formatMoney(credit) }, ...t].slice(0, 8));
-      }
+      // PODIEL (share of someone else's 4-FTTB hit) was removed as a win mode: the server credit is ignored and never paid.
+      if (res.credit > 0) boardRef.current = { ...boardRef.current, credit: 0 };
       return { ...res, credit: 0 };
     } catch {
       return { ...boardRef.current, ticket: null, force: false };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { TICKETS } from "./symbols.ts";
-import { BOARD_KIND, boardMark, GOLD_HOW, isPoolKind, kindFromHow, PICK_HOW, pickHow, SHARE_HOW, winHow, type BoardKind } from "./win-label.ts";
+import { BOARD_KIND, boardMark, GOLD_HOW, isPoolKind, kindFromHow, PICK_HOW, pickHow, winHow, type BoardKind } from "./win-label.ts";
 import { cleanRecipe, recipeFromHow, type WinRecipe } from "./win-recipe.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -59,7 +59,7 @@ const calls = callArgs(hook, "bumpToday").filter((a) => a.length > 0 && !a[0].st
 
 /** Every label a bumpToday caller can write (the forms the grep test below allows). */
 function everyLabel(): string[] {
-  const out: string[] = [SHARE_HOW];
+  const out: string[] = [];
   for (const mode of Object.keys(PICK_HOW) as (keyof typeof PICK_HOW)[]) out.push(pickHow(mode, false), pickHow(mode, true));
   for (const mode of ["BASE", "ZÁSAH"] as const) {
     out.push(winHow({ mode }), winHow({ mode, pays: ["PDF 4K 5G", "hAP ac²"], pops: 3 }));
@@ -72,7 +72,7 @@ function everyLabel(): string[] {
 
 describe("board labels: every bumpToday label has a display entry", () => {
   it("BOARD_KIND covers every kind with a label and a tooltip", () => {
-    const kinds: BoardKind[] = ["base", "zasah", "fs", "buy", "duel", "ticket", "share", "kontrola", "zbox", "koleso", "zvratene", "unknown"];
+    const kinds: BoardKind[] = ["base", "zasah", "fs", "buy", "duel", "ticket", "kontrola", "zbox", "koleso", "zvratene", "unknown"];
     assert.deepEqual(Object.keys(BOARD_KIND).sort(), [...kinds].sort());
     for (const k of kinds) {
       assert.ok(BOARD_KIND[k].label.length > 0, k);
@@ -120,9 +120,9 @@ describe("board labels: every bumpToday label has a display entry", () => {
     assert.deepEqual(kindFromHow("KONTROLA"), { kind: "kontrola", gold: false });
     assert.deepEqual(kindFromHow(pickHow("zbox", true)), { kind: "zbox", gold: true });
     assert.equal(pickHow("koleso", true), `${GOLD_HOW} · KOLESO`);
-    assert.equal(kindFromHow(SHARE_HOW).kind, "share");
+    assert.equal(kindFromHow("LÍSTOK podiel").kind, "ticket");
     assert.equal(kindFromHow("LÍSTOK 4-FTTB").kind, "ticket");
-    assert.ok(isPoolKind("share") && isPoolKind("ticket") && isPoolKind("duel") && !isPoolKind("koleso"));
+    assert.ok(isPoolKind("ticket") && isPoolKind("duel") && !isPoolKind("koleso"));
   });
 });
 
@@ -135,7 +135,10 @@ describe("board rows as stored in production (board_day, last 14 days, read 2026
     assert.equal(row("BASE · PDF 4K 5G · 1 Cluster tumble", rec({ v: 1, mode: "base", pays: [] })), "base");
     assert.equal(row("BASE · Wi-Fi router · PDF 4K 5G · 3 pop", null), "base");
     assert.equal(row("PARKNET · 72× · 22 FS", null), "fs");
-    assert.equal(row("LÍSTOK podiel", null), "share");
+    assert.equal(row("LÍSTOK podiel", null), "ticket");
+    assert.equal(row("PODIEL", null), "ticket");
+    assert.ok(!Object.keys(BOARD_KIND).includes("share"));
+    assert.ok(!Object.values(BOARD_KIND).some((k) => /PODIEL/i.test(k.label)));
     assert.equal(row("BASE · hAP ac² · 1 Cluster tumble", rec({ v: 1, mode: "zasah", pays: [] })), "zasah");
     assert.equal(row("Ž-BOX", null), "zbox");
     assert.equal(row("KÚPA · 5 scatter · 21 FS · 44× · SUPER MEGA", null), "buy");
@@ -163,7 +166,7 @@ describe("boardMark extras", () => {
   });
   it("text refines the recipe where the recipe has no mode for it", () => {
     const ticket = cleanRecipe({ v: 1, mode: "ticket", pays: [] });
-    assert.equal(boardMark(SHARE_HOW, ticket).kind, "share");
+    assert.equal(boardMark("LÍSTOK podiel", ticket).kind, "ticket");
     assert.equal(boardMark(pickHow("kontrola", true), null).gold, true);
   });
   it("winHow keeps the old shapes", () => {

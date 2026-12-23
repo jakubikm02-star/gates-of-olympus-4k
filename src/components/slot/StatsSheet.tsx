@@ -404,7 +404,6 @@ export function StatsSheet({
           ))}
           <Row name="Jackpot výplaty spolu" value={money(cget(s, "jp.paid"))} />
           <Row name="Lístok odložený na koniec 4KA TV" value={num(cget(s, "jp.stash"))} />
-          <Row name="Podiel z cudzieho 4-FTTB" value={money(cget(s, "credit.split"))} />
           <Row name="Najväčší pool pri výhre" value={money(s.hi["jp.pool"] ?? 0)} />
           <Row name="VERSUS hry odohrané" value={num(cget(s, "duel.play"))} />
           <Row name="Vyhrané / prehrané / remízy" value={`${num(cget(s, "duel.win"))} / ${num(cget(s, "duel.loss"))} / ${num(cget(s, "duel.draw"))}`} />
