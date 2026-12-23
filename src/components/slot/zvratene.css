@@ -667,3 +667,27 @@
 @media (prefers-reduced-motion: reduce) {
   .zv-sum-kontra { animation: none !important; opacity: 1; transform: none; }
 }
+
+/* Manuálny posun po výbere bielej karty */
+.zv-next-btn {
+  display: block;
+  margin: 10px auto 0;
+  min-width: 160px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 12px;
+  border: 1px solid rgb(250 204 21 / 0.75);
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+  color: #1c1003;
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgb(245 158 11 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.55);
+  animation: zv-next-in 0.28s ease-out both;
+}
+.zv-next-btn:hover { filter: brightness(1.08); }
+.zv-next-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@keyframes zv-next-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .zv-next-btn { animation: none; } }

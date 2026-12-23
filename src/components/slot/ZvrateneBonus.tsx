@@ -120,19 +120,29 @@ export function ZvrateneBonus({
       onPicks(nextPicks);
       setPhase("reveal");
 
-      const delay = reduced ? 650 : 1250;
       if (timerRef.current != null) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => {
-        setActivePick(null);
-        if (nextPicks.length >= ZVRATENE_ROUNDS) {
-          setPhase("summary");
-        } else {
-          setPhase("pick");
-        }
-      }, delay);
     },
     [phase, picks, onPicks, reduced],
   );
+
+  const handleNext = useCallback(() => {
+    if (phase !== "reveal") return;
+    sfx.playClick();
+    setActivePick(null);
+    setPhase(picks.length >= ZVRATENE_ROUNDS ? "summary" : "pick");
+  }, [phase, picks]);
+
+  useEffect(() => {
+    if (phase !== "reveal") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleNext();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, handleNext]);
 
   const handleQuickSkip = useCallback(() => {
     if (phase === "summary") return;
@@ -339,6 +349,11 @@ export function ZvrateneBonus({
                           ? "😏 PREKVAPIVÝ SMIECH POROTY!"
                           : "✕ BZUČIAK! POROTA CHCELA INÝ ŠTÝL"}
                   </div>
+                ) : null}
+                {phase === "reveal" ? (
+                  <button type="button" className="zv-next-btn" onClick={handleNext} autoFocus>
+                    {picks.length >= ZVRATENE_ROUNDS ? "Výsledok →" : "Ďalej →"}
+                  </button>
                 ) : null}
               </div>
             </section>
