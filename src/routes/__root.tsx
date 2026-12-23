@@ -35,8 +35,10 @@ export const Route = createRootRoute({
       { rel: "manifest", href: "/manifest.webmanifest" },
       // Both hosts serve the same game; search engines and share cards point at the new link.
       { rel: "canonical", href: PRIMARY_URL },
-      // Intro first paint: garage before the symbol set (the intro hero <img fetchPriority="high"> preloads itself).
-      { rel: "preload", as: "image", href: "/art/parking-bg.webp", type: "image/webp", fetchPriority: "high" },
+      // Intro first paint: Imagine backdrop + Blender 3D emblem before the symbol set.
+      { rel: "preload", as: "image", href: "/intro-bg.webp", type: "image/webp", fetchPriority: "high" },
+      { rel: "preload", as: "image", href: "/intro-emblem-3d.webp", type: "image/webp", fetchPriority: "high" },
+      { rel: "preload", as: "image", href: "/art/parking-bg.webp", type: "image/webp" },
       { rel: "preload", as: "image", href: "/symbols/rj45.png" },
       { rel: "preload", as: "image", href: "/symbols/router.png?v=3" },
       { rel: "preload", as: "image", href: "/symbols/hap.png" },

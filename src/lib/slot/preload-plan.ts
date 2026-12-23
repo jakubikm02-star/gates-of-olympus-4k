@@ -41,6 +41,8 @@ const DIVS: Record<string, number[]> = Object.fromEntries(
 /** Art referenced by literal URL in components / CSS (not already in ALL_ART). */
 export const LITERAL_ART: readonly string[] = [
   // boot + intro
+  "/intro-bg.webp",
+  "/intro-emblem-3d.webp",
   "/art/paas-hero.webp",
   "/symbols/park.svg",
   // CSS backgrounds (styles.css, boot-screen.css, massive-win.css)

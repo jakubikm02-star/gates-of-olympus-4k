@@ -63,11 +63,18 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
       <div className="bs-light" aria-hidden="true" />
       <div className="bs-hero" aria-hidden="true">
         <i className="bs-halo" />
-        <img src="/art/paas-hero.webp" alt="" className="bs-paas" fetchPriority="high" decoding="async" />
-        <i className="bs-floor" />
-        <img src="/symbols/can-t4.webp" alt="" className="bs-prop p-can" decoding="async" />
-        <img src="/symbols/tv4ka.png" alt="" className="bs-prop p-tv" decoding="async" />
-        <img src="/symbols/fttb-stat.png?v=fttb3" alt="" className="bs-prop p-jp" decoding="async" />
+        <div className="bs-emblem-stage">
+          <img
+            src="/intro-emblem-3d.webp"
+            alt=""
+            className="bs-emblem"
+            width={1024}
+            height={1024}
+            fetchPriority="high"
+            decoding="async"
+          />
+          <i className="bs-floor" />
+        </div>
       </div>
       <AddToHome />
 

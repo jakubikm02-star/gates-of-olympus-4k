@@ -27,8 +27,8 @@
   position: absolute;
   inset: -3%;
   z-index: -3;
-  background: url("/art/parking-bg.webp") 50% 22% / cover no-repeat;
-  filter: brightness(0.78) saturate(1.08) contrast(1.06);
+  background: url("/intro-bg.webp") 50% 48% / cover no-repeat;
+  filter: brightness(0.92) saturate(1.06) contrast(1.04);
   transform: scale(1.02);
   animation: bs-drift 28s ease-in-out infinite alternate;
   will-change: transform;
@@ -40,60 +40,72 @@
   z-index: -2;
   pointer-events: none;
   background:
-    radial-gradient(60% 34% at 50% 0%, rgb(62 198 224 / 0.2), transparent 70%),
-    radial-gradient(50% 30% at 50% 58%, rgb(166 226 46 / 0.1), transparent 72%),
-    linear-gradient(180deg, rgb(5 7 10 / 0.2) 0%, rgb(5 7 10 / 0.05) 30%, rgb(5 7 10 / 0.55) 56%, rgb(5 7 10 / 0.94) 78%, #06080b 100%),
-    radial-gradient(130% 90% at 50% 40%, transparent 55%, rgb(0 0 0 / 0.7) 100%);
+    radial-gradient(58% 36% at 50% 14%, rgb(240 196 25 / 0.16), transparent 70%),
+    radial-gradient(48% 32% at 50% 30%, rgb(62 198 224 / 0.12), transparent 72%),
+    linear-gradient(180deg, rgb(5 7 11 / 0.22) 0%, rgb(5 7 11 / 0.08) 28%, rgb(5 7 11 / 0.62) 56%, rgb(5 7 11 / 0.92) 82%, #05070a 100%),
+    radial-gradient(130% 95% at 50% 38%, transparent 52%, rgb(0 0 0 / 0.72) 100%);
 }
 
-/* ---------- hero ---------- */
+/* ---------- hero (Blender 3D emblem centerpiece) ---------- */
 .bs-hero {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 120px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(148px, 24vh, 214px);
   width: 100%;
-  margin-bottom: -56px;
+  margin-bottom: -10px;
   pointer-events: none;
   z-index: 0;
-  container-type: size;
-  --H: min(100cqh, 560px, 96cqw);
 }
 
 .bs-halo {
   position: absolute;
   left: 50%;
-  bottom: 14%;
-  width: min(120vw, 560px);
+  top: 50%;
+  width: min(86vw, 340px);
   aspect-ratio: 1;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   background:
-    radial-gradient(closest-side, rgb(166 226 46 / 0.22), rgb(62 198 224 / 0.12) 48%, transparent 72%);
+    radial-gradient(closest-side, rgb(240 196 25 / 0.24), rgb(62 198 224 / 0.14) 48%, transparent 74%);
   animation: bs-breathe 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
-.bs-paas {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  height: var(--H);
-  width: auto;
-  max-width: none;
-  transform: translateX(-50%);
+.bs-emblem-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+}
+
+.bs-emblem {
+  position: relative;
+  z-index: 1;
+  width: min(56vw, 196px);
+  height: auto;
+  max-height: 92%;
   object-fit: contain;
-  object-position: center bottom;
-  filter: drop-shadow(0 0 1px rgb(166 226 46 / 0.4)) drop-shadow(0 24px 30px rgb(0 0 0 / 0.65));
-  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 97%);
-  mask-image: linear-gradient(180deg, #000 72%, transparent 97%);
+  filter:
+    drop-shadow(0 0 18px rgb(62 198 224 / 0.28))
+    drop-shadow(0 0 28px rgb(240 196 25 / 0.22))
+    drop-shadow(0 20px 26px rgb(0 0 0 / 0.78));
+  animation: bs-emblem-float 6.5s ease-in-out infinite;
+  will-change: transform;
 }
 
 .bs-floor {
   position: absolute;
   left: 50%;
-  bottom: 2%;
-  width: min(70vw, 360px);
-  height: 34px;
+  bottom: 0;
+  width: min(54vw, 220px);
+  height: 22px;
   transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.7), transparent);
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.72), rgb(240 196 25 / 0.1) 55%, transparent);
 }
 
 /* Key symbols floating around the hero (all already in the boot preload). Positions scale with the
@@ -142,9 +154,9 @@
   border-radius: 22px;
   text-align: center;
   background:
-    linear-gradient(180deg, rgb(20 25 32 / 0.62) 0%, rgb(9 12 16 / 0.9) 22%, rgb(7 9 12 / 0.96) 100%);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  backdrop-filter: blur(10px) saturate(1.2);
+    linear-gradient(180deg, rgb(14 19 28 / 0.76) 0%, rgb(8 11 16 / 0.9) 24%, rgb(6 8 12 / 0.96) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
   box-shadow:
     0 30px 60px rgb(0 0 0 / 0.6),
     inset 0 1px 0 rgb(255 255 255 / 0.08);
@@ -788,8 +800,8 @@
     display: none;
   }
   .bs-hero {
-    min-height: 88px;
-    margin-bottom: -28px;
+    height: clamp(144px, 23vh, 206px);
+    margin-bottom: -8px;
   }
 }
 @media (max-height: 760px) {
@@ -957,43 +969,42 @@
   }
 
   .bs-bg {
-    background-position: 50% 40%;
+    background-position: 50% 50%;
   }
 
   .bs-light {
     background:
-      radial-gradient(40% 50% at 30% 8%, rgb(62 198 224 / 0.18), transparent 70%),
-      radial-gradient(34% 44% at 30% 62%, rgb(166 226 46 / 0.1), transparent 72%),
-      linear-gradient(90deg, rgb(5 7 10 / 0.15) 0%, rgb(5 7 10 / 0.25) 45%, rgb(5 7 10 / 0.8) 72%, rgb(5 7 10 / 0.92) 100%),
-      linear-gradient(180deg, rgb(5 7 10 / 0.25) 0%, transparent 30%, transparent 70%, rgb(5 7 10 / 0.75) 100%),
-      radial-gradient(120% 100% at 40% 50%, transparent 55%, rgb(0 0 0 / 0.6) 100%);
+      radial-gradient(42% 52% at 28% 48%, rgb(240 196 25 / 0.14), transparent 70%),
+      radial-gradient(36% 44% at 28% 48%, rgb(62 198 224 / 0.12), transparent 72%),
+      linear-gradient(90deg, rgb(4 6 10 / 0.16) 0%, rgb(4 6 10 / 0.22) 44%, rgb(4 6 10 / 0.76) 72%, rgb(4 6 10 / 0.9) 100%),
+      linear-gradient(180deg, rgb(4 6 10 / 0.28) 0%, transparent 28%, transparent 72%, rgb(4 6 10 / 0.76) 100%),
+      radial-gradient(120% 100% at 38% 50%, transparent 54%, rgb(0 0 0 / 0.62) 100%);
   }
 
   .bs-hero {
     align-self: stretch;
-    height: auto;
+    height: 100%;
     min-height: 0;
     margin: 0;
-    --H: min(94cqh, 860px, 104cqw);
   }
 
   .bs-halo {
-    left: 50%;
-    bottom: 10%;
-    width: min(70vh, 640px);
+    width: min(72vh, 560px);
   }
 
-  .bs-paas {
-    height: var(--H);
-    max-height: none;
-    max-width: 100%;
-    -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent 99%);
-    mask-image: linear-gradient(180deg, #000 80%, transparent 99%);
+  .bs-emblem {
+    width: min(82%, 460px, 68vh);
+    max-height: 76vh;
+    filter:
+      drop-shadow(0 0 28px rgb(62 198 224 / 0.3))
+      drop-shadow(0 0 44px rgb(240 196 25 / 0.24))
+      drop-shadow(0 28px 36px rgb(0 0 0 / 0.82));
   }
 
   .bs-floor {
-    width: min(40vw, 420px);
-    height: 44px;
+    bottom: 8%;
+    width: min(36vw, 380px);
+    height: 36px;
   }
 
   .bs-prop.p-tv {
@@ -1152,6 +1163,9 @@
   .bs {
     grid-template-columns: minmax(0, 1fr) minmax(500px, 580px);
   }
+  .bs-emblem {
+    width: min(84%, 560px, 70vh);
+  }
   .bs-panel {
     padding: 30px 32px 20px;
   }
@@ -1197,6 +1211,9 @@
 
 /* Phone landscape (≈390 px tall): no max-win strip, tighter tiles, everything incl. HRAŤ above the fold. */
 @media (min-width: 821px) and (max-height: 480px) {
+  .bs-emblem {
+    width: min(74%, 260px, 74vh);
+  }
   .bs {
     padding-top: max(8px, env(safe-area-inset-top));
     padding-bottom: max(8px, env(safe-area-inset-bottom));
@@ -1274,12 +1291,22 @@
 @keyframes bs-breathe {
   0%,
   100% {
-    opacity: 0.75;
-    transform: translateX(-50%) scale(0.96);
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.96);
   }
   50% {
     opacity: 1;
-    transform: translateX(-50%) scale(1.03);
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+}
+
+@keyframes bs-emblem-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.015);
   }
 }
 
@@ -1321,6 +1348,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bs-bg,
   .bs-halo,
+  .bs-emblem,
   .bs-prop,
   .bs-logo::after,
   .bs-track > i::after,
