@@ -561,7 +561,7 @@ export function SlotGame() {
             <div className="bet-box">
             <button
               type="button"
-              className={"parchment buy" + (g.busy && g.started && !g.stale && !g.inFs && !g.buyAsk && !g.duel && !g.duelLink && !g.chase && g.balance >= (g.heat >= HEAT_MAX ? g.stake : +(g.bet * g.buyX).toFixed(2)) ? " is-spin-lock" : "")}
+              className={"parchment buy" + ((g.busy || resolving || g.autoOn) ? " is-spin-lock" : "")}
               onClick={() => void g.buyBonus()}
               disabled={!g.canBuy}
               aria-label={"Kúpiť 4KA TV za " + formatMoney(g.bet * g.buyX)}
@@ -574,7 +574,7 @@ export function SlotGame() {
             </button>
             <button
               type="button"
-              className={"parchment ante " + (g.ante ? "on" : "") + (g.busy && !g.inFs && g.fsLeft <= 0 && !g.duel && !g.duelLink && !(Boolean(g.chase) && !g.ante) ? " is-spin-lock" : "")}
+              className={"parchment ante" + (g.ante ? " on" : "") + ((g.busy || resolving || g.autoOn) ? " is-spin-lock" : "")}
               onClick={() => g.setAnte(!g.ante)}
               disabled={!g.canAnteOff || (Boolean(g.chase) && !g.ante)}
               aria-pressed={g.ante}

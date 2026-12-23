@@ -250,10 +250,15 @@
   overflow: visible;
 }
 
-/* Keep 4KA TV Buy & Ante visually steady while spinning (no epileptic opacity/grayscale flash per spin). */
-.bet-box > .parchment.is-spin-lock:disabled {
-  opacity: 1;
+/* Keep 4KA TV Buy & Ante always visible inside .bet-box: gentle dim when disabled/spinning, no grayscale/visibility flash. */
+.bet-box > .parchment:disabled {
+  opacity: 0.62;
   filter: none;
   pointer-events: none;
+  cursor: default;
+}
+.bet-box > .parchment.is-spin-lock {
+  opacity: 0.62;
+  filter: none;
   cursor: default;
 }

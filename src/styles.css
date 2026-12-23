@@ -117,8 +117,6 @@
 
 .stage.in-fs .rank-chip,
 .stage.in-fs .rank-badge,
-.stage.in-fs .parchment.buy,
-.stage.in-fs .parchment.ante,
 .stage.in-fs .jp-stack {
   visibility: hidden;
   pointer-events: none;
@@ -8672,7 +8670,6 @@ html:-webkit-full-screen {
   padding-bottom: 0;
 }
 
-.stage.is-resolving .parchment,
 .stage.is-resolving .pity-kicker,
 .stage.is-resolving .pity-stake,
 .stage.is-resolving .pity-bar b,

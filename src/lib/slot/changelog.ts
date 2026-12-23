@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-23", text: "KÚPA BONUSU A ANTE BET: opravené miznutie a preblikávanie tlačidiel v kapsule vedľa ZÁSAHu počas spinu, kaskád a Free Spins – obsah kapsuly ostáva vždy viditeľný a počas točenia je len jemne stlmený bez blikania." },
   { day: "2026-12-23", text: "PRO ZA 200 VÝHIER: zlúčenie symbolu z Base na PRO teraz vyžaduje 200 výhier daným symbolom (rovnako pre všetky tiery) a k tomu duplikát. Počítadlo výhier sa odomkne až po získaní duplikátu (dovtedy „Vyžaduje duplikát pre postup“), potom postup X / 200 výhier vidíš v Zostave, Blueprintoch aj pri otváraní balíčka; tlačidlo PRO sa odomkne hneď po dosiahnutí 200. Doterajšie výhry ostávajú započítané, PRO PLUS / PRO MAX / ULTRA naďalej žerú iba duplikát." },
   { day: "2026-12-23", text: "Tier bar v hlavičke je teraz úzky v štýle WWE: emblém tieru, názov a 3-dielny meter (základ | + | ++) bez čísel, vpravo ďalší tier. Už neprekrýva plechovky. Presné čísla sú po ťuknutí v Tieroch." },
   { day: "2026-12-23", text: "ZVRÁTENÉ KARTY – NOVÝ POROTCA PAŤO: v porote Talent show namiesto Vedúcka sedí PAŤO, kráľ ulice v trblietavej bunde. Nové hlášky pri ÁNO, X aj Zlatom bzučiaku – v štýle lokálneho rapera s flowom." },
