@@ -28,6 +28,8 @@ import * as sfx from "@/lib/slot/audio";
 import { CountUp } from "./CountUp";
 import { KolesoHost, type HostPose } from "./KolesoHost";
 import { KolesoRules } from "./KolesoRules";
+import { getGfxLevel, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
+import "./koleso-studio-pc.css";
 
 /**
  * Scene = Martin's reference art (public/koleso/rim.webp, 941×1672) in its own pixel space: the rim / chains /
@@ -71,6 +73,25 @@ const CAST: Record<KSegKind, { who: string; title: string; vo: sfx.KolesoVo | nu
   vowel: { who: "Jožo Pročkár", title: "SAMOHLÁSKA ZA PENIAZE", vo: "vowel", pose: "point" },
   extra: { who: "Peter Marcipán", title: "EXTRA ŤAH", vo: "extra", pose: "cheer" },
 };
+
+/** Satirické hlášky réžie a bulvárny ticker pre PC 16:9 TV štúdio (iba fiktívne parodické mená). */
+const STUDIO_CUES = [
+  "„Úsmev, Peter! Ešte dve reklamy na nebankovku a ideme domov.“",
+  "„Betka Frekvencová leští samohlásky — nedotýkať sa tajničky!“",
+  "„Komparz v 3. rade: tlieskajte za stravný lístok, nie za umenie.“",
+  "„Daňová Danka sedí v réžii s kalkulačkou a dvoma pečiatkami.“",
+  "„Jožo Pročkár radí samohlásku, ktorú slovenčina ešte neschválila.“",
+  "„Koleso naposledy mazali v roku 2004 bravčovou masťou. Drží.“",
+] as const;
+
+const STUDIO_TICKER: readonly { tag: string; text: string }[] = [
+  { tag: "EXKLUZÍVNE", text: "Peter Marcipán prezradil tajomstvo účesu — lak na vlasy z roku 1998" },
+  { tag: "ŠOK V ŠTÚDIU", text: "Betka Frekvencová otočila písmeno a komparz dostal dvojitý potlesk" },
+  { tag: "SENZÁCIA", text: "Sledovanosť TV Parkizmus prekonala aj večerné správy o diere v asfalte" },
+  { tag: "POZOR", text: "JUDr. Zabavil si rezervoval prvé parkovacie miesto pred štúdiom" },
+  { tag: "BULVÁR", text: "Kuriér Nezastihol doručil obálku až do vedľajšej relácie" },
+  { tag: "TIP RÉŽIE", text: "Pri bankrote sa tvárte, že ide o umelecký zámer" },
+];
 
 const eurX = (x: number, bet: number) => `${(+(x * bet).toFixed(2)).toFixed(2).replace(".", ",")} €`;
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -185,7 +206,9 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
   const rotorRef = useRef<HTMLDivElement>(null);
   const ptrRef = useRef<HTMLImageElement>(null);
   const bankRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ s: 0.44, x: 0, y: 0, portrait: true });
+  const [view, setView] = useState({ s: 0.44, x: 0, y: 0, portrait: true, studio169: false, fw: 0, fh: 0 });
+  const [gfx, setGfx] = useState<GfxLevel>(() => getGfxLevel());
+  useEffect(() => subscribeGfx(() => setGfx(getGfxLevel())), []);
   const [phase, setPhase] = useState<"arrive" | "intro" | "game" | "pay">("arrive");
   const [pose, setPose] = useState<HostPose>("welcome");
   const [bank, setBank] = useState(0);
@@ -227,7 +250,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
 
   const grid = useMemo(() => kolesoGrid(play.text), [play.text]);
 
-  // Fit. Portrait: the wheel fills the width under the board; landscape: wheel left of centre, board on the right.
+  // Fit. PC (.stage.shell-pc:not(.is-land)) gets a full 16:9 satirical TV studio frame;
+  // mobile portrait and mobile landscape keep their dedicated layouts untouched.
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -235,16 +259,29 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       const w = el.clientWidth;
       const h = el.clientHeight;
       const portrait = w / h < 1.05;
-      if (portrait) {
+      const isPcShell = Boolean(el.closest(".stage.shell-pc:not(.is-land)"));
+      const studio169 = isPcShell && !portrait;
+      if (studio169) {
+        const fw = Math.min(w, (h * 16) / 9);
+        const fh = (fw * 9) / 16;
+        const topBand = fh * 0.068;
+        const botBand = fh * 0.946;
+        const usableH = botBand - topBand;
+        // Scale the wheel generously inside the center spotlight of the 16:9 studio
+        const s = Math.min((usableH * 0.94) / (WHEEL_BOT - WHEEL_TOP + 75), (fw * 0.41) / 900);
+        const cx = fw * 0.435;
+        const cy = topBand + usableH * 0.525;
+        setView({ s, x: cx - CX * s, y: cy - CY * s, portrait: false, studio169: true, fw, fh });
+      } else if (portrait) {
         const boardBottom = Math.min(222, h * 0.25);
         const room = h - boardBottom - Math.min(150, h * 0.17);
         const s = Math.min(w / 900, room / (WHEEL_BOT - WHEEL_TOP - 40));
-        setView({ s, x: w / 2 - CX * s, y: boardBottom - (WHEEL_TOP + 8) * s, portrait });
+        setView({ s, x: w / 2 - CX * s, y: boardBottom - (WHEEL_TOP + 8) * s, portrait: true, studio169: false, fw: w, fh: h });
       } else {
-        // wheel + stand (scene y 170 … 1360) fill the height, wheel left of centre
+        // wheel + stand (scene y 170 … 1360) fill the height, wheel left of centre (mobile landscape)
         const s = Math.min((h * 0.96) / (STAND_BOT - WHEEL_TOP + 10), (w * 0.42) / 900);
         const cx = w * 0.42;
-        setView({ s, x: cx - CX * s, y: h * 0.5 - ((WHEEL_TOP - 10 + STAND_BOT) / 2) * s, portrait });
+        setView({ s, x: cx - CX * s, y: h * 0.5 - ((WHEEL_TOP - 10 + STAND_BOT) / 2) * s, portrait: false, studio169: false, fw: w, fh: h });
       }
     };
     fit();
@@ -722,16 +759,65 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
   const taxPct = tax === "danUrad" ? "−23 %" : tax === "bezDane" ? "+23 %" : "";
   const pips = Math.max(given, KOLESO_SPINS);
   const wheelPart = Math.min(play.grossX, play.cap ?? KOLESO_CAP_X);
+  const applause =
+    pose === "shock"
+      ? { text: "ŠOK! · VOLAJTE PRÁVNIKA", cls: "is-hot" }
+      : spinning
+        ? { text: "TOČÍ SA! · NAPÄTIE", cls: "is-hot" }
+        : pose === "cheer" || solvedFx
+          ? { text: "OVÁCIE! · POTLESK!", cls: "is-cheer" }
+          : pose === "sad"
+            ? { text: "TICHO V ŠTÚDIU", cls: "is-cool" }
+            : canAsk
+              ? { text: "POTLESK! · ROZTOČ TO!", cls: "" }
+              : { text: "NAŽIVO · POTLESK!", cls: "" };
+  const tvShare = pose === "shock" ? "200 %" : spinning || solvedFx ? "148 %" : "114 %";
+  const cueText = STUDIO_CUES[(spinNo + (phase === "pay" ? 2 : 0)) % STUDIO_CUES.length];
   return (
     <div
       ref={rootRef}
-      className={`kn-root ph-${phase} ${view.portrait ? "is-portrait" : "is-wide"} ${turbo ? "is-turbo" : ""} ${reduced ? "is-reduced" : ""} ${solvedFx ? "is-solved" : ""} ${spinning ? "is-spinning" : ""}`}
+      className={`kn-root ph-${phase} ${view.portrait ? "is-portrait" : "is-wide"} ${view.studio169 ? "is-studio-169" : ""} ${turbo ? "is-turbo" : ""} ${reduced ? "is-reduced" : ""} ${solvedFx ? "is-solved" : ""} ${spinning ? "is-spinning" : ""}`}
+      data-gfx={gfx}
       role="dialog"
       aria-label="Koleso nešťastia"
       onClick={tap}
       style={{ ["--wx" as string]: `${view.x + CX * view.s}px`, ["--wy" as string]: `${view.y + CY * view.s}px`, ["--wr" as string]: `${DISC_R * view.s}px`, ["--wb" as string]: `${view.y + WHEEL_BOT * view.s}px` }}
     >
+      <div className="kn-studio-frame" style={view.studio169 ? { width: view.fw, height: view.fh } : undefined}>
       <div className="kn-blur" aria-hidden="true" />
+      {view.studio169 ? (
+        <>
+          <div className="kn-studio-bg" aria-hidden="true">
+            <div className="kn-studio-ribs" />
+            <div className="kn-studio-beams" />
+            <div className="kn-studio-floor" />
+          </div>
+          <div className="kn-tv-bar" aria-hidden="true">
+            <div className="kn-tv-bug">
+              <span className="kn-live-pill">
+                <i className="kn-live-dot" />
+                NAŽIVO
+              </span>
+              <b className="kn-tv-chan">TV PARKIZMUS HD</b>
+              <span className="kn-tv-loc">Štúdio 4KA · Mlynská dolina</span>
+            </div>
+            <div className={`kn-applause ${applause.cls}`}>{applause.text}</div>
+            <div className="kn-ratings">
+              <span>SLEDOVANOSŤ</span>
+              <b>{tvShare}</b>
+              <em>SHARE REKORD</em>
+            </div>
+          </div>
+          <aside className="kn-monitor" aria-hidden="true">
+            <div className="kn-monitor-head">
+              <b>RÉŽIA · ČÍTAČKA</b>
+              <span>KANÁL 4</span>
+            </div>
+            <p>{cueText}</p>
+            <div className="kn-monitor-foot">SPONZOR: EXEKÚTORSKÁ KOMORA · 4KA</div>
+          </aside>
+        </>
+      ) : null}
       <div className="kn-scene" style={{ width: SC_W, height: SC_H, transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}>
         <div className="kn-disc" style={{ left: CX - DISC_R, top: CY - DISC_R, width: DISC_R * 2, height: DISC_R * 2 }}>
           <div ref={rotorRef} className="kn-rotor">
@@ -766,6 +852,13 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         <KolesoHost pose={pose} />
         <span className="kn-host-name">Peter Marcipán</span>
       </div>
+      {view.studio169 ? (
+        <div className="kn-podium" aria-hidden="true">
+          <b>PETER MARCIPÁN</b>
+          <span>MODERÁTOR ROKA*</span>
+          <small>*podľa vlastnej mamy</small>
+        </div>
+      ) : null}
 
       <div className="kn-side">
       <header className="kn-top">
@@ -1012,6 +1105,21 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           </div>
         </div>
       ) : null}
+      {view.studio169 ? (
+        <div className="kn-ticker" aria-hidden="true">
+          <span className="kn-ticker-badge">BULVÁR NAŽIVO</span>
+          <div className="kn-ticker-track">
+            <div className="kn-ticker-run">
+              {[...STUDIO_TICKER, ...STUDIO_TICKER].map((item, idx) => (
+                <span key={idx}>
+                  <b>{item.tag}:</b> {item.text} <i>★</i>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      </div>
     </div>
   );
 }
