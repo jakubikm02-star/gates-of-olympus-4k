@@ -24,8 +24,9 @@ import {
 } from "@/lib/slot/koleso";
 import { KOLESO_PICK_S, KOLESO_PICK_TURBO_S, kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff, takeKolesoCoach } from "@/lib/slot/koleso-help";
 import type { ChaseModKind } from "@/lib/slot/zasah";
-import { formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
+import { TOKEN, formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
 import * as sfx from "@/lib/slot/audio";
+import { KontraIcons } from "./KontraIcons";
 import { CountUp } from "./CountUp";
 import { KolesoHost, type HostPose } from "./KolesoHost";
 import { KolesoRules } from "./KolesoRules";
@@ -103,7 +104,7 @@ function pl(n: number, one: string, few: string, many: string): string {
   return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
 }
 
-type Banner = { kind: KSegKind | "solve" | "end" | "start"; who?: string; title: string; sub?: string; big?: string } | null;
+type Banner = { kind: KSegKind | "solve" | "end" | "start"; who?: string; title: string; sub?: string; big?: string; kx?: { parts: import("@/lib/slot/deck").PartBag; tokens: number } } | null;
 type Status = { t: string; s?: string; tone?: "ok" | "bad" | "info" | "gag" };
 
 interface Props {
@@ -145,7 +146,9 @@ function SliceLabel({ i, gold }: { i: number; gold?: boolean }) {
           </text>
         ) : null}
       </g>
-      {Ico ? (
+      {s.kind === "kontra" ? (
+        <image href={TOKEN.src} x={-26} y={-386} width={52} height={52} className="kn-sl-kx" />
+      ) : Ico ? (
         <g transform="translate(-17,-372)">
           <Ico width={34} height={34} strokeWidth={2.4} className="kn-sl-ico" />
         </g>
@@ -564,7 +567,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           setFlash({ k: i, tone: "tax" });
           if (loud()) (st.kind === "tax" ? sfx.playTaxLoss : sfx.playZboxSlam)();
         } else if (loud()) sfx.playMult();
-        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, big: st.kind === "kontra" && st.kontra ? st.kontra.label : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
+        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, kx: st.kontra || st.bonusKontra ? { parts: Object.fromEntries(Object.keys((st.kontra ?? st.bonusKontra)!.parts).map((k) => [k, ((st.kontra?.parts as Record<string, number> | undefined)?.[k] ?? 0) + ((st.bonusKontra?.parts as Record<string, number> | undefined)?.[k] ?? 0)])) as import("@/lib/slot/deck").PartBag, tokens: (st.kontra?.tokens ?? 0) + (st.bonusKontra?.tokens ?? 0) } : undefined, big: st.kind === "kontra" && st.kontra ? "KONTRABAND" : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
         setStatus({ t: cast.title, s: sub, tone: st.kind === "x2" || st.kind === "extra" || st.kind === "kontra" || (st.kind === "courier" && st.parcel > 0) ? "ok" : "gag" });
         await wait(st.kind === "bankrot" ? 1900 : 1600);
         setBanner(null);
@@ -834,8 +837,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
                   <path className={`kn-lit is-${kolesoWheel(play.gold)[lit].kind}`} d={wedge(HUB_R, DISC_R - 6)} />
                 </g>
               ) : null}
-              {KOLESO_WHEEL.map((_, i) => (
-                <SliceLabel key={i} i={i} />
+              {kolesoWheel(play.gold).map((_, i) => (
+                <SliceLabel key={i} i={i} gold={play.gold} />
               ))}
             </svg>
           </div>
@@ -941,6 +944,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         <div key={banner.title + (banner.sub ?? "") + (banner.big ?? "")} className={`kn-banner is-${banner.kind}`} aria-live="assertive">
           {banner.who ? <em>{banner.who}</em> : null}
           {banner.big ? <strong>{banner.big}</strong> : null}
+          {banner.kx ? <KontraIcons drop={banner.kx} size={56} className="kn-kx" /> : null}
           <b>{banner.title}</b>
           {banner.sub ? <span>{banner.sub}</span> : null}
         </div>
@@ -1056,7 +1060,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             {hasKontraDrop(play.kontraDrops) ? (
               <li className={payStep >= 3 ? "is-on is-kontra" : "is-dim"}>
                 <span>Kontraband</span>
-                <b>{formatKontraDrop(play.kontraDrops)}</b>
+                <b><KontraIcons drop={play.kontraDrops} size={26} /></b>
               </li>
             ) : null}
             <li className={payStep >= 4 ? "is-on is-cheque" : "is-dim"}>

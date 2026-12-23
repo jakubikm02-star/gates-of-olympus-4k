@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, MapPin, Search, Ticket, User, Info } from "lucide-react";
 import type { PickTile } from "@/lib/slot/pick-bonus";
+import { KontraIcons } from "./KontraIcons";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 
 const PIN_POS: { x: number; y: number }[] = [
@@ -80,6 +81,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
               {kontraDrop?.label ? (
                 <div className="pk-fine-extra is-kontra">
                   <strong>KONTRABAND NA POKUTE</strong>
+                  <KontraIcons drop={kontraDrop} size={34} />
                   <small>{kontraDrop.label}</small>
                 </div>
               ) : null}

@@ -23,6 +23,7 @@ import type { ChaseModKind } from "@/lib/slot/zasah";
 import { formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
+import { KontraIcons } from "./KontraIcons";
 import { CountUp } from "./CountUp";
 import { ModIcon, ZboxRules } from "./ZboxRules";
 
@@ -707,7 +708,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                           {p.kontraOnly && p.kontra ? (
                             <span className="zb-val is-kontra">
                               <i>KONTRABAND</i>
-                              <b className="zb-kontra-lbl">{p.kontra.label}</b>
+                              <KontraIcons drop={p.kontra} size={view.portrait ? 104 : 60} className="zb-kx" />
                             </span>
                           ) : (
                             <span className="zb-val">
@@ -716,7 +717,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                                 <CellVal value={(vals[c.id] ?? p.x) * bet} rise={fresh.includes(c.id) && !reduced} />
                                 &nbsp;€
                               </b>
-                              {p.bundledKontra ? <em className="zb-bundled-kontra">+ {p.bundledKontra.label}</em> : null}
+                              {p.bundledKontra ? <KontraIcons drop={p.bundledKontra} size={view.portrait ? 104 : 56} className="zb-kx zb-kx-bundled" /> : null}
                             </span>
                           )}
                         </>
@@ -981,7 +982,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
             {hasKontraDrop(play.kontraDrops) ? (
               <li className={payStep >= 2 ? "is-on is-kontra" : "is-dim"}>
                 <span>Kontraband</span>
-                <b>{formatKontraDrop(play.kontraDrops)}</b>
+                <b><KontraIcons drop={play.kontraDrops} size={26} /></b>
               </li>
             ) : null}
             {tax ? (

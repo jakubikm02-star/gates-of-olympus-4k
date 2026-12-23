@@ -13147,3 +13147,13 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .tiket-buy-go:disabled { opacity: 0.45; cursor: not-allowed; }
 
 
+
+/* Kontraband ikony (dielik / Predpis) */
+.kx-icons { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
+.kx-item { position: relative; display: inline-flex; width: var(--kx); height: var(--kx); border-radius: 22%; background: radial-gradient(circle at 50% 40%, rgb(52 211 153 / 0.35), rgb(4 30 22 / 0.9)); box-shadow: 0 0 0 1.5px #34d399, 0 0 10px rgb(52 211 153 / 0.6); }
+.kx-item img { width: 100%; height: 100%; object-fit: contain; padding: 8%; filter: drop-shadow(0 1px 2px #000); }
+.kx-item b { position: absolute; right: 0; bottom: 0; min-width: calc(var(--kx) * 0.5); padding: 0 calc(var(--kx) * 0.08); border-radius: 999px; background: #0b1410; border: max(1px, calc(var(--kx) * 0.04)) solid #34d399; color: #a7f3d0; font-size: max(10px, calc(var(--kx) * 0.34)); font-weight: 900; line-height: 1.35; text-align: center; }
+.zb-kx-bundled { flex-direction: column; flex-wrap: nowrap; gap: 14px; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 3; }
+.zb-val.is-kontra { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.kn-kx { margin-top: 8px; }
+.zb-kx:not(.zb-kx-bundled) { flex-direction: column; gap: 14px; }
