@@ -40,8 +40,14 @@
     radial-gradient(54% 62% at 44% 48%, rgb(255 34 68 / 0.26) 0%, rgb(135 12 42 / 0.14) 44%, transparent 72%),
     radial-gradient(36% 48% at 15% 60%, rgb(243 196 103 / 0.16) 0%, transparent 70%),
     radial-gradient(40% 52% at 84% 44%, rgb(68 118 255 / 0.16) 0%, transparent 72%),
-    linear-gradient(180deg, #120614 0%, #1d0710 46%, #13050a 72%, #070307 100%);
+    linear-gradient(180deg, rgb(5 3 10 / 0.55) 0%, rgb(5 3 10 / 0.12) 30%, rgb(5 3 10 / 0.18) 70%, rgb(3 2 6 / 0.7) 100%),
+    radial-gradient(42% 60% at 43.5% 52%, rgb(4 2 8 / 0.5) 0%, transparent 75%),
+    linear-gradient(90deg, rgb(4 2 8 / 0.55) 0%, transparent 26%, transparent 60%, rgb(4 2 8 / 0.6) 100%),
+    url(/koleso/studio-bg-16x9.webp) center / cover no-repeat,
+    #070307;
 }
+.kn-root.is-studio-169 .kn-blur { display: none; }
+.kn-root.is-studio-169 .kn-studio-ribs { opacity: 0.08; }
 
 /* Curved LED studio backdrop ribs */
 .kn-studio-ribs {
