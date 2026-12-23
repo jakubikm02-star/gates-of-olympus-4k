@@ -1471,38 +1471,16 @@ export function packTierDropTable(packTierIndex: number, subTier: SubTier = 0): 
   // Vrch (DUO a vyššie balíky): vlastný = najvyšší plný tier, DUO je chase.
   const own = top ? Math.max(minPop, maxPop - 1) : Math.min(want, maxPop);
   const next = top ? maxPop : own + 1;
-  const W = {
-    own: [0.36, 0.41, 0.46][st]!,
-    next: (top ? [0.12, 0.16, 0.2] : [0.08, 0.12, 0.16])[st]!,
-    adj: [0.28, 0.25, 0.22][st]!,
-    tail: [0.28, 0.22, 0.16][st]!,
-  };
   const has = (ti: number) => countIn(ti) > 0;
+  // ULT-91: každý nižší tier má prísne vyššiu šancu než vlastný tier balíčka (čím nižší, tým častejší).
+  const ownTi = has(own) ? own : populated.filter((t) => t <= own).pop() ?? minPop;
+  const lower = populated.filter((ti) => ti < ownTi);
+  const n = lower.length;
+  const nextF = [0.3, 0.4, 0.5][st]!;
   const weights = new Map<number, number>();
-  const addW = (ti: number, w: number) => { if (w > 0) weights.set(ti, (weights.get(ti) ?? 0) + w); };
-  const tail = populated.filter((ti) => ti < own - 1);
-  const adjOk = has(own - 1) && own - 1 >= minPop;
-  let ownW = W.own;
-  let adjW = W.adj;
-  if (has(next) && next !== own) addW(next, W.next); else ownW += W.next;
-  if (tail.length === 1) {
-    // Jednoprvkový chvost (tier 0 v SMART balíku) neprebíja susedný tier: ostáva pod adj, zvyšok ide do own + adj.
-    const tailShare = W.tail * 0.7;
-    const rem = W.tail - tailShare;
-    addW(tail[0]!, tailShare);
-    ownW += rem * 0.65;
-    adjW += rem * 0.35;
-  } else if (tail.length > 1) {
-    const raw = tail.map((ti) => ({ ti, r: 0.6 ** (own - 2 - ti) }));
-    const sum = raw.reduce((a, x) => a + x.r, 0);
-    for (const x of raw) addW(x.ti, W.tail * (x.r / sum));
-  } else {
-    // Bez chvosta (KREDIT / SLOBODA balík): vlastný tier ostáva dominantný, KREDIT base dostáva férový podiel na PRO.
-    ownW += W.tail * 0.65;
-    adjW += W.tail * 0.35;
-  }
-  if (adjOk) addW(own - 1, adjW); else ownW += adjW;
-  addW(has(own) ? own : populated.filter((t) => t <= own).pop() ?? minPop, ownW);
+  weights.set(ownTi, [1, 1.08, 1.16][st]!);
+  for (const ti of lower) weights.set(ti, 1.25 + 0.1 * (ownTi - ti) + 0.02 * n);
+  if (has(next) && next > ownTi) weights.set(next, nextF);
   const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
   return Array.from(weights.entries())
     .sort((a, b) => b[0] - a[0])

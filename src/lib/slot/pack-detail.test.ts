@@ -26,4 +26,18 @@ describe("detail balíčka", () => {
     const r = openRandomRxPack(s, () => 0);
     expect(r.ok && r.pack.id).toBe(DECK_PACKS[0]!.id);
   });
+  it("ULT-91: každý nižší tier má prísne vyššiu šancu než vlastný tier balíčka, súčet 100 %", () => {
+    for (let pt = 1; pt <= 9; pt++) for (const st of [0, 1, 2] as const) {
+      const tbl = packTierDropTable(pt, st);
+      const sum = tbl.reduce((a, e) => a + e.weight, 0);
+      expect(Math.abs(sum - 1)).toBeLessThan(1e-9);
+      const ownT = Math.min(pt, Math.max(...tbl.map((e) => e.tierIndex)));
+      const w = (ti: number) => tbl.find((e) => e.tierIndex === ti)?.weight ?? 0;
+      const low = tbl.map((e) => e.tierIndex).filter((ti) => ti <= ownT).sort((a, b) => a - b);
+      const own = low[low.length - 1]!;
+      for (let i = 0; i < low.length; i++) for (let j = i + 1; j < low.length; j++) expect(w(low[i]!)).toBeGreaterThan(w(low[j]!));
+      for (const e of tbl) if (e.tierIndex > own) expect(e.weight).toBeLessThan(w(own));
+      if (st === 0) console.log("T91", pt, tbl.map((e) => e.tierIndex + ":" + e.pct).join(" "));
+    }
+  });
 });

@@ -65,4 +65,14 @@ describe("ULT-72 WWE SuperCard drop tabuľka", () => {
       assert.ok(hi(0) < hi(1) && hi(1) < hi(2), "tier " + t);
     }
   });
+
+  it("ULT-91: nižší tier má vždy vyššiu šancu než vlastný tier balíčka", () => {
+    for (let t = 1; t <= 9; t++) for (const st of [0, 1, 2] as const) {
+      const tbl = D.packTierDropTable(t, st);
+      assert.ok(Math.abs(tbl.reduce((a, e) => a + e.weight, 0) - 1) < 1e-9);
+      const own = Math.min(t, Math.max(...tbl.map((e) => e.tierIndex)));
+      const low = tbl.filter((e) => e.tierIndex <= own).sort((a, b) => a.tierIndex - b.tierIndex);
+      for (let i = 1; i < low.length; i++) assert.ok(low[i - 1]!.weight > low[i]!.weight, "tier " + t + "/" + st);
+    }
+  });
 });
