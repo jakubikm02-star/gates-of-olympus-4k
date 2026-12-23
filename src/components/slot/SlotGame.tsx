@@ -18,6 +18,7 @@ import { formatDec, formatMoney } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
+import { betMeter } from "@/lib/slot/bet-ticket";
 import { TICKET_ROT_MS, ticketRotIndex, ticketRotItems } from "@/lib/slot/ticket-rot";
 import { VeduckoBubble } from "./VeduckoBubble";
 import { rankPeekIds } from "@/lib/slot/pick-bonus";
@@ -342,6 +343,7 @@ export function SlotGame() {
         floor: liveJob.floor,
         paused: Boolean(g.ticketPaused),
         label: jobMeter(liveJob),
+        bet: liveJob.bet ? { ...betMeter(liveJob.bet.mode, liveJob.bet.net, liveJob.bet.goal, liveJob.bet.prev), mode: liveJob.bet.mode } : undefined,
       }
     : null;
   const zasahMeterEl = g.chase ? (

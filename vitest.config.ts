@@ -6,6 +6,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/lib/slot/koleso-reveal.test.ts", "src/lib/slot/koleso-softlock.test.ts"],
+    include: ["src/lib/slot/koleso-reveal.test.ts", "src/lib/slot/koleso-softlock.test.ts", "src/lib/slot/center-bar.test.ts"],
   },
 });

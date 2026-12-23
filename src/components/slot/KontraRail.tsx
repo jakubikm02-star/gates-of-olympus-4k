@@ -4,6 +4,7 @@ import { railDropIds, railLayout, railSlots, railTotals, type RailDrop } from "@
 import { playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
 import { getGfxLevel, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { partColor } from "./deck-part-color";
+import { centerBar } from "@/lib/slot/bet-ticket";
 import "./kontra-rail.css";
 
 const TOKEN_COLOR = "#ff4d6d";
@@ -30,6 +31,8 @@ export interface ShelfTicketProgress {
   floor?: string;
   paused?: boolean;
   label?: string;
+  /** BURZA tikety (POISTKA, TUTOVKA, ÚROKOVÁ SADZBA): stredový bar, pos/mark −1 … 1 z betMeter. */
+  bet?: { pos: number; mark: number; trend: -1 | 0 | 1; mode: string };
 }
 
 /**
@@ -185,7 +188,29 @@ export function KontraRail({
       <div className="kr-shelf">
         <i className="kr-top" />
         <i className="kr-face" />
-        {hasTicket ? (
+        {hasTicket && ticketProgress.bet ? (
+          (() => {
+            const cb = centerBar(ticketProgress.bet.pos, ticketProgress.bet.mark);
+            return (
+              <div
+                className={"kr-liquid-well kr-center is-" + cb.side + " trend-" + ticketProgress.bet.trend + (ticketProgress.paused ? " is-paused-c" : "")}
+                role="meter"
+                aria-valuemin={-100}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(ticketProgress.bet.pos * 100)}
+                aria-label={ariaLabel}
+              >
+                <span className="kr-c-zone kr-c-bad" aria-hidden="true" />
+                <span className="kr-c-zone kr-c-good" aria-hidden="true" />
+                <span className="kr-c-fill" style={{ "--kr-l": cb.left + "%", "--kr-w": cb.width + "%" } as CSSProperties} aria-hidden="true" />
+                <i className="kr-c-zero" aria-hidden="true" />
+                <i className={"kr-c-flag is-" + ticketProgress.bet.mode} style={{ left: cb.mark + "%" }} aria-hidden="true" />
+                <i className="kr-c-needle" style={{ left: cb.needle + "%" }} aria-hidden="true" />
+                <span className="kr-liquid-glass" aria-hidden="true" />
+              </div>
+            );
+          })()
+        ) : hasTicket ? (
           <div
             className={"kr-liquid-well" + liquidTone + (pct > 0 ? " has-fill" : "") + (pct >= 100 ? " is-full" : "")}
             role="progressbar"

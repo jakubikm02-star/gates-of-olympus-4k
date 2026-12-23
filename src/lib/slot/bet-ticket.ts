@@ -159,4 +159,21 @@ export function betMeter(mode: BetMode, net: number, goal: number, prevNet?: num
   return { pos: clamp(net), mark: clamp(g), trend: d > 1e-9 ? 1 : d < -1e-9 ? -1 : 0 };
 }
 
+/**
+ * Center-zero bar geometry in % of the track (shelf bar under the reels, same meaning as the ticket window):
+ * start = 50 %, right (green) = toward the goal / away from the limit, left (red) = toward failure.
+ */
+export function centerBar(pos: number, mark = 0): { left: number; width: number; needle: number; mark: number; side: "good" | "bad" | "zero" } {
+  const p = Number.isFinite(pos) ? Math.max(-1, Math.min(1, pos)) : 0;
+  const m = Number.isFinite(mark) ? Math.max(-1, Math.min(1, mark)) : 0;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return {
+    left: r(p >= 0 ? 50 : 50 + p * 50),
+    width: r(Math.abs(p) * 50),
+    needle: r(50 + p * 50),
+    mark: r(50 + m * 50),
+    side: p > 1e-6 ? "good" : p < -1e-6 ? "bad" : "zero",
+  };
+}
+
 export const BET_TITLES: Record<BetMode, string> = { tutovka: "TUTOVKA", poistka: "POISTKA", urok: "ÚROKOVÁ SADZBA" };
