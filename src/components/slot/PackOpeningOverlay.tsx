@@ -6,6 +6,7 @@ import {
   TOKEN,
   MAX_PRO_RANK,
   PRO_RANK_NAMES,
+  PRO_RANK_SHORT,
   duplicateParts,
   type ProRank,
   type ProUpgradeCheck,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/slot/pack-reveal";
 import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
+import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
 import "./pack-rip-premium.css";

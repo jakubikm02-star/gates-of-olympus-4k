@@ -1,5 +1,5 @@
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { gfxSnapshot, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
