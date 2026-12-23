@@ -90,7 +90,7 @@ import type { ZlatyResultInfo } from "@/components/slot/Zlaty";
 import { setZboxHelpOff, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { pauseTicket, resumePlan, ticketCounts, tickUnlessPaused, ticketReserve, type TicketPause } from "@/lib/slot/ticket-pause";
 import { playKoleso, kolesoVipOf, type KPlay } from "@/lib/slot/koleso";
-import { dealZvrateneShow, resolveZvrateneShow, type ZvrateneShowDeal } from "@/lib/slot/zvratene-bonus";
+import { dealZvrateneShow, replayBags, resolveZvrateneShow, zvrateneSessionBags, type ZvrateneShowDeal } from "@/lib/slot/zvratene-bonus";
 import { postLiveHit } from "@/lib/slot/live-hit";
 import { kolesoHelpOff, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import { suchoLeague } from "@/lib/slot/sucho";
@@ -3012,8 +3012,8 @@ export function useSlotGame() {
     async (pend: PendingBonus, seed: number) => {
       const betNow = pend.bet > 0 ? pend.bet : BETS[betIndexRef.current];
       const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
-      const show = dealZvrateneShow(createRng(seed), { gold: Boolean(gold) });
-      const regShow = gold ? dealZvrateneShow(createRng(seed), { gold: false }) : show;
+      const show = dealZvrateneShow(createRng(seed), { gold: Boolean(gold), bags: zvrateneSessionBags() });
+      const regShow = gold ? dealZvrateneShow(createRng(seed), { gold: false, bags: replayBags(show) }) : show;
       const pickMod = pickModRef.current;
       pickModRef.current = null;
       const settle = (picks: readonly number[]) => {

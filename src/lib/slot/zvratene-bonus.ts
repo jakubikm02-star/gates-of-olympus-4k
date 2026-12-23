@@ -53,6 +53,8 @@ export interface ZvrateneShowDeal {
   buzzerBonusX: number;
   /** Contraband/Predpis drop table pre-rolled deterministically by hit count (0..3) */
   dropsByHits: readonly [KontraDrop, KontraDrop, KontraDrop, KontraDrop];
+  /** Cards drawn from session bags, in draw order (only when dealt from bags; used to replay the deal). */
+  draws?: { black: ZvrateneBlackCard[]; white: Record<HumorStyle, ZvrateneWhiteCard[]> };
 }
 
 export interface ZvrateneRoundResult {
@@ -151,13 +153,102 @@ function rollDropsByHits(rng: () => number, gold: boolean): readonly [KontraDrop
 }
 
 /**
+ * Non-repeating shuffle bag: hands out every item once (in shuffled order) before any item repeats,
+ * then reshuffles the full set. Used session-wide so consecutive Cashback plays keep showing fresh cards.
+ */
+export interface CardBag<T> {
+  next(avoid?: ReadonlySet<string>): T;
+}
+
+export class ShuffleBag<T extends { id: string }> implements CardBag<T> {
+  private order: T[] = [];
+  private pos = 0;
+  cycles = 0;
+  private readonly items: readonly T[];
+  private readonly rng: () => number;
+  constructor(items: readonly T[], rng: () => number = Math.random) {
+    this.items = items;
+    this.rng = rng;
+  }
+  get size(): number {
+    return this.items.length;
+  }
+  get left(): number {
+    return this.order.length - this.pos;
+  }
+  /** Next item not in avoid (avoid only matters right at a reshuffle boundary). */
+  next(avoid?: ReadonlySet<string>): T {
+    if (this.pos >= this.order.length) {
+      this.order = shuffleCopy(this.items, this.rng);
+      this.pos = 0;
+      this.cycles++;
+      if (avoid && avoid.size) {
+        // keep the just-used cards away from the head of the new cycle
+        const head = this.order.filter((c) => !avoid.has(c.id));
+        const tail = this.order.filter((c) => avoid.has(c.id));
+        this.order = [...head, ...tail];
+      }
+    }
+    return this.order[this.pos++];
+  }
+}
+
+export interface ZvrateneBags {
+  black: CardBag<ZvrateneBlackCard>;
+  white: Record<HumorStyle, CardBag<ZvrateneWhiteCard>>;
+}
+
+/** Bags that replay exactly the bag draws of an already dealt show (same seed => same hands & multipliers). */
+export function replayBags(show: ZvrateneShowDeal): ZvrateneBags | undefined {
+  const d = show.draws;
+  if (!d) return undefined;
+  const list = <T>(arr: T[]): CardBag<T> => {
+    let i = 0;
+    return { next: () => arr[Math.min(i++, arr.length - 1)] };
+  };
+  const white = {} as Record<HumorStyle, CardBag<ZvrateneWhiteCard>>;
+  for (const st of HUMOR_STYLES) white[st] = list(d.white[st]);
+  return { black: list(d.black), white };
+}
+
+export function createZvrateneBags(rng: () => number = Math.random): ZvrateneBags {
+  const white = {} as Record<HumorStyle, ShuffleBag<ZvrateneWhiteCard>>;
+  for (const st of HUMOR_STYLES) white[st] = new ShuffleBag(ZVRATENE_WHITE_CARDS.filter((c) => c.style === st), rng);
+  return { black: new ShuffleBag(ZVRATENE_BLACK_CARDS, rng), white };
+}
+
+let sessionBags: ZvrateneBags | null = null;
+/** Session-wide bags (one per page session): every black / white card shows once before any repeats. */
+export function zvrateneSessionBags(): ZvrateneBags {
+  if (!sessionBags) sessionBags = createZvrateneBags();
+  return sessionBags;
+}
+
+/**
  * Deals a complete 3-round Zvrátené karty Talent Show deterministically from rng.
  */
-export function dealZvrateneShow(rng: () => number, opts?: { gold?: boolean; gain?: number }): ZvrateneShowDeal {
+export function dealZvrateneShow(
+  rng: () => number,
+  opts?: { gold?: boolean; gain?: number; bags?: ZvrateneBags },
+): ZvrateneShowDeal {
+  const bags = opts?.bags;
+  const draws = bags
+    ? { black: [] as ZvrateneBlackCard[], white: { cierny: [], absurd: [], politika: [], drzost: [] } as Record<HumorStyle, ZvrateneWhiteCard[]> }
+    : undefined;
   const gold = Boolean(opts?.gold);
   const gain = opts?.gain ?? (gold ? 1.55 : 1);
 
-  const blacks = shuffleCopy(ZVRATENE_BLACK_CARDS, rng).slice(0, ZVRATENE_ROUNDS);
+  const blacks: ZvrateneBlackCard[] = [];
+  if (bags) {
+    const used = new Set<string>();
+    while (blacks.length < ZVRATENE_ROUNDS) {
+      const c = bags.black.next(used);
+      draws!.black.push(c);
+      if (used.has(c.id)) continue;
+      used.add(c.id);
+      blacks.push(c);
+    }
+  } else blacks.push(...shuffleCopy(ZVRATENE_BLACK_CARDS, rng).slice(0, ZVRATENE_ROUNDS));
   const usedWhiteIds = new Set<string>();
 
   const byStyle: Record<HumorStyle, ZvrateneWhiteCard[]> = {
@@ -168,6 +259,16 @@ export function dealZvrateneShow(rng: () => number, opts?: { gold?: boolean; gai
   };
 
   const takeCard = (style: HumorStyle): ZvrateneWhiteCard => {
+    if (bags) {
+      for (let guard = 0; guard < 8; guard++) {
+        const c = bags.white[style].next(usedWhiteIds);
+        draws!.white[style].push(c);
+        if (!usedWhiteIds.has(c.id)) {
+          usedWhiteIds.add(c.id);
+          return c;
+        }
+      }
+    }
     const pool = byStyle[style];
     while (pool.length > 0) {
       const c = pool.pop()!;
@@ -250,7 +351,7 @@ export function dealZvrateneShow(rng: () => number, opts?: { gold?: boolean; gai
   const buzzerBonusX = round2((15 + rng() * 25) * (gold ? 1.5 : 1));
   const dropsByHits = rollDropsByHits(rng, gold);
 
-  return { gold, rounds, buzzerBonusX, dropsByHits };
+  return { gold, rounds, buzzerBonusX, dropsByHits, ...(draws ? { draws } : {}) };
 }
 
 /**
