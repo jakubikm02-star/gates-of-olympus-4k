@@ -658,9 +658,11 @@
 
 /* ─── Mobil na výšku: stojíš pri pulte DR. MAX BET a nakupuješ u lekárnika ─── */
 @media (max-width: 600px) and (orientation: portrait) {
-  .dmb-page { position: relative; isolation: isolate; }
+  /* ULT-109: ::before pozadia pultu pretŕča o 14px do strán; .cpd-page má overflow: auto, takže sa dal vodorovne posúvať. Zamknuté iba vodorovne, zvislý scroll ostáva. */
+  .cpd-page.dmb-page { position: relative; isolation: isolate; overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; touch-action: pan-y; }
   .dmb-page::before {
-    content: ""; position: absolute; inset: -14px -14px 0; z-index: -1; pointer-events: none;
+    /* bez bočného pretŕčania (-14px do strán): .dmb-page ho aj tak orezával, no vytváral vodorovný scroll o 14px */
+    content: ""; position: absolute; inset: -14px 0 0; z-index: -1; pointer-events: none;
     background:
       linear-gradient(180deg, rgba(6, 18, 11, 0.35) 0, rgba(6, 18, 11, 0.78) 380px, rgba(6, 14, 10, 0.96) 640px),
       url("/deck/pharmacy/dr-max-bet-bg.webp") 50% 0 / auto 520px no-repeat,
