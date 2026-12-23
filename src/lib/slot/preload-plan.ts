@@ -116,6 +116,45 @@ export function rankArt(): string[] {
   return out;
 }
 
+/** Minimal set of images required before HRAŤ unlocks (boot screen + main 6×5 slot screen).
+ *  Everything else (bonuses, rank cabinets, secondary poses, audio) loads silently in the background via requestIdleCallback. */
+export const CRITICAL_ART: readonly string[] = [
+  // boot + main cabinet
+  "/intro-bg.webp",
+  "/intro-emblem-3d.webp",
+  "/symbols/park.svg",
+  "/frames/cabinet.jpg",
+  "/art/parking-bg.webp",
+  "/art/paas-idle.png?v=3",
+  // base 6×5 reel symbols + FS + boot FTTB emblem
+  "/symbols/rj45.png",
+  "/symbols/router.png?v=3",
+  "/symbols/hap.png",
+  "/symbols/roof.png",
+  "/symbols/arris.png",
+  "/symbols/case.png",
+  "/symbols/dacia.png",
+  "/symbols/meter.png",
+  "/symbols/pdf.png",
+  "/symbols/tv4ka.png",
+  "/symbols/fs.png",
+  "/symbols/fttb-stat.png?v=fttb3",
+  ...CAN_ART,
+];
+
+/** Critical images that block HRAŤ (deduplicated). */
+export function criticalImages(): string[] {
+  return [...new Set(CRITICAL_ART)];
+}
+
+/** Core font weights needed immediately on boot; remaining weights warm up in the background. */
+export const CRITICAL_FONT_FACES: readonly string[] = [
+  "700 16px Oswald",
+  "600 16px Oswald",
+  "600 16px Outfit",
+  "700 16px 'IBM Plex Mono'",
+];
+
 /** All public images the game can show, deduplicated, in load order (reels and boot art first). */
 export function publicImages(): string[] {
   return [...new Set([...ALL_ART, ...CAN_ART, ...LITERAL_ART, ...rankArt()])];

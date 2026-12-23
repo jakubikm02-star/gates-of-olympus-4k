@@ -68,8 +68,8 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
             src="/intro-emblem-3d.webp"
             alt=""
             className="bs-emblem"
-            width={1024}
-            height={1024}
+            width={512}
+            height={512}
             fetchPriority="high"
             decoding="async"
           />

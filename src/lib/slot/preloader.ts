@@ -1,11 +1,10 @@
 /**
- * Boot preloader (browser). HRAŤ unlocks only when every image, font, sound (downloaded and decoded) and the
- * start data are on the device — after that the game does not download any asset. Pure rules (asset list,
- * progress, retry timing, slow hint) live in preload-plan.ts.
- *
- * Failures: each item retries on its own (RETRY_DELAYS_MS, a stalled download is aborted after STALL_MS with no
- * new byte). Uploads from Supabase, fonts and start data fall back (built-in file / system font / defaults);
- * only a game file from our own host that still fails blocks HRAŤ, with "Skúsiť znova".
+ * Boot preloader (browser). Two-stage loading for fast, stutter-free startup even on low-end PCs:
+ * 1. Critical stage (blocks HRAŤ): only the minimal boot + 6×5 reel art (~24 files, ~2 MB), core fonts
+ *    and start data, loaded with gentle concurrency (POOL = 4) and main-thread yields between image decodes.
+ * 2. Background stage (after HRAŤ unlocks): remaining poses, bonus screens (KOLESO / Ž-BOX / ZLATÝ / ZÁSAH /
+ *    Zvrátené karty), rank cabinets, bundled art, extra font weights and the audio bank (short cues first,
+ *    large music beds last) trickle in silently via requestIdleCallback with concurrency 2.
  */
 import assets from "virtual:park-public-assets";
 import * as sfx from "./audio";
@@ -14,11 +13,13 @@ import { ticketNamesReady } from "./ticket-names";
 import { holdImage } from "./predecode";
 import type { CueRow } from "./sfx-cache";
 import {
+  CRITICAL_FONT_FACES,
   FONT_FACES,
   FONT_SAMPLE,
-  imageTimeout,
   STALL_MS,
+  criticalImages,
   failMessage,
+  imageTimeout,
   pathOf,
   progressOf,
   publicImages,
@@ -67,9 +68,28 @@ export interface DataSource {
   run: () => Promise<unknown>;
 }
 
-const DATA_TIMEOUT_MS = 10_000;
-const FONT_TIMEOUT_MS = 15_000;
-const POOL = 6;
+const DATA_TIMEOUT_MS = 4_000;
+const FONT_TIMEOUT_MS = 6_000;
+const POOL = 4;
+const BG_POOL = 2;
+
+/** Yield control briefly so the browser can paint smooth progress bar updates on 2-core CPUs. */
+function yieldMainThread(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
+  });
+}
+
+function scheduleIdle(fn: () => void, fallbackMs = 120): void {
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof w.requestIdleCallback === "function") {
+    w.requestIdleCallback(fn, { timeout: 1500 });
+  } else {
+    window.setTimeout(fn, fallbackMs);
+  }
+}
 
 function loadImage(src: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -92,30 +112,18 @@ function loadImage(src: string, signal: AbortSignal): Promise<void> {
         holdImage(src, img);
         resolve();
       };
-      if (typeof img.decode === "function") img.decode().then(keep, keep);
-      else keep();
+      // Yield a tick before decoding so multiple images finishing together don't freeze the main thread.
+      void yieldMainThread().then(() => {
+        if (signal.aborted) return;
+        if (typeof img.decode === "function") img.decode().then(keep, keep);
+        else keep();
+      });
     };
     img.onerror = () => {
       off();
       reject(new Error(`image ${src}`));
     };
     img.src = src;
-  });
-}
-
-function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const t = window.setTimeout(() => reject(new Error("timeout")), ms);
-    p.then(
-      (v) => {
-        window.clearTimeout(t);
-        resolve(v);
-      },
-      (e) => {
-        window.clearTimeout(t);
-        reject(e);
-      },
-    );
   });
 }
 
@@ -127,6 +135,7 @@ export class BootPreloader {
   private phase: BootPhase = "list";
   private rounds = 0;
   private started = false;
+  private bgStarted = false;
   private queue: Task[] = [];
   private active = 0;
   private emitTimer = 0;
@@ -159,7 +168,7 @@ export class BootPreloader {
     };
   }
 
-  /** Items in the plan (for tests / the debug HUD). */
+  /** Items in the critical plan (for tests / the debug HUD). */
   items(): readonly PreloadItem[] {
     return this.tasks;
   }
@@ -170,7 +179,7 @@ export class BootPreloader {
     this.t0 = performance.now();
     // The slow hint must appear even while no byte moves the bar.
     this.slowTimer = window.setInterval(() => this.emit(), 500);
-    void this.plan();
+    this.planCritical();
   }
 
   /** "Skúsiť znova": failed critical items start over (fresh retry budget). */
@@ -196,18 +205,18 @@ export class BootPreloader {
     this.queue.push(t);
   }
 
-  private async plan(): Promise<void> {
+  private planCritical(): void {
     sfx.setShippedSfx(assets.md5, assets.sizes);
-    // Decoding needs a context; it may exist suspended before the first tap (it resumes on HRAŤ).
+    // Prepare suspended audio context early; decoding itself happens silently in the background stage.
     try {
       sfx.prepareAudio();
     } catch {
       /* no Web Audio: the game plays silent */
     }
-    // Small things first so the screen fills in, the sound bank after.
-    for (const src of filterGfxPreload(publicImages())) this.addImage(src, assets.sizes[pathOf(src)] || 0);
-    for (const src of BUNDLED) this.addImage(src, BUNDLED_GUESS);
-    for (const face of FONT_FACES) {
+    for (const src of criticalImages()) {
+      this.addImage(src, assets.sizes[pathOf(src)] || 0);
+    }
+    for (const face of CRITICAL_FONT_FACES) {
       this.add({
         id: `font:${face}`,
         kind: "font",
@@ -227,72 +236,32 @@ export class BootPreloader {
       ...this.data,
     ];
     for (const d of data) {
-      this.add({ id: `data:${d.id}`, kind: "data", bytes: 2 * 1024, critical: false, once: true, stall: DATA_TIMEOUT_MS, streamed: false, run: d.run });
+      this.add({
+        id: `data:${d.id}`,
+        kind: "data",
+        bytes: 2 * 1024,
+        critical: false,
+        once: true,
+        stall: DATA_TIMEOUT_MS,
+        streamed: false,
+        run: d.run,
+      });
     }
     this.phase = "load";
-    this.emit(true);
-    this.pump();
-    // Which slots have an upload decides which sound files are needed: list first (tiny), then every file.
-    let rows: CueRow[] | null = null;
-    for (let attempt = 0; attempt < 4 && !rows; attempt += 1) {
-      rows = await sfx.listCues();
-      if (!rows) await new Promise((r) => window.setTimeout(r, retryDelay(attempt + 1) ?? 1000));
-    }
-    // Supabase unreachable: every slot plays its built-in file (no upload can be known).
-    for (const row of sfx.remotePlan()) this.addRemote(row);
-    for (const b of sfx.builtinPlan()) this.addBuiltin(b.key, b.url, b.bytes);
     this.planned = true;
     this.emit(true);
     this.pump();
   }
 
   private addImage(src: string, bytes: number): void {
-    this.add({ id: `img:${src}`, kind: "image", bytes, critical: true, stall: imageTimeout(bytes), streamed: false, run: (_b, signal) => loadImage(src, signal) });
-  }
-
-  private addBuiltin(key: string, url: string, bytes: number): void {
-    // One task per file: slots sharing a file (zbox_slam = land2) ride on the same download.
-    const id = `sfx:${url}`;
-    const keys = this.builtinKeys.get(url);
-    if (keys) {
-      if (keys.includes(key)) return;
-      keys.push(key);
-      // File already on the device: just decode the extra slot.
-      if (this.states.get(id)?.status === "ok") void sfx.preloadBuiltin(key);
-      return;
-    }
-    this.builtinKeys.set(url, [key]);
     this.add({
-      id,
-      kind: "audio",
+      id: `img:${src}`,
+      kind: "image",
       bytes,
       critical: true,
-      stall: STALL_MS,
-      streamed: true,
-      run: async (onBytes, signal) => {
-        for (const k of this.builtinKeys.get(url) ?? []) await sfx.preloadBuiltin(k, onBytes, signal);
-      },
-    });
-  }
-
-  private addRemote(row: CueRow): void {
-    this.add({
-      id: `cue:${row.key}`,
-      kind: "audio",
-      bytes: sfx.cueBytesHint(row),
-      critical: false,
-      stall: STALL_MS,
-      streamed: true,
-      run: async (onBytes, signal) => {
-        await sfx.pullCue(row, onBytes, signal);
-        await sfx.decodeCue(row.key);
-      },
-      // The upload stayed out of reach: its built-in file (or synth) plays, and that file is preloaded now.
-      giveUp: () => {
-        sfx.dropRemote(row.key);
-        for (const b of sfx.builtinPlan()) if (b.key === row.key) this.addBuiltin(b.key, b.url, b.bytes);
-        this.pump();
-      },
+      stall: imageTimeout(bytes),
+      streamed: false,
+      run: (_b, signal) => loadImage(src, signal),
     });
   }
 
@@ -363,10 +332,144 @@ export class BootPreloader {
     if (p.blocking.length) this.phase = "error";
     else {
       this.phase = "ready";
-      sfx.markCuesHydrated();
       window.clearInterval(this.slowTimer);
+      this.startBackground();
     }
     this.emit(true);
+  }
+
+  /** Silent background warm-up after HRAŤ unlocks: never blocks the UI or progress bar. */
+  private startBackground(): void {
+    if (this.bgStarted) return;
+    this.bgStarted = true;
+
+    const critImgs = new Set(criticalImages());
+    const critFonts = new Set(CRITICAL_FONT_FACES);
+
+    const bgJobs: Array<() => Promise<unknown>> = [];
+
+    // 1. Remaining public images (secondary Paas poses, FTTB variants, bonus screens, rank cabinets)
+    for (const src of filterGfxPreload(publicImages())) {
+      if (critImgs.has(src)) continue;
+      const bytes = assets.sizes[pathOf(src)] || 0;
+      bgJobs.push(async () => {
+        const ac = new AbortController();
+        const t = window.setTimeout(() => ac.abort(), imageTimeout(bytes));
+        try {
+          await loadImage(src, ac.signal);
+        } catch {
+          /* non-blocking background warm-up */
+        } finally {
+          window.clearTimeout(t);
+        }
+      });
+    }
+
+    // 2. Bundled src/assets art (KOLESO host poses, VERSUS cards)
+    for (const src of BUNDLED) {
+      bgJobs.push(async () => {
+        const ac = new AbortController();
+        const t = window.setTimeout(() => ac.abort(), imageTimeout(BUNDLED_GUESS));
+        try {
+          await loadImage(src, ac.signal);
+        } catch {
+          /* non-blocking background warm-up */
+        } finally {
+          window.clearTimeout(t);
+        }
+      });
+    }
+
+    // 3. Remaining font weights
+    for (const face of FONT_FACES) {
+      if (critFonts.has(face)) continue;
+      bgJobs.push(async () => {
+        try {
+          if (document.fonts) await document.fonts.load(face, FONT_SAMPLE);
+        } catch {
+          /* ignore */
+        }
+      });
+    }
+
+    // 4. Audio bank (short cues first, large music beds last)
+    const scheduleAudio = async () => {
+      try {
+        let rows: CueRow[] | null = null;
+        for (let attempt = 0; attempt < 2 && !rows; attempt += 1) {
+          rows = await sfx.listCues();
+          if (!rows) await new Promise((r) => window.setTimeout(r, 700));
+        }
+        const remotes = sfx.remotePlan();
+        const builtins = sfx.builtinPlan();
+        // Sort built-ins: short SFX first, heavy music beds (fs-bed.flac, zasah-bed.mp3) last.
+        builtins.sort((a, b) => Number(a.music) - Number(b.music) || a.bytes - b.bytes);
+
+        const audioJobs: Array<() => Promise<unknown>> = [];
+        for (const row of remotes) {
+          audioJobs.push(async () => {
+            try {
+              await sfx.pullCue(row);
+              await sfx.decodeCue(row.key);
+            } catch {
+              sfx.dropRemote(row.key);
+            }
+          });
+        }
+        for (const b of builtins) {
+          const keys = this.builtinKeys.get(b.url);
+          if (keys) {
+            if (!keys.includes(b.key)) keys.push(b.key);
+            continue;
+          }
+          this.builtinKeys.set(b.url, [b.key]);
+          audioJobs.push(async () => {
+            const ac = new AbortController();
+            const t = window.setTimeout(() => ac.abort(), STALL_MS * 2);
+            try {
+              for (const k of this.builtinKeys.get(b.url) ?? []) {
+                await sfx.preloadBuiltin(k, undefined, ac.signal);
+                await yieldMainThread();
+              }
+            } catch {
+              /* fallback to on-demand / synth */
+            } finally {
+              window.clearTimeout(t);
+            }
+          });
+        }
+        await runIdlePool(audioJobs, 1);
+      } finally {
+        sfx.markCuesHydrated();
+      }
+    };
+
+    const runIdlePool = (jobs: Array<() => Promise<unknown>>, concurrency: number): Promise<void> =>
+      new Promise((resolve) => {
+        let idx = 0;
+        let running = 0;
+        const next = () => {
+          if (idx >= jobs.length && running === 0) {
+            resolve();
+            return;
+          }
+          while (running < concurrency && idx < jobs.length) {
+            const job = jobs[idx++]!;
+            running += 1;
+            scheduleIdle(() => {
+              void job().finally(() => {
+                running -= 1;
+                next();
+              });
+            }, 40);
+          }
+        };
+        next();
+      });
+
+    scheduleIdle(() => {
+      void runIdlePool(bgJobs, BG_POOL).then(() => scheduleAudio());
+    }, 250);
   }
 
   /** Skip the asset that keeps failing (offered after two manual rounds): the game starts without it. */

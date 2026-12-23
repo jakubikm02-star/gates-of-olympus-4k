@@ -28,7 +28,6 @@
   inset: -3%;
   z-index: -3;
   background: url("/intro-bg.webp") 50% 48% / cover no-repeat;
-  filter: brightness(0.92) saturate(1.06) contrast(1.04);
   transform: scale(1.02);
   animation: bs-drift 28s ease-in-out infinite alternate;
   will-change: transform;
@@ -68,7 +67,7 @@
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   background:
-    radial-gradient(closest-side, rgb(240 196 25 / 0.24), rgb(62 198 224 / 0.14) 48%, transparent 74%);
+    radial-gradient(closest-side, rgb(240 196 25 / 0.34), rgb(62 198 224 / 0.2) 46%, transparent 74%);
   animation: bs-breathe 5.5s ease-in-out infinite;
   will-change: transform, opacity;
 }
@@ -90,10 +89,6 @@
   height: auto;
   max-height: 92%;
   object-fit: contain;
-  filter:
-    drop-shadow(0 0 18px rgb(62 198 224 / 0.28))
-    drop-shadow(0 0 28px rgb(240 196 25 / 0.22))
-    drop-shadow(0 20px 26px rgb(0 0 0 / 0.78));
   animation: bs-emblem-float 6.5s ease-in-out infinite;
   will-change: transform;
 }
@@ -154,9 +149,8 @@
   border-radius: 22px;
   text-align: center;
   background:
-    linear-gradient(180deg, rgb(14 19 28 / 0.76) 0%, rgb(8 11 16 / 0.9) 24%, rgb(6 8 12 / 0.96) 100%);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  backdrop-filter: blur(14px) saturate(1.25);
+    radial-gradient(120% 42% at 50% 0%, rgb(255 233 138 / 0.08), transparent 64%),
+    linear-gradient(180deg, rgb(15 21 31 / 0.9) 0%, rgb(9 13 20 / 0.95) 26%, rgb(6 8 13 / 0.98) 100%);
   box-shadow:
     0 30px 60px rgb(0 0 0 / 0.6),
     inset 0 1px 0 rgb(255 255 255 / 0.08);
@@ -995,10 +989,6 @@
   .bs-emblem {
     width: min(82%, 460px, 68vh);
     max-height: 76vh;
-    filter:
-      drop-shadow(0 0 28px rgb(62 198 224 / 0.3))
-      drop-shadow(0 0 44px rgb(240 196 25 / 0.24))
-      drop-shadow(0 28px 36px rgb(0 0 0 / 0.82));
   }
 
   .bs-floor {

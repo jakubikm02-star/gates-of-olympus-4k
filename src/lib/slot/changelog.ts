@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-23", text: "RÝCHLEJŠÍ A PLYNULEJŠÍ ÚVOD NA SLABOM PC: úvodné načítavanie teraz pred vstupom sťahuje len kritické minimum (34 súborov / ~1,9 MB namiesto 270 súborov / ~25 MB), zvyšné bonusy, rank kabinety a 23 MB zvukov sa ticho doťahujú na pozadí cez requestIdleCallback. Odstránený drahý backdrop-filter blur nad animovaným pozadím aj 3× drop-shadow filter na 3D erbe (optimalizovaný na 512×512 WebP) a doplnená podpora prefers-reduced-motion." },
   { day: "2026-12-23", text: "OPRAVA OTVÁRANIA BALÍKA: otvorenie balíčka už nespadne na chybu so štítkom PRO a hra pokračuje až po koniec odhalenia; opravené aj potvrdenie rozobratia duplicity priamo v otváraní balíka." },
   { day: "2026-12-23", text: "NOVÁ ÚVODNÁ OBRAZOVKA (IMAGINE + BLENDER 3D): titulná obrazovka dostala nové filmové nočné pozadie garáže so Ž-BOXom, lekárenským neónovým krížom, zlatým portálom a Parkvolt optickými káblami (Imagine) a dominantný 3D kovovo-zlatý erb „P“ vyrendrovaný v Blenderi 4.3.2 s jemným vznášaním a responzívnym rozložením pre PC aj mobil." },
   { day: "2026-12-23", text: "ZVRÁTENÉ KARTY · TRENDOVÉ MASTER VETY: do 4. FINÁLNEHO KOLA pribudlo 34 nových 4-dielnych Master viet inšpirovaných aktuálnymi decembrovými správami – ceny na vianočných trhoch, zásoby plynu, energie 2027, vtáky na eurobankovkách, zemetrasenie, rogue AI, BTS × IShowSpeed, Villa na Chelsea a ďalšie. Stručné, úderné a vzdušné na PC aj mobile." },
