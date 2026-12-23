@@ -1,3 +1,5 @@
+import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
+
 /**
  * KOLESO NEŠŤASTIA: the third mode of the KONTROLA bar (navrh /workspace/koleso/navrh.md, variant A "Expres").
  * Satire of a TV wheel-and-phrase game show; every host is a fictional parody (Peter Marcipán, Jožo Pročkár,
@@ -16,7 +18,7 @@
  * - The whole run is decided up front by playKoleso(rng) with the game's createRng(seed); the UI animates it.
  */
 
-export type KSegKind = "val" | "x2" | "bankrot" | "lost" | "tax" | "exek" | "courier" | "vowel" | "extra";
+export type KSegKind = "val" | "x2" | "bankrot" | "lost" | "tax" | "exek" | "courier" | "vowel" | "extra" | "kontra";
 
 export interface KSeg {
   kind: KSegKind;
@@ -54,6 +56,17 @@ export const KOLESO_WHEEL: readonly KSeg[] = [
 ];
 export const KOLESO_SLICES = KOLESO_WHEEL.length;
 
+/** Zlaté koleso (SIM karta zlatý bonus): 4 negatívne dieliky nahradené náhodným kontrabandom vrátane Jebalginu. */
+export const KOLESO_GOLD_WHEEL: readonly KSeg[] = KOLESO_WHEEL.map((s) =>
+  s.kind === "bankrot" || s.kind === "lost" || s.kind === "tax" || s.kind === "exek"
+    ? { kind: "kontra", label: "KONTRABAND", sub: "dielik / Jeb." }
+    : s,
+);
+
+export function kolesoWheel(gold?: boolean): readonly KSeg[] {
+  return gold ? KOLESO_GOLD_WHEEL : KOLESO_WHEEL;
+}
+
 export const KOLESO_SPINS = 6;
 export const KOLESO_SPINS_MAX = 9;
 export const KOLESO_VOWEL_COST = 0.3;
@@ -63,7 +76,7 @@ export const KOLESO_COURIER: readonly number[] = [0, 0.5, 1, 2, 5];
 export const KOLESO_SOLVE_AT = 0.55;
 export const KOLESO_SOLVE_MUL: number = 2;
 export const KOLESO_SOLVE_FLAT = 1.58;
-export const KOLESO_CAP_X = 30;
+export const KOLESO_CAP_X = Infinity;
 /** Letters shown before the first spin ("Jožo daruje S, T, N, A, E — zvyšok je spoplatnený"). */
 export const KOLESO_START: readonly string[] = ["s", "t", "n", "a", "e"];
 export const KOLESO_COLS = 16;
@@ -353,6 +366,8 @@ export interface KStep {
   /** Share of the letters visible after this spin. */
   shown: number;
   solved: boolean;
+  kontra?: KontraDropSummary;
+  bonusKontra?: KontraDropSummary;
 }
 
 export interface KPlay {
@@ -376,6 +391,8 @@ export interface KPlay {
   cap: number;
   /** Gain multiplier of value slices and KURIÉR (1 = normal, ZLATÉ VÝSEKY > 1). */
   gain: number;
+  gold?: boolean;
+  kontraDrops: { parts: PartBag; tokens: number };
 }
 
 /** Size of the letter offer: the player chooses one of KOLESO_OFFER letters (Martin, 11. 10. 2026). */
@@ -439,6 +456,8 @@ export interface KOpts {
   picks?: readonly (string | null | undefined)[];
   /** Sim policy (scripts/koleso-ev.ts); `picks` win over it. */
   picker?: KPicker;
+  /** Zlaté koleso (SIM karta): negatívne dieliky nahradí náhodný kontraband vrátane Jebalginu. */
+  gold?: boolean;
 }
 
 /** One whole KOLESO run, decided up front (deterministic per rng). */
@@ -447,7 +466,10 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
   const solveFlat = opts.solveFlat ?? KOLESO_SOLVE_FLAT;
   const start = KOLESO_START;
   const g = opts.gain ?? 1;
+  const gold = Boolean(opts.gold);
+  const wheel = kolesoWheel(gold);
   const cap = opts.cap ?? KOLESO_CAP_X;
+  let kontraDrops = emptyKontraDrop();
   const pi = opts.phrase ?? Math.min(KOLESO_PHRASES.length - 1, Math.floor(rng() * KOLESO_PHRASES.length));
   const ph = KOLESO_PHRASES[pi];
   const cnt: Record<string, number> = {};
@@ -490,7 +512,7 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
     left--;
     const seg = Math.min(KOLESO_SLICES - 1, Math.floor(rng() * KOLESO_SLICES));
     const jitter = rng();
-    const s = KOLESO_WHEEL[seg];
+    const s = wheel[seg];
     const before = bank;
     let letter: string | null = null;
     let offer: string[] | null = null;
@@ -501,6 +523,7 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
     let cost = 0;
     let parcel = 0;
     let extra = false;
+    let kontra: KontraDropSummary | undefined = undefined;
     if (s.kind === "val") {
       ({ letter, offer, no, chosen } = choose(false));
       if (letter) {
@@ -534,16 +557,33 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
         given++;
         extra = true;
       }
+    } else if (s.kind === "kontra") {
+      const kd = rollRandomKontra(rng, { jebalginChance: 0.4, extraChance: 0.35 });
+      kontraDrops = mergeKontraDrops(kontraDrops, kd);
+      kontra = kd;
     }
     bank = r4(bank);
     const share = letters ? shown / letters : 1;
     if (share >= KOLESO_SOLVE_AT) solved = true;
-    steps.push({ seg, kind: s.kind, jitter, letter, offer, pickNo: no, chosen, hits, gain: r4(gain), cost, parcel, bankBefore: before, bankAfter: bank, left, extra, shown: share, solved });
+    steps.push({ seg, kind: s.kind, jitter, letter, offer, pickNo: no, chosen, hits, gain: r4(gain), cost, parcel, bankBefore: before, bankAfter: bank, left, extra, shown: share, solved, ...(kontra ? { kontra } : {}) });
+  }
+  // Garantovaný kontraband Kolesa pripojený k dieliku kolesa a jeho efektu (prenesený z konca Cashback bonusu).
+  if (steps.length > 0) {
+    const guar = rollDrop("koleso", rng);
+    const bk: KontraDropSummary = { parts: guar.parts, tokens: guar.tokens, label: formatKontraDrop(guar) };
+    const idx =
+      steps.findIndex((st) => st.kind === "courier" || st.kind === "x2" || st.kind === "extra" || st.kind === "kontra") >= 0
+        ? steps.findIndex((st) => st.kind === "courier" || st.kind === "x2" || st.kind === "extra" || st.kind === "kontra")
+        : steps.findIndex((st) => st.kind === "val" && st.hits > 0) >= 0
+          ? steps.findIndex((st) => st.kind === "val" && st.hits > 0)
+          : 0;
+    steps[idx] = { ...steps[idx], bonusKontra: bk };
+    kontraDrops = mergeKontraDrops(kontraDrops, guar);
   }
   const grossX = r4(solved ? bank * KOLESO_SOLVE_MUL + solveFlat : bank);
   const capped = grossX > cap;
-  const totalX = r4(Math.min(grossX, cap) + vip);
-  return { phrase: pi, text: ph.text, cat: ph.cat, start, steps, solved, bankX: bank, grossX, capped, vip, totalX, spins: given, cap, gain: g };
+  const totalX = r4((Number.isFinite(cap) ? Math.min(grossX, cap) : grossX) + vip);
+  return { phrase: pi, text: ph.text, cat: ph.cat, start, steps, solved, bankX: bank, grossX, capped, vip, totalX, spins: given, cap, gain: g, gold, kontraDrops };
 }
 
 /** Letters visible on the board after `n` steps (start letters + every called letter so far). */

@@ -9,6 +9,8 @@ export interface PickTile {
   zone: string;
   /** ZLATÁ POKUTA (lib/slot/zlaty): the tile's normal value before it turned gold. */
   baseX?: number;
+  /** Zlatý bonus Kontroly: balík hráčovho aktuálneho tieru namiesto peňažného lístka. */
+  packReward?: boolean;
 }
 
 export const PICK_BAYS = 12;

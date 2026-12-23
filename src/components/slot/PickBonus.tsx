@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, MapPin, Search, Ticket, User, Info } from "lucide-react";
 import type { PickTile } from "@/lib/slot/pick-bonus";
+import type { KontraDropSummary } from "@/lib/slot/deck";
 
 const PIN_POS: { x: number; y: number }[] = [
   { x: 20, y: 24 },
@@ -31,15 +32,18 @@ interface Props {
   picks: number;
   cleared?: boolean;
   peekIds?: number[];
+  kontraDrop?: KontraDropSummary | null;
+  packName?: string | null;
   onPick: (id: number) => void;
   onDone: () => void;
 }
 
-export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, cleared = false, peekIds = [], onPick, onDone }: Props) {
+export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, cleared = false, peekIds = [], kontraDrop = null, packName = null, onPick, onDone }: Props) {
   const [tab, setTab] = useState<"map" | "tickets">("map");
   const cash = +(totalX * bet).toFixed(2);
   const left = tiles.filter((t) => !revealed[t.id]).length;
-  const tickets = tiles.filter((t) => revealed[t.id] && t.payX > 0);
+  const tickets = tiles.filter((t) => revealed[t.id] && (t.payX > 0 || t.packReward));
+  const packFound = tiles.some((t) => revealed[t.id] && t.packReward);
 
   if (ended) {
     return (
@@ -67,6 +71,18 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                   <span>{picks} státí · odťah</span>
                 </>
               )}
+              {packFound ? (
+                <div className="pk-fine-extra is-pack">
+                  <strong>ZLATÝ BALÍK</strong>
+                  <small>{packName ?? "Balík tvojho tieru"}</small>
+                </div>
+              ) : null}
+              {kontraDrop?.label ? (
+                <div className="pk-fine-extra is-kontra">
+                  <strong>KONTRABAND NA POKUTE</strong>
+                  <small>{kontraDrop.label}</small>
+                </div>
+              ) : null}
             </div>
           </div>
           <button type="button" className="pk-outline pk-done pk-fine-go" onClick={onDone}>
@@ -96,7 +112,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                 <ol className="pk-hist">
                   {tickets.map((t) => (
                     <li key={t.id}>
-                      <em>{eur(+(t.payX * bet).toFixed(2))}</em>
+                      <em>{t.packReward ? "BALÍK" : eur(+(t.payX * bet).toFixed(2))}</em>
                       <div>
                         <b>{t.zone}</b>
                         <span>
@@ -140,7 +156,9 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                 >
                   <i className="pk-pin-badge">{peek ? "R" : "$"}</i>
                   {open || peek ? (
-                    tile.payX > 0 ? (
+                    tile.packReward ? (
+                      <b>BALÍK</b>
+                    ) : tile.payX > 0 ? (
                       <b>{eur(+(tile.payX * bet).toFixed(2))}</b>
                     ) : (
                       <b>ODŤAH</b>

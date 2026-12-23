@@ -1,3 +1,4 @@
+import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { gfxSnapshot, subscribeGfx } from "@/lib/slot/gfx-quality";
@@ -932,6 +933,8 @@ export function SlotGame() {
           killId={g.pickKillId}
           picks={g.pickPicks}
           cleared={g.pickClear}
+          kontraDrop={g.pickKontra}
+          packName={g.pickPackName}
           peekIds={
             g.duel && g.duel.phase !== "done" ? [] : rankPeekIds(g.pickTiles, g.perk.peekCap, g.perk.peekCount)
           }
@@ -1250,6 +1253,40 @@ export function SlotGame() {
         onClose={() => setPortOpen(false)}
       />
       <DebugOverlay busy={g.busy} perfLite={perfLite} reduced={reducedMotion} />
+      {g.freePackFx ? (
+        <PackOpeningOverlay
+          key={g.freePackFx.key}
+          pack={g.freePackFx.pack}
+          tier={g.freePackFx.tier}
+          items={g.freePackFx.items}
+          onClose={g.closeFreePackFx}
+        />
+      ) : null}
+      {g.tiketBuyAsk ? (
+        <div className="auto-layer">
+          <button type="button" className="auto-back" aria-label="Zavrieť" onClick={g.cancelTiketBuySpin} />
+          <div className="auto-pop tiket-buy-pop" role="alertdialog" aria-modal="true" aria-label="Tiket spin – kúpa bonusu">
+            <p className="auto-kicker">TIKET SPIN · KÚPA 4KA TV</p>
+            <p className="tiket-buy-msg">
+              Tiket <b>{g.tiketBuyAsk.title}</b> vyžaduje kúpu bonusu. Potrebuješ minimálne{" "}
+              <b>{formatMoney(g.tiketBuyAsk.minCredit)}</b> kreditu (1 kúpa = {formatMoney(g.tiketBuyAsk.buyCost)}), povoliť?
+            </p>
+            <div className="tiket-buy-btns">
+              <button type="button" className="tiket-buy-no" onClick={g.cancelTiketBuySpin}>
+                Zrušiť
+              </button>
+              <button
+                type="button"
+                className="tiket-buy-go"
+                disabled={!g.tiketBuyAsk.canAfford}
+                onClick={g.confirmTiketBuySpin}
+              >
+                {g.tiketBuyAsk.canAfford ? "Povoliť" : "Málo kreditu"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {autoMenu && !g.autoOn ? (
         <div className="auto-layer">
           <button type="button" className="auto-back" aria-label="Zavrieť" onClick={() => setAutoMenu(false)} />

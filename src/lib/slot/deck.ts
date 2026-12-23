@@ -1169,6 +1169,31 @@ export function rollPackBlueprint(packTierIndex: number, rng: () => number, subT
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
 }
 
+/** Otvorí balíček daného tieru zadarmo (napr. odmena zo Zlatej Kontroly). */
+export function grantFreePack(
+  state: DeckState,
+  tierIndex: number,
+  rng: () => number,
+): { state: DeckState; pack: PackDef; loot: PackLoot } {
+  const idx = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(tierIndex)));
+  const pack = DECK_PACKS[idx]!;
+  const gained = emptyParts();
+  for (let i = 0; i < pack.parts; i++) gained[rollTicketPart(rng)] += 1;
+  let blueprint: string | null = null;
+  if (rng() < pack.blueprintChance) {
+    blueprint = rollPackBlueprint(pack.tierIndex, rng);
+  }
+  const parts = { ...state.parts };
+  for (const id of PART_IDS) parts[id] += gained[id];
+  const blueprints = { ...state.blueprints };
+  if (blueprint) blueprints[blueprint] = (blueprints[blueprint] ?? 0) + 1;
+  return {
+    state: { ...state, parts, blueprints },
+    pack,
+    loot: { parts: gained, blueprint },
+  };
+}
+
 export function openPack(state: DeckState, packId: string, rng: () => number): DeckResult<{ loot: PackLoot }> {
   const pack = DECK_PACKS.find((p) => p.id === packId);
   if (!pack) return { ok: false, reason: "Neznámy balíček" };
@@ -1289,6 +1314,61 @@ export function applyDrop(state: DeckState, drop: Pick<DeckDrop, "parts" | "toke
   for (const id of PART_IDS) parts[id] = Math.min(1_000_000, parts[id] + Math.max(0, Math.floor(drop.parts[id] ?? 0)));
   return { ...state, parts, tokens: Math.min(1_000_000, state.tokens + Math.max(0, Math.floor(drop.tokens))) };
 }
+
+export interface KontraDropSummary {
+  parts: PartBag;
+  tokens: number;
+  label: string;
+}
+
+export function emptyKontraDrop(): { parts: PartBag; tokens: number } {
+  return { parts: emptyParts(), tokens: 0 };
+}
+
+export function hasKontraDrop(d: Pick<DeckDrop, "parts" | "tokens"> | null | undefined): boolean {
+  if (!d) return false;
+  if (d.tokens > 0) return true;
+  return PART_IDS.some((id) => (d.parts[id] ?? 0) > 0);
+}
+
+export function mergeKontraDrops(
+  a: Pick<DeckDrop, "parts" | "tokens">,
+  b: Pick<DeckDrop, "parts" | "tokens">,
+): { parts: PartBag; tokens: number } {
+  const parts = emptyParts();
+  for (const id of PART_IDS) parts[id] = (a.parts[id] ?? 0) + (b.parts[id] ?? 0);
+  return { parts, tokens: (a.tokens ?? 0) + (b.tokens ?? 0) };
+}
+
+export function formatKontraDrop(d: Pick<DeckDrop, "parts" | "tokens">): string {
+  const bits: string[] = [];
+  for (const id of PART_IDS) {
+    const n = d.parts[id] ?? 0;
+    if (n > 0) bits.push(`+${n}× ${DECK_PARTS[id].name}`);
+  }
+  if (d.tokens > 0) bits.push(`+${d.tokens}× ${TOKEN.name}`);
+  return bits.join(", ");
+}
+
+/** Náhodný kontraband vrátane Jebalginu 400 (Koleso / Ž-BOX). */
+export function rollRandomKontra(
+  rng: () => number,
+  opts?: { jebalginChance?: number; extraChance?: number },
+): KontraDropSummary {
+  const parts = emptyParts();
+  const jebChance = opts?.jebalginChance ?? 0.35;
+  const extraChance = opts?.extraChance ?? 0.3;
+  let tokens = 0;
+  if (rng() < jebChance) {
+    tokens = 1;
+    if (rng() < extraChance) parts[rollTicketPart(rng)] += 1;
+  } else {
+    parts[rollTicketPart(rng)] += 1;
+    if (rng() < extraChance) parts[rollTicketPart(rng)] += 1;
+  }
+  return { parts, tokens, label: formatKontraDrop({ parts, tokens }) };
+}
+
 
 /* ───────── EXEKÚCIA (bankrot) ───────── */
 

@@ -80,7 +80,7 @@ export function zlatyKurierOf(rankId: string | undefined): number {
  * KONTROLA board turned gold: the lowest-value safe tile the rank does not peek becomes ZLATÁ POKUTA (V× bet).
  * The rank's peek stays exactly what it would be on the normal board (gold V is above every peek cap).
  */
-export function goldBoard(tiles: PickTile[], peekCap: number, peekCount: number, v: number): PickTile[] {
+export function goldBoard(tiles: PickTile[], peekCap: number, peekCount: number, _v: number, packName = "Balík tvojho tieru"): PickTile[] {
   const peek = new Set(rankPeekIds(tiles, peekCap, peekCount));
   let target: PickTile | null = null;
   for (const t of tiles) {
@@ -90,14 +90,16 @@ export function goldBoard(tiles: PickTile[], peekCap: number, peekCount: number,
   if (!target) return tiles;
   const id = target.id;
   return tiles.map((t) =>
-    t.id === id ? { ...t, kind: "zlata", payX: v, baseX: t.payX, title: "ZLATÁ POKUTA", note: `${fmtX(v)} stávky`, zone: "Zlatá zóna" } : t,
+    t.id === id
+      ? { ...t, kind: "zlata", payX: 0, baseX: t.payX, packReward: true, title: "BALÍK TIERU", note: packName, zone: "Zlatá zóna" }
+      : t,
   );
 }
 
 /** KONTROLA result without the gold (same picks): the gold tile counted at its normal value. */
 export function kontrolaRegularX(tiles: PickTile[], revealed: boolean[], cleared: boolean, goldX: number): number {
   const g = tiles.find((t) => t.kind === "zlata");
-  if (!g || !revealed[g.id]) return goldX;
+  if (!g || !revealed[g.id] || g.packReward) return goldX;
   const sum = cleared ? goldX / 2 : goldX;
   const reg = sum - g.payX + (g.baseX ?? 0);
   return +((cleared ? reg * 2 : reg)).toFixed(4);
@@ -388,24 +390,24 @@ export interface ZlatyCard {
 export const ZLATY_CARDS: Record<BonusModeId, ZlatyCard> = {
   kontrola: {
     mode: "kontrola",
-    title: "ZLATÁ POKUTA",
+    title: "ZLATÝ BALÍK",
     kicker: "KONTROLA",
-    rule: ({ v }) => `Jeden lístok na mape je zlatý: ZLATÁ POKUTA ${fmtX(v)} stávky. Nájdi ho skôr ako odťah.`,
-    short: "zlatý lístok na mape",
+    rule: () => `Jeden bod na mape ukrýva balík tvojho aktuálneho tieru. Nájdi ho skôr ako odťah.`,
+    short: "balík tvojho tieru na mape",
   },
   zbox: {
     mode: "zbox",
-    title: "ZLATÝ KURIÉR",
+    title: "ZLATÝ Ž-BOX",
     kicker: "Ž-BOX",
-    rule: ({ k }) => `Kuriérsky príplatok (plechovka na streche) chodí ${fmtX(k)} častejšie. Strop 100× stávky.`,
-    short: "príplatok chodí častejšie",
+    rule: ({ k }) => `Kuriérsky príplatok chodí ${fmtX(k)} častejšie a náhodné okná dávajú kontraband (vrátane Jebalginu). Bez stropu výhry.`,
+    short: "kontraband v oknách a príplatok častejšie",
   },
   koleso: {
     mode: "koleso",
-    title: "ZLATÉ VÝSEKY",
+    title: "ZLATÉ KOLESO",
     kicker: "KOLESO",
-    rule: ({ g }) => `Všetky hodnotové výseky a KURIÉR platia ${fmtX(g)}. Strop kolesa 100× stávky.`,
-    short: "výseky platia viac",
+    rule: ({ g }) => `Negatívne dieliky nahrádza náhodný kontraband vrátane Jebalginu a hodnotové výseky platia ${fmtX(g)}. Bez stropu výhry.`,
+    short: "kontraband namiesto negatívnych dielikov",
   },
 };
 

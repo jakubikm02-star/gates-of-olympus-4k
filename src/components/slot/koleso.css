@@ -298,3 +298,11 @@
 .is-wide .kn-pay li b { font-size: 26px; }
 .is-wide .kn-pay-win b { font-size: 72px; }
 .is-wide .kn-pay-tap { font-size: 16px; }
+
+/* Zlaté koleso: kontrabandový dielik */
+.kn-lit.is-kontra { fill: rgb(16 185 129 / 0.28); stroke: #34d399; filter: drop-shadow(0 0 20px #10b981); }
+.kn-sl.is-kontra { fill: #6ee7b7; }
+.kn-banner.is-kontra { background: radial-gradient(120% 140% at 50% 0%, #052e22, #02140e); box-shadow: 0 0 0 3px #34d399, 0 0 0 6px #000, 0 0 60px rgb(16 185 129 / 0.55); }
+.kn-banner.is-kontra b { color: #6ee7b7; }
+.kn-banner.is-kontra strong { color: #fef08a; font-size: clamp(24px, 6vw, 48px); }
+.kn-pay li.is-kontra b { color: #6ee7b7; }

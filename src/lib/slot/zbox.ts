@@ -1,3 +1,5 @@
+import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
+
 /**
  * Ž-BOX (PAKEŤÁK): the second mode of the KONTROLA bar. Hold & Win on a wall of 12 compartments.
  * Satire of a parcel locker; no real brand, e-shop or tracking number.
@@ -55,7 +57,7 @@ export const ZBOX_CELLS = ZBOX_LAYOUT.length;
 export const ZBOX_ROWS = 6;
 export const ZBOX_START = 2;
 export const ZBOX_WINDOWS = 3;
-export const ZBOX_CAP_X = 30;
+export const ZBOX_CAP_X = Infinity;
 export const ZBOX_FULL_MUL = 2;
 
 /** Chance per empty compartment per round that a parcel lands (tuned, scripts/zbox-ev.ts). */
@@ -128,6 +130,9 @@ export interface ZParcel {
   vip?: boolean;
   /** Special parcel (modifier). */
   mod?: ZMod;
+  kontraOnly?: boolean;
+  kontra?: KontraDropSummary;
+  bundledKontra?: KontraDropSummary;
 }
 
 /** Special parcels (modifiers). */
@@ -182,6 +187,10 @@ export interface ZPlay {
   capped: boolean;
   /** Cap this run was played with (× bet). */
   cap: number;
+  /** Zlatý Ž-BOX (SIM karta). */
+  gold?: boolean;
+  /** Všetok kontraband získaný v tomto behu Ž-BOXu (pribalený + kontrabandové okná). */
+  kontraDrops: { parts: PartBag; tokens: number };
 }
 
 function pick<T extends { w: number }>(rng: () => number, table: readonly T[]): T {
@@ -205,8 +214,10 @@ export interface ZOpts {
   q?: number;
   /** Override P_MOD (tests, tuning). */
   m?: number;
-  /** Payout cap (× bet). Default ZBOX_CAP_X; ZLATÝ BONUS raises it to ZLATY_CAP_X (lib/slot/zlaty). */
+  /** Payout cap (× bet). Default ZBOX_CAP_X (Infinity = bez stropu). */
   cap?: number;
+  /** Zlatý Ž-BOX (SIM karta): častejšie kontrabandové okná. */
+  gold?: boolean;
 }
 
 /** The whole Ž-BOX run, decided up front. Same rng → same run. */
@@ -215,12 +226,20 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
   const q = opts.q ?? P_CAN;
   const pm = opts.m ?? P_MOD;
   const cap = opts.cap ?? ZBOX_CAP_X;
+  const gold = Boolean(opts.gold);
+  const kontraWinChance = gold ? 0.30 : 0.14;
+  let kontraDrops = emptyKontraDrop();
   const filled: (ZParcel | null)[] = ZBOX_LAYOUT.map(() => null);
   const vals: number[] = ZBOX_LAYOUT.map(() => 0);
   const emptyIds = () => filled.flatMap((c, i) => (c ? [] : [i]));
   const drop = (id: number): ZParcel => {
     const row = pick(rng, ZBOX_TIERS[ZBOX_LAYOUT[id].size]);
     return { id, x: row.x, what: row.what };
+  };
+  const dropKontra = (id: number): ZParcel => {
+    const kd = rollRandomKontra(rng, { jebalginChance: gold ? 0.38 : 0.22, extraChance: 0.3 });
+    kontraDrops = mergeKontraDrops(kontraDrops, kd);
+    return { id, x: 0, what: "Kontraband", kontraOnly: true, kontra: kd };
   };
   const put = (parcel: ZParcel) => {
     filled[parcel.id] = parcel;
@@ -233,6 +252,12 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
     put(drop(id));
     start.push(filled[id]!);
   }
+  // Garantovaný kontraband Ž-BOXu pribalený k balíku (prenesený zo súhrnu Cashback bonusu).
+  if (start.length > 0) {
+    const guar = rollDrop("zbox", rng);
+    start[0].bundledKontra = { parts: guar.parts, tokens: guar.tokens, label: formatKontraDrop(guar) };
+    kontraDrops = mergeKontraDrops(kontraDrops, guar);
+  }
   for (const x of opts.vip ?? []) {
     const free = emptyIds();
     if (!free.length) break;
@@ -240,7 +265,7 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
     put({ id, x, what: "Prioritná zásielka", vip: true });
     start.push(filled[id]!);
   }
-  const others = (self: number) => filled.flatMap((c, i) => (c && i !== self ? [i] : []));
+  const others = (self: number) => filled.flatMap((c, i) => (c && !c.kontraOnly && i !== self ? [i] : []));
   const rounds: ZRound[] = [];
   const cans: number[] = [];
   const expres: number[] = [];
@@ -252,8 +277,9 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
     for (let id = 0; id < filled.length; id++) {
       if (filled[id]) continue;
       if (rng() >= p) continue;
-      const parcel = drop(id);
-      if (rng() < pm) parcel.mod = pick(rng, ZBOX_MODS).mod;
+      const isKontraWin = rng() < kontraWinChance;
+      const parcel = isKontraWin ? dropKontra(id) : drop(id);
+      if (!isKontraWin && rng() < pm) parcel.mod = pick(rng, ZBOX_MODS).mod;
       put(parcel);
       parcels.push(parcel);
       const mod = parcel.mod;
@@ -307,8 +333,8 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
   const canSum = cans.reduce((s, c) => s + c, 0);
   const mult = (canSum || 1) * (full ? ZBOX_FULL_MUL : 1);
   const grossX = round4(sumX * mult);
-  const totalX = Math.min(cap, grossX);
-  return { start, vals, rounds, cans, canSum, sumX, mult, full, grossX, totalX, capped: grossX > cap, cap };
+  const totalX = Number.isFinite(cap) ? Math.min(cap, grossX) : grossX;
+  return { start, vals, rounds, cans, canSum, sumX, mult, full, grossX, totalX, capped: grossX > cap, cap, gold, kontraDrops };
 }
 
 /** Parcels in the wall after `n` rounds (start included). */

@@ -13096,3 +13096,54 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .jp-stack[data-pot-tier="fiveg"] { background: linear-gradient(165deg, rgba(48, 18, 72, 0.94), rgba(18, 7, 30, 0.96)); }
 .jp-stack[data-pot-tier="nekonecno"] { background: linear-gradient(165deg, rgba(70, 14, 24, 0.94), rgba(24, 5, 10, 0.96)); }
 .jp-stack[data-pot-tier="fttb4"] { background: linear-gradient(165deg, rgba(72, 42, 8, 0.95), rgba(24, 13, 3, 0.97)); }
+
+/* Kontrola: kontraband na pokute a zlatý balík tieru */
+.pk-fine-extra {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 1.5px solid rgb(255 255 255 / 0.22);
+}
+.pk-fine-extra strong {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pk-fine-extra small {
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.pk-fine-extra.is-pack {
+  background: linear-gradient(180deg, rgb(250 204 21 / 0.22), rgb(161 98 7 / 0.28));
+  border-color: #facc15;
+  color: #fef08a;
+}
+.pk-fine-extra.is-kontra {
+  background: linear-gradient(180deg, rgb(16 185 129 / 0.2), rgb(6 78 59 / 0.3));
+  border-color: #34d399;
+  color: #a7f3d0;
+}
+
+/* Tiket spin kúpa bonusu – potvrdenie */
+.tiket-buy-pop { max-width: 360px; text-align: center; }
+.tiket-buy-msg { margin: 8px 0 14px; font-size: 0.9rem; line-height: 1.45; color: #e8ecf4; }
+.tiket-buy-msg b { color: #ffe072; }
+.tiket-buy-btns { display: flex; gap: 10px; justify-content: center; }
+.tiket-buy-btns button {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.tiket-buy-no { background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.2); color: #d8dde8; }
+.tiket-buy-go { background: linear-gradient(180deg, #ffe066, #d9970c); border: 1px solid #fff0a6; color: #1a1200; }
+.tiket-buy-go:disabled { opacity: 0.45; cursor: not-allowed; }
+
+

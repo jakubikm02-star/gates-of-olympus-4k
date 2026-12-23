@@ -1,3 +1,5 @@
+import { jobBaseDone, jobBonusDone, jobSplit, jobTriesLeft, type JobCard } from "./spend.ts";
+
 /**
  * TIKET SPIN (replaces the 10x autospin preset).
  *
@@ -28,6 +30,10 @@ export interface TiketSpinInput {
   activeB?: string | null;
   /** Last sealed second ticket, if any. */
   sealedB?: { id: string; verdict: "ok" | "fail" } | null;
+  /** Buy-bonus mode: ticket requires buying 4KA TV instead of normal spinning. */
+  buyMode?: boolean;
+  /** Cost of one 4KA TV bonus buy at the current bet. */
+  buyCost?: number;
 }
 
 const EPS = 1e-9;
@@ -73,7 +79,12 @@ export function tiketSpinDecide(i: TiketSpinInput): TiketSpinDecision {
     if (a) return { go: false, stop: a };
     const b = leftSlot(i.trackedB, i.activeB ?? null, [i.activeId], seals);
     if (b) return { go: false, stop: b };
-    if (!i.freeSpin && tiketSpinDry(i.balance, i.stake)) return { go: false, stop: "low_balance" };
+    if (!i.freeSpin) {
+      if (i.buyMode) {
+        const bc = +(i.buyCost ?? 0).toFixed(2);
+        if (!(bc > 0) || +i.balance.toFixed(2) + EPS < bc) return { go: false, stop: "low_balance" };
+      } else if (tiketSpinDry(i.balance, i.stake)) return { go: false, stop: "low_balance" };
+    }
     return { go: true };
   }
   if (i.activeId !== i.trackedId) {
@@ -84,7 +95,12 @@ export function tiketSpinDecide(i: TiketSpinInput): TiketSpinDecision {
     // Resolved (or dropped) without a matching seal: treat as done, never spin on.
     return { go: false, stop: "ticket_lost" };
   }
-  if (!i.freeSpin && tiketSpinDry(i.balance, i.stake)) return { go: false, stop: "low_balance" };
+  if (!i.freeSpin) {
+    if (i.buyMode) {
+      const bc = +(i.buyCost ?? 0).toFixed(2);
+      if (!(bc > 0) || +i.balance.toFixed(2) + EPS < bc) return { go: false, stop: "low_balance" };
+    } else if (tiketSpinDry(i.balance, i.stake)) return { go: false, stop: "low_balance" };
+  }
   return { go: true };
 }
 
@@ -101,4 +117,28 @@ export function tiketSpinReason(stop: TiketSpinStop): string {
     case "no_ticket":
       return "TIKET SPIN · NAJPRV SI VEZMI TIKET";
   }
+}
+
+/** Does the active ticket require buying a 4KA TV bonus right now? */
+export function tiketNeedsBuy(job: JobCard | null | undefined): boolean {
+  if (!job) return false;
+  if (job.kind === "buy") return true;
+  if (jobSplit(job) && job.kindB === "buy" && !jobBonusDone(job) && jobBaseDone(job)) return true;
+  return false;
+}
+
+/** Estimate minimum buys and credit needed to run a buy-bonus ticket with Tiket spin. */
+export function tiketBuyEstimate(job: JobCard, buyCost: number): { buysNeeded: number; minCredit: number } {
+  const cost = Math.max(0, +buyCost.toFixed(2));
+  let buysNeeded = 1;
+  if (jobSplit(job) && job.kindB === "buy" && !jobBonusDone(job)) {
+    const leftNeed = Math.max(1, (job.needB ?? 1) - (job.gotB ?? 0));
+    const triesLeft = Math.max(1, jobTriesLeft(job));
+    buysNeeded = Math.max(1, Math.min(triesLeft, Math.ceil(leftNeed / 3)));
+  } else if (job.kind === "buy") {
+    const leftNeed = Math.max(1, job.need - job.got);
+    // One bought 4KA TV typically lands ~3–4 winning spins; estimate conservatively, at least 1 buy.
+    buysNeeded = Math.max(1, Math.ceil(leftNeed / 4));
+  }
+  return { buysNeeded, minCredit: +(buysNeeded * cost).toFixed(2) };
 }

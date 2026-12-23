@@ -1,7 +1,6 @@
 import { Crosshair, HandCoins, Magnet, Signpost, Warehouse, Zap, type LucideIcon } from "lucide-react";
 import {
   CAN_TABLE,
-  ZBOX_CAP_X,
   ZBOX_CELLS,
   ZBOX_FULL_MUL,
   ZBOX_MODS,
@@ -75,7 +74,7 @@ export function ZboxRules({ compact = false }: { compact?: boolean }) {
         <li>
           <b>Výplata</b>
           <span>
-            Súčet balíkov × kuriérsky príplatok. Plná stena ({ZBOX_CELLS}/{ZBOX_CELLS}) ×{ZBOX_FULL_MUL}. Strop {ZBOX_CAP_X}× stávky.
+            Súčet balíkov × kuriérsky príplatok. Plná stena ({ZBOX_CELLS}/{ZBOX_CELLS}) ×{ZBOX_FULL_MUL}. Bez umelého stropu výhry. Náhodné okná môžu obsahovať kontraband namiesto peňazí a k balíku je pribalený kontraband Ž-BOXu.
           </span>
         </li>
       </ol>

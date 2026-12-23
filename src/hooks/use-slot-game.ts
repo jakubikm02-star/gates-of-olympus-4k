@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
-import { tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
+import { tiketBuyEstimate, tiketNeedsBuy, tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
 import { freshVeducko, sanitizeVeducko, veduckoEffect, veduckoLead, veduckoLine, veduckoSpin, veduckoTicket, type VeduckoClock, type VeduckoNote } from "@/lib/slot/veducko";
 import {
   BETS,
@@ -101,20 +101,29 @@ import * as sfx from "@/lib/slot/audio";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { setDeckPayBoost, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import {
+  DECK_PACKS,
+  DECK_TIERS,
   applyDrop,
   deckPayBoost,
   deckPayNames,
   deckReelArt,
-  DECK_TIERS,
   deckTier,
   recordSymbolWins,
   executeBankruptcy,
+  formatKontraDrop,
+  grantFreePack,
+  hasKontraDrop,
   maxBetIndexFor,
+  packRevealItems,
   perkRankOfTier,
   rollDrop,
   type BankruptcyResult,
   type DropSource,
+  type KontraDropSummary,
+  type PackDef,
   type PartBag,
+  type RevealItem,
+  type TierDef,
 } from "@/lib/slot/deck";
 import { collectKontra, markKontraCans } from "@/lib/slot/kontra-can";
 import { RAIL_STORAGE_KEY, bagTotal, parseRail, serializeRail, type RailDrop } from "@/lib/slot/kontra-rail";
@@ -415,6 +424,10 @@ export function useSlotGame() {
   const [pickKillId, setPickKillId] = useState<number | null>(null);
   const [pickPicks, setPickPicks] = useState(0);
   const [pickClear, setPickClear] = useState(false);
+  const [pickKontra, setPickKontra] = useState<KontraDropSummary | null>(null);
+  const [pickPackName, setPickPackName] = useState<string | null>(null);
+  const [freePackFx, setFreePackFx] = useState<{ key: number; pack: PackDef; tier: TierDef; items: RevealItem[] } | null>(null);
+  const [tiketBuyAsk, setTiketBuyAsk] = useState<{ minCredit: number; buyCost: number; buysNeeded: number; canAfford: boolean; title: string } | null>(null);
   const [pityByBet, setPityByBet] = useState<PityMap>({});
   /** Mode strip of the filled bar (shows the mode drawn at the fill). */
   const [modeStrip, setModeStrip] = useState<{ mode: BonusModeId; key: number; gold?: boolean; cashback?: string } | null>(null);
@@ -736,6 +749,7 @@ export function useSlotGame() {
   /** Spins still queued when the ceremony opened. VIDENÉ restores this if the counter was wiped. */
   const autoHoldLeftRef = useRef(0);
   const playRoundRef = useRef<() => Promise<void>>(async () => {});
+  const playBuyRoundRef = useRef<() => Promise<void>>(async () => {});
   const autoHaltRef = useRef(true);
   const busyRef = useRef(false);
   const extraFsRef = useRef(0);
@@ -2717,7 +2731,13 @@ export function useSlotGame() {
     const pickRank = tierRankRef.current;
     const pickPerk = perkOf(pickRank);
     const dealt = dealPickBoard(createRng());
-    const tiles = gold ? goldBoard(dealt, pickPerk.peekCap, pickPerk.peekCount, zlataPokutaOf(pickRank)) : dealt;
+    const curTierIdx = deckTier(getDeck()).tier.index;
+    const tierPack = DECK_PACKS[curTierIdx] ?? DECK_PACKS[0]!;
+    const tiles = gold ? goldBoard(dealt, pickPerk.peekCap, pickPerk.peekCount, zlataPokutaOf(pickRank), tierPack.name) : dealt;
+    const kDrop = rollDrop("kontrola", createRng());
+    const kSummary: KontraDropSummary = { parts: kDrop.parts, tokens: kDrop.tokens, label: formatKontraDrop(kDrop) };
+    setPickKontra(kSummary);
+    setPickPackName(gold ? tierPack.name : null);
     goldPickedRef.current = false;
     if (gold) setGoldRun({ mode: "kontrola", bet: BETS[betIndexRef.current], stake: gold.stake });
     pickTilesRef.current = tiles;
@@ -2745,7 +2765,7 @@ export function useSlotGame() {
     await waitForPick();
     const pickMod = pickModRef.current;
     pickModRef.current = null;
-    const goldX = Math.min(ZLATY_CAP_X, pickTotalXRef.current);
+    const goldX = pickTotalXRef.current;
     const regX = gold
       ? kontrolaRegularX(
           pickTilesRef.current,
@@ -2787,6 +2807,24 @@ export function useSlotGame() {
       noteResult(false);
     }
     pickOpenRef.current = false;
+    // Garantovaný kontraband Kontroly (zobrazený spolu na pokute) pripíšeme priamo tu.
+    updateDeck((st) => applyDrop(st, kDrop));
+    if (hasKontraDrop(kDrop)) pushDeckDrop({ parts: kDrop.parts, tokens: kDrop.tokens, source: "kontrola" });
+    if (gold && goldPickedRef.current) {
+      let granted: { pack: PackDef; items: RevealItem[] } | null = null;
+      updateDeck((st) => {
+        const res = grantFreePack(st, deckTier(st).tier.index, Math.random);
+        granted = { pack: res.pack, items: packRevealItems(res.loot, st.owned) };
+        return res.state;
+      });
+      if (granted) {
+        const gPack = granted as { pack: PackDef; items: RevealItem[] };
+        const tier = DECK_TIERS[gPack.pack.tierIndex] ?? DECK_TIERS[0]!;
+        setFreePackFx({ key: Date.now(), pack: gPack.pack, tier, items: gPack.items });
+      }
+    }
+    setPickKontra(null);
+    setPickPackName(null);
     setPickOpen(false);
     setPhase("idle");
     setTopLine("SYMBOLY PLATIA KDEKOĽVEK NA OBRAZOVKE");
@@ -2859,7 +2897,7 @@ export function useSlotGame() {
       const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
       const vip = zboxVipOf(rankId);
       const play = gold
-        ? playZbox(createRng(seed), { vip, q: Math.min(1, P_CAN * zlatyKurierOf(rankId)), cap: ZLATY_CAP_X })
+        ? playZbox(createRng(seed), { vip, q: Math.min(1, P_CAN * zlatyKurierOf(rankId)), gold: true })
         : playZbox(createRng(seed), { vip });
       // The same seed without gold: what this bonus pays normally (the uplift above the usual stake is not paid).
       const regX = gold ? playZbox(createRng(seed), { vip }).totalX : play.totalX;
@@ -2896,6 +2934,10 @@ export function useSlotGame() {
         noteResult(true);
       }
       persistNow();
+      if (hasKontraDrop(play.kontraDrops)) {
+        updateDeck((st) => applyDrop(st, play.kontraDrops));
+        pushDeckDrop({ parts: play.kontraDrops.parts, tokens: play.kontraDrops.tokens, source: "zbox" });
+      }
       setZbox(null);
       sfx.duckMusic(1);
       setPhase("idle");
@@ -2956,7 +2998,7 @@ export function useSlotGame() {
       const gold = pend.gold && !roundEscrowRef.current ? pend.gold : null;
       const vip = kolesoVipOf(rankId);
       const replay = (picks: readonly (string | null)[]) =>
-        gold ? playKoleso(createRng(seed), { vip, gain: ZLATE_VYSEKY_G, cap: ZLATY_CAP_X, picks }) : playKoleso(createRng(seed), { vip, picks });
+        gold ? playKoleso(createRng(seed), { vip, gain: ZLATE_VYSEKY_G, gold: true, picks }) : playKoleso(createRng(seed), { vip, picks });
       const pickMod = pickModRef.current;
       pickModRef.current = null;
       /** Pure: the same choices always settle the same cash (overlay preview and the real pay below). */
@@ -3017,6 +3059,10 @@ export function useSlotGame() {
         noteResult(false);
       }
       persistNow();
+      if (hasKontraDrop(play.kontraDrops)) {
+        updateDeck((st) => applyDrop(st, play.kontraDrops));
+        pushDeckDrop({ parts: play.kontraDrops.parts, tokens: play.kontraDrops.tokens, source: "koleso" });
+      }
       setKoleso(null);
       sfx.duckMusic(1);
       setPhase("idle");
@@ -3143,7 +3189,6 @@ export function useSlotGame() {
       persistNow();
       await runPick(pend.gold ?? null);
     }
-    grantDrop(pend.mode === "koleso" ? "koleso" : pend.mode === "zbox" ? "zbox" : "kontrola");
     barSuchoRef.current = 1;
     barCashbackRef.current = 1;
     if (suchoMul < 1) await cutSuchoRef.current(+(roundCashRef.current - paidBefore).toFixed(2), suchoMul);
@@ -3897,7 +3942,7 @@ export function useSlotGame() {
       if (chasing) paidX *= ZASAH.BOOST;
       // 4KA TV triggered in ZÁSAH: ×2 on every free-spin win, before the MAX WIN cap and before the tax period.
       const zasahFs = isFree && fsSessionRef.current.zasah && !roundEscrowRef.current;
-      const capped = fsSpinX(paidX, zasahFs, MAX_WIN_X - featureXRef.current);
+      const capped = fsSpinX(paidX, zasahFs, isFree ? Infinity : MAX_WIN_X - featureXRef.current);
       paidX = capped.paidX;
       const hitMax = capped.hitMax;
       featureXRef.current += paidX;
@@ -5241,6 +5286,8 @@ export function useSlotGame() {
     const betNow = BETS[betIndexRef.current];
     const perk = perkOf(tierRankRef.current);
     const stake = anteRef.current ? +(betNow * perk.anteMul).toFixed(2) : betNow;
+    const buyMode = tiketNeedsBuy(cur);
+    const buyCost = +(betNow * buyXOf(tierRankRef.current)).toFixed(2);
     return tiketSpinDecide({
       trackedId: tiketSpinIdRef.current,
       activeId: cur ? cur.id : null,
@@ -5252,8 +5299,31 @@ export function useSlotGame() {
       stake,
       freeSpin: inFsRef.current || fsSessionRef.current.left > 0,
       minBet: BETS[0],
+      buyMode,
+      buyCost,
     });
   }, []);
+
+  const beginTiketSpinLoop = useCallback((cur: JobCard) => {
+    tiketSpinIdRef.current = cur.id;
+    tiketSpinId2Ref.current = job2Ref.current ? job2Ref.current.id : null;
+    const d = tiketSpinCheck();
+    if (!d.go) {
+      tiketSpinIdRef.current = null;
+      setJobToast(tiketSpinReason(d.stop));
+      return;
+    }
+    autoFloorRef.current = 0;
+    autoHoldRef.current = false;
+    autoHoldLeftRef.current = 0;
+    autoRef.current = true;
+    autoLeftRef.current = 1_000_000;
+    tiketSpinRef.current = true;
+    setTiketSpin(true);
+    setAutoReason(null);
+    setAutoOn(true);
+    setAutoLeft(1_000_000);
+  }, [tiketSpinCheck]);
 
   const startTiketSpin = useCallback(() => {
     if (busyRef.current) {
@@ -5277,25 +5347,35 @@ export function useSlotGame() {
       setJobToast(tiketSpinReason("no_ticket"));
       return;
     }
-    tiketSpinIdRef.current = cur.id;
-    tiketSpinId2Ref.current = job2Ref.current ? job2Ref.current.id : null;
-    const d = tiketSpinCheck();
-    if (!d.go) {
-      tiketSpinIdRef.current = null;
-      setJobToast(tiketSpinReason(d.stop));
+    if (tiketNeedsBuy(cur)) {
+      const betNow = BETS[betIndexRef.current];
+      const buyCost = +(betNow * buyXOf(tierRankRef.current)).toFixed(2);
+      const est = tiketBuyEstimate(cur, buyCost);
+      setTiketBuyAsk({
+        minCredit: est.minCredit,
+        buyCost,
+        buysNeeded: est.buysNeeded,
+        canAfford: balanceRef.current >= buyCost,
+        title: cur.title,
+      });
       return;
     }
-    autoFloorRef.current = 0;
-    autoHoldRef.current = false;
-    autoHoldLeftRef.current = 0;
-    autoRef.current = true;
-    autoLeftRef.current = 1_000_000;
-    tiketSpinRef.current = true;
-    setTiketSpin(true);
-    setAutoReason(null);
-    setAutoOn(true);
-    setAutoLeft(1_000_000);
-  }, [tiketSpinCheck]);
+    beginTiketSpinLoop(cur);
+  }, [beginTiketSpinLoop]);
+
+  const cancelTiketBuySpin = useCallback(() => setTiketBuyAsk(null), []);
+
+  const confirmTiketBuySpin = useCallback(() => {
+    const ask = tiketBuyAsk;
+    setTiketBuyAsk(null);
+    const cur = jobRef.current;
+    if (!cur || !ask) return;
+    if (balanceRef.current < ask.buyCost) {
+      setJobToast("Málo kreditu na kúpu 4KA TV");
+      return;
+    }
+    beginTiketSpinLoop(cur);
+  }, [tiketBuyAsk, beginTiketSpinLoop]);
 
   const stopAuto = useCallback(() => {
     // A win or jackpot screen owns the tap (VIDENÉ). That click must not also hit STOP.
@@ -5305,6 +5385,7 @@ export function useSlotGame() {
 
   useEffect(() => {
     playRoundRef.current = () => playRound();
+    playBuyRoundRef.current = () => playRound({ buy: true });
   }, [playRound]);
 
   useEffect(() => {
@@ -5330,7 +5411,11 @@ export function useSlotGame() {
       const next = tiketSpinRef.current ? autoLeftRef.current : Math.max(0, autoLeftRef.current - 1);
       autoLeftRef.current = next;
       setAutoLeft(next);
-      void playRoundRef.current();
+      if (tiketSpinRef.current && tiketNeedsBuy(jobRef.current)) {
+        void playBuyRoundRef.current();
+      } else {
+        void playRoundRef.current();
+      }
     }, 200);
     return () => window.clearTimeout(timer);
   }, [autoOn, autoLeft, busy, inFs, started, duel]);
@@ -5804,6 +5889,13 @@ export function useSlotGame() {
     pickRevealed,
     pickEnded,
     pickClear,
+    pickKontra,
+    pickPackName,
+    freePackFx,
+    closeFreePackFx: () => setFreePackFx(null),
+    tiketBuyAsk,
+    confirmTiketBuySpin,
+    cancelTiketBuySpin,
     pickTotalX,
     pickKillId,
     pickPicks,

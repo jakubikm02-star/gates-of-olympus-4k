@@ -12,7 +12,6 @@ import { msToReset, resetCountdown, serverNow } from "@/lib/slot/server-day";
 import {
   STAKE_MIN_SAMPLES,
   STAKE_WINDOW,
-  ZLATY_CAP_X,
   ZLATY_CARDS,
   ZLATY_TARGET_UP,
   ZLATE_VYSEKY_G,
@@ -183,7 +182,7 @@ export function ZlatyTeaser({ onRules, onClose }: { onRules: () => void; onClose
         <em>DNES ČAKÁ</em>
         <b>ZLATÝ BONUS</b>
         <span>
-          Prvý Cashback bonus: strop {ZLATY_CAP_X}× a zlatá karta · ešte {label}
+          Prvý Cashback bonus dňa: zlatá SIM odmena · ešte {label}
         </span>
       </div>
       <div className="zl-teaser-btns">
@@ -298,7 +297,7 @@ export function ZlatyReveal({
         ))}
       </div>
       <p className="zl-reveal-kicker">ZLATÁ SIM</p>
-      <p className="zl-reveal-sub">ZLATÝ BONUS DŇA · STROP {ZLATY_CAP_X}×</p>
+      <p className="zl-reveal-sub">ZLATÝ BONUS DŇA · BEZ STROPU</p>
       <div className="zl-stage">
         <div className="zl-sim" aria-hidden="true">
           <div className="zl-sim-tilt">
@@ -331,7 +330,7 @@ export function ZlatyReveal({
             <em>{card.kicker}</em>
             <b>{card.title}</b>
             <span>{card.rule(p)}</span>
-            <strong>STROP {ZLATY_CAP_X}×</strong>
+            <strong>BEZ STROPU</strong>
           </div>
         </div>
       </div>
@@ -351,7 +350,7 @@ export function ZlatyHud({ mode, rankId, limited, stake }: { mode: BonusModeId; 
       <i aria-hidden="true">★</i>
       <b>ZLATÝ BONUS</b>
       <span>
-        {extra} · strop {ZLATY_CAP_X}×{limited ? ` · zlato zo stávky ${formatMoney(stake)}` : ""}
+        {extra}{limited ? ` · zlato zo stávky ${formatMoney(stake)}` : ""}
       </span>
     </div>
   );
@@ -523,7 +522,7 @@ export function ZlatySheet({
                 (aj pri zmene letného času), nie podľa hodín v telefóne.
               </li>
               <li>
-                <b>Strop {ZLATY_CAP_X}× namiesto 30×.</b> Platí pre celé zlaté odohranie.
+                <b>Bez umelého stropu výhry.</b> Zlatá SIM karta prináša špeciálne odmeny v každom režime (balík tieru v Kontrole, kontraband v oknách Ž-BOXu, kontraband namiesto negatívnych dielikov na Kolese).
               </li>
               <li>
                 <b>Zlatá SIM.</b> Pred bonusom sa z veľkej zlatej SIM karty vylúpne čip a otočí sa na kartu podľa režimu:

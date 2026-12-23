@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Ban, Gavel, Hand, Info, Landmark, Mic, Package, Plug, RotateCw, Skull, Star, Type } from "lucide-react";
+import { Ban, Gavel, Gift, Hand, Info, Landmark, Mic, Package, Plug, RotateCw, Skull, Star, Type } from "lucide-react";
 import {
-  KOLESO_CAP_X,
   KOLESO_COLS,
   KOLESO_EXEK,
   KOLESO_SLICES,
@@ -13,6 +12,7 @@ import {
   KOLESO_TAX,
   KOLESO_VOWEL_COST,
   KOLESO_WHEEL,
+  kolesoWheel,
   kolesoGrid,
   kolesoRevealAll,
   kolesoRevealIds,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/slot/koleso";
 import { KOLESO_PICK_S, KOLESO_PICK_TURBO_S, kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff, takeKolesoCoach } from "@/lib/slot/koleso-help";
 import type { ChaseModKind } from "@/lib/slot/zasah";
+import { formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
 import * as sfx from "@/lib/slot/audio";
 import { CountUp } from "./CountUp";
 import { KolesoHost, type HostPose } from "./KolesoHost";
@@ -59,6 +60,7 @@ const ICON: Partial<Record<KSegKind, typeof Skull>> = {
   vowel: Type,
   extra: RotateCw,
   x2: Plug,
+  kontra: Gift,
 };
 
 /** Who announces what (all fictional parody characters). */
@@ -72,6 +74,7 @@ const CAST: Record<KSegKind, { who: string; title: string; vo: sfx.KolesoVo | nu
   courier: { who: "Kuriér Nezastihol", title: "KURIÉR", vo: "courier", pose: "point" },
   vowel: { who: "Jožo Pročkár", title: "SAMOHLÁSKA ZA PENIAZE", vo: "vowel", pose: "point" },
   extra: { who: "Peter Marcipán", title: "EXTRA ŤAH", vo: "extra", pose: "cheer" },
+  kontra: { who: "Peter Marcipán", title: "KONTRABAND!", vo: null, pose: "cheer" },
 };
 
 /** Satirické hlášky réžie a bulvárny ticker pre PC 16:9 TV štúdio (iba fiktívne parodické mená). */
@@ -123,8 +126,8 @@ interface Props {
 type PickAsk = { offer: string[]; vowel: boolean; v: number; picked: string | null; by: "player" | "jozo" | "saved" | null; ms: number; k: number };
 
 /** One slice label (value or gag) on the rotating disc, read from the rim towards the hub. */
-function SliceLabel({ i }: { i: number }) {
-  const s = KOLESO_WHEEL[i];
+function SliceLabel({ i, gold }: { i: number; gold?: boolean }) {
+  const s = kolesoWheel(gold)[i];
   const Ico = ICON[s.kind];
   const val = s.kind === "val";
   const two = !!s.sub && !val;
@@ -133,7 +136,7 @@ function SliceLabel({ i }: { i: number }) {
   return (
     <g transform={`rotate(${i * SLICE})`}>
       <g transform="translate(0,-232) rotate(90)">
-        <text className={`kn-sl ${val ? "is-val" : "is-gag"} ${s.prem ? "is-prem" : ""}`} x={two ? 0 : 0} y={two ? -14 : 0} fontSize={fs} textAnchor="middle" dominantBaseline="central">
+        <text className={`kn-sl ${val ? "is-val" : "is-gag"} ${s.prem ? "is-prem" : ""} ${s.kind === "kontra" ? "is-kontra" : ""}`} x={two ? 0 : 0} y={two ? -14 : 0} fontSize={fs} textAnchor="middle" dominantBaseline="central">
           {main}
         </text>
         {s.sub ? (
@@ -499,7 +502,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
 
     const doStep = async (st0: KStep, i: number): Promise<KStep> => {
       let st = st0;
-      const seg = KOLESO_WHEEL[st.seg];
+      const seg = kolesoWheel(fin.gold)[st.seg];
       const cast = CAST[st.kind];
       lightSeg(st.seg);
       if (st.kind === "val") {
@@ -551,6 +554,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         else if (st.kind === "exek") sub = `Polovica banky${st.bankBefore > 0 ? `: ${eurX(st.bankBefore, bet)} → ${eurX(st.bankAfter, bet)}` : " (prázdna, nič nezabavil)"} · ×${String(KOLESO_EXEK).replace(".", ",")}`;
         else if (st.kind === "courier") sub = st.parcel > 0 ? `Balík nechal u suseda: +${eurX(st.parcel, bet)}` : "Nezastihol vás. Lístok vo dverách, balík na pošte.";
         else if (st.kind === "extra") sub = st.extra ? "+1 točenie od sponzora" : `Sponzor už nemá rozpočet (max ${KOLESO_SPINS_MAX} točení).`;
+            else if (st.kind === "kontra" && st.kontra) sub = `Zlaté koleso: ${st.kontra.label}`;
+            if (st.bonusKontra) sub = sub ? `${sub} · Kontraband: ${st.bonusKontra.label}` : `Kontraband: ${st.bonusKontra.label}`;
         if (cast.vo) say(cast.vo);
         if (st.kind === "bankrot") {
           setFlash({ k: i, tone: "bankrot" });
@@ -559,8 +564,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           setFlash({ k: i, tone: "tax" });
           if (loud()) (st.kind === "tax" ? sfx.playTaxLoss : sfx.playZboxSlam)();
         } else if (loud()) sfx.playMult();
-        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, big: st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
-        setStatus({ t: cast.title, s: sub, tone: st.kind === "x2" || st.kind === "extra" || (st.kind === "courier" && st.parcel > 0) ? "ok" : "gag" });
+        setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, big: st.kind === "kontra" && st.kontra ? st.kontra.label : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
+        setStatus({ t: cast.title, s: sub, tone: st.kind === "x2" || st.kind === "extra" || st.kind === "kontra" || (st.kind === "courier" && st.parcel > 0) ? "ok" : "gag" });
         await wait(st.kind === "bankrot" ? 1900 : 1600);
         setBanner(null);
         if (st.bankAfter !== st.bankBefore) {
@@ -758,7 +763,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
   const net = pay.net;
   const taxPct = tax === "danUrad" ? "−23 %" : tax === "bezDane" ? "+23 %" : "";
   const pips = Math.max(given, KOLESO_SPINS);
-  const wheelPart = Math.min(play.grossX, play.cap ?? KOLESO_CAP_X);
+  const wheelPart = play.grossX;
   const applause =
     pose === "shock"
       ? { text: "ŠOK! · VOLAJTE PRÁVNIKA", cls: "is-hot" }
@@ -773,6 +778,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
               : { text: "NAŽIVO · POTLESK!", cls: "" };
   const tvShare = pose === "shock" ? "200 %" : spinning || solvedFx ? "148 %" : "114 %";
   const cueText = STUDIO_CUES[(spinNo + (phase === "pay" ? 2 : 0)) % STUDIO_CUES.length];
+
   return (
     <div
       ref={rootRef}
@@ -825,7 +831,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             <svg viewBox={`${-DISC_R} ${-DISC_R} ${DISC_R * 2} ${DISC_R * 2}`} aria-hidden="true">
               {lit != null ? (
                 <g transform={`rotate(${lit * SLICE})`}>
-                  <path className={`kn-lit is-${KOLESO_WHEEL[lit].kind}`} d={wedge(HUB_R, DISC_R - 6)} />
+                  <path className={`kn-lit is-${kolesoWheel(play.gold)[lit].kind}`} d={wedge(HUB_R, DISC_R - 6)} />
                 </g>
               ) : null}
               {KOLESO_WHEEL.map((_, i) => (
@@ -1047,10 +1053,10 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
                 <b>{eurX(play.grossX, bet)}</b>
               </li>
             ) : null}
-            {play.capped ? (
-              <li className={payStep >= 3 ? "is-on" : "is-dim"}>
-                <span>Strop kolesa</span>
-                <b>{play.cap ?? KOLESO_CAP_X}× stávky</b>
+            {hasKontraDrop(play.kontraDrops) ? (
+              <li className={payStep >= 3 ? "is-on is-kontra" : "is-dim"}>
+                <span>Kontraband</span>
+                <b>{formatKontraDrop(play.kontraDrops)}</b>
               </li>
             ) : null}
             <li className={payStep >= 4 ? "is-on is-cheque" : "is-dim"}>

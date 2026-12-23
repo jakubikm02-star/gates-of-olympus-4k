@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Info, Truck } from "lucide-react";
 import {
   CAN_TABLE,
-  ZBOX_CAP_X,
   ZBOX_CELLS,
   ZBOX_FULL_MUL,
   ZBOX_GAGS,
@@ -21,6 +20,7 @@ import {
 import { setZboxHelpOff, takeZboxCoach, zboxHelpOff } from "@/lib/slot/zbox-help";
 import { canSrc } from "@/lib/slot/symbols";
 import type { ChaseModKind } from "@/lib/slot/zasah";
+import { formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
 import { CountUp } from "./CountUp";
@@ -229,7 +229,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       let cy: number;
       if (portrait) {
         const top = Math.min(206, h * 0.22);
-        const bottom = Math.min(222, h * 0.24);
+        const bottom = Math.min(252, h * 0.295);
         s = Math.min((w * 0.98) / LOCK_W, (h - top - bottom) / (g.lockH + roof));
         cy = top + (h - top - bottom) / 2 + (roof * s) / 2;
       } else {
@@ -691,7 +691,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                     ref={(el) => {
                       cellRefs.current[c.id] = el;
                     }}
-                    className={`zb-cell side-${c.side} size-${c.size} ${state} ${p ? "has-parcel" : ""} ${test === c.id ? "is-test" : ""} ${hit === c.id ? "is-hit" : ""} ${isNil ? "is-nil" : ""} ${p?.vip ? "is-vip" : ""} ${p?.mod ? `is-mod mod-${p.mod}` : ""} ${fresh.includes(c.id) ? "is-fresh" : ""} ${tag ? `is-tag is-${tag.tone}` : ""}`}
+                    className={`zb-cell side-${c.side} size-${c.size} ${state} ${p ? "has-parcel" : ""} ${p?.kontraOnly ? "is-kontra" : ""} ${test === c.id ? "is-test" : ""} ${hit === c.id ? "is-hit" : ""} ${isNil ? "is-nil" : ""} ${p?.vip ? "is-vip" : ""} ${p?.mod ? `is-mod mod-${p.mod}` : ""} ${fresh.includes(c.id) ? "is-fresh" : ""} ${tag ? `is-tag is-${tag.tone}` : ""}`}
                     style={{ ...r, ["--d" as string]: `${(c.row * 90 + c.col * 30 + (c.side === "r" ? 15 : 0)) * k}ms` }}
                   >
                     <div className="zb-in">
@@ -704,13 +704,21 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                               <i>{MOD_BY[p.mod].name}</i>
                             </span>
                           ) : null}
-                          <span className="zb-val">
-                            {p.vip ? <i>PRIORITNÁ</i> : null}
-                            <b>
-                              <CellVal value={(vals[c.id] ?? p.x) * bet} rise={fresh.includes(c.id) && !reduced} />
-                              &nbsp;€
-                            </b>
-                          </span>
+                          {p.kontraOnly && p.kontra ? (
+                            <span className="zb-val is-kontra">
+                              <i>KONTRABAND</i>
+                              <b className="zb-kontra-lbl">{p.kontra.label}</b>
+                            </span>
+                          ) : (
+                            <span className="zb-val">
+                              {p.vip ? <i>PRIORITNÁ</i> : null}
+                              <b>
+                                <CellVal value={(vals[c.id] ?? p.x) * bet} rise={fresh.includes(c.id) && !reduced} />
+                                &nbsp;€
+                              </b>
+                              {p.bundledKontra ? <em className="zb-bundled-kontra">+ {p.bundledKontra.label}</em> : null}
+                            </span>
+                          )}
                         </>
                       ) : null}
                     </div>
@@ -947,7 +955,6 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
               <CountUp value={multStep >= 4 ? gross : 0} ms={1100 * k} />
               &nbsp;€
             </b>
-            {capped && multStep >= 4 ? <em>Strop Ž-BOXu: {play.cap ?? ZBOX_CAP_X}× stávky</em> : null}
           </div>
           <p className="zb-pay-tap">{"\u00a0"}</p>
         </div>
@@ -971,10 +978,10 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                 <b>×{ZBOX_FULL_MUL}</b>
               </li>
             ) : null}
-            {capped ? (
-              <li className={payStep >= 2 ? "is-on" : "is-dim"}>
-                <span>Strop Ž-BOXu</span>
-                <b>{play.cap ?? ZBOX_CAP_X}× stávky</b>
+            {hasKontraDrop(play.kontraDrops) ? (
+              <li className={payStep >= 2 ? "is-on is-kontra" : "is-dim"}>
+                <span>Kontraband</span>
+                <b>{formatKontraDrop(play.kontraDrops)}</b>
               </li>
             ) : null}
             {tax ? (

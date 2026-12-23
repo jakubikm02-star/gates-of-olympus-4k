@@ -1,5 +1,4 @@
 import {
-  KOLESO_CAP_X,
   KOLESO_COURIER,
   KOLESO_EXEK,
   KOLESO_OFFER,
@@ -83,7 +82,7 @@ export function KolesoRules({ compact = false }: { compact?: boolean }) {
         <li>
           <b>Výplata</b>
           <span>
-            Strop {KOLESO_CAP_X}× stávky za koleso. Navrch Sponzorský šek podľa ranku (BANKROT ani strop ho neovplyvnia). Daňové obdobie ±23 % platí ako pri
+            Bez umelého stropu výhry za koleso. Navrch Sponzorský šek podľa ranku (BANKROT ho neovplyvní) a kontraband pripojený priamo k dieliku kolesa. Daňové obdobie ±23 % platí ako pri
             KONTROLE.
           </span>
         </li>
