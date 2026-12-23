@@ -1247,3 +1247,28 @@ describe("ULT-69: Lekáreň DR. MAX BET, Predpisy, 9 liekov, 4 nové symboly a z
     }
   });
 });
+
+describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
+  it("Tier → Tier+ → Tier++ hranice a výplň 0→100 % na tretinu", () => {
+    const t = T.DECK_TIERS[2]!;
+    const n = T.DECK_TIERS[3]!;
+    const span = n.minPower - t.minPower;
+    const b1 = t.minPower + Math.round(span / 3);
+    const b2 = t.minPower + Math.round((span * 2) / 3);
+    const a = T.deckTierForPower(t.minPower);
+    assert.equal(a.subTier, 0); assert.equal(a.subProgress, 0); assert.equal(a.subStartScore, t.minPower); assert.equal(a.subEndScore, b1);
+    const pre = T.deckTierForPower(b1 - 1);
+    assert.equal(pre.subTier, 0); assert.ok(pre.subProgress > 0.9);
+    const p = T.deckTierForPower(b1);
+    assert.equal(p.subTier, 1); assert.equal(p.displayName, t.name + "+"); assert.equal(p.subProgress, 0);
+    assert.equal(p.subStartScore, b1); assert.equal(p.subEndScore, b2);
+    assert.ok(Math.abs(p.tierFrac - 1 / 3) < 0.01);
+    const pre2 = T.deckTierForPower(b2 - 1);
+    assert.equal(pre2.subTier, 1); assert.ok(pre2.subProgress > 0.9);
+    const pp = T.deckTierForPower(b2);
+    assert.equal(pp.subTier, 2); assert.equal(pp.displayName, t.name + "++"); assert.equal(pp.subProgress, 0);
+    assert.equal(pp.subEndScore, n.minPower);
+    assert.ok(Math.abs(pp.tierFrac - 2 / 3) < 0.01);
+    assert.equal(T.deckTierForPower(n.minPower).tier.id, n.id);
+  });
+});

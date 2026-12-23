@@ -25,6 +25,7 @@ import {
   proRankOf,
   proWinsRequired,
   tierEmblemSrc,
+  tierAccSrc,
   winsOf,
   type ProRank,
   type SubTier,
@@ -373,7 +374,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
           <aside className="cpd-dock">
             <button type="button" className="cpd-tiercard" onClick={() => go("tiery")} aria-label={"Tier automatu " + tier.name}>
               <span className="cpd-tier-badge">
-                <img className="cpd-dock-emblem" src={tierEmblemSrc(tier.index)} alt="" draggable={false} />
+                <span className="cpd-dock-emwrap"><img className="cpd-dock-emblem" src={tierEmblemSrc(tier.index)} alt="" draggable={false} />{info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} /> : null}</span>
                 <span>
                   <em>TIER {tier.index + 1}</em>
                   <b>{info.displayName}</b>
@@ -896,7 +897,7 @@ function TierView({ power, tierIndex, subTier, displayName }: { power: number; t
           const isNow = t.index === tierIndex;
           return (
             <li key={t.id} className={"cpd-tier-row" + (isNow ? " is-on" : t.index < tierIndex ? " is-done" : "")} style={{ "--acc": t.color } as CSSProperties}>
-              <img className="cpd-tier-emblem" src={tierEmblemSrc(t.index)} alt={t.name} draggable={false} decoding="async" />
+              <span className="cpd-tier-emwrap"><img className="cpd-tier-emblem" src={tierEmblemSrc(t.index)} alt={t.name} draggable={false} decoding="async" />{isNow && subTier ? <img className="acc-ov" src={tierAccSrc(subTier)} alt="" draggable={false} /> : null}</span>
               <div className="cpd-tier-meta">
                 <b>{isNow ? displayName : t.name}</b>
                 <small>sila {num(t.minPower)}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>

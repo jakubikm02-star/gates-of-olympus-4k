@@ -618,6 +618,13 @@ export interface DeckTierInfo {
   subFill: number;
   /** Prah ďalšieho pod-tieru alebo ďalšieho tieru. */
   subNextAt: number | null;
+  /** Podiel 0..1 v rámci celého tieru. */
+  tierFrac: number;
+  /** 0..1 výplň baru aktuálneho pod-tieru (0 na začiatku tretiny, 1 na konci). */
+  subProgress: number;
+  /** Skóre, kde aktuálny pod-tier začína / končí (null = MAX). */
+  subStartScore: number;
+  subEndScore: number | null;
   /** Názov najbližšieho cieľa (napr. "OPTIKA+", "OPTIKA++", "DUO"). */
   nextLabel: string | null;
 }
@@ -628,8 +635,16 @@ export function tierForPower(power: number): TierDef {
   return t;
 }
 
+/** Strieborné (Tier+) / zlaté (Tier++) Blender prídavky k emblému. */
+export function tierAccSrc(subTier: SubTier): string {
+  return subTier === 2 ? "/deck/tiers/acc-plusplus-gold.webp" : "/deck/tiers/acc-plus-silver.webp";
+}
+
 export function deckTier(state: DeckState): DeckTierInfo {
-  const power = deckPower(state);
+  return deckTierForPower(deckPower(state));
+}
+
+export function deckTierForPower(power: number): DeckTierInfo {
   const tier = tierForPower(power);
   const next = DECK_TIERS[tier.index + 1] ?? null;
   const fill = next ? Math.min(100, Math.max(0, round(((power - tier.minPower) / (next.minPower - tier.minPower)) * 100, 1))) : 100;
@@ -638,13 +653,16 @@ export function deckTier(state: DeckState): DeckTierInfo {
   let subFill = 100;
   let subNextAt: number | null = null;
   let nextLabel: string | null = null;
+  let subStartScore = tier.minPower;
 
   if (next) {
     const span = Math.max(1, next.minPower - tier.minPower);
-    const frac = Math.min(0.999999, Math.max(0, (power - tier.minPower) / span));
-    subTier = Math.min(2, Math.floor(frac * 3)) as SubTier;
-    const bandStart = tier.minPower + Math.round((span * subTier) / 3);
-    const bandEnd = subTier === 2 ? next.minPower : tier.minPower + Math.round((span * (subTier + 1)) / 3);
+    const b1 = tier.minPower + Math.round(span / 3);
+    const b2 = tier.minPower + Math.round((span * 2) / 3);
+    subTier = power >= b2 ? 2 : power >= b1 ? 1 : 0;
+    const bandStart = subTier === 2 ? b2 : subTier === 1 ? b1 : tier.minPower;
+    const bandEnd = subTier === 2 ? next.minPower : subTier === 1 ? b2 : b1;
+    subStartScore = bandStart;
     subFill = Math.min(100, Math.max(0, round(((power - bandStart) / Math.max(1, bandEnd - bandStart)) * 100, 1)));
     subNextAt = bandEnd;
     nextLabel = subTier === 0 ? tier.name + "+" : subTier === 1 ? tier.name + "++" : next.name;
@@ -656,17 +674,20 @@ export function deckTier(state: DeckState): DeckTierInfo {
       subTier = 0;
       subFill = round((over / step) * 100, 1);
       subNextAt = tier.minPower + step;
+      subStartScore = tier.minPower;
       nextLabel = tier.name + "+";
     } else if (over < step * 2) {
       subTier = 1;
       subFill = round(((over - step) / step) * 100, 1);
       subNextAt = tier.minPower + step * 2;
+      subStartScore = tier.minPower + step;
       nextLabel = tier.name + "++";
     } else {
       subTier = 2;
       subFill = 100;
       subNextAt = null;
       nextLabel = null;
+      subStartScore = tier.minPower + step * 2;
     }
   }
 
@@ -683,6 +704,10 @@ export function deckTier(state: DeckState): DeckTierInfo {
     subFill,
     subNextAt,
     nextLabel,
+    tierFrac: next ? Math.min(1, Math.max(0, (power - tier.minPower) / Math.max(1, next.minPower - tier.minPower))) : 1,
+    subProgress: subFill / 100,
+    subStartScore,
+    subEndScore: subNextAt,
   };
 }
 

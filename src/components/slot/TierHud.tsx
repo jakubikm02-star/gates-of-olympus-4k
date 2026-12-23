@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
+import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierAccSrc, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips } from "./DeckParts";
@@ -28,12 +28,12 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
       </span>
       <span className="tb-row">
         <span className="tb-id">
-          <img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />
+          <span className="tb-emwrap"><img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />{info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} decoding="async" /> : null}</span>
           <b className="tb-name">{info.displayName}</b>
         </span>
         <span className="tb-pow">
           <strong>{num(info.power)}</strong>
-          <small>{info.subNextAt !== null ? "/" + num(info.subNextAt) : "MAX"}</small>
+          <small>{info.subEndScore !== null ? "/" + num(info.subEndScore) : "MAX"}</small>
         </span>
       </span>
       <span className="tb-track" aria-hidden="true">
@@ -41,8 +41,8 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
       </span>
       <span className="tb-subpips" aria-hidden="true">
         <em className={info.subTier >= 0 ? "is-on" : ""}>•</em>
-        <em className={info.subTier >= 1 ? "is-on" : ""}>+</em>
-        <em className={info.subTier >= 2 ? "is-on" : ""}>++</em>
+        <em className={info.subTier >= 1 ? "is-on is-acc" : "is-acc"}><img src="/deck/tiers/acc-pip-silver.webp" alt="" /></em>
+        <em className={info.subTier >= 2 ? "is-on is-acc" : "is-acc"}><img src="/deck/tiers/acc-pip-gold.webp" alt="" /></em>
       </span>
     </button>
   );
