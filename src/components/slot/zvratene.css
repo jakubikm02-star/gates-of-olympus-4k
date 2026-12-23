@@ -2501,3 +2501,13 @@
     transition: none !important;
   }
 }
+
+/* ULT-105 · extra bonusový kontraband v Zvrátených kartách */
+.zv-sum-kontra.is-extra {
+  margin-top: 8px;
+  border-color: rgba(255, 210, 90, 0.65);
+  background: linear-gradient(135deg, rgba(255, 210, 90, 0.14), rgba(255, 145, 0, 0.08));
+}
+.zv-sum-kontra.is-extra .zv-sum-kontra-lbl {
+  color: #ffe27a;
+}

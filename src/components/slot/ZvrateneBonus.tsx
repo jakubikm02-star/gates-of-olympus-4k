@@ -4,6 +4,7 @@ import marcipanWin from "@/assets/koleso/marcipan-win-512.webp";
 import marcipanShock from "@/assets/koleso/marcipan-shock-512.webp";
 import marcipanShrug from "@/assets/koleso/marcipan-shrug-512.webp";
 import { hasKontraDrop } from "@/lib/slot/deck";
+import { subtractKontraDrop } from "@/lib/slot/bonus-kontra";
 import { formatMoney } from "@/lib/slot/format";
 import {
   blackCardPickCount,
@@ -1495,12 +1496,25 @@ export function ZvrateneBonus({
               ) : null}
             </div>
 
-            {partialOutcome && hasKontraDrop(partialOutcome.kontraDrops) ? (
-              <div className="zv-sum-kontra">
-                <span className="zv-sum-kontra-lbl">PRIBALENÝ KONTRABAND</span>
-                <KontraIcons drop={partialOutcome.kontraDrops} size={48} showNames plusPrefix animate={!reduced} className="zv-kx" />
-              </div>
-            ) : null}
+            {partialOutcome && hasKontraDrop(partialOutcome.kontraDrops) ? (() => {
+              const baseKx = subtractKontraDrop(partialOutcome.kontraDrops, partialOutcome.extraKontra);
+              return (
+                <>
+                  {hasKontraDrop(baseKx) ? (
+                    <div className="zv-sum-kontra">
+                      <span className="zv-sum-kontra-lbl">PRIBALENÝ KONTRABAND</span>
+                      <KontraIcons drop={baseKx} size={48} showNames plusPrefix animate={!reduced} className="zv-kx" />
+                    </div>
+                  ) : null}
+                  {partialOutcome.extraKontra && hasKontraDrop(partialOutcome.extraKontra) ? (
+                    <div className="zv-sum-kontra is-extra">
+                      <span className="zv-sum-kontra-lbl">+ EXTRA BONUSOVÝ KONTRABAND</span>
+                      <KontraIcons drop={partialOutcome.extraKontra} size={48} showNames plusPrefix animate={!reduced} className="zv-kx" />
+                    </div>
+                  ) : null}
+                </>
+              );
+            })() : null}
 
               </div>
             </div>

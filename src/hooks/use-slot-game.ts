@@ -40,7 +40,7 @@ import {
   zeusDrop,
   zeusDropCount,
 } from "@/lib/slot/engine";
-import { bumpPity, dealPickBoard, pityGain, PITY_GOAL, readPity, spendPity, type PickTile, type PityMap } from "@/lib/slot/pick-bonus";
+import { bumpPity, collectPickedBonusKontra, dealPickBoard, pityGain, PITY_GOAL, readPity, spendPity, type PickTile, type PityMap } from "@/lib/slot/pick-bonus";
 import { drawBonusMode, type BonusModeId, type PendingBonus } from "@/lib/slot/bonus-mode";
 import { P_CAN, playZbox, zboxVipOf, type ZPlay } from "@/lib/slot/zbox";
 import {
@@ -114,6 +114,7 @@ import {
   formatKontraDrop,
   grantFreePack,
   hasKontraDrop,
+  mergeKontraDrops,
   maxBetIndexFor,
   packRevealItems,
   perkRankOfTier,
@@ -426,6 +427,9 @@ export function useSlotGame() {
   const [pickPicks, setPickPicks] = useState(0);
   const [pickClear, setPickClear] = useState(false);
   const [pickKontra, setPickKontra] = useState<KontraDropSummary | null>(null);
+  const [pickBonusKontra, setPickBonusKontra] = useState<KontraDropSummary | null>(null);
+  const [pickPickedIds, setPickPickedIds] = useState<number[]>([]);
+  const pickPickedIdsRef = useRef<Set<number>>(new Set());
   const [pickPackName, setPickPackName] = useState<string | null>(null);
   const [freePackFx, setFreePackFx] = useState<{ key: number; pack: PackDef; tier: TierDef; items: RevealItem[] } | null>(null);
   const [tiketBuyAsk, setTiketBuyAsk] = useState<{ minCredit: number; buyCost: number; buysNeeded: number; canAfford: boolean; title: string } | null>(null);
@@ -2647,6 +2651,11 @@ export function useSlotGame() {
       window.setTimeout(() => setPickEnded(true), 640);
     } else {
       if (tile.kind === "zlata") goldPickedRef.current = true;
+      pickPickedIdsRef.current.add(id);
+      setPickPickedIds([...pickPickedIdsRef.current]);
+      if (tile.bonusKontra) {
+        setPickBonusKontra(collectPickedBonusKontra(pickTilesRef.current, pickPickedIdsRef.current));
+      }
       pickTotalXRef.current = +(pickTotalXRef.current + tile.payX).toFixed(4);
       setPickRevealed(nextRev);
       const cleared = pickTilesRef.current.every((t, i) => t.kind === "odtah" || nextRev[i]);
@@ -2743,6 +2752,9 @@ export function useSlotGame() {
     const kDrop = rollDrop("kontrola", createRng());
     const kSummary: KontraDropSummary = { parts: kDrop.parts, tokens: kDrop.tokens, label: formatKontraDrop(kDrop) };
     setPickKontra(kSummary);
+    pickPickedIdsRef.current = new Set();
+    setPickPickedIds([]);
+    setPickBonusKontra(null);
     setPickPackName(gold ? tierPack.name : null);
     goldPickedRef.current = false;
     if (gold) setGoldRun({ mode: "kontrola", bet: BETS[betIndexRef.current], stake: gold.stake });
@@ -2813,9 +2825,11 @@ export function useSlotGame() {
       noteResult(false);
     }
     pickOpenRef.current = false;
-    // Garantovaný kontraband Kontroly (zobrazený spolu na pokute) pripíšeme priamo tu.
-    updateDeck((st) => applyDrop(st, kDrop));
-    if (hasKontraDrop(kDrop)) pushDeckDrop({ parts: kDrop.parts, tokens: kDrop.tokens, source: "kontrola" });
+    // Garantovaný kontraband Kontroly + prípadný negarantovaný bonusový kontraband z trafených políčok (raz, bez duplicity).
+    const pickedBonus = collectPickedBonusKontra(pickTilesRef.current, pickPickedIdsRef.current);
+    const totalPickDrop = pickedBonus ? mergeKontraDrops(kDrop, pickedBonus) : kDrop;
+    updateDeck((st) => applyDrop(st, totalPickDrop));
+    if (hasKontraDrop(totalPickDrop)) pushDeckDrop({ parts: totalPickDrop.parts, tokens: totalPickDrop.tokens, source: "kontrola" });
     if (gold && goldPickedRef.current) {
       let granted: { pack: PackDef; items: RevealItem[] } | null = null;
       updateDeck((st) => {
@@ -2830,6 +2844,8 @@ export function useSlotGame() {
       }
     }
     setPickKontra(null);
+    setPickBonusKontra(null);
+    setPickPickedIds([]);
     setPickPackName(null);
     setPickOpen(false);
     setPhase("idle");
@@ -6031,6 +6047,8 @@ export function useSlotGame() {
     pickEnded,
     pickClear,
     pickKontra,
+    pickBonusKontra,
+    pickPickedIds,
     pickPackName,
     freePackFx,
     closeFreePackFx: () => setFreePackFx(null),

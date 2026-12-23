@@ -21,6 +21,7 @@ import { setZboxHelpOff, takeZboxCoach, zboxHelpOff } from "@/lib/slot/zbox-help
 import { canSrc } from "@/lib/slot/symbols";
 import type { ChaseModKind } from "@/lib/slot/zasah";
 import { formatKontraDrop, hasKontraDrop } from "@/lib/slot/deck";
+import { subtractKontraDrop } from "@/lib/slot/bonus-kontra";
 import * as sfx from "@/lib/slot/audio";
 import { formatMoney } from "@/lib/slot/format";
 import { KontraIcons } from "./KontraIcons";
@@ -740,6 +741,12 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                                 &nbsp;€
                               </b>
                               {p.bundledKontra ? <KontraIcons drop={p.bundledKontra} size={kxSize(p.bundledKontra, view.portrait, 64, 34)} className="zb-kx zb-kx-bundled" /> : null}
+                              {!p.bundledKontra && p.extraKontra ? (
+                                <span className="zb-kx-extra-wrap" title={`+EXTRA ${p.extraKontra.label}`}>
+                                  <em className="zb-kx-extra-tag">+EXTRA</em>
+                                  <KontraIcons drop={p.extraKontra} size={kxSize(p.extraKontra, view.portrait, 56, 30)} className="zb-kx zb-kx-bundled zb-kx-extra" />
+                                </span>
+                              ) : null}
                             </span>
                           )}
                         </>
@@ -1002,12 +1009,25 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
                 <b>×{ZBOX_FULL_MUL}</b>
               </li>
             ) : null}
-            {hasKontraDrop(play.kontraDrops) ? (
-              <li className={payStep >= 2 ? "is-on is-kontra" : "is-dim"}>
-                <span>Kontraband</span>
-                <b><KontraIcons key={payStep >= 2 ? "on" : "off"} drop={play.kontraDrops} size={34} plusPrefix animate={payStep >= 2 && !reduced} /></b>
-              </li>
-            ) : null}
+            {(() => {
+              const baseKx = subtractKontraDrop(play.kontraDrops, play.extraKontra);
+              return (
+                <>
+                  {hasKontraDrop(baseKx) ? (
+                    <li className={payStep >= 2 ? "is-on is-kontra" : "is-dim"}>
+                      <span>Kontraband</span>
+                      <b><KontraIcons key={payStep >= 2 ? "on" : "off"} drop={baseKx} size={34} plusPrefix animate={payStep >= 2 && !reduced} /></b>
+                    </li>
+                  ) : null}
+                  {play.extraKontra && hasKontraDrop(play.extraKontra) ? (
+                    <li className={payStep >= 2 ? "is-on is-kontra is-extra-kontra" : "is-dim"}>
+                      <span>+ EXTRA Kontraband</span>
+                      <b><KontraIcons key={payStep >= 2 ? "extra-on" : "extra-off"} drop={play.extraKontra} size={34} plusPrefix animate={payStep >= 2 && !reduced} /></b>
+                    </li>
+                  ) : null}
+                </>
+              );
+            })()}
             {tax ? (
               <li className={payStep >= 3 ? `is-on is-${tax}` : "is-dim"}>
                 <span>{tax === "danUrad" ? "Daňové obdobie" : "Bez dane"}</span>

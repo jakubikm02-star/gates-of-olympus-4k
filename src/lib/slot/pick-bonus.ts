@@ -1,3 +1,16 @@
+import {
+  emptyKontraDrop,
+  formatKontraDrop,
+  hasKontraDrop,
+  mergeKontraDrops,
+  type KontraDropSummary,
+} from "./deck.ts";
+import {
+  KONTROLA_MAX_BONUS_TILES,
+  KONTROLA_TILE_KONTRA_P,
+  rollSingleBonusKontra,
+} from "./bonus-kontra.ts";
+
 export type PickKind = "listok" | "pokuta" | "zona" | "odtah" | "zlata";
 
 export interface PickTile {
@@ -11,6 +24,8 @@ export interface PickTile {
   baseX?: number;
   /** Zlatý bonus Kontroly: balík hráčovho aktuálneho tieru namiesto peňažného lístka. */
   packReward?: boolean;
+  /** ULT-105: negarantovaný náhodný bonusový kontraband skrytý na peňažnom políčku (pripíše sa len ak hráč políčko trafí). */
+  bonusKontra?: KontraDropSummary;
 }
 
 export const PICK_BAYS = 12;
@@ -71,7 +86,34 @@ export function dealPickBoard(rng: () => number): PickTile[] {
     bag[i] = bag[j];
     bag[j] = tmp;
   }
-  return bag.map((t, id) => ({ ...t, id }));
+  const tiles: PickTile[] = bag.map((t, id) => ({ ...t, id }));
+  // ULT-105: negarantovaný bonusový kontraband na peňažných políčkach (hodený až po zamiešaní, max `2` na dosku).
+  let bonusCount = 0;
+  for (const t of tiles) {
+    if (bonusCount >= KONTROLA_MAX_BONUS_TILES) break;
+    if (t.payX <= 0) continue;
+    if (rng() < KONTROLA_TILE_KONTRA_P) {
+      t.bonusKontra = rollSingleBonusKontra(rng);
+      bonusCount += 1;
+    }
+  }
+  return tiles;
+}
+
+/** Zozbiera bonusový kontraband IBA z políčok, ktoré hráč skutočne trafil (pred ODŤAHOM). */
+export function collectPickedBonusKontra(
+  tiles: readonly PickTile[],
+  pickedIds: ReadonlySet<number> | readonly number[],
+): KontraDropSummary | null {
+  const picked = pickedIds instanceof Set ? pickedIds : new Set(pickedIds);
+  let acc = emptyKontraDrop();
+  for (const t of tiles) {
+    if (!picked.has(t.id)) continue;
+    if (t.kind === "odtah" || !t.bonusKontra) continue;
+    acc = mergeKontraDrops(acc, t.bonusKontra);
+  }
+  if (!hasKontraDrop(acc)) return null;
+  return { parts: acc.parts, tokens: acc.tokens, label: formatKontraDrop(acc) };
 }
 
 /** Safe prices the rank may show before the first tap. Never an ODŤAH. */

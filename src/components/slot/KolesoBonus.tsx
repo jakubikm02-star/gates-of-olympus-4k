@@ -25,6 +25,7 @@ import {
 import { KOLESO_PICK_S, KOLESO_PICK_TURBO_S, kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff, takeKolesoCoach } from "@/lib/slot/koleso-help";
 import type { ChaseModKind } from "@/lib/slot/zasah";
 import { TOKEN, formatKontraDrop, hasKontraDrop, mergeKontraDrops } from "@/lib/slot/deck";
+import { subtractKontraDrop } from "@/lib/slot/bonus-kontra";
 import * as sfx from "@/lib/slot/audio";
 import { KontraIcons } from "./KontraIcons";
 import { CountUp } from "./CountUp";
@@ -1099,12 +1100,25 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
                 <b>{eurX(play.grossX, bet)}</b>
               </li>
             ) : null}
-            {hasKontraDrop(play.kontraDrops) ? (
-              <li className={payStep >= 3 ? "is-on is-kontra" : "is-dim"}>
-                <span>Kontraband</span>
-                <b><KontraIcons key={payStep >= 3 ? "on" : "off"} drop={play.kontraDrops} size={34} plusPrefix animate={payStep >= 3 && !reduced} /></b>
-              </li>
-            ) : null}
+            {(() => {
+              const baseKx = subtractKontraDrop(play.kontraDrops, play.extraKontra);
+              return (
+                <>
+                  {hasKontraDrop(baseKx) ? (
+                    <li className={payStep >= 3 ? "is-on is-kontra" : "is-dim"}>
+                      <span>Kontraband</span>
+                      <b><KontraIcons key={payStep >= 3 ? "on" : "off"} drop={baseKx} size={34} plusPrefix animate={payStep >= 3 && !reduced} /></b>
+                    </li>
+                  ) : null}
+                  {play.extraKontra && hasKontraDrop(play.extraKontra) ? (
+                    <li className={payStep >= 3 ? "is-on is-kontra is-extra-kontra" : "is-dim"}>
+                      <span>+ EXTRA Kontraband</span>
+                      <b><KontraIcons key={payStep >= 3 ? "extra-on" : "extra-off"} drop={play.extraKontra} size={34} plusPrefix animate={payStep >= 3 && !reduced} /></b>
+                    </li>
+                  ) : null}
+                </>
+              );
+            })()}
             <li className={payStep >= 4 ? "is-on is-cheque" : "is-dim"}>
               <span>Sponzorský šek</span>
               <b>+{eurX(play.vip, bet)}</b>

@@ -944,6 +944,8 @@ export function SlotGame() {
           picks={g.pickPicks}
           cleared={g.pickClear}
           kontraDrop={g.pickKontra}
+          bonusKontraDrop={g.pickBonusKontra}
+          pickedIds={g.pickPickedIds}
           packName={g.pickPackName}
           peekIds={
             g.duel && g.duel.phase !== "done" ? [] : rankPeekIds(g.pickTiles, g.perk.peekCap, g.perk.peekCount)

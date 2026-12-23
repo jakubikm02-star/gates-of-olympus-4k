@@ -1,4 +1,5 @@
 import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
+import { KOLESO_EXTRA_KONTRA_P, KOLESO_GOLD_EXTRA_KONTRA_P, rollBonusKontraChance } from "./bonus-kontra.ts";
 
 /**
  * KOLESO NEŠŤASTIA: the third mode of the KONTROLA bar (navrh /workspace/koleso/navrh.md, variant A "Expres").
@@ -393,6 +394,8 @@ export interface KPlay {
   gain: number;
   gold?: boolean;
   kontraDrops: { parts: PartBag; tokens: number };
+  /** ULT-105: negarantovaný náhodný extra kontraband navyše k výsledku Kolesa (už zahrnutý v kontraDrops). */
+  extraKontra?: KontraDropSummary;
 }
 
 /** Size of the letter offer: the player chooses one of KOLESO_OFFER letters (Martin, 11. 10. 2026). */
@@ -583,7 +586,13 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
   const grossX = r4(solved ? bank * KOLESO_SOLVE_MUL + solveFlat : bank);
   const capped = grossX > cap;
   const totalX = r4((Number.isFinite(cap) ? Math.min(grossX, cap) : grossX) + vip);
-  return { phrase: pi, text: ph.text, cat: ph.cat, start, steps, solved, bankX: bank, grossX, capped, vip, totalX, spins: given, cap, gain: g, gold, kontraDrops };
+  // ULT-105: negarantovaný náhodný extra bonusový kontraband (hodený až na konci, aby neposúval existujúci RNG tok).
+  const extraKontra =
+    grossX > 0 || totalX > 0
+      ? rollBonusKontraChance(rng, gold ? KOLESO_GOLD_EXTRA_KONTRA_P : KOLESO_EXTRA_KONTRA_P) ?? undefined
+      : undefined;
+  if (extraKontra) kontraDrops = mergeKontraDrops(kontraDrops, extraKontra);
+  return { phrase: pi, text: ph.text, cat: ph.cat, start, steps, solved, bankX: bank, grossX, capped, vip, totalX, spins: given, cap, gain: g, gold, kontraDrops, ...(extraKontra ? { extraKontra } : {}) };
 }
 
 /** Letters visible on the board after `n` steps (start letters + every called letter so far). */

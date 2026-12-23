@@ -13313,3 +13313,80 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
 .zb-banner-kx { margin: 8px 0 4px; }
 .pk-kx { margin: 4px 0 2px; }
 .zb-kx:not(.zb-kx-bundled) { flex-direction: row; flex-wrap: nowrap; gap: 6px; }
+
+/* ULT-105 · negarantovaný bonusový kontraband naprieč bonusmi */
+.pk-pin-kontra {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 999px;
+  background: rgba(16, 18, 26, 0.94);
+  border: 1.5px solid #ffd25a;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 6;
+  white-space: nowrap;
+}
+.pk-pin-kontra em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffe38a;
+}
+.pk-pin-kontra.is-missed {
+  opacity: 0.55;
+  border-color: rgba(255, 255, 255, 0.35);
+  filter: grayscale(0.45);
+}
+.pk-pin-kontra.is-missed em {
+  color: #cbd5e1;
+}
+.pk-fine-extra.is-bonus-kontra {
+  margin-top: 6px;
+  border-color: rgba(255, 210, 90, 0.7);
+  background: rgba(255, 210, 90, 0.14);
+}
+.pk-fine-extra.is-bonus-kontra strong {
+  color: #ffe285;
+}
+.zb-kx-extra-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  z-index: 3;
+}
+.zb-kx-extra-wrap .zb-kx-extra {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+}
+.zb-kx-extra-tag {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(245, 184, 20, 0.95);
+  color: #181204;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.kn-pay li.is-extra-kontra span,
+.zb-pay li.is-extra-kontra span {
+  color: #ffe27a;
+  font-weight: 800;
+}

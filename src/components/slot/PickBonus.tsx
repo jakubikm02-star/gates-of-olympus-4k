@@ -34,12 +34,14 @@ interface Props {
   cleared?: boolean;
   peekIds?: number[];
   kontraDrop?: KontraDropSummary | null;
+  bonusKontraDrop?: KontraDropSummary | null;
+  pickedIds?: number[];
   packName?: string | null;
   onPick: (id: number) => void;
   onDone: () => void;
 }
 
-export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, cleared = false, peekIds = [], kontraDrop = null, packName = null, onPick, onDone }: Props) {
+export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, cleared = false, peekIds = [], kontraDrop = null, bonusKontraDrop = null, pickedIds = [], packName = null, onPick, onDone }: Props) {
   const [tab, setTab] = useState<"map" | "tickets">("map");
   const cash = +(totalX * bet).toFixed(2);
   const left = tiles.filter((t) => !revealed[t.id]).length;
@@ -85,6 +87,13 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                   <small>{kontraDrop.label}</small>
                 </div>
               ) : null}
+              {bonusKontraDrop?.label ? (
+                <div className="pk-fine-extra is-bonus-kontra">
+                  <strong>+ EXTRA KONTRABAND Z POLÍČOK</strong>
+                  <KontraIcons drop={bonusKontraDrop} size={42} showNames plusPrefix className="pk-kx" />
+                  <small>{bonusKontraDrop.label}</small>
+                </div>
+              ) : null}
             </div>
           </div>
           <button type="button" className="pk-outline pk-done pk-fine-go" onClick={onDone}>
@@ -118,7 +127,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                       <div>
                         <b>{t.zone}</b>
                         <span>
-                          {t.note} · AA · SLOT
+                          {t.note} · AA · SLOT{t.bonusKontra && pickedIds.includes(t.id) ? ` · +EXTRA ${t.bonusKontra.label}` : ""}
                         </span>
                       </div>
                     </li>
@@ -168,6 +177,12 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                   ) : (
                     <b>€</b>
                   )}
+                  {open && tile.bonusKontra ? (
+                    <span className={`pk-pin-kontra ${pickedIds.includes(tile.id) ? "is-won" : "is-missed"}`} title={`+EXTRA ${tile.bonusKontra.label}`}>
+                      <KontraIcons drop={tile.bonusKontra} size={22} className="pk-pin-kx" />
+                      <em>+EXTRA</em>
+                    </span>
+                  ) : null}
                 </button>
               );
             })}

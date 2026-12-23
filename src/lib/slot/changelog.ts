@@ -7,6 +7,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-23", text: "BONUSOVÝ KONTRABAND (4 BONUSY): pridaný negarantovaný náhodný extra kontraband naprieč Kontrolou (10 % na peňažné políčko, max 2/dosku, len ak trafíš), Kolesom (22 % / 28 % zlaté), Zvrátenými kartami (20 % / 26 % zlaté) aj Ž-BOXom (18 % / 24 % zlatý, označený ako +EXTRA bez orezania v skrinke) – vyvážený drop rate (~+0,20 ks/bonus), aby nerozbil ekonomiku." },
   { day: "2026-12-23", text: "ZVRÁTENÉ KARTY · DRAHŠIA NÁPOVEDA: platená ? Nápoveda teraz stojí 50 % priemernej výhry minihry, teda 5× stávka (predtým 0,5× stávka). Ostáva max 1× za hru a bezplatné odhalenia cez 📡 SCANNER fungujú nezávisle." },
   { day: "2026-12-23", text: "RÝCHLEJŠÍ A PLYNULEJŠÍ ÚVOD NA SLABOM PC: úvodné načítavanie teraz pred vstupom sťahuje len kritické minimum (34 súborov / ~1,9 MB namiesto 270 súborov / ~25 MB), zvyšné bonusy, rank kabinety a 23 MB zvukov sa ticho doťahujú na pozadí cez requestIdleCallback. Odstránený drahý backdrop-filter blur nad animovaným pozadím aj 3× drop-shadow filter na 3D erbe (optimalizovaný na 512×512 WebP) a doplnená podpora prefers-reduced-motion." },
   { day: "2026-12-23", text: "OPRAVA OTVÁRANIA BALÍKA: otvorenie balíčka už nespadne na chybu so štítkom PRO a hra pokračuje až po koniec odhalenia; opravené aj potvrdenie rozobratia duplicity priamo v otváraní balíka." },

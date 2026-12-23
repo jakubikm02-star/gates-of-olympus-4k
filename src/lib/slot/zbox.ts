@@ -1,4 +1,5 @@
 import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
+import { ZBOX_EXTRA_KONTRA_P, ZBOX_GOLD_EXTRA_KONTRA_P, rollBonusKontraChance } from "./bonus-kontra.ts";
 
 /**
  * Ž-BOX (PAKEŤÁK): the second mode of the KONTROLA bar. Hold & Win on a wall of 12 compartments.
@@ -133,6 +134,8 @@ export interface ZParcel {
   kontraOnly?: boolean;
   kontra?: KontraDropSummary;
   bundledKontra?: KontraDropSummary;
+  /** ULT-105: negarantovaný extra kontraband prihodený k balíku (nikdy na start[0] s bundledKontra). */
+  extraKontra?: KontraDropSummary;
 }
 
 /** Special parcels (modifiers). */
@@ -189,8 +192,10 @@ export interface ZPlay {
   cap: number;
   /** Zlatý Ž-BOX (SIM karta). */
   gold?: boolean;
-  /** Všetok kontraband získaný v tomto behu Ž-BOXu (pribalený + kontrabandové okná). */
+  /** Všetok kontraband získaný v tomto behu Ž-BOXu (pribalený + kontrabandové okná + prípadný extra drop). */
   kontraDrops: { parts: PartBag; tokens: number };
+  /** ULT-105: negarantovaný náhodný extra kontraband navyše k výsledku Ž-BOXu (už zahrnutý v kontraDrops). */
+  extraKontra?: KontraDropSummary;
 }
 
 function pick<T extends { w: number }>(rng: () => number, table: readonly T[]): T {
@@ -334,7 +339,21 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
   const mult = (canSum || 1) * (full ? ZBOX_FULL_MUL : 1);
   const grossX = round4(sumX * mult);
   const totalX = Number.isFinite(cap) ? Math.min(cap, grossX) : grossX;
-  return { start, vals, rounds, cans, canSum, sumX, mult, full, grossX, totalX, capped: grossX > cap, cap, gold, kontraDrops };
+  // ULT-105: negarantovaný náhodný extra bonusový kontraband (hodený až po všetkých kolách, aby neposúval existujúci RNG tok).
+  const extraKontra = rollBonusKontraChance(rng, gold ? ZBOX_GOLD_EXTRA_KONTRA_P : ZBOX_EXTRA_KONTRA_P) ?? undefined;
+  if (extraKontra) {
+    kontraDrops = mergeKontraDrops(kontraDrops, extraKontra);
+    // Pripni k samostatnému peňažnému balíku (nikdy nie na start[0], ktorý už nesie bundledKontra — zachováva ULT-94 / e9e3db6 bez orezania).
+    const candidates: ZParcel[] = [
+      ...start.slice(1).filter((c) => !c.kontraOnly && !c.bundledKontra),
+      ...rounds.flatMap((r) => r.parcels.filter((c) => !c.kontraOnly && !c.bundledKontra)),
+    ];
+    if (candidates.length > 0) {
+      const host = candidates[Math.floor(rng() * candidates.length)]!;
+      host.extraKontra = extraKontra;
+    }
+  }
+  return { start, vals, rounds, cans, canSum, sumX, mult, full, grossX, totalX, capped: grossX > cap, cap, gold, kontraDrops, ...(extraKontra ? { extraKontra } : {}) };
 }
 
 /** Parcels in the wall after `n` rounds (start included). */

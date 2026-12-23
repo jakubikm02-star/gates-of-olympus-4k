@@ -18,7 +18,8 @@
  * - ZERO artificial win cap (ZVRATENE_CAP_X = Infinity) + Full Golden Bonus (SIM karta) support.
  */
 
-import { emptyKontraDrop, PART_IDS, type PartBag, type PartId } from "./deck.ts";
+import { emptyKontraDrop, PART_IDS, type PartBag, type PartId , mergeKontraDrops, type KontraDropSummary } from "./deck.ts";
+import { ZVRATENE_EXTRA_KONTRA_P, ZVRATENE_GOLD_EXTRA_KONTRA_P, rollBonusKontraChance } from "./bonus-kontra.ts";
 import {
   blackCardPickCount,
   HUMOR_STYLES,
@@ -170,6 +171,8 @@ export interface ZvrateneShowDeal {
   buzzerBonusX: number;
   /** Contraband/Predpis drop table pre-rolled deterministically by final match tier (0..3). */
   dropsByHits: readonly [KontraDrop, KontraDrop, KontraDrop, KontraDrop];
+  /** ULT-105: negarantovaný náhodný extra kontraband pre-rollovaný deterministicky (udelí sa pri kladnej výhre). */
+  extraKontra?: KontraDropSummary;
   /** Cards drawn from session bags, in draw order (only when dealt from bags; used to replay the deal). */
   draws?: { black: ZvrateneBlackCard[]; white: Record<HumorStyle, ZvrateneWhiteCard[]> };
 }
@@ -280,6 +283,8 @@ export interface ZvrateneOutcome {
   totalX: number;
   /** Contraband parts and/or Predpis tokens won */
   kontraDrops: KontraDrop;
+  /** ULT-105: negarantovaný náhodný extra bonusový kontraband (už zahrnutý v kontraDrops). */
+  extraKontra?: KontraDropSummary;
   /** Judges' secret 4-slot arrow/humor code */
   code: HumorStyle[];
   /** Positions (0..3) revealed for free by SCANNER cards so far. */
@@ -976,6 +981,8 @@ export function dealZvrateneShow(
   const buzzerBonusX = round2(baseBuzzerX * gain);
 
   const dropsByHits = rollDropsByHits(rng, gold);
+  // ULT-105: negarantovaný náhodný extra kontraband (hodený až po existujúcich RNG volaniach).
+  const extraKontra = rollBonusKontraChance(rng, gold ? ZVRATENE_GOLD_EXTRA_KONTRA_P : ZVRATENE_EXTRA_KONTRA_P) ?? undefined;
 
   return {
     gold,
@@ -984,6 +991,7 @@ export function dealZvrateneShow(
     masterSentence,
     buzzerBonusX,
     dropsByHits,
+    ...(extraKontra ? { extraKontra } : {}),
     ...(draws ? { draws } : {}),
   };
 }
@@ -1266,9 +1274,11 @@ export function resolveZvrateneShow(
   const totalX = round2(sumX + buzzerBonusX);
   const dropIdx = finalExact >= 4 ? 3 : finalExact === 3 ? 2 : finalExact === 2 ? 1 : 0;
   const baseDrop = show.dropsByHits[dropIdx];
+  const extraKontra = totalX > 0 ? show.extraKontra : undefined;
+  const mergedDrop = extraKontra ? mergeKontraDrops(baseDrop, extraKontra) : baseDrop;
   const kontraDrops: KontraDrop = {
-    parts: { ...baseDrop.parts },
-    tokens: baseDrop.tokens,
+    parts: { ...mergedDrop.parts },
+    tokens: mergedDrop.tokens,
   };
 
   const masterSlots: MasterSentenceSlotState[] = Array.from({ length: CODE_LEN }, (_, idx) => ({
@@ -1293,6 +1303,7 @@ export function resolveZvrateneShow(
     buzzerBonusX,
     totalX,
     kontraDrops,
+    ...(extraKontra ? { extraKontra } : {}),
     code,
     scannerRevealedSlots,
     overloadLockedSlots,
