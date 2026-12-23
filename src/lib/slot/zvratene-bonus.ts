@@ -61,6 +61,9 @@ export const CODE_LEN = 4;
 export const MODDED_PICK_OFFSET = 256;
 /** Hint cost in × bet (min 0.50 €) to reveal 1 unrevealed slot in FINÁLNE KOLO. */
 export const ZVRATENE_HINT_COST_X = 0.5;
+
+/** Hard cap on paid ? clues per game (free 📡 SCANNER reveals remain independent). */
+export const MAX_PAID_CLUES = 1;
 /** PAŤO remaining resistance % by exact matches in FINÁLNE KOLO (0..4). 4/4 = −90% (10%). */
 export const PATO_POWER_BY_EXACT: readonly [number, number, number, number, number] = [150, 110, 65, 35, 10];
 /** Final Round Code Breaker payout (× bet, before gold boost) by exact matches (0..4). */
@@ -650,6 +653,34 @@ export function pickUnrevealedHintSlot(
   }
   if (hidden.length === 0) return null;
   return hidden[Math.floor(rng() * hidden.length) % hidden.length];
+}
+
+/**
+ * Returns true when the player can still purchase a paid ? clue in this game.
+ * Enforces MAX_PAID_CLUES (max 1× per game); free 📡 SCANNER reveals are tracked separately.
+ */
+export function canUsePaidClue(
+  paidCluesUsed: number,
+  effectiveRevealed: readonly boolean[],
+): boolean {
+  if (paidCluesUsed >= MAX_PAID_CLUES) return false;
+  for (let i = 0; i < CODE_LEN; i++) {
+    if (!effectiveRevealed[i]) return true;
+  }
+  return false;
+}
+
+/**
+ * Picks 1 random unrevealed slot index (0..3) for a paid ? clue while enforcing MAX_PAID_CLUES.
+ * Returns null if the paid clue cap is reached or all 4 positions are already revealed.
+ */
+export function pickPaidClueSlot(
+  paidCluesUsed: number,
+  effectiveRevealed: readonly boolean[],
+  rng: () => number = Math.random,
+): number | null {
+  if (!canUsePaidClue(paidCluesUsed, effectiveRevealed)) return null;
+  return pickUnrevealedHintSlot(effectiveRevealed, rng);
 }
 
 function pickFrom<T>(arr: readonly T[], rng: () => number): T {

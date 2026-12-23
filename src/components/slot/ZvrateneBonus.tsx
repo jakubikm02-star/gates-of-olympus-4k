@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import marcipanClap from "@/assets/koleso/marcipan-clap-512.webp";
 import marcipanWin from "@/assets/koleso/marcipan-win-512.webp";
 import marcipanShock from "@/assets/koleso/marcipan-shock-512.webp";
@@ -17,6 +17,7 @@ import {
   type ZvrateneWhiteCard,
 } from "@/lib/slot/zvratene-cards";
 import {
+  canUsePaidClue,
   CODE_LEN,
   computeRoundSlotAssignments,
   computeStackState,
@@ -24,7 +25,8 @@ import {
   defaultTargetPositions,
   encodeZvratenePick,
   encodeZvrateneRoundSubmission,
-  pickUnrevealedHintSlot,
+  MAX_PAID_CLUES,
+  pickPaidClueSlot,
   resolveZvrateneShow,
   ZVRATENE_CLUE_ROUNDS,
   ZVRATENE_ROUNDS,
@@ -54,6 +56,97 @@ export interface ZvrateneBonusProps {
 
 type JudgeMood = "idle" | "yes" | "no" | "gold";
 
+const ZVRATENE_WALKTHROUGH_KEY = "zvratene_walkthrough_v1";
+
+function readWalkthroughDone(): boolean {
+  try {
+    return window.localStorage.getItem(ZVRATENE_WALKTHROUGH_KEY) === "done";
+  } catch {
+    return false;
+  }
+}
+
+function markWalkthroughDone(): void {
+  try {
+    window.localStorage.setItem(ZVRATENE_WALKTHROUGH_KEY, "done");
+  } catch {
+    // ignore storage failures (private mode / quota)
+  }
+}
+
+/** High-contrast geometric inline SVG for the 4 Code Breaker symbols (● ▲ ◆ ★). */
+function CodeSymbolSvg({ style, className = "" }: { style: HumorStyle; className?: string }) {
+  const color = HUMOR_STYLE_META[style].accent;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`zv-sym-svg ${className}`.trim()}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {style === "cierny" ? (
+        <circle cx="12" cy="12" r="8.2" fill={color} stroke="#070b14" strokeWidth="2.2" />
+      ) : style === "absurd" ? (
+        <polygon
+          points="12,3.1 21,19.9 3,19.9"
+          fill={color}
+          stroke="#070b14"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+      ) : style === "politika" ? (
+        <polygon
+          points="12,2.4 21.6,12 12,21.6 2.4,12"
+          fill={color}
+          stroke="#070b14"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <polygon
+          points="12,2.2 15,8.4 21.8,9.3 16.9,14 18.1,20.8 12,17.5 5.9,20.8 7.1,14 2.2,9.3 9,8.4"
+          fill={color}
+          stroke="#070b14"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+/** Crisp dark-backed badge around a CodeSymbolSvg for instant readability on both light & dark cards. */
+function CodeSymbolBadge({
+  style,
+  size = "md",
+}: {
+  style: HumorStyle;
+  size?: "xs" | "sm" | "md" | "lg";
+}) {
+  const meta = HUMOR_STYLE_META[style];
+  return (
+    <span
+      className={`zv-sym-badge is-${size}`}
+      style={{ ["--sym" as string]: meta.accent }}
+      aria-label={`${meta.symbolName} (${meta.short})`}
+    >
+      <CodeSymbolSvg style={style} />
+    </span>
+  );
+}
+
+/** Strips redundant trailing period from white card text so Master veta never shows ". ," or "..". */
+function cleanMasterSlotText(raw: string, nextSegment = ""): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  const nextTrim = nextSegment.trimStart();
+  const nextStartsPunct = /^[,.;:!?–—)]/.test(nextTrim);
+  if (nextStartsPunct) {
+    return trimmed.replace(/[.]+$/, "");
+  }
+  return trimmed.replace(/.$/, "");
+}
+
 function judgeArt(id: JudgeId, state: JudgeMood): string {
   if (id === "pato") return "/zvratene/judge-pato.webp";
   if (id === "marcipan") {
@@ -68,17 +161,68 @@ function judgeArt(id: JudgeId, state: JudgeMood): string {
   return "/deck/pharmacy/pharmacist-idle.webp";
 }
 
-const fmtX = (x: number) => `${(Math.round(x * 100) / 100).toString().replace(".", ",")}×`;
+function fmtX(x: number): string {
+  const r = Math.round(x * 100) / 100;
+  return Number.isInteger(r) ? `${r}×` : `${r.toFixed(2).replace(/\.?0+$/, "").replace(".", ",")}×`;
+}
 
-const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
+const CONFETTI = Array.from({ length: 28 }, (_, i) => ({
   id: i,
-  left: `${5 + ((i * 5.3) % 90)}%`,
-  delay: `${(i % 6) * 0.08}s`,
-  dur: `${1.3 + (i % 4) * 0.25}s`,
+  left: `${(i * 37) % 100}%`,
+  delay: `${((i * 19) % 14) * 0.08}s`,
+  dur: `${1.8 + ((i * 7) % 6) * 0.22}s`,
 }));
 
 const EMPTY_SLOTS: (HumorStyle | null)[] = [null, null, null, null];
 const ALL_TARGETS = [0, 1, 2, 3];
+
+interface TourStepDef {
+  id: string;
+  target: string;
+  fallbackTarget?: string;
+  title: string;
+  body: string;
+  showSymbols?: boolean;
+  showMods?: boolean;
+}
+
+const TOUR_STEPS: readonly TourStepDef[] = [
+  {
+    id: "secret-code",
+    target: "secret-code",
+    title: "Tajný kód · FINÁLNE KOLO",
+    body: "Hore je skrytý 4-miestny kód, ktorý lúštiš do 4. kola. Tvoria ho 4 jednoduché, jasne odlíšené symboly (môžu sa opakovať):",
+    showSymbols: true,
+  },
+  {
+    id: "black-slots",
+    target: "play-slots",
+    fallbackTarget: "black-card",
+    title: "Čierna karta & cieľové pozície",
+    body: "Počet medzier na čiernej karte (1–3) určuje, koľko pozícií kódu v tomto kole testuješ — žiadne mŕtve sloty! Kliknutím na slot 1–4 dole si kedykoľvek prepneš, ktoré pozície chceš otestovať.",
+  },
+  {
+    id: "hand-area",
+    target: "hand-area",
+    title: "Biele karty & 3 mody",
+    body: "Každá kôpka má hore výrazný odznak svojho symbolu. Približne štvrtina kariet nesie špeciálny 1-ikonový mod:",
+    showMods: true,
+  },
+  {
+    id: "clues-judges",
+    target: "clues-history",
+    fallbackTarget: "judges-area",
+    title: "Stopy ✓/◯, porota & ? Nápoveda",
+    body: "✓ znamená správny symbol na správnom mieste, ◯ správny symbol na inom mieste. Porota má 3 role: PAŤO (odpor kódu), Marcipán (× za kombo a mody), Lekárnik (bonus za diverzitu symbolov). Platenú ? Nápovedu môžeš použiť max 1× za hru.",
+  },
+  {
+    id: "final-round",
+    target: "round-pills",
+    fallbackTarget: "secret-code",
+    title: "4. FINÁLNE KOLO · Master veta",
+    body: "Vo 4. kole skladáš 4-dielnu Master vetu zo zlatých slotov (pozície zamknuté cez ⚡ OVERLOAD sú už predvyplnené). Pri 4/4 ✓ odpáliš Zlatý bzučiak, zrazíš PAŤA o −90 % a berieš garantovaný Predpis!",
+  },
+];
 
 export function ZvrateneBonus({
   show,
@@ -100,6 +244,15 @@ export function ZvrateneBonus({
   const [revealedHints, setRevealedHints] = useState<boolean[]>([false, false, false, false]);
   const [hintError, setHintError] = useState(false);
 
+  // Interactive 5-step walkthrough tutorial
+  const [tourStep, setTourStep] = useState<number | null>(() => {
+    if (picks0.length >= ZVRATENE_ROUNDS) return null;
+    if (typeof window === "undefined") return null;
+    return readWalkthroughDone() ? null : 0;
+  });
+  const [tourRect, setTourRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+
   const secretCode = useMemo(() => zvrateneSecretCode(show), [show]);
   const hintCost = useMemo(() => zvrateneHintCost(bet), [bet]);
 
@@ -115,6 +268,9 @@ export function ZvrateneBonus({
     () => [0, 1, 2, 3].map((i) => Boolean(revealedHints[i] || scannerRevealedSlots[i] || overloadLockedSlots[i])),
     [revealedHints, scannerRevealedSlots, overloadLockedSlots],
   );
+
+  const paidCluesUsed = useMemo(() => revealedHints.filter(Boolean).length, [revealedHints]);
+  const paidClueUsedUp = paidCluesUsed >= MAX_PAID_CLUES;
 
   const roundIndex = Math.min(picks.length, ZVRATENE_ROUNDS - 1);
   const displayRoundIndex = phase === "reveal" ? Math.max(0, picks.length - 1) : roundIndex;
@@ -173,7 +329,7 @@ export function ZvrateneBonus({
   const runningX = partialOutcome?.totalX ?? 0;
   const patoPowerPct = partialOutcome?.patoPowerPct ?? 100;
   const patoDeltaPct = partialOutcome?.patoDeltaPct ?? 0;
-  const uniqueArrowsTested = partialOutcome?.uniqueArrowsTested ?? [];
+  const uniqueSymbolsTested = partialOutcome?.uniqueArrowsTested ?? [];
 
   const slotAssignments = useMemo(
     () =>
@@ -199,7 +355,7 @@ export function ZvrateneBonus({
   const allHintsRevealed = effectiveRevealed.every(Boolean);
   const canBuyHint =
     phase === "pick" &&
-    !allHintsRevealed &&
+    canUsePaidClue(paidCluesUsed, effectiveRevealed) &&
     Boolean(onSpendHint) &&
     balance + 1e-6 >= hintCost;
 
@@ -215,11 +371,69 @@ export function ZvrateneBonus({
     [currentDeal.black, liveAnswerCards],
   );
 
+  const closeTour = useCallback(() => {
+    sfx.playClick();
+    markWalkthroughDone();
+    setTourStep(null);
+  }, []);
+
+  const openTour = useCallback(() => {
+    sfx.playClick();
+    setTourStep(0);
+  }, []);
+
+  // Measure highlighted element for walkthrough spotlight
+  useLayoutEffect(() => {
+    if (tourStep === null) {
+      setTourRect(null);
+      return;
+    }
+    const step = TOUR_STEPS[tourStep];
+    if (!step) return;
+
+    const measure = () => {
+      const root = overlayRef.current;
+      if (!root) return;
+      const el =
+        root.querySelector<HTMLElement>(`[data-zv-tour="${step.target}"]`) ??
+        (step.fallbackTarget ? root.querySelector<HTMLElement>(`[data-zv-tour="${step.fallbackTarget}"]`) : null);
+      if (!el) {
+        setTourRect(null);
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) {
+        setTourRect(null);
+        return;
+      }
+      setTourRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    };
+
+    // Ensure target is scrolled into view if inside scrollable stage
+    const root = overlayRef.current;
+    const el =
+      root?.querySelector<HTMLElement>(`[data-zv-tour="${step.target}"]`) ??
+      (step.fallbackTarget ? root?.querySelector<HTMLElement>(`[data-zv-tour="${step.fallbackTarget}"]`) : null);
+    if (el) {
+      el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    }
+
+    measure();
+    const raf = window.requestAnimationFrame(measure);
+    const stageEl = root?.querySelector<HTMLElement>(".zv-center-stage");
+    window.addEventListener("resize", measure);
+    stageEl?.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", measure);
+      stageEl?.removeEventListener("scroll", measure);
+    };
+  }, [tourStep, phase, reduced]);
+
   const handleToggleTarget = useCallback(
     (pos: number) => {
       if (phase !== "pick" || currentDeal.isFinal) return;
       if (activeTargets.includes(pos)) {
-        // If already filled, remove card from that slot
         if (draftSlots[pos] !== null) {
           sfx.playClick();
           setDraftSlots((prev) => {
@@ -230,7 +444,6 @@ export function ZvrateneBonus({
         }
         return;
       }
-      // Swap `pos` into activeTargets by replacing the last empty target (or last target if all filled)
       sfx.playClick();
       const emptyTargets = activeTargets.filter((t) => draftSlots[t] === null);
       const toRemove = emptyTargets.length > 0 ? emptyTargets[emptyTargets.length - 1] : activeTargets[activeTargets.length - 1];
@@ -288,7 +501,7 @@ export function ZvrateneBonus({
 
   const handleBuyHint = useCallback(() => {
     if (!canBuyHint || !onSpendHint) return;
-    const slot = pickUnrevealedHintSlot(effectiveRevealed);
+    const slot = pickPaidClueSlot(paidCluesUsed, effectiveRevealed);
     if (slot === null) return;
     const paid = onSpendHint(hintCost);
     if (!paid) {
@@ -302,7 +515,7 @@ export function ZvrateneBonus({
       next[slot] = true;
       return next;
     });
-  }, [canBuyHint, onSpendHint, effectiveRevealed, hintCost]);
+  }, [canBuyHint, onSpendHint, paidCluesUsed, effectiveRevealed, hintCost]);
 
   const handleSubmitRound = useCallback(() => {
     if (!canSubmit) return;
@@ -346,9 +559,38 @@ export function ZvrateneBonus({
     }
   }, [phase, picks, settle]);
 
+  const handleDone = useCallback(() => {
+    sfx.playClick();
+    onFinish(picks);
+  }, [onFinish, picks]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (phase === "reveal" && (e.key === "Enter" || e.key === " ")) {
+      if (tourStep !== null) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeTour();
+        } else if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (tourStep >= TOUR_STEPS.length - 1) closeTour();
+          else {
+            sfx.playClick();
+            setTourStep((s) => (s === null ? null : Math.min(TOUR_STEPS.length - 1, s + 1)));
+          }
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (tourStep > 0) {
+            sfx.playClick();
+            setTourStep((s) => (s === null ? null : Math.max(0, s - 1)));
+          }
+        }
+        return;
+      }
+
+      if (phase === "summary" && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+        e.preventDefault();
+        handleDone();
+      } else if (phase === "reveal" && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         handleNext();
       } else if (phase === "pick" && e.key === "Enter" && canSubmit) {
@@ -367,12 +609,7 @@ export function ZvrateneBonus({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, handleNext, canSubmit, handleSubmitRound, currentDeal.isFinal, activeTargets, draftSlots, overloadLockedSlots, handleRemoveSlot]);
-
-  const handleDone = useCallback(() => {
-    sfx.playClick();
-    onFinish(picks);
-  }, [onFinish, picks]);
+  }, [tourStep, closeTour, phase, handleDone, handleNext, canSubmit, handleSubmitRound, currentDeal.isFinal, activeTargets, draftSlots, overloadLockedSlots, handleRemoveSlot]);
 
   const judgeStates: readonly JudgeMood[] = useMemo(() => {
     if (phase === "summary" && partialOutcome?.goldenBuzzer) return ["gold", "gold", "gold"];
@@ -400,8 +637,43 @@ export function ZvrateneBonus({
     });
   }, [revealRound, partialOutcome, draftSlots, stackState.draftCards, overloadLockedSlots]);
 
+  // Compute smart clamped position for the walkthrough popover card
+  const tourCardStyle = useMemo(() => {
+    if (tourStep === null || typeof window === "undefined") return undefined;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cardW = Math.min(368, vw - 24);
+    const estH = 248;
+
+    if (!tourRect) {
+      return {
+        left: Math.round((vw - cardW) / 2),
+        top: Math.max(12, Math.round((vh - estH) / 2)),
+        width: cardW,
+      };
+    }
+
+    const pad = 12;
+    const spaceBelow = vh - (tourRect.top + tourRect.height + pad);
+    const spaceAbove = tourRect.top - pad;
+    let top: number;
+    if (spaceBelow >= estH || spaceBelow >= spaceAbove) {
+      top = Math.min(vh - estH - 12, tourRect.top + tourRect.height + pad);
+    } else {
+      top = Math.max(12, tourRect.top - estH - pad);
+    }
+    top = Math.max(12, Math.min(vh - estH - 12, top));
+
+    const centerX = tourRect.left + tourRect.width / 2;
+    const left = Math.max(12, Math.min(vw - cardW - 12, Math.round(centerX - cardW / 2)));
+    return { left, top: Math.round(top), width: cardW };
+  }, [tourStep, tourRect]);
+
+  const activeTourStep = tourStep !== null ? TOUR_STEPS[tourStep] : null;
+
   return (
     <div
+      ref={overlayRef}
       className={`zv-overlay${gold ? " is-gold" : ""}${phase === "summary" && partialOutcome?.goldenBuzzer ? " is-buzzer" : ""}`}
       role="dialog"
       aria-modal="true"
@@ -430,7 +702,7 @@ export function ZvrateneBonus({
             <span className="zv-brand-sub">MODDED CODE BREAKER</span>
           </div>
 
-          <div className="zv-round-pills" aria-label="Priebeh kôl">
+          <div className="zv-round-pills" data-zv-tour="round-pills" aria-label="Priebeh kôl">
             {Array.from({ length: ZVRATENE_ROUNDS }, (_, i) => {
               const rr = partialOutcome?.rounds[i];
               const isFinalPill = i === ZVRATENE_ROUNDS - 1;
@@ -463,16 +735,41 @@ export function ZvrateneBonus({
             })}
           </div>
 
-          <div className="zv-score-box">
-            <span className="zv-score-lbl">VÝHRA</span>
-            <span className="zv-score-val">
-              {formatMoney(settled ? settled.net : +(runningX * bet).toFixed(2))}
-            </span>
+          <div className="zv-top-right">
+            {phase !== "summary" ? (
+              <button
+                type="button"
+                className="zv-guide-btn"
+                onClick={openTour}
+                title="Spustiť interaktívny návod krok za krokom"
+                aria-label="Návod"
+              >
+                <span className="zv-guide-ico">?</span>
+                <span>Návod</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="zv-close-summary-btn"
+                onClick={handleDone}
+                title="Zobrať výhru a zavrieť (Esc / Enter)"
+                aria-label="Zobrať výhru a zavrieť"
+              >
+                ×
+              </button>
+            )}
+
+            <div className="zv-score-box">
+              <span className="zv-score-lbl">VÝHRA</span>
+              <span className="zv-score-val">
+                {formatMoney(settled ? settled.net : +(runningX * bet).toFixed(2))}
+              </span>
+            </div>
           </div>
         </header>
 
-        {/* 3 Judges Desk with distinct non-conflicting role badges */}
-        <section className="zv-judges-area" aria-label="Porota">
+        {/* 3 Judges Desk — clean, breathable, unclipped layout */}
+        <section className="zv-judges-area" data-zv-tour="judges-area" aria-label="Porota">
           <div className="zv-judges-row">
             {ZVRATENE_JUDGES.map((j, idx) => {
               const st = judgeStates[idx];
@@ -487,7 +784,7 @@ export function ZvrateneBonus({
                   ? `Odpor ${patoPowerPct}%`
                   : j.id === "marcipan"
                     ? `+${fmtX(partialOutcome?.judgeSummary.marcipan.multX ?? 0)}`
-                    : `${uniqueArrowsTested.length}/4 · +${fmtX(partialOutcome?.judgeSummary.lekarnik.multX ?? 0)}`;
+                    : `${uniqueSymbolsTested.length}/4 · +${fmtX(partialOutcome?.judgeSummary.lekarnik.multX ?? 0)}`;
 
               const roundBoost =
                 revealRound && j.id === "pato" && revealRound.judgeBonuses.patoCodeX > 0
@@ -499,22 +796,24 @@ export function ZvrateneBonus({
                       : null;
 
               return (
-                <div key={j.id} className={`zv-judge-col is-${st}`}>
+                <div key={j.id} className={`zv-judge-col is-${st} is-j-${j.id}`}>
+                  <div className="zv-judge-card-top">
+                    <div className="zv-judge-portrait">
+                      <img src={judgeArt(j.id, st)} alt={j.name} draggable={false} />
+                      {st === "yes" ? <span className="zv-stamp is-yes">ÁNO</span> : null}
+                      {st === "no" ? <span className="zv-stamp is-no">✕</span> : null}
+                      {st === "gold" ? <span className="zv-stamp is-gold">★</span> : null}
+                    </div>
+                    <div className="zv-judge-meta">
+                      <span className="zv-judge-name">{j.name}</span>
+                      <span className="zv-judge-role-pill">{j.roleBadge}</span>
+                      <span className={`zv-judge-stat${roundBoost ? " is-boost" : ""}`}>
+                        {roleStat}
+                        {roundBoost ? <b> ({roundBoost})</b> : null}
+                      </span>
+                    </div>
+                  </div>
                   {reaction ? <div className="zv-bubble">{reaction}</div> : null}
-                  <div className="zv-judge-portrait">
-                    <img src={judgeArt(j.id, st)} alt={j.name} draggable={false} />
-                    {st === "yes" ? <span className="zv-stamp is-yes">ÁNO</span> : null}
-                    {st === "no" ? <span className="zv-stamp is-no">✕</span> : null}
-                    {st === "gold" ? <span className="zv-stamp is-gold">★</span> : null}
-                  </div>
-                  <div className="zv-judge-meta">
-                    <span className="zv-judge-name">{j.name}</span>
-                    <span className="zv-judge-role-pill">{j.roleBadge}</span>
-                    <span className={`zv-judge-stat${roundBoost ? " is-boost" : ""}`}>
-                      {roleStat}
-                      {roundBoost ? <b> ({roundBoost})</b> : null}
-                    </span>
-                  </div>
                 </div>
               );
             })}
@@ -539,7 +838,7 @@ export function ZvrateneBonus({
               {/* Code Breaker board */}
               <div className={`zv-cb${currentDeal.isFinal ? " is-final-mode" : ""}`} aria-label="Code Breaker">
                 <div className="zv-cb-final-bar">
-                  <div className="zv-cb-final-left">
+                  <div className="zv-cb-final-left" data-zv-tour="secret-code">
                     <span className="zv-cb-final-title">🔐 FINÁLNE KOLO</span>
                     <div className="zv-cb-secret-slots" aria-label="Skrytý kód">
                       {secretCode.map((st, idx) => {
@@ -553,17 +852,25 @@ export function ZvrateneBonus({
                         const isHinted = revealedHints[idx];
                         const unlocked = isFinalReveal || isLockedOverload || isScanned || isHinted;
 
-                        if (isFinalReveal && playedMeta) {
+                        if (isFinalReveal && playedStyle && playedMeta) {
                           return (
                             <span
                               key={idx}
                               className={`zv-cb-secret-slot is-final-${matched ? "ok" : "no"}${matched ? " is-gold-unlock" : ""}`}
                               style={{ ["--cb" as string]: matched ? "#facc15" : "#f87171" }}
-                              title={matched ? `Zlatý slot ${idx + 1}: trafený (${meta.arrow})` : `Pozícia ${idx + 1}: netrafená (kód bol ${meta.arrow})`}
+                              title={
+                                matched
+                                  ? `Zlatý slot ${idx + 1}: trafený (${meta.symbol} ${meta.symbolName})`
+                                  : `Pozícia ${idx + 1}: netrafená (kód bol ${meta.symbol} ${meta.symbolName})`
+                              }
                             >
                               <b className="zv-cb-final-mark">{matched ? "✓" : "✕"}</b>
-                              <span className="zv-cb-final-arr">{playedMeta.arrow}</span>
-                              {!matched ? <em className="zv-cb-final-true">{meta.arrow}</em> : null}
+                              <CodeSymbolSvg style={playedStyle} className="is-slot-sym" />
+                              {!matched ? (
+                                <em className="zv-cb-final-true" title={`Správny symbol: ${meta.symbol} ${meta.symbolName}`}>
+                                  <CodeSymbolSvg style={st} className="is-tiny-sym" />
+                                </em>
+                              ) : null}
                             </span>
                           );
                         }
@@ -583,19 +890,19 @@ export function ZvrateneBonus({
                             style={unlocked ? { ["--cb" as string]: isLockedOverload ? "#4ade80" : meta.accent } : undefined}
                             title={
                               isLockedOverload
-                                ? `⚡ OVERLOAD zamknuté do finále: ${meta.arrow} ${meta.short}`
+                                ? `⚡ OVERLOAD zamknuté do finále: ${meta.symbol} ${meta.symbolName} (${meta.short})`
                                 : isScanned
-                                  ? `📡 SCANNER odhalil: ${meta.arrow} ${meta.short}`
+                                  ? `📡 SCANNER odhalil: ${meta.symbol} ${meta.symbolName} (${meta.short})`
                                   : isHinted
-                                    ? `Odhalené nápovedou: ${meta.arrow} ${meta.short}`
+                                    ? `Odhalené nápovedou: ${meta.symbol} ${meta.symbolName} (${meta.short})`
                                     : `Zamknutá pozícia ${idx + 1}`
                             }
                           >
                             {unlocked ? (
                               <>
-                                <span className="zv-cb-arr">{meta.arrow}</span>
+                                <CodeSymbolSvg style={st} className="is-slot-sym" />
                                 <small className="zv-cb-src-tag">
-                                  {isLockedOverload ? "⚡" : isScanned ? "📡" : meta.badge}
+                                  {isLockedOverload ? "⚡" : isScanned ? "📡" : "?"}
                                 </small>
                               </>
                             ) : (
@@ -607,18 +914,19 @@ export function ZvrateneBonus({
                     </div>
                   </div>
 
-                  {/* Lekárnik diversity mini-meter */}
-                  <div className="zv-div-mini" title="Lekárnik · Diverzita šípok (otestuj rôzne šípky v K1–K3)">
+                  {/* Lekárnik symbol diversity mini-meter */}
+                  <div className="zv-div-mini" title="Lekárnik · Diverzita symbolov (otestuj rôzne symboly ● ▲ ◆ ★ v K1–K3)">
                     {HUMOR_STYLES.map((st) => {
                       const m = HUMOR_STYLE_META[st];
-                      const done = uniqueArrowsTested.includes(st);
+                      const done = uniqueSymbolsTested.includes(st);
                       return (
                         <span
                           key={st}
                           className={`zv-div-dot${done ? " is-on" : ""}`}
-                          style={done ? { ["--cb" as string]: m.accent } : undefined}
+                          style={{ ["--cb" as string]: m.accent }}
+                          title={`${m.symbol} ${m.symbolName} (${m.short})${done ? " — otestované ✓" : ""}`}
                         >
-                          {m.arrow}
+                          <CodeSymbolSvg style={st} className="is-div-sym" />
                         </span>
                       );
                     })}
@@ -627,26 +935,37 @@ export function ZvrateneBonus({
                   {onSpendHint ? (
                     <button
                       type="button"
-                      className={`zv-hint-btn${hintError ? " is-err" : ""}`}
+                      className={`zv-hint-btn${hintError ? " is-err" : ""}${paidClueUsedUp ? " is-used" : ""}`}
                       disabled={!canBuyHint}
                       onClick={handleBuyHint}
                       title={
-                        allHintsRevealed
-                          ? "Všetky pozície sú odhalené"
-                          : balance + 1e-6 < hintCost
-                            ? `Nedostatok kreditu (potrebuješ ${formatMoney(hintCost)})`
-                            : `Odhalí 1 neodhalenú pozíciu tajného kódu za ${formatMoney(hintCost)}`
+                        paidClueUsedUp
+                          ? "Platená nápoveda už bola použitá (max 1× za hru · 📡 SCANNER funguje nezávisle)"
+                          : allHintsRevealed
+                            ? "Všetky pozície sú už odhalené"
+                            : balance + 1e-6 < hintCost
+                              ? `Nedostatok kreditu (potrebuješ ${formatMoney(hintCost)})`
+                              : `Odhalí 1 neodhalenú pozíciu tajného kódu za ${formatMoney(hintCost)} (max 1× za hru)`
                       }
                     >
-                      <span className="zv-hint-q">?</span>
-                      <span>Nápoveda</span>
-                      <b>{formatMoney(hintCost)}</b>
+                      {paidClueUsedUp ? (
+                        <>
+                          <span className="zv-hint-q is-done">✓</span>
+                          <span>Nápoveda (0/{MAX_PAID_CLUES})</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="zv-hint-q">?</span>
+                          <span>Nápoveda ({MAX_PAID_CLUES - paidCluesUsed}/{MAX_PAID_CLUES})</span>
+                          <b>{formatMoney(hintCost)}</b>
+                        </>
+                      )}
                     </button>
                   ) : null}
                 </div>
 
                 {/* Clue history K1–K3: positional sparse chips + ✓ / ◯ */}
-                <div className="zv-cb-history">
+                <div className="zv-cb-history" data-zv-tour="clues-history">
                   <div className="zv-cb-legend-row">
                     <span>STOPY K1–K3</span>
                     <span className="zv-cb-legend">
@@ -678,10 +997,10 @@ export function ZvrateneBonus({
                                   key={k}
                                   className={`zv-cb-chip${modMeta ? " is-modded" : ""}`}
                                   style={{ ["--cb" as string]: m.accent }}
-                                  title={`Poz. ${k + 1}: ${m.arrow} ${m.short}${modMeta ? ` · ${modMeta.icon} ${modMeta.name}` : ""}`}
+                                  title={`Poz. ${k + 1}: ${m.symbol} ${m.symbolName} (${m.short})${modMeta ? ` · ${modMeta.icon} ${modMeta.name}` : ""}`}
                                 >
-                                  <b>{m.arrow}</b>
-                                  <small>{modMeta ? modMeta.icon : m.badge}</small>
+                                  <CodeSymbolSvg style={st} className="is-chip-sym" />
+                                  {modMeta ? <small>{modMeta.icon}</small> : null}
                                 </span>
                               );
                             })}
@@ -724,6 +1043,7 @@ export function ZvrateneBonus({
               {/* Round 4: MASTER VETA zo zlatých slotov | Rounds 1–3: Čierna karta (pick 1/2/3) */}
               {currentDeal.isFinal ? (
                 <div
+                  data-zv-tour="black-card"
                   className={`zv-black-card is-final-card zv-master-card${
                     revealRound
                       ? partialOutcome?.cracked
@@ -756,6 +1076,8 @@ export function ZvrateneBonus({
                   <p className="zv-black-text zv-master-text">
                     {show.masterSentence.segments.map((seg, i) => {
                       const slot = i < CODE_LEN ? masterSlotDisplays[i] : null;
+                      const nextSeg = show.masterSentence.segments[i + 1] ?? "";
+                      const cleanSlotText = slot?.text ? cleanMasterSlotText(slot.text, nextSeg) : null;
                       return (
                         <span key={i}>
                           <span>{seg}</span>
@@ -764,18 +1086,18 @@ export function ZvrateneBonus({
                               <span
                                 className={`zv-master-slot${slot.golden ? " is-golden-slot" : " is-missed-slot"}`}
                               >
-                                <sup className="zv-ans-num">{slot.golden ? "★" : "✕"}</sup>
-                                {slot.golden ? slot.text : `[✕ Poz. ${i + 1}]`}
+                                <span className="zv-master-num">{slot.golden ? "★" : "✕"}</span>
+                                {slot.golden ? cleanSlotText : `Poz. ${i + 1}`}
                               </span>
-                            ) : slot.text ? (
+                            ) : cleanSlotText ? (
                               <span
-                                className={`zv-filled-blank${slot.lockedByOverload ? " is-overload-slot" : ""}`}
+                                className={`zv-master-slot is-draft-slot${slot.lockedByOverload ? " is-overload-slot" : ""}`}
                               >
-                                <sup className="zv-ans-num">{slot.lockedByOverload ? "⚡" : i + 1}</sup>
-                                {slot.text}
+                                <span className="zv-master-num">{slot.lockedByOverload ? "⚡" : i + 1}</span>
+                                {cleanSlotText}
                               </span>
                             ) : (
-                              <span className="zv-empty-blank">[Zlatý slot {i + 1}]</span>
+                              <span className="zv-empty-blank">Slot {i + 1}</span>
                             )
                           ) : null}
                         </span>
@@ -801,6 +1123,7 @@ export function ZvrateneBonus({
                 </div>
               ) : (
                 <div
+                  data-zv-tour="black-card"
                   className={`zv-black-card${
                     revealRound
                       ? revealRound.feedback.exact >= 1
@@ -888,7 +1211,7 @@ export function ZvrateneBonus({
                         <div className="zv-mod-events">
                           {revealRound.modTriggers.scannerRevealed.map((pos) => (
                             <span key={`sc-${pos}`} className="zv-mod-ev is-scanner">
-                              📡 SCANNER odhalil pozíciu #{pos + 1} ({HUMOR_STYLE_META[secretCode[pos]].arrow})!
+                              📡 SCANNER odhalil pozíciu #{pos + 1} ({HUMOR_STYLE_META[secretCode[pos]].symbol} {HUMOR_STYLE_META[secretCode[pos]].symbolName})!
                             </span>
                           ))}
                           {revealRound.modTriggers.overloadLocked.length > 0 ? (
@@ -928,7 +1251,7 @@ export function ZvrateneBonus({
                 </button>
               </div>
             ) : (
-              <div className="zv-play-bar" aria-label="Pozície kódu pre toto kolo">
+              <div className="zv-play-bar" data-zv-tour="play-slots" aria-label="Pozície kódu pre toto kolo">
                 <div className="zv-play-slots">
                   {slotAssignments.map((slot) => {
                     const idx = slot.slotIndex;
@@ -963,7 +1286,7 @@ export function ZvrateneBonus({
                         onClick={() => (currentDeal.isFinal ? handleRemoveSlot(idx) : handleToggleTarget(idx))}
                         title={
                           isOverloadLocked
-                            ? `⚡ Zamknuté cez OVERLOAD: ${m?.arrow ?? ""}`
+                            ? `⚡ Zamknuté cez OVERLOAD: ${m?.symbol ?? ""} ${m?.symbolName ?? ""}`
                             : isActive
                               ? m
                                 ? `Klikni pre odobratie karty z pozície ${idx + 1}`
@@ -972,10 +1295,10 @@ export function ZvrateneBonus({
                         }
                       >
                         <span className="zv-slot-lbl">{slotLabel}</span>
-                        {m ? (
+                        {slot.style && m ? (
                           <>
                             <span className="zv-slot-arr">
-                              {m.arrow} {m.badge}
+                              <CodeSymbolBadge style={slot.style} size="sm" />
                               {modMeta ? <em className="zv-slot-mod">{modMeta.icon}</em> : null}
                             </span>
                             {slot.card ? <span className="zv-slot-txt">{slot.card.text}</span> : null}
@@ -1010,8 +1333,12 @@ export function ZvrateneBonus({
               </div>
             )}
 
-            {/* 4 Arrow Stacks (16-card pool with ~25% Modded 1-icon badges) */}
-            <section className={`zv-hand-area${phase === "reveal" ? " is-reveal" : ""}`} aria-label="4 kôpky bielych kariet podľa šípok">
+            {/* 4 Symbol Stacks (16-card pool with ~25% Modded 1-icon badges) */}
+            <section
+              className={`zv-hand-area${phase === "reveal" ? " is-reveal" : ""}`}
+              data-zv-tour="hand-area"
+              aria-label="4 kôpky bielych kariet podľa symbolov"
+            >
               <div className="zv-hand-grid">
                 {HUMOR_STYLES.map((style) => {
                   const st = HUMOR_STYLE_META[style];
@@ -1034,12 +1361,13 @@ export function ZvrateneBonus({
                       title={
                         modMeta
                           ? `${modMeta.icon} ${modMeta.name}: ${modMeta.fullDesc}`
-                          : `Zahrať kartu (${st.arrow} ${st.short})`
+                          : `Zahrať kartu (${st.symbol} ${st.symbolName} · ${st.short})`
                       }
                     >
                       <div className="zv-stack-head">
                         <span className="zv-arrow-pill">
-                          <b>{st.arrow}</b> {st.badge} {st.short}
+                          <CodeSymbolBadge style={style} size="md" />
+                          <span className="zv-pill-short">{st.short}</span>
                         </span>
                         <div className="zv-stack-right">
                           {modMeta ? (
@@ -1064,7 +1392,7 @@ export function ZvrateneBonus({
                         ) : (
                           <span className="zv-play-cue">
                             {phase === "pick" && filledCount < requiredAnswers
-                              ? `ZAHRAŤ ${st.arrow}`
+                              ? `ZAHRAŤ ${st.symbol}`
                               : "PLNO"}
                           </span>
                         )}
@@ -1077,7 +1405,9 @@ export function ZvrateneBonus({
           </>
         ) : (
           <section className="zv-summary">
-            <div className={`zv-sum-badge${partialOutcome?.goldenBuzzer ? " is-gold" : ""}`}>
+            <div className="zv-summary-scroll">
+              <div className="zv-summary-inner">
+                <div className={`zv-sum-badge${partialOutcome?.goldenBuzzer ? " is-gold" : ""}`}>
               {partialOutcome?.goldenBuzzer
                 ? "★ MASTER VETA KOMPLETNÁ · ZLATÝ BZUČIAK! ★"
                 : `FINÁLNE KOLO: ${partialOutcome?.finalExact ?? 0}/4 ZLATÝCH SLOTOV`}
@@ -1090,12 +1420,14 @@ export function ZvrateneBonus({
                 <p className="zv-sum-master-text">
                   {partialOutcome.masterSentence.sentence.segments.map((seg, i) => {
                     const slot = i < CODE_LEN ? partialOutcome.masterSentence.slots[i] : null;
+                    const nextSeg = partialOutcome.masterSentence.sentence.segments[i + 1] ?? "";
+                    const cleanText = slot?.text ? cleanMasterSlotText(slot.text, nextSeg) : null;
                     return (
                       <span key={i}>
                         <span>{seg}</span>
                         {slot ? (
                           <span className={`zv-master-slot${slot.golden ? " is-golden-slot" : " is-missed-slot"}`}>
-                            {slot.golden ? slot.text : `[✕ Poz. ${i + 1}]`}
+                            {slot.golden ? cleanText : `Poz. ${i + 1}`}
                           </span>
                         ) : null}
                       </span>
@@ -1114,9 +1446,10 @@ export function ZvrateneBonus({
                     key={idx}
                     className={`zv-cb-secret-slot is-final-${ok ? "ok" : "no"}`}
                     style={{ ["--cb" as string]: ok ? "#facc15" : m.accent }}
+                    title={`Pozícia ${idx + 1}: ${m.symbol} ${m.symbolName} (${m.short})`}
                   >
                     <b className="zv-cb-final-mark">{ok ? "✓" : "✕"}</b>
-                    <span className="zv-cb-final-arr">{m.arrow}</span>
+                    <CodeSymbolSvg style={st} className="is-slot-sym" />
                   </span>
                 );
               })}
@@ -1138,7 +1471,7 @@ export function ZvrateneBonus({
                 <div className="zv-sum-jcard">
                   <span>🧪 Lekárnik</span>
                   <b>
-                    {partialOutcome.judgeSummary.lekarnik.uniqueArrowsCount}/4 šípok · +{fmtX(partialOutcome.judgeSummary.lekarnik.multX)}
+                    {partialOutcome.judgeSummary.lekarnik.uniqueArrowsCount}/4 symbolov · +{fmtX(partialOutcome.judgeSummary.lekarnik.multX)}
                   </b>
                 </div>
               </div>
@@ -1169,12 +1502,123 @@ export function ZvrateneBonus({
               </div>
             ) : null}
 
-            <button type="button" className="zv-collect-btn" onClick={handleDone}>
-              VYBRAŤ VÝHRU
-            </button>
+              </div>
+            </div>
+            <div className="zv-summary-footer">
+              <button type="button" className="zv-collect-btn" onClick={handleDone} autoFocus>
+                VYBRAŤ VÝHRU & POKRAČOVAŤ ↵
+              </button>
+            </div>
           </section>
         )}
       </div>
+
+      {/* Interactive 5-step Walkthrough Tutorial */}
+      {activeTourStep && tourStep !== null ? (
+        <div
+          className="zv-tour-layer"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Návod Zvrátené karty — krok ${tourStep + 1} z ${TOUR_STEPS.length}`}
+        >
+          <div className="zv-tour-click-shield" onClick={closeTour} aria-hidden="true" />
+          {tourRect ? (
+            <div
+              className="zv-tour-spotlight"
+              style={{
+                left: Math.max(4, tourRect.left - 6),
+                top: Math.max(4, tourRect.top - 6),
+                width: tourRect.width + 12,
+                height: tourRect.height + 12,
+              }}
+              aria-hidden="true"
+            />
+          ) : (
+            <div className="zv-tour-dim-fallback" aria-hidden="true" />
+          )}
+
+          <div className="zv-tour-card" style={tourCardStyle}>
+            <div className="zv-tour-head">
+              <span className="zv-tour-step-badge">
+                KROK {tourStep + 1}/{TOUR_STEPS.length}
+              </span>
+              <div className="zv-tour-dots" aria-hidden="true">
+                {TOUR_STEPS.map((s, idx) => (
+                  <span key={s.id} className={`zv-tour-dot${idx === tourStep ? " is-now" : idx < tourStep ? " is-done" : ""}`} />
+                ))}
+              </div>
+              <button type="button" className="zv-tour-skip" onClick={closeTour}>
+                Preskočiť
+              </button>
+            </div>
+
+            <h3 className="zv-tour-title">{activeTourStep.title}</h3>
+            <p className="zv-tour-body">{activeTourStep.body}</p>
+
+            {activeTourStep.showSymbols ? (
+              <div className="zv-tour-symbols">
+                {HUMOR_STYLES.map((st) => {
+                  const m = HUMOR_STYLE_META[st];
+                  return (
+                    <div key={st} className="zv-tour-sym-item">
+                      <CodeSymbolBadge style={st} size="md" />
+                      <span>
+                        <b>{m.symbolName}</b>
+                        <small>{m.short}</small>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {activeTourStep.showMods ? (
+              <div className="zv-tour-mods">
+                <div className="zv-tour-mod-row">
+                  <span>📡 <b>SCANNER</b></span>
+                  <small>Pri hite odhalí 1 pozíciu kódu zadarmo</small>
+                </div>
+                <div className="zv-tour-mod-row">
+                  <span>🃏 <b>CHAOS</b></span>
+                  <small>Žolík ✓ s riskom alebo bonusom proti PAŤOvi</small>
+                </div>
+                <div className="zv-tour-mod-row">
+                  <span>⚡ <b>OVERLOAD</b></span>
+                  <small>Pri 2–3× kombe natrvalo zamkne ✓ do finále</small>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="zv-tour-actions">
+              <button
+                type="button"
+                className="zv-tour-btn is-back"
+                disabled={tourStep === 0}
+                onClick={() => {
+                  sfx.playClick();
+                  setTourStep((s) => (s === null ? null : Math.max(0, s - 1)));
+                }}
+              >
+                ← Späť
+              </button>
+              <button
+                type="button"
+                className="zv-tour-btn is-next"
+                onClick={() => {
+                  if (tourStep >= TOUR_STEPS.length - 1) {
+                    closeTour();
+                  } else {
+                    sfx.playClick();
+                    setTourStep((s) => (s === null ? null : Math.min(TOUR_STEPS.length - 1, s + 1)));
+                  }
+                }}
+              >
+                {tourStep >= TOUR_STEPS.length - 1 ? "Hrať! ★" : "Ďalej →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -43,6 +43,9 @@ import {
   MARCIPAN_MOD_CARD_X,
   MODDED_PICK_OFFSET,
   PATO_POWER_BY_EXACT,
+  MAX_PAID_CLUES,
+  canUsePaidClue,
+  pickPaidClueSlot,
   pickUnrevealedHintSlot,
   playZvratene,
   resolveZvrateneShow,
@@ -63,8 +66,12 @@ describe("Zvrátené karty: cards, mods, judges & Master sentences integrity", (
     assert.ok(ZVRATENE_BLACK_CARDS.length >= 40);
     assert.ok(ZVRATENE_WHITE_CARDS.length >= 80);
 
+    const symbols = new Set(HUMOR_STYLES.map((st) => HUMOR_STYLE_META[st].symbol));
+    assert.deepEqual(symbols, new Set(["●", "▲", "◆", "★"]));
     const arrows = new Set(HUMOR_STYLES.map((st) => HUMOR_STYLE_META[st].arrow));
-    assert.deepEqual(arrows, new Set(["←", "→", "↑", "↓"]));
+    assert.deepEqual(arrows, new Set(["●", "▲", "◆", "★"]));
+    const accents = new Set(HUMOR_STYLES.map((st) => HUMOR_STYLE_META[st].accent));
+    assert.deepEqual(accents, new Set(["#ff4757", "#18dcff", "#2ed573", "#ffd32a"]));
 
     assert.equal(WHITE_CARD_MOD_META.scanner.icon, "📡");
     assert.equal(WHITE_CARD_MOD_META.chaos.icon, "🃏");
@@ -503,5 +510,45 @@ describe("Zvrátené karty Modded: 3 Judge roles & Round 4 Master veta", () => {
     const a = playZvratene(createRng(99), { picks: [0, 85, 170, 255] });
     const b = playZvratene(createRng(99), { picks: [0, 85, 170, 255] });
     assert.deepEqual(a.outcome, b.outcome);
+  });
+
+  it("enforces MAX_PAID_CLUES = 1 while keeping 📡 SCANNER free reveals independent", () => {
+    assert.equal(MAX_PAID_CLUES, 1);
+    assert.equal(canUsePaidClue(0, [false, false, false, false]), true);
+    const firstSlot = pickPaidClueSlot(0, [false, false, false, false], () => 0.25);
+    assert.notEqual(firstSlot, null);
+
+    // After 1 paid clue, further paid clues are strictly blocked even with 3 hidden slots
+    const afterOne = [false, false, false, false];
+    afterOne[firstSlot!] = true;
+    assert.equal(canUsePaidClue(1, afterOne), false);
+    assert.equal(pickPaidClueSlot(1, afterOne, () => 0.5), null);
+    assert.equal(canUsePaidClue(0, [true, true, true, true]), false);
+    assert.equal(pickPaidClueSlot(0, [true, true, true, true]), null);
+
+    // Free SCANNER reveal in resolveZvrateneShow works independently of paid clue cap
+    for (let seed = 1; seed <= 80; seed++) {
+      const show = dealZvrateneShow(createRng(seed));
+      const secret = zvrateneSecretCode(show);
+      const scannerStyle = HUMOR_STYLES.find((st) => show.stacks[st][0]?.mod === "scanner");
+      if (!scannerStyle) continue;
+      const secretIdx = secret.indexOf(scannerStyle);
+      if (secretIdx === -1) continue;
+      // Play a pick-1 or pick-n clue round putting scannerStyle on secretIdx (guaranteed ✓ hit)
+      const slots: (typeof scannerStyle | null)[] = [null, null, null, null];
+      slots[secretIdx] = scannerStyle;
+      const need = blackCardPickCount(show.rounds[0].black);
+      for (let i = 0; i < 4 && slots.filter(Boolean).length < need; i++) {
+        if (!slots[i]) slots[i] = scannerStyle;
+      }
+      const out = resolveZvrateneShow(show, [encodeZvrateneRoundSubmission(slots)]);
+      if (out.rounds[0].modTriggers.scannerRevealed.length > 0) {
+        // Paid clue limit is exhausted (1), yet SCANNER still revealed a secret slot for free
+        assert.equal(canUsePaidClue(MAX_PAID_CLUES, out.scannerRevealedSlots), false);
+        assert.ok(out.scannerRevealedSlots.some(Boolean));
+        return;
+      }
+    }
+    assert.fail("Expected at least one deterministic SCANNER trigger in 80 seeds");
   });
 });

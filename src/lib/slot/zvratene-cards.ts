@@ -7,40 +7,60 @@ export type HumorStyle = "cierny" | "absurd" | "politika" | "drzost";
 
 export const HUMOR_STYLES: readonly HumorStyle[] = ["cierny", "absurd", "politika", "drzost"] as const;
 
+export type CodeSymbolGlyph = "●" | "▲" | "◆" | "★";
+
 export const HUMOR_STYLE_META: Record<
   HumorStyle,
-  { label: string; short: string; badge: string; arrow: "←" | "→" | "↑" | "↓"; accent: string; judgeAsk: string }
+  {
+    label: string;
+    short: string;
+    badge: string;
+    symbol: CodeSymbolGlyph;
+    symbolName: string;
+    /** Alias for symbol (kept for compatibility). */
+    arrow: CodeSymbolGlyph;
+    accent: string;
+    judgeAsk: string;
+  }
 > = {
   cierny: {
     label: "Čierny humor",
     short: "Čierny",
     badge: "💀",
-    arrow: "←",
-    accent: "#c084fc",
+    symbol: "●",
+    symbolName: "Kruh",
+    arrow: "●",
+    accent: "#ff4757",
     judgeAsk: "Porota chce čierny humor",
   },
   absurd: {
     label: "Absurdita",
     short: "Absurd",
     badge: "🤡",
-    arrow: "→",
-    accent: "#38bdf8",
+    symbol: "▲",
+    symbolName: "Trojuholník",
+    arrow: "▲",
+    accent: "#18dcff",
     judgeAsk: "Porota chce čistú absurditu",
   },
   politika: {
     label: "Politika & SK",
     short: "SK realita",
     badge: "🏛️",
-    arrow: "↑",
-    accent: "#f59e0b",
+    symbol: "◆",
+    symbolName: "Kosoštvorec",
+    arrow: "◆",
+    accent: "#2ed573",
     judgeAsk: "Porota chce slovenskú realitu",
   },
   drzost: {
     label: "Drzosť",
     short: "Drzosť",
     badge: "🔥",
-    arrow: "↓",
-    accent: "#fb7185",
+    symbol: "★",
+    symbolName: "Hviezda",
+    arrow: "★",
+    accent: "#ffd32a",
     judgeAsk: "Porota chce maximálnu drzosť",
   },
 };
@@ -62,7 +82,7 @@ export const WHITE_CARD_MOD_META: Record<WhiteCardMod, WhiteCardModMeta> = {
     icon: "📡",
     name: "SCANNER",
     shortDesc: "Hit odhalí 1 pozíciu",
-    fullDesc: "Rare mod: pri hite (✓ alebo ◯) zadarmo odhalí 1 presnú neodhalenú pozíciu šípky v FINÁLNOM KOLE.",
+    fullDesc: "Rare mod: pri hite (✓ alebo ◯) zadarmo odhalí 1 presnú neodhalenú pozíciu symbolu v FINÁLNOM KOLE.",
     accent: "#38bdf8",
   },
   chaos: {
@@ -70,7 +90,7 @@ export const WHITE_CARD_MOD_META: Record<WhiteCardMod, WhiteCardModMeta> = {
     icon: "🃏",
     name: "CHAOS",
     shortDesc: "Žolík ✓ · ±PAŤO",
-    fullDesc: "Žolík šípky: na zvolenej pozícii sa vždy počíta ako presný zásah ✓, ale prináša risk/bonus proti PAŤOvi.",
+    fullDesc: "Žolík symbolu: na zvolenej pozícii sa vždy počíta ako presný zásah ✓, ale prináša risk/bonus proti PAŤOvi.",
     accent: "#e879f9",
   },
   overload: {
@@ -319,17 +339,17 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
   {
     id: "lekarnik",
     name: "Lekárnik",
-    role: "Diverzita šípok",
-    roleBadge: "🧪 Diverzita šípok",
+    role: "Diverzita symbolov",
+    roleBadge: "🧪 Diverzita symbolov",
     yesLines: [
-      "Nová šípka v teste! Čisté spektrum, pridávam bonus!",
-      "Pestré dávkovanie šípok — presne podľa predpisu!",
+      "Nový symbol v teste! Čisté spektrum, pridávam bonus!",
+      "Pestré dávkovanie symbolov — presne podľa predpisu!",
       "Výborná diverzita, telo aj kód reagujú na miligram!",
     ],
     noLines: [
-      "Rovnakú šípku sme už testovali — skús iný smer!",
-      "Bez novej šípky len základná dávka.",
-      "Pre bonus diverzity prestriedaj ← → ↑ ↓!",
+      "Rovnaký symbol sme už testovali — skús iný tvar!",
+      "Bez nového symbolu len základná dávka.",
+      "Pre bonus diverzity prestriedaj ● ▲ ◆ ★!",
     ],
     goldLine: "ZLATÝ PREDPIS! Master veta sedí na miligram!",
   },
