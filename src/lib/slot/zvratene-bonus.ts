@@ -1,15 +1,21 @@
 /**
- * Pure deterministic engine for "Zvrátené karty: Talent show · Code Breaker" (4th Cashback Minigame).
- * Faithful to WWE SuperCard Code Breaker:
- * - 16-card 4-stack pool (4× ←, 4× →, 4× ↑, 4× ↓); played cards rotate to the bottom of their stack
- * - Rounds 1–3 (clue rounds): player plays 4 white cards whose arrows form the 4-slot code guess.
- *   Feedback shows ONLY ✓ (right arrow, right spot) and ◯ (right arrow, wrong spot). No ✕, no partial code payout,
- *   and even 4× ✓ in rounds 1–3 does not end the show.
- * - Mandatory Round 4 (FINÁLNE KOLO): player plays 4 white cards as the cracked code.
- *   Each position reveals individually as ✓ (crushes PAŤO resistance up to −90%) or ✕ (boosts PAŤO).
- *   4/4 ✓ in Final Round = KÓD PRELOMENÝ + ZLATÝ BZUČIAK + guaranteed Predpis.
- * - ZERO artificial win cap (ZVRATENE_CAP_X = Infinity)
- * - Full Golden Bonus (SIM karta) support
+ * Pure deterministic engine for "Zvrátené karty: Talent show · Modded Code Breaker" (4th Cashback Minigame).
+ *
+ * Modded mode rules:
+ * - Zero dead slots: in clue rounds K1–K3, each black card tests ONLY as many code positions (1, 2, or 3)
+ *   as it has blanks/answers (pick = blackCardPickCount(black)). Every played white card both fills a real
+ *   sentence blank AND tests a chosen position (1..4) of the 4-slot secret arrow code (← → ↑ ↓).
+ * - 16-card 4-stack pool (4× ←, 4× →, 4× ↑, 4× ↓); ~25% of dealt white cards carry a modifier:
+ *   - 📡 SCANNER (~8%): on a hit (✓ or ◯) in K1–K3, reveals 1 unrevealed secret code position for free.
+ *   - 🃏 CHAOS (~9%): wildcard arrow (always counts as ✓ on its slot), with deterministic risk/bonus vs PAŤO.
+ *   - ⚡ OVERLOAD (~8%): in a pick 2–3 combo round with ≥1 exact ✓, permanently locks all ✓ positions into Final Round.
+ * - 3 non-conflicting judge roles:
+ *   - PAŤO: code resistance & Final Round code payout
+ *   - Peter Marcipán: multX bonus for combos (pick 2–3) and modded cards
+ *   - Lekárnik: diversity bonus for testing new unique arrows across K1–K3
+ * - Mandatory Round 4 (FINÁLNE KOLO): 4-slot code unlocks golden slots of the "Master veta".
+ *   4/4 ✓ = Master veta complete + ZLATÝ BZUČIAK + PAŤO −90% + guaranteed Predpis.
+ * - ZERO artificial win cap (ZVRATENE_CAP_X = Infinity) + Full Golden Bonus (SIM karta) support.
  */
 
 import { emptyKontraDrop, PART_IDS, type PartBag, type PartId } from "./deck.ts";
@@ -20,9 +26,12 @@ import {
   selectSentenceSlotCards,
   ZVRATENE_BLACK_CARDS,
   ZVRATENE_JUDGES,
+  ZVRATENE_MASTER_SENTENCES,
   ZVRATENE_WHITE_CARDS,
   type HumorStyle,
+  type WhiteCardMod,
   type ZvrateneBlackCard,
+  type ZvrateneMasterSentence,
   type ZvrateneWhiteCard,
 } from "./zvratene-cards.ts";
 
@@ -39,14 +48,35 @@ export const ZVRATENE_STACK_DEPTH = 4;
 /** ZERO artificial cap — consistent with all Cashback bonuses. */
 export const ZVRATENE_CAP_X = Infinity;
 
-// ───────── Code Breaker (WWE SuperCard rules) ─────────
+// ───────── Code Breaker & Modded Mode Constants ─────────
 export const CODE_LEN = 4;
+/** Offset used to encode sparse (pick 1/2/3) round submissions in base-5 without colliding with legacy 0..255 picks. */
+export const MODDED_PICK_OFFSET = 256;
 /** Hint cost in × bet (min 0.50 €) to reveal 1 unrevealed slot in FINÁLNE KOLO. */
 export const ZVRATENE_HINT_COST_X = 0.5;
 /** PAŤO remaining resistance % by exact matches in FINÁLNE KOLO (0..4). 4/4 = −90% (10%). */
 export const PATO_POWER_BY_EXACT: readonly [number, number, number, number, number] = [150, 110, 65, 35, 10];
 /** Final Round Code Breaker payout (× bet, before gold boost) by exact matches (0..4). */
 export const FINAL_CODE_PAY_X: readonly [number, number, number, number, number] = [0, 2.0, 5.5, 12.0, 22.0];
+
+/** Modded white card probabilities in the 16-card pool (~25% total: 8% SCANNER, 9% CHAOS, 8% OVERLOAD). */
+export const MOD_PROB_SCANNER = 0.08;
+export const MOD_PROB_CHAOS = 0.09;
+export const MOD_PROB_OVERLOAD = 0.08;
+
+/** CHAOS wildcard risk/bonus vs PAŤO. */
+export const CHAOS_BONUS_PATO_DELTA = -10;
+export const CHAOS_RISK_PATO_DELTA = 15;
+export const CHAOS_BONUS_MULT_X = 1.5;
+
+/** Peter Marcipán: combo & modded card bonuses (× bet, before gold boost). */
+export const MARCIPAN_MOD_CARD_X = 0.8;
+export const MARCIPAN_COMBO_PICK2_X = 0.6;
+export const MARCIPAN_COMBO_PICK3_X = 1.2;
+
+/** Lekárnik: arrow diversity bonuses across K1–K3 (× bet, before gold boost). */
+export const LEKARNIK_NEW_ARROW_X = 0.5;
+export const LEKARNIK_ALL4_BONUS_X = 1.5;
 
 export function zvrateneHintCost(bet: number): number {
   const raw = Math.max(0.5, bet * ZVRATENE_HINT_COST_X);
@@ -61,13 +91,43 @@ export interface CodeBreakerFeedback {
 
 export type FinalRoundMatches = readonly [boolean, boolean, boolean, boolean];
 
+export interface ChaosEvent {
+  slot: number;
+  cardId: string;
+  outcome: "bonus" | "risk";
+  patoDeltaPct: number;
+  bonusX: number;
+}
+
+export interface RoundModTriggers {
+  /** Secret code slot indices (0..3) revealed for free by SCANNER cards this round. */
+  scannerRevealed: number[];
+  /** Secret code slot indices (0..3) permanently locked into Final Round by OVERLOAD this round. */
+  overloadLocked: number[];
+  /** CHAOS wildcard risk/bonus events triggered this round. */
+  chaosEvents: ChaosEvent[];
+}
+
+export interface RoundJudgeBonuses {
+  /** PAŤO Final Round code payout (0 in K1–K3). */
+  patoCodeX: number;
+  /** Peter Marcipán combo + modded card multiplier bonus. */
+  marcipanX: number;
+  /** Lekárnik arrow diversity multiplier bonus. */
+  lekarnikX: number;
+  /** Extra multiplier from CHAOS bonus outcomes. */
+  chaosX: number;
+  /** Newly tested unique arrows discovered in this round (K1–K3). */
+  newArrows: HumorStyle[];
+}
+
 export interface ZvrateneCardOffer {
   card: ZvrateneWhiteCard;
   /** True when card.style === round.mood */
   matchesMood: boolean;
   /** True when judges laugh anyway even if mood didn't match (surprise wildcard) */
   wildcardLaugh: boolean;
-  /** Stand-up round multiplier (× bet) awarded for the played answer */
+  /** Base stand-up round multiplier (× bet) awarded for the played answer */
   multX: number;
   /** Votes of the 3 judges [PAŤO, Peter Marcipán, Lekárnik]: true = ÁNO, false = red X */
   votes: readonly [boolean, boolean, boolean];
@@ -80,15 +140,17 @@ export interface ZvrateneRoundDeal {
   isFinal: boolean;
   black: ZvrateneBlackCard;
   mood: HumorStyle;
-  /** 4 style-indexed offers (matching HUMOR_STYLES order) for judge reactions & stand-up round payout. */
+  /** 4 style-indexed offers (matching HUMOR_STYLES order) for stand-up base payout. */
   hand: readonly ZvrateneCardOffer[];
 }
 
 export interface ZvrateneShowDeal {
   gold: boolean;
   rounds: readonly ZvrateneRoundDeal[];
-  /** 16-card 4-stack pool: 4 unique white cards per arrow/humor style. */
+  /** 16-card 4-stack pool: 4 unique white cards per arrow/humor style (~25% modded). */
   stacks: Record<HumorStyle, readonly ZvrateneWhiteCard[]>;
+  /** 4-slot Master sentence for Round 4 (FINÁLNE KOLO) golden slots. */
+  masterSentence: ZvrateneMasterSentence;
   /** Bonus multiplier added if player cracks the 4/4 code in FINÁLNE KOLO (ZLATÝ BZUČIAK). */
   buzzerBonusX: number;
   /** Contraband/Predpis drop table pre-rolled deterministically by final match tier (0..3). */
@@ -102,26 +164,80 @@ export interface ZvrateneRoundResult {
   isFinal: boolean;
   black: ZvrateneBlackCard;
   mood: HumorStyle;
-  /** The 4 arrow/humor styles played in slots 1..4 (this IS the Code Breaker guess). */
+  /** Required answer/slot count for this round (1..3 in K1–K3, 4 in Final Round). */
+  pickCount: number;
+  /** Sparse 4-slot submission: non-null ONLY at the tested code positions (zero dead slots!). */
+  testedSlots: (HumorStyle | null)[];
+  /** Sorted indices (0..3) of tested code positions in this round. */
+  testedPositions: number[];
+  /** Legacy-friendly list of played styles (length = pickCount in K1–K3, 4 in Final Round). */
   guess: HumorStyle[];
-  /** The 4 actual white cards played from the 4 stacks into slots 1..4. */
+  /** Actual white cards played in this round (length = pickCount in K1–K3, 4 in Final Round). */
   playedCards: readonly ZvrateneWhiteCard[];
-  /** The 1, 2, or 3 white cards slotted into the black card's blanks/answers. */
+  /** Sparse 4-slot card map aligned with testedSlots (null for untested positions). */
+  playedCardsBySlot: readonly (ZvrateneWhiteCard | null)[];
+  /** White cards slotted into the black card's blanks/answers (identical to playedCards in K1–K3). */
   answerCards: readonly ZvrateneWhiteCard[];
-  /** Primary style offer for judge reactions. */
+  /** Primary style offer for base stand-up payout. */
   offer: ZvrateneCardOffer;
+  /** Role-specific judge votes [PAŤO, Peter Marcipán, Lekárnik]. */
+  votes: readonly [boolean, boolean, boolean];
+  /** Role-specific Slovak judge reactions [PAŤO, Peter Marcipán, Lekárnik]. */
+  reactions: readonly [string, string, string];
   /** Stand-up laugh hit (matchesMood or wildcardLaugh). */
   hit: boolean;
   /** Strict mood match on the answer card(s). */
   moodHit: boolean;
-  /** Stand-up humor multiplier for this round (× bet). */
+  /** Total non-Final round multiplier (base stand-up + Marcipán + Lekárnik + CHAOS). */
   multX: number;
-  /** Code Breaker ✓ / ◯ feedback (used in K1–K3; no ✕ shown in K1–K3). */
+  /** Code Breaker ✓ / ◯ feedback for the tested positions. */
   feedback: CodeBreakerFeedback;
+  /** Exact-match positions (0..3) in this round. */
+  exactPositions: number[];
+  /** Partial-match positions (0..3) in this round. */
+  partialPositions: number[];
   /** Per-position ✓/✕ matches ONLY in FINÁLNE KOLO (round 4); null in K1–K3. */
   finalMatches: FinalRoundMatches | null;
   /** Code Breaker payout: ALWAYS 0 in K1–K3; scaled by finalMatches in FINÁLNE KOLO. */
   codeX: number;
+  /** Modded card triggers fired in this round. */
+  modTriggers: RoundModTriggers;
+  /** Breakdown of judge bonuses for this round. */
+  judgeBonuses: RoundJudgeBonuses;
+}
+
+export interface MasterSentenceSlotState {
+  index: number;
+  text: string | null;
+  style: HumorStyle | null;
+  golden: boolean;
+  lockedByOverload: boolean;
+}
+
+export interface MasterSentenceOutcome {
+  sentence: ZvrateneMasterSentence;
+  slots: readonly MasterSentenceSlotState[];
+  unlockedCount: number;
+  complete: boolean;
+}
+
+export interface JudgeSummary {
+  pato: {
+    powerPct: number;
+    deltaPct: number;
+    codeX: number;
+    chaosDeltaPct: number;
+  };
+  marcipan: {
+    multX: number;
+    modCardsPlayed: number;
+    comboRounds: number;
+  };
+  lekarnik: {
+    multX: number;
+    uniqueArrowsCount: number;
+    allFourBonus: boolean;
+  };
 }
 
 export interface ZvrateneOutcome {
@@ -135,9 +251,9 @@ export interface ZvrateneOutcome {
   finalExact: number;
   /** Per-position ✓/✕ results from FINÁLNE KOLO, or null if Final Round not yet played. */
   finalMatches: FinalRoundMatches | null;
-  /** PAŤO's remaining resistance % after FINÁLNE KOLO (10% = −90% crushed on 4/4; 100% before Final). */
+  /** PAŤO's remaining resistance % after FINÁLNE KOLO (10% base on 4/4; adjusted by CHAOS). */
   patoPowerPct: number;
-  /** PAŤO's resistance delta % (−90 on 4/4, +50 on 0/4; 0 before Final). */
+  /** PAŤO's resistance delta % (−90 on 4/4, +50 on 0/4; adjusted by CHAOS). */
   patoDeltaPct: number;
   /** True ONLY when FINÁLNE KOLO achieved 4/4 ✓. */
   cracked: boolean;
@@ -151,9 +267,19 @@ export interface ZvrateneOutcome {
   kontraDrops: KontraDrop;
   /** Judges' secret 4-slot arrow/humor code */
   code: HumorStyle[];
+  /** Positions (0..3) revealed for free by SCANNER cards so far. */
+  scannerRevealedSlots: readonly [boolean, boolean, boolean, boolean];
+  /** Positions (0..3) permanently locked into Final Round by OVERLOAD so far. */
+  overloadLockedSlots: readonly [boolean, boolean, boolean, boolean];
+  /** Unique arrow styles tested across K1–K3 (tracked by Lekárnik). */
+  uniqueArrowsTested: HumorStyle[];
+  /** Summary of each judge's distinct contribution. */
+  judgeSummary: JudgeSummary;
+  /** Round 4 Master sentence golden-slot state. */
+  masterSentence: MasterSentenceOutcome;
 }
 
-/** Classic Mastermind scoring: exact = right arrow right slot, partial = right arrow wrong slot (no double counting). */
+/** Classic Mastermind scoring for full arrays: exact = right arrow right slot, partial = right arrow wrong slot. */
 export function evaluateCodeBreakerGuess<T>(secret: readonly T[], guess: readonly T[]): CodeBreakerFeedback {
   const n = Math.min(secret.length, guess.length);
   let exact = 0;
@@ -177,13 +303,71 @@ export function evaluateCodeBreakerGuess<T>(secret: readonly T[], guess: readonl
   return { exact, partial, miss: n - exact - partial };
 }
 
-/** Per-position ✓/✕ evaluation for FINÁLNE KOLO. */
-export function evaluateFinalRoundMatches<T>(secret: readonly T[], guess: readonly T[]): FinalRoundMatches {
+/**
+ * Evaluates a sparse (1, 2, 3, or 4 tested positions) Code Breaker guess with CHAOS wildcard support.
+ * - Any tested slot whose card has mod === "chaos" ALWAYS counts as exact ✓ on that position.
+ * - Partial ◯ checks remaining non-exact tested arrows against the remaining unmatched secret positions (no double counting).
+ */
+export function evaluatePartialCodeBreakerGuess(
+  secret: readonly HumorStyle[],
+  slots: readonly (HumorStyle | null)[],
+  cards?: readonly (ZvrateneWhiteCard | null)[],
+): { feedback: CodeBreakerFeedback; exactPositions: number[]; partialPositions: number[] } {
+  const exactPositions: number[] = [];
+  const exactSet = new Set<number>();
+  let testedCount = 0;
+
+  for (let i = 0; i < CODE_LEN; i++) {
+    const st = slots[i];
+    if (!st) continue;
+    testedCount++;
+    const isWildcard = cards?.[i]?.mod === "chaos";
+    if (isWildcard || secret[i] === st) {
+      exactPositions.push(i);
+      exactSet.add(i);
+    }
+  }
+
+  const remSecret = new Map<HumorStyle, number>();
+  for (let i = 0; i < CODE_LEN; i++) {
+    if (!exactSet.has(i)) {
+      const s = secret[i];
+      remSecret.set(s, (remSecret.get(s) ?? 0) + 1);
+    }
+  }
+
+  const partialPositions: number[] = [];
+  for (let i = 0; i < CODE_LEN; i++) {
+    const st = slots[i];
+    if (!st || exactSet.has(i)) continue;
+    const c = remSecret.get(st) ?? 0;
+    if (c > 0) {
+      partialPositions.push(i);
+      remSecret.set(st, c - 1);
+    }
+  }
+
+  const exact = exactPositions.length;
+  const partial = partialPositions.length;
+  return {
+    feedback: { exact, partial, miss: Math.max(0, testedCount - exact - partial) },
+    exactPositions,
+    partialPositions,
+  };
+}
+
+/** Per-position ✓/✕ evaluation for FINÁLNE KOLO (supports optional CHAOS wildcard cards and OVERLOAD locks). */
+export function evaluateFinalRoundMatches<T>(
+  secret: readonly T[],
+  guess: readonly T[],
+  cards?: readonly (ZvrateneWhiteCard | null)[],
+  locked?: readonly boolean[],
+): FinalRoundMatches {
   return [
-    secret[0] === guess[0],
-    secret[1] === guess[1],
-    secret[2] === guess[2],
-    secret[3] === guess[3],
+    Boolean(locked?.[0]) || cards?.[0]?.mod === "chaos" || secret[0] === guess[0],
+    Boolean(locked?.[1]) || cards?.[1]?.mod === "chaos" || secret[1] === guess[1],
+    Boolean(locked?.[2]) || cards?.[2]?.mod === "chaos" || secret[2] === guess[2],
+    Boolean(locked?.[3]) || cards?.[3]?.mod === "chaos" || secret[3] === guess[3],
   ] as const;
 }
 
@@ -205,7 +389,16 @@ export function zvrateneSecretCode(show: ZvrateneShowDeal): HumorStyle[] {
   return out;
 }
 
-/** Encodes a 4-arrow round submission into a compact integer 0..255. */
+function deterministicHash(seedKey: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    h ^= seedKey.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Encodes a full 4-arrow round submission into a compact integer 0..255. */
 export function encodeZvratenePick(guess: readonly HumorStyle[]): number {
   let code = 0;
   for (let i = 0; i < CODE_LEN; i++) {
@@ -218,7 +411,10 @@ export function encodeZvratenePick(guess: readonly HumorStyle[]): number {
 /** Decodes a compact integer (0..255) back into a 4-arrow HumorStyle[]. */
 export function decodeZvratenePick(v: number): HumorStyle[] {
   const raw = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
-  // Support legacy (>255) values gracefully by clamping modulo 256
+  if (raw >= MODDED_PICK_OFFSET) {
+    const sparse = decodeZvrateneRoundSubmission(raw);
+    return sparse.map((s) => s ?? HUMOR_STYLES[0]);
+  }
   let code = raw % 256;
   const out: HumorStyle[] = [];
   for (let i = 0; i < CODE_LEN; i++) {
@@ -229,15 +425,121 @@ export function decodeZvratenePick(v: number): HumorStyle[] {
 }
 
 /**
+ * Encodes a Modded-mode round submission (1, 2, 3, or 4 non-null slots) into a compact integer.
+ * - Full 4-slot submissions encode to 0..255 (100% compatible with legacy encodeZvratenePick).
+ * - Sparse 1..3-slot submissions encode to MODDED_PICK_OFFSET + base5 (256..880).
+ */
+export function encodeZvrateneRoundSubmission(slots: readonly (HumorStyle | null)[]): number {
+  const allFilled = slots.length >= CODE_LEN && slots.slice(0, CODE_LEN).every((s) => s != null);
+  if (allFilled) {
+    return encodeZvratenePick(slots.slice(0, CODE_LEN) as HumorStyle[]);
+  }
+  let code = 0;
+  for (let i = 0; i < CODE_LEN; i++) {
+    const st = slots[i];
+    const digit = st ? HUMOR_STYLES.indexOf(st) + 1 : 0;
+    code = code * 5 + (digit >= 0 ? digit : 0);
+  }
+  return MODDED_PICK_OFFSET + code;
+}
+
+/**
+ * Decodes a compact integer back into a 4-slot sparse submission (HumorStyle | null)[].
+ * - Values >= MODDED_PICK_OFFSET decode as base-5 sparse slots (0 = untested, 1..4 = style).
+ * - Values 0..255 decode as legacy base-4 full 4-slot submissions.
+ */
+export function decodeZvrateneRoundSubmission(v: number): (HumorStyle | null)[] {
+  const raw = Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  if (raw >= MODDED_PICK_OFFSET) {
+    let code = (raw - MODDED_PICK_OFFSET) % 625;
+    const out: (HumorStyle | null)[] = [];
+    for (let i = 0; i < CODE_LEN; i++) {
+      const d = code % 5;
+      out.unshift(d === 0 ? null : HUMOR_STYLES[d - 1]);
+      code = Math.floor(code / 5);
+    }
+    return out;
+  }
+  return decodeZvratenePick(raw);
+}
+
+/**
+ * Picks smart default target code positions (0..3) for a clue round of `pickCount` (1..3):
+ * prioritizes positions that are neither OVERLOAD-locked nor already revealed, then revealed-but-unlocked, then locked.
+ */
+export function defaultTargetPositions(
+  pickCount: number,
+  lockedSlots: readonly boolean[] = [false, false, false, false],
+  revealedSlots: readonly boolean[] = [false, false, false, false],
+): number[] {
+  const need = Math.max(1, Math.min(CODE_LEN, pickCount));
+  const tier1: number[] = [];
+  const tier2: number[] = [];
+  const tier3: number[] = [];
+  for (let i = 0; i < CODE_LEN; i++) {
+    if (!lockedSlots[i] && !revealedSlots[i]) tier1.push(i);
+    else if (!lockedSlots[i]) tier2.push(i);
+    else tier3.push(i);
+  }
+  return [...tier1, ...tier2, ...tier3].slice(0, need).sort((a, b) => a - b);
+}
+
+/**
+ * Normalizes a decoded round submission to match the round's exact slot count:
+ * - In K1–K3: keeps strictly `pickCount` (1..3) non-null slots (zero dead slots!).
+ * - In Final Round: ensures all 4 slots are filled, forcing OVERLOAD-locked slots to `code[i]`.
+ */
+function normalizeRoundSubmission(
+  decoded: readonly (HumorStyle | null)[],
+  isFinal: boolean,
+  pickCount: number,
+  code: readonly HumorStyle[],
+  overloadLocked: readonly boolean[],
+): (HumorStyle | null)[] {
+  const out: (HumorStyle | null)[] = [
+    decoded[0] ?? null,
+    decoded[1] ?? null,
+    decoded[2] ?? null,
+    decoded[3] ?? null,
+  ];
+  if (isFinal) {
+    for (let i = 0; i < CODE_LEN; i++) {
+      if (overloadLocked[i]) out[i] = code[i];
+      else if (!out[i]) out[i] = HUMOR_STYLES[0];
+    }
+    return out;
+  }
+  // Clue round: keep strictly pickCount (1..3) non-null slots
+  const filledIdx: number[] = [];
+  for (let i = 0; i < CODE_LEN; i++) {
+    if (out[i] != null) filledIdx.push(i);
+  }
+  if (filledIdx.length > pickCount) {
+    for (let k = pickCount; k < filledIdx.length; k++) {
+      out[filledIdx[k]] = null;
+    }
+  } else if (filledIdx.length < pickCount) {
+    for (let i = 0; i < CODE_LEN && filledIdx.length < pickCount; i++) {
+      if (out[i] == null) {
+        out[i] = HUMOR_STYLES[0];
+        filledIdx.push(i);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Computes the exact cards played from the 4 stacks (with bottom-of-stack rotation)
- * for past rounds + current draft slots, and returns the current top card of each stack.
+ * for past sparse/full rounds + current draft slots, and returns the current top card of each stack.
+ * Only non-null slots draw a card from their stack.
  */
 export function computeStackState(
   stacks: Record<HumorStyle, readonly ZvrateneWhiteCard[]>,
-  pastGuesses: readonly (readonly HumorStyle[])[],
+  pastSubmissions: readonly (readonly (HumorStyle | null)[])[],
   draftSlots: readonly (HumorStyle | null)[] = [],
 ): {
-  pastCards: ZvrateneWhiteCard[][];
+  pastCards: (ZvrateneWhiteCard | null)[][];
   draftCards: (ZvrateneWhiteCard | null)[];
   topCards: Record<HumorStyle, { card: ZvrateneWhiteCard; pointer: number; depth: number }>;
 } {
@@ -249,11 +551,12 @@ export function computeStackState(
     return card;
   };
 
-  const pastCards: ZvrateneWhiteCard[][] = [];
-  for (const g of pastGuesses) {
-    const row: ZvrateneWhiteCard[] = [];
+  const pastCards: (ZvrateneWhiteCard | null)[][] = [];
+  for (const g of pastSubmissions) {
+    const row: (ZvrateneWhiteCard | null)[] = [];
     for (let i = 0; i < CODE_LEN; i++) {
-      row.push(take(g[i] ?? HUMOR_STYLES[0]));
+      const st = g[i];
+      row.push(st ? take(st) : null);
     }
     pastCards.push(row);
   }
@@ -273,35 +576,56 @@ export function computeStackState(
   return { pastCards, draftCards, topCards };
 }
 
-
 export interface RoundSlotAssignment {
   slotIndex: number;
-  /** True ONLY for slots that fill a blank/answer on the current black card (0 .. pickCount-1). */
+  /** True for active target slots in this round (which all fill a real sentence/Master blank). */
   isSentenceSlot: boolean;
-  /** 0-based blank/answer index on the black card, or null for Code-Breaker-only slots. */
+  /** 0-based blank/answer index on the black card (or Master sentence), or null when slot is not targeted this round. */
   sentenceIndex: number | null;
   style: HumorStyle | null;
-  /** White card text ONLY for sentence slots; always null for Code-Breaker-only arrow slots. */
+  /** White card text for active slots; null for untested positions. */
   card: ZvrateneWhiteCard | null;
 }
 
 /**
- * Maps the 4 Code Breaker draft slots onto the current black card:
- * ONLY slots 0 .. blackCardPickCount(black)-1 carry white cards into the sentence;
- * remaining slots are arrow-only Code Breaker slots (card = null).
+ * Maps the 4 code positions onto the current round's active targets:
+ * - When `activeTargets` is provided (Modded mode K1–K3), ONLY the targeted `pick` positions are active
+ *   and every single active position maps 1:1 to a real blank on the black card (ZERO dead slots!).
+ * - When `activeTargets` is omitted (legacy callers), falls back to slots 0..pickCount-1.
  */
 export function computeRoundSlotAssignments(
   black: Pick<ZvrateneBlackCard, "text" | "pick">,
   draftSlots: readonly (HumorStyle | null)[],
   draftCards: readonly (ZvrateneWhiteCard | null)[],
+  activeTargets?: readonly number[],
+  isFinal = false,
 ): RoundSlotAssignment[] {
+  if (isFinal) {
+    return Array.from({ length: CODE_LEN }, (_, slotIndex) => {
+      const style = draftSlots[slotIndex] ?? null;
+      return {
+        slotIndex,
+        isSentenceSlot: true,
+        sentenceIndex: slotIndex,
+        style,
+        card: style ? (draftCards[slotIndex] ?? null) : null,
+      };
+    });
+  }
+  const targets = activeTargets
+    ? [...activeTargets].sort((a, b) => a - b)
+    : Array.from({ length: blackCardPickCount(black) }, (_, i) => i);
+  const targetRank = new Map<number, number>();
+  targets.forEach((pos, idx) => targetRank.set(pos, idx));
+
   return Array.from({ length: CODE_LEN }, (_, slotIndex) => {
-    const isSentence = isSentenceAnswerSlot(black, slotIndex);
-    const style = draftSlots[slotIndex] ?? null;
+    const rank = targetRank.get(slotIndex);
+    const isSentence = rank !== undefined && (activeTargets ? true : isSentenceAnswerSlot(black, slotIndex));
+    const style = isSentence ? (draftSlots[slotIndex] ?? null) : null;
     return {
       slotIndex,
       isSentenceSlot: isSentence,
-      sentenceIndex: isSentence ? slotIndex : null,
+      sentenceIndex: isSentence ? (rank ?? slotIndex) : null,
       style,
       card: isSentence && style ? (draftCards[slotIndex] ?? null) : null,
     };
@@ -336,6 +660,14 @@ function shuffleCopy<T>(arr: readonly T[], rng: () => number): T[] {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function rollWhiteCardMod(rng: () => number): WhiteCardMod | undefined {
+  const r = rng();
+  if (r < MOD_PROB_SCANNER) return "scanner";
+  if (r < MOD_PROB_SCANNER + MOD_PROB_CHAOS) return "chaos";
+  if (r < MOD_PROB_SCANNER + MOD_PROB_CHAOS + MOD_PROB_OVERLOAD) return "overload";
+  return undefined;
 }
 
 function rollPart(rng: () => number, highTier: boolean): PartId {
@@ -461,9 +793,10 @@ export function zvrateneSessionBags(): ZvrateneBags {
 }
 
 /**
- * Deals a complete 4-round Zvrátené karty Code Breaker show deterministically from rng:
- * - 4 unique black cards (3 clue rounds + 1 Final Round)
- * - 16 unique white cards arranged in 4 stacks (4 per arrow/humor style)
+ * Deals a complete 4-round Zvrátené karty Modded Code Breaker show deterministically from rng:
+ * - 4 unique black cards (3 clue rounds with pick 1/2/3 + 1 Final Round)
+ * - 16 unique white cards arranged in 4 stacks (4 per arrow/humor style), ~25% with SCANNER / CHAOS / OVERLOAD mods
+ * - 1 Master sentence for Round 4 golden slots
  */
 export function dealZvrateneShow(
   rng: () => number,
@@ -523,16 +856,19 @@ export function dealZvrateneShow(
     return ZVRATENE_WHITE_CARDS.find((c) => c.style === style) ?? ZVRATENE_WHITE_CARDS[0];
   };
 
-  // Build 16-card 4-stack pool (4× ←, 4× →, 4× ↑, 4× ↓)
+  // Build 16-card 4-stack pool (4× ←, 4× →, 4× ↑, 4× ↓) with ~25% deterministic Modded cards
   const stacks = {} as Record<HumorStyle, ZvrateneWhiteCard[]>;
   for (const st of HUMOR_STYLES) {
     const arr: ZvrateneWhiteCard[] = [];
     for (let k = 0; k < ZVRATENE_STACK_DEPTH; k++) {
-      arr.push(takeCard(st));
+      const baseCard = takeCard(st);
+      const mod = rollWhiteCardMod(rng);
+      arr.push(mod ? { ...baseCard, mod } : { ...baseCard });
     }
     stacks[st] = arr;
   }
 
+  const masterSentence = pickFrom(ZVRATENE_MASTER_SENTENCES, rng);
   const moods = shuffleCopy(HUMOR_STYLES, rng);
   const rounds: ZvrateneRoundDeal[] = [];
 
@@ -602,6 +938,7 @@ export function dealZvrateneShow(
     gold,
     rounds,
     stacks,
+    masterSentence,
     buzzerBonusX,
     dropsByHits,
     ...(draws ? { draws } : {}),
@@ -609,17 +946,32 @@ export function dealZvrateneShow(
 }
 
 /**
- * Resolves the player's submitted round picks (0..4 integers encoded via encodeZvratenePick)
- * deterministically into the full Code Breaker outcome.
+ * Resolves a dealt Zvrátené karty Modded Code Breaker show given the player's encoded round picks (0..4 rounds).
+ * - Clue rounds K1–K3: tests strictly `pickCount` (1..3) chosen positions, applies SCANNER / CHAOS / OVERLOAD,
+ *   awards Peter Marcipán combo/mod bonuses & Lekárnik arrow diversity bonuses.
+ * - Mandatory Round 4 (FINÁLNE KOLO): locks OVERLOAD slots as ✓, evaluates 4 golden slots of the Master veta,
+ *   applies PAŤO resistance & Final Round payout, and triggers ZLATÝ BZUČIAK on 4/4 ✓.
  */
-export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly number[]): ZvrateneOutcome {
+export function resolveZvrateneShow(
+  show: ZvrateneShowDeal,
+  picks: readonly number[],
+): ZvrateneOutcome {
   const code = zvrateneSecretCode(show);
-  const count = Math.min(picks.length, show.rounds.length);
-  const guesses: HumorStyle[][] = [];
-  for (let r = 0; r < count; r++) {
-    guesses.push(decodeZvratenePick(picks[r]));
-  }
-  const { pastCards } = computeStackState(show.stacks, guesses);
+  const gain = show.gold ? 1.55 : 1;
+  const playedCount = Math.min(picks.length, show.rounds.length);
+
+  const scannerRevealedSlots: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+  const overloadLockedSlots: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+  const testedArrowsSet = new Set<HumorStyle>();
+  let allFourBonusAwarded = false;
+
+  const stackPtr: Record<HumorStyle, number> = { cierny: 0, absurd: 0, politika: 0, drzost: 0 };
+  const takeFromStack = (st: HumorStyle): ZvrateneWhiteCard => {
+    const arr = show.stacks[st];
+    const card = arr[stackPtr[st] % arr.length];
+    stackPtr[st] += 1;
+    return card;
+  };
 
   const results: ZvrateneRoundResult[] = [];
   let moodHits = 0;
@@ -629,54 +981,239 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
   let finalMatches: FinalRoundMatches | null = null;
   let patoPowerPct = 100;
   let patoDeltaPct = 0;
+  let chaosPatoDeltaPct = 0;
+  let patoCodeTotalX = 0;
+  let marcipanTotalX = 0;
+  let marcipanModCards = 0;
+  let marcipanComboRounds = 0;
+  let lekarnikTotalX = 0;
   let cracked = false;
 
-  for (let r = 0; r < count; r++) {
-    const deal = show.rounds[r];
-    const guess = guesses[r];
-    const playedCards = pastCards[r];
-    const answerCards = selectSentenceSlotCards(deal.black, playedCards).filter(
-      (c): c is ZvrateneWhiteCard => c !== null,
-    );
+  let finalPlayedBySlot: (ZvrateneWhiteCard | null)[] = [null, null, null, null];
+  let finalGuessStyles: (HumorStyle | null)[] = [null, null, null, null];
 
-    const feedback = evaluateCodeBreakerGuess(code, guess);
-    const primaryStyle = answerCards.find((c) => c.style === deal.mood)?.style ?? guess[0];
-    const offer = deal.hand[HUMOR_STYLES.indexOf(primaryStyle)] ?? deal.hand[0];
+  for (let r = 0; r < playedCount; r++) {
+    const deal = show.rounds[r];
+    const pickCount = deal.isFinal ? CODE_LEN : blackCardPickCount(deal.black);
+    const decoded = decodeZvrateneRoundSubmission(picks[r] ?? 0);
+    const testedSlots = normalizeRoundSubmission(decoded, deal.isFinal, pickCount, code, overloadLockedSlots);
+
+    const testedPositions: number[] = [];
+    const guess: HumorStyle[] = [];
+    const playedCards: ZvrateneWhiteCard[] = [];
+    const playedCardsBySlot: (ZvrateneWhiteCard | null)[] = [null, null, null, null];
+
+    for (let i = 0; i < CODE_LEN; i++) {
+      const st = testedSlots[i];
+      if (!st) continue;
+      testedPositions.push(i);
+      guess.push(st);
+      const card = takeFromStack(st);
+      playedCards.push(card);
+      playedCardsBySlot[i] = card;
+    }
+
+    const answerCards = deal.isFinal
+      ? playedCards
+      : selectSentenceSlotCards(deal.black, playedCards).filter((c): c is ZvrateneWhiteCard => c !== null);
+
+    // Primary stand-up offer based on the first played style
+    const primaryStyle = guess[0] ?? HUMOR_STYLES[0];
+    const offerIdx = HUMOR_STYLES.indexOf(primaryStyle);
+    const offer = deal.hand[offerIdx >= 0 ? offerIdx : 0];
     const moodHit = answerCards.some((c) => c.style === deal.mood);
     const hit = moodHit || offer.wildcardLaugh;
     if (moodHit) moodHits++;
     if (hit) hits++;
 
+    // Code Breaker evaluation with CHAOS wildcard support
+    const { feedback, exactPositions, partialPositions } = evaluatePartialCodeBreakerGuess(
+      code,
+      testedSlots,
+      playedCardsBySlot,
+    );
+
+    // ── Modded card triggers ──
+    const scannerRevealed: number[] = [];
+    const overloadLocked: number[] = [];
+    const chaosEvents: ChaosEvent[] = [];
+    let roundChaosX = 0;
+    let roundModCount = 0;
+
+    for (const pos of testedPositions) {
+      const card = playedCardsBySlot[pos];
+      if (!card?.mod) continue;
+      roundModCount++;
+
+      // 🃏 CHAOS wildcard risk/bonus vs PAŤO
+      if (card.mod === "chaos") {
+        const h = deterministicHash(`${code.join("")}:${deal.black.id}:${r}:${pos}:${card.id}`);
+        const isBonus = (h & 1) === 0;
+        const delta = isBonus ? CHAOS_BONUS_PATO_DELTA : CHAOS_RISK_PATO_DELTA;
+        const bonusX = isBonus ? round2(CHAOS_BONUS_MULT_X * gain) : 0;
+        chaosPatoDeltaPct += delta;
+        roundChaosX = round2(roundChaosX + bonusX);
+        chaosEvents.push({
+          slot: pos,
+          cardId: card.id,
+          outcome: isBonus ? "bonus" : "risk",
+          patoDeltaPct: delta,
+          bonusX,
+        });
+      }
+
+      // 📡 SCANNER free reveal on hit (✓ or ◯) in clue rounds K1–K3
+      if (!deal.isFinal && card.mod === "scanner") {
+        const cardHit = exactPositions.includes(pos) || partialPositions.includes(pos);
+        if (cardHit) {
+          // Prefer slots neither revealed nor overload-locked, then any unrevealed slot
+          const candidates: number[] = [];
+          for (let i = 0; i < CODE_LEN; i++) {
+            if (!scannerRevealedSlots[i] && !overloadLockedSlots[i]) candidates.push(i);
+          }
+          const fallback: number[] = [];
+          for (let i = 0; i < CODE_LEN; i++) {
+            if (!scannerRevealedSlots[i]) fallback.push(i);
+          }
+          const pool = candidates.length > 0 ? candidates : fallback;
+          if (pool.length > 0) {
+            const h = deterministicHash(`scan:${code.join("")}:${r}:${pos}:${card.id}`);
+            const chosen = pool[h % pool.length];
+            scannerRevealedSlots[chosen] = true;
+            scannerRevealed.push(chosen);
+          }
+        }
+      }
+    }
+
+    // ⚡ OVERLOAD: in clue rounds with pick 2–3 combo and ≥1 exact ✓, permanently lock all ✓ positions
+    const hasOverload = playedCards.some((c) => c.mod === "overload");
+    if (!deal.isFinal && pickCount >= 2 && hasOverload && exactPositions.length >= 1) {
+      for (const pos of exactPositions) {
+        if (!overloadLockedSlots[pos]) {
+          overloadLockedSlots[pos] = true;
+          overloadLocked.push(pos);
+        }
+      }
+    }
+
+    // ── 3 Non-conflicting Judge Bonuses ──
+    // 1) Peter Marcipán: combos (pick 2–3 in K1–K3) + modded cards played
+    const comboX = !deal.isFinal
+      ? pickCount >= 3
+        ? MARCIPAN_COMBO_PICK3_X
+        : pickCount === 2
+          ? MARCIPAN_COMBO_PICK2_X
+          : 0
+      : 0;
+    if (!deal.isFinal && pickCount >= 2) marcipanComboRounds++;
+    marcipanModCards += roundModCount;
+    const marcipanX = round2((comboX + roundModCount * MARCIPAN_MOD_CARD_X) * gain);
+    marcipanTotalX = round2(marcipanTotalX + marcipanX);
+
+    // 2) Lekárnik: diversity bonus for newly tested unique arrows in K1–K3
+    const newArrows: HumorStyle[] = [];
+    let lekarnikRawX = 0;
+    if (!deal.isFinal) {
+      for (const st of guess) {
+        if (!testedArrowsSet.has(st)) {
+          testedArrowsSet.add(st);
+          newArrows.push(st);
+          lekarnikRawX += LEKARNIK_NEW_ARROW_X;
+        }
+      }
+      if (!allFourBonusAwarded && testedArrowsSet.size === HUMOR_STYLES.length) {
+        allFourBonusAwarded = true;
+        lekarnikRawX += LEKARNIK_ALL4_BONUS_X;
+      }
+    }
+    const lekarnikX = round2(lekarnikRawX * gain);
+    lekarnikTotalX = round2(lekarnikTotalX + lekarnikX);
+
+    // 3) PAŤO: code resistance & Final Round code payout
     let roundFinalMatches: FinalRoundMatches | null = null;
     let codeX = 0;
 
     if (deal.isFinal) {
-      roundFinalMatches = evaluateFinalRoundMatches(code, guess);
+      const fullGuess = testedSlots.map((s) => s ?? HUMOR_STYLES[0]);
+      roundFinalMatches = evaluateFinalRoundMatches(code, fullGuess, playedCardsBySlot, overloadLockedSlots);
       finalMatches = roundFinalMatches;
       finalExact = roundFinalMatches.filter(Boolean).length;
-      patoPowerPct = PATO_POWER_BY_EXACT[finalExact];
+      finalPlayedBySlot = playedCardsBySlot;
+      finalGuessStyles = fullGuess;
+      const basePato = PATO_POWER_BY_EXACT[finalExact];
+      patoPowerPct = Math.max(5, Math.min(180, basePato + chaosPatoDeltaPct));
       patoDeltaPct = patoPowerPct - 100;
-      codeX = round2(FINAL_CODE_PAY_X[finalExact] * (show.gold ? 1.55 : 1));
+      codeX = round2(FINAL_CODE_PAY_X[finalExact] * gain);
+      patoCodeTotalX = codeX;
       cracked = finalExact === CODE_LEN;
+    } else {
+      // Update live PAŤO resistance during clue rounds if CHAOS shifted it
+      patoPowerPct = Math.max(5, Math.min(180, 100 + chaosPatoDeltaPct));
+      patoDeltaPct = patoPowerPct - 100;
     }
 
-    sumX += offer.multX + codeX;
+    // Role-specific judge votes & reactions
+    const patoVote = deal.isFinal ? finalExact >= 3 : feedback.exact >= 1;
+    const marcipanVote = marcipanX > 0;
+    const lekarnikVote = deal.isFinal ? testedArrowsSet.size >= 3 || finalExact >= 3 : newArrows.length > 0;
+    const votes: readonly [boolean, boolean, boolean] = [patoVote, marcipanVote, lekarnikVote];
+
+    const hLine = deterministicHash(`react:${deal.black.id}:${r}:${guess.join(",")}`);
+    const patoLine = deal.isFinal && cracked
+      ? ZVRATENE_JUDGES[0].goldLine
+      : patoVote
+        ? ZVRATENE_JUDGES[0].yesLines[hLine % ZVRATENE_JUDGES[0].yesLines.length]
+        : ZVRATENE_JUDGES[0].noLines[hLine % ZVRATENE_JUDGES[0].noLines.length];
+    const marcipanLine = deal.isFinal && cracked
+      ? ZVRATENE_JUDGES[1].goldLine
+      : marcipanVote
+        ? ZVRATENE_JUDGES[1].yesLines[hLine % ZVRATENE_JUDGES[1].yesLines.length]
+        : ZVRATENE_JUDGES[1].noLines[hLine % ZVRATENE_JUDGES[1].noLines.length];
+    const lekarnikLine = deal.isFinal && cracked
+      ? ZVRATENE_JUDGES[2].goldLine
+      : lekarnikVote
+        ? ZVRATENE_JUDGES[2].yesLines[hLine % ZVRATENE_JUDGES[2].yesLines.length]
+        : ZVRATENE_JUDGES[2].noLines[hLine % ZVRATENE_JUDGES[2].noLines.length];
+
+    const roundMultX = round2(offer.multX + marcipanX + lekarnikX + roundChaosX);
+    sumX += roundMultX + codeX;
 
     results.push({
       round: r,
       isFinal: deal.isFinal,
       black: deal.black,
       mood: deal.mood,
+      pickCount,
+      testedSlots,
+      testedPositions,
       guess,
       playedCards,
+      playedCardsBySlot,
       answerCards,
       offer,
+      votes,
+      reactions: [patoLine, marcipanLine, lekarnikLine],
       hit,
       moodHit,
-      multX: offer.multX,
+      multX: roundMultX,
       feedback,
+      exactPositions,
+      partialPositions,
       finalMatches: roundFinalMatches,
       codeX,
+      modTriggers: {
+        scannerRevealed,
+        overloadLocked,
+        chaosEvents,
+      },
+      judgeBonuses: {
+        patoCodeX: codeX,
+        marcipanX,
+        lekarnikX,
+        chaosX: roundChaosX,
+        newArrows,
+      },
     });
   }
 
@@ -690,6 +1227,14 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
     parts: { ...baseDrop.parts },
     tokens: baseDrop.tokens,
   };
+
+  const masterSlots: MasterSentenceSlotState[] = Array.from({ length: CODE_LEN }, (_, idx) => ({
+    index: idx,
+    text: finalPlayedBySlot[idx]?.text ?? null,
+    style: finalGuessStyles[idx] ?? null,
+    golden: Boolean(finalMatches?.[idx]),
+    lockedByOverload: overloadLockedSlots[idx],
+  }));
 
   return {
     gold: show.gold,
@@ -706,6 +1251,33 @@ export function resolveZvrateneShow(show: ZvrateneShowDeal, picks: readonly numb
     totalX,
     kontraDrops,
     code,
+    scannerRevealedSlots,
+    overloadLockedSlots,
+    uniqueArrowsTested: [...testedArrowsSet],
+    judgeSummary: {
+      pato: {
+        powerPct: patoPowerPct,
+        deltaPct: patoDeltaPct,
+        codeX: patoCodeTotalX,
+        chaosDeltaPct: chaosPatoDeltaPct,
+      },
+      marcipan: {
+        multX: marcipanTotalX,
+        modCardsPlayed: marcipanModCards,
+        comboRounds: marcipanComboRounds,
+      },
+      lekarnik: {
+        multX: lekarnikTotalX,
+        uniqueArrowsCount: testedArrowsSet.size,
+        allFourBonus: allFourBonusAwarded,
+      },
+    },
+    masterSentence: {
+      sentence: show.masterSentence,
+      slots: masterSlots,
+      unlockedCount: finalExact,
+      complete: cracked,
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 /**
  * Authentic Slovak Zvrátené karty deck curated from /workspace/zvratene-karty-apk (CAH SK + SK Expanzia 2025/2026)
- * for the "Zvrátené karty: Talent show" Cashback minigame.
+ * for the "Zvrátené karty: Talent show · Modded Code Breaker" Cashback minigame.
  */
 
 export type HumorStyle = "cierny" | "absurd" | "politika" | "drzost";
@@ -45,6 +45,44 @@ export const HUMOR_STYLE_META: Record<
   },
 };
 
+export type WhiteCardMod = "scanner" | "chaos" | "overload";
+
+export interface WhiteCardModMeta {
+  id: WhiteCardMod;
+  icon: string;
+  name: string;
+  shortDesc: string;
+  fullDesc: string;
+  accent: string;
+}
+
+export const WHITE_CARD_MOD_META: Record<WhiteCardMod, WhiteCardModMeta> = {
+  scanner: {
+    id: "scanner",
+    icon: "📡",
+    name: "SCANNER",
+    shortDesc: "Hit odhalí 1 pozíciu",
+    fullDesc: "Rare mod: pri hite (✓ alebo ◯) zadarmo odhalí 1 presnú neodhalenú pozíciu šípky v FINÁLNOM KOLE.",
+    accent: "#38bdf8",
+  },
+  chaos: {
+    id: "chaos",
+    icon: "🃏",
+    name: "CHAOS",
+    shortDesc: "Žolík ✓ · ±PAŤO",
+    fullDesc: "Žolík šípky: na zvolenej pozícii sa vždy počíta ako presný zásah ✓, ale prináša risk/bonus proti PAŤOvi.",
+    accent: "#e879f9",
+  },
+  overload: {
+    id: "overload",
+    icon: "⚡",
+    name: "OVERLOAD",
+    shortDesc: "Pick 2–3 zamkne ✓",
+    fullDesc: "V kole s 2–3 odpoveďami pri aspoň 1× ✓ natrvalo zamkne správne trafené pozície až do 4. finálneho kola.",
+    accent: "#4ade80",
+  },
+};
+
 export interface ZvrateneBlackCard {
   id: string;
   text: string;
@@ -57,7 +95,129 @@ export interface ZvrateneWhiteCard {
   id: string;
   text: string;
   style: HumorStyle;
+  /** Optional Modded-mode card modifier (~25% of the dealt 16-card pool). */
+  mod?: WhiteCardMod;
 }
+
+export interface ZvrateneMasterSentence {
+  id: string;
+  title: string;
+  /** 5 text segments surrounding 4 golden slots (unlocked by ✓ in FINÁLNE KOLO). */
+  segments: readonly [string, string, string, string, string];
+}
+
+export const ZVRATENE_MASTER_SENTENCES: readonly ZvrateneMasterSentence[] = [
+  {
+    id: "ms0",
+    title: "FINÁLE TALENT SHOW",
+    segments: [
+      "V živom prenose Talent Show ",
+      " šokoval porotu tým, že vytiahol ",
+      ", spojil to s ",
+      " a celé štúdio vybuchlo kvôli ",
+      "!",
+    ],
+  },
+  {
+    id: "ms1",
+    title: "SLOVENSKÝ REKORD",
+    segments: [
+      "Nová vláda schválila zákon, podľa ktorého ",
+      " nahradí ",
+      ", pričom každý občan dostane zadarmo ",
+      " a ako bonus aj ",
+      ".",
+    ],
+  },
+  {
+    id: "ms2",
+    title: "ZÁSAH V PARKIZME",
+    segments: [
+      "O tretej ráno na sídlisku zastavil ",
+      ", z kufra vyložil ",
+      ", zaplatil za to cez ",
+      " a nakoniec všetkých poslal riešiť ",
+      ".",
+    ],
+  },
+  {
+    id: "ms3",
+    title: "RECEPT Z DR. MAX BET",
+    segments: [
+      "Lekárnik na nočnej predpísal ",
+      " v kombinácii s ",
+      ", upozornil na vedľajší účinok ",
+      " a na bloček pribalil ",
+      ".",
+    ],
+  },
+  {
+    id: "ms4",
+    title: "PRIME-TIME ŠKANDÁL",
+    segments: [
+      "Peter Marcipán zastavil vysielanie, lebo ",
+      " zjedol ",
+      " rovno pred ",
+      " a režisér do toho pustil ",
+      ".",
+    ],
+  },
+  {
+    id: "ms5",
+    title: "KRÁĽ ULICE",
+    segments: [
+      "PAŤO dal dole okuliare, keď zbadal ",
+      ", na beat prihodil ",
+      ", rozbil celý blok cez ",
+      " a zakončil to ako ",
+      "!",
+    ],
+  },
+  {
+    id: "ms6",
+    title: "NOČNÁ SMENA",
+    segments: [
+      "Na firemnom večierku sa stratil ",
+      ", v kuchynke našli iba ",
+      ", šéf to celé zvalil na ",
+      " a účtovníčka odniesla ",
+      ".",
+    ],
+  },
+  {
+    id: "ms7",
+    title: "EXEKÚTOR NA DVORE",
+    segments: [
+      "Keď zazvonil exekútor, na stole ležal ",
+      ", v práčke sa točil ",
+      ", sused z balkóna kričal na ",
+      " a pes medzitým zakopal ",
+      ".",
+    ],
+  },
+  {
+    id: "ms8",
+    title: "ZLATÝ BZUČIAK",
+    segments: [
+      "Aby si získal Zlatý bzučiak, musíš zmiešať ",
+      ", pridať štipku ",
+      ", prežiť bez ujmy ",
+      " a porote naservírovať ",
+      "!",
+    ],
+  },
+  {
+    id: "ms9",
+    title: "BRATISLAVSKÁ KOLÓNA",
+    segments: [
+      "V rannej zápche na Prístavnom moste zablokoval pruh ",
+      ", z okienka mával ",
+      ", dopravný servis hlásil ",
+      " a všetci skončili pri ",
+      ".",
+    ],
+  },
+];
 
 import DECK from "./zvratene-deck.json" with { type: "json" };
 
@@ -68,36 +228,27 @@ const BLANK_RE = /_{3,}/g;
  * For question cards without blanks, explicit pick metadata (clamped 1..3) governs. */
 export function blackCardPickCount(black: Pick<ZvrateneBlackCard, "text" | "pick">): number {
   const blanks = (black.text.match(BLANK_RE) ?? []).length;
-  if (blanks > 0) return Math.min(3, blanks);
-  const declared = typeof black.pick === "number" && Number.isFinite(black.pick) ? Math.floor(black.pick) : 1;
-  return Math.max(1, Math.min(3, declared));
+  if (blanks > 0) return Math.max(1, Math.min(3, blanks));
+  return Math.max(1, Math.min(3, black.pick || 1));
 }
 
-/** True ONLY for Code Breaker slot indices that correspond to a sentence slot on the black card. */
-export function isSentenceAnswerSlot(
-  black: Pick<ZvrateneBlackCard, "text" | "pick">,
-  slotIndex: number,
-): boolean {
-  return Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < blackCardPickCount(black);
+/** Returns true ONLY if slot index `slotIndex` fills a real blank/answer on this black card (0 .. pickCount-1). */
+export function isSentenceAnswerSlot(black: Pick<ZvrateneBlackCard, "text" | "pick">, slotIndex: number): boolean {
+  return slotIndex >= 0 && slotIndex < blackCardPickCount(black);
 }
 
-/** Strictly extracts ONLY the cards placed into sentence slots (0 .. pickCount-1); ignores extra Code Breaker slots. */
-export function selectSentenceSlotCards<T>(
+/** Slices a list of white cards strictly to the black card's real answer slots (1..3), never overflowing into extra cards. */
+export function selectSentenceSlotCards(
   black: Pick<ZvrateneBlackCard, "text" | "pick">,
-  slotCards: readonly (T | null | undefined)[],
-): (T | null)[] {
+  whites: readonly (ZvrateneWhiteCard | null | undefined)[],
+): (ZvrateneWhiteCard | null)[] {
   const count = blackCardPickCount(black);
-  return Array.from({ length: count }, (_, i) => slotCards[i] ?? null);
+  return Array.from({ length: count }, (_, i) => whites[i] ?? null);
 }
 
-/**
- * FULL authentic deck (generated from /workspace/zvratene-karty-apk: CAH SK base + SK Expanzia 2025/2026
- * from web/src/data/cards.ts, admin overrides/additions from offline/data/card-overrides.json and
- * community cards from offline/data/community-cards.json; deduplicated). Styles assigned by keywords,
- * unmatched cards spread to keep the 4 judge moods balanced.
- */
+type RawDeck = { b: [string, number][]; w: [string, number][] };
+const RAW = DECK as unknown as RawDeck;
 const STYLE_BY_INDEX: readonly HumorStyle[] = ["cierny", "absurd", "politika", "drzost"];
-const RAW = DECK as { b: [string, number][]; w: [string, number][] };
 
 export const ZVRATENE_BLACK_CARDS: readonly ZvrateneBlackCard[] = RAW.b.map(([text, pick], i) => {
   const blanks = (text.match(BLANK_RE) ?? []).length;
@@ -122,6 +273,7 @@ export interface JudgeDef {
   id: JudgeId;
   name: string;
   role: string;
+  roleBadge: string;
   yesLines: readonly string[];
   noLines: readonly string[];
   goldLine: string;
@@ -131,36 +283,55 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
   {
     id: "pato",
     name: "PAŤO",
-    role: "Kráľ ulice · Porotca",
+    role: "Odpor kódu",
+    roleBadge: "🛡️ Odpor kódu",
     yesLines: [
-      "Jóóó, to je flow, brácho! Áno jak sviňa!",
-      "Toto je bomba z bloku, dávam ÁNO a ešte aj respekt!",
-      "Takýto punchline som naposledy počul na sídlisku o tretej ráno.",
-      "Áno! Okuliare dole, lebo to svieti viac jak moja bunda.",
+      "Trafená pozícia, môj odpor praská!",
+      "Brácho, toto mi zrazilo štít jak basy na sídlisku!",
+      "Presný zásah do kódu — dávam ÁNO a rešpekt!",
+      "Okuliare dole, lámeš mi obranu!",
     ],
     noLines: [
-      "Brácho, to bolo slabšie jak Wi-Fi v pajzli.",
-      "Ne-ne-ne. Ani na lokálke by to nepustili.",
-      "Toto neni rap, toto je hlásenie z obecného rozhlasu.",
-      "X! Choď si to ešte pocvičiť pred zrkadlom v Tescu.",
+      "Ani jedna pozícia netrafená, štít drží na 100 %!",
+      "Ne-ne-ne, brácho, môj kód sa ani nepohol.",
+      "Toto ma len posilnilo — skús inú kombináciu!",
+      "X! Odpor ostáva tvrdý jak betón.",
     ],
-    goldLine: "ZLATÝ BZUČIAK, BRÁCHO! Kód prelomený, môj odpor je na nule!",
+    goldLine: "ZLATÝ BZUČIAK, BRÁCHO! Kód prelomený, môj odpor padol o −90 %!",
   },
   {
     id: "marcipan",
     name: "Peter Marcipán",
-    role: "TV Legenda",
-    yesLines: ["Bravó, publikum šalie!", "To je čistý prime-time!", "Mlynská dolina tlieska!"],
-    noLines: ["Toto vystrihneme z vysielania.", "Réžia, pustite reklamu!", "Bzučiak! Studené jak štúdio."],
-    goldLine: "KÓD PRELOMENÝ A ZLATÝ BZUČIAK! Šou roka!",
+    role: "Kombo & Mod ×",
+    roleBadge: "✨ Kombo & Mod ×",
+    yesLines: [
+      "Modovaná karta v prime-time! Pridávam násobiteľ!",
+      "Bravó, kombo jak z Mlynskej doliny — extra ×!",
+      "Štúdio šalie, modifikátory fungujú naplno!",
+    ],
+    noLines: [
+      "Bez mod karty či komba je to len repríza.",
+      "Skús zahrať 📡 / 🃏 / ⚡ alebo 2–3× kombo pre extra ×!",
+      "Réžia čaká na poriadny modovaný ťah.",
+    ],
+    goldLine: "MASTER VETA A ZLATÝ BZUČIAK! Najväčšie kombo večera!",
   },
   {
     id: "lekarnik",
     name: "Lekárnik",
-    role: "DR. MAX BET",
-    yesLines: ["Na toto netreba ani predpis.", "Silnejší efekt než Jebalgin!", "Dávkovanie presne do žily."],
-    noLines: ["Na taký vtip máme len Paralen.", "Slabá dávka, skúste silnejšie.", "Toto nezaberá, ďalší pacient."],
-    goldLine: "ZLATÝ PREDPIS! Kód sedí na miligram!",
+    role: "Diverzita šípok",
+    roleBadge: "🧪 Diverzita šípok",
+    yesLines: [
+      "Nová šípka v teste! Čisté spektrum, pridávam bonus!",
+      "Pestré dávkovanie šípok — presne podľa predpisu!",
+      "Výborná diverzita, telo aj kód reagujú na miligram!",
+    ],
+    noLines: [
+      "Rovnakú šípku sme už testovali — skús iný smer!",
+      "Bez novej šípky len základná dávka.",
+      "Pre bonus diverzity prestriedaj ← → ↑ ↓!",
+    ],
+    goldLine: "ZLATÝ PREDPIS! Master veta sedí na miligram!",
   },
 ];
 

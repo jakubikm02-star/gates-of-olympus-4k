@@ -10,18 +10,20 @@ import {
   formatCompletedJokeParts,
   HUMOR_STYLE_META,
   HUMOR_STYLES,
-  isSentenceAnswerSlot,
-  selectSentenceSlotCards,
+  WHITE_CARD_MOD_META,
   ZVRATENE_JUDGES,
   type HumorStyle,
   type JudgeId,
+  type ZvrateneWhiteCard,
 } from "@/lib/slot/zvratene-cards";
 import {
   CODE_LEN,
   computeRoundSlotAssignments,
   computeStackState,
-  decodeZvratenePick,
+  decodeZvrateneRoundSubmission,
+  defaultTargetPositions,
   encodeZvratenePick,
+  encodeZvrateneRoundSubmission,
   pickUnrevealedHintSlot,
   resolveZvrateneShow,
   ZVRATENE_CLUE_ROUNDS,
@@ -76,6 +78,7 @@ const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
 }));
 
 const EMPTY_SLOTS: (HumorStyle | null)[] = [null, null, null, null];
+const ALL_TARGETS = [0, 1, 2, 3];
 
 export function ZvrateneBonus({
   show,
@@ -100,311 +103,432 @@ export function ZvrateneBonus({
   const secretCode = useMemo(() => zvrateneSecretCode(show), [show]);
   const hintCost = useMemo(() => zvrateneHintCost(bet), [bet]);
 
+  const partialOutcome: ZvrateneOutcome | null = useMemo(
+    () => (picks.length > 0 ? resolveZvrateneShow(show, picks) : null),
+    [show, picks],
+  );
+
+  const scannerRevealedSlots = partialOutcome?.scannerRevealedSlots ?? [false, false, false, false];
+  const overloadLockedSlots = partialOutcome?.overloadLockedSlots ?? [false, false, false, false];
+
+  const effectiveRevealed = useMemo(
+    () => [0, 1, 2, 3].map((i) => Boolean(revealedHints[i] || scannerRevealedSlots[i] || overloadLockedSlots[i])),
+    [revealedHints, scannerRevealedSlots, overloadLockedSlots],
+  );
+
   const roundIndex = Math.min(picks.length, ZVRATENE_ROUNDS - 1);
   const displayRoundIndex = phase === "reveal" ? Math.max(0, picks.length - 1) : roundIndex;
   const currentDeal = show.rounds[displayRoundIndex];
-  const requiredAnswers = useMemo(() => blackCardPickCount(currentDeal.black), [currentDeal.black]);
-
-  const pastGuesses = useMemo(() => picks.map((p) => decodeZvratenePick(p)), [picks]);
-
-  const stackState = useMemo(
-    () => computeStackState(show.stacks, pastGuesses, phase === "pick" ? draftSlots : EMPTY_SLOTS),
-    [show.stacks, pastGuesses, phase, draftSlots],
+  const requiredAnswers = useMemo(
+    () => (currentDeal.isFinal ? CODE_LEN : blackCardPickCount(currentDeal.black)),
+    [currentDeal],
   );
 
-  const partialOutcome: ZvrateneOutcome | null = useMemo(() => {
-    if (picks.length === 0) return null;
-    return resolveZvrateneShow(show, picks);
-  }, [show, picks]);
+  const [activeTargets, setActiveTargets] = useState<number[]>(() =>
+    defaultTargetPositions(
+      show.rounds[0].isFinal ? CODE_LEN : blackCardPickCount(show.rounds[0].black),
+      [false, false, false, false],
+      [false, false, false, false],
+    ),
+  );
 
-  const runningX = partialOutcome?.totalX ?? 0;
+  // Sync activeTargets & prefill OVERLOAD-locked slots whenever entering a new pick round
+  useEffect(() => {
+    if (phase !== "pick") return;
+    const deal = show.rounds[roundIndex];
+    if (deal.isFinal) {
+      setActiveTargets(ALL_TARGETS);
+      setDraftSlots([0, 1, 2, 3].map((i) => (overloadLockedSlots[i] ? secretCode[i] : null)));
+    } else {
+      const need = blackCardPickCount(deal.black);
+      setActiveTargets(defaultTargetPositions(need, overloadLockedSlots, effectiveRevealed));
+      setDraftSlots(EMPTY_SLOTS);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, roundIndex, show]);
 
-  const settled = useMemo(() => {
-    if (phase !== "summary") return null;
-    return settle(picks);
-  }, [phase, settle, picks]);
+  const pastSubmissions = useMemo(
+    () => (partialOutcome ? partialOutcome.rounds.map((rr) => rr.testedSlots) : picks.map((p) => decodeZvrateneRoundSubmission(p))),
+    [partialOutcome, picks],
+  );
+
+  const stackState = useMemo(
+    () => computeStackState(show.stacks, pastSubmissions, phase === "pick" ? draftSlots : EMPTY_SLOTS),
+    [show.stacks, pastSubmissions, phase, draftSlots],
+  );
+
+  const [settled, setSettled] = useState<{ gross: number; net: number; tax: ChaseModKind | null } | null>(() =>
+    picks0.length >= ZVRATENE_ROUNDS ? settle(picks0.slice(0, ZVRATENE_ROUNDS)) : null,
+  );
 
   const revealRound =
     phase === "reveal" && partialOutcome ? partialOutcome.rounds[picks.length - 1] ?? null : null;
 
+  const finalRoundResult = partialOutcome?.rounds[ZVRATENE_ROUNDS - 1] ?? null;
+  const clueHistory = useMemo(
+    () => (partialOutcome ? partialOutcome.rounds.filter((r) => !r.isFinal) : []),
+    [partialOutcome],
+  );
+
+  const runningX = partialOutcome?.totalX ?? 0;
+  const patoPowerPct = partialOutcome?.patoPowerPct ?? 100;
+  const patoDeltaPct = partialOutcome?.patoDeltaPct ?? 0;
+  const uniqueArrowsTested = partialOutcome?.uniqueArrowsTested ?? [];
+
   const slotAssignments = useMemo(
-    () => computeRoundSlotAssignments(currentDeal.black, draftSlots, stackState.draftCards),
-    [currentDeal.black, draftSlots, stackState.draftCards],
+    () =>
+      computeRoundSlotAssignments(
+        currentDeal.black,
+        draftSlots,
+        stackState.draftCards,
+        currentDeal.isFinal ? ALL_TARGETS : activeTargets,
+        currentDeal.isFinal,
+      ),
+    [currentDeal.black, currentDeal.isFinal, draftSlots, stackState.draftCards, activeTargets],
   );
 
-  const liveAnswerCards = useMemo(() => {
-    const source = phase === "reveal" && revealRound ? revealRound.answerCards : stackState.draftCards;
-    return selectSentenceSlotCards(currentDeal.black, source);
-  }, [phase, revealRound, stackState.draftCards, currentDeal.black]);
-
-  const nextEmptySlot = draftSlots.indexOf(null);
-  const nextIsSentenceSlot = nextEmptySlot >= 0 && isSentenceAnswerSlot(currentDeal.black, nextEmptySlot);
-
-  const formattedJoke = useMemo(
-    () => formatCompletedJokeParts(currentDeal.black, liveAnswerCards),
-    [currentDeal.black, liveAnswerCards],
+  const filledCount = useMemo(
+    () =>
+      currentDeal.isFinal
+        ? draftSlots.filter(Boolean).length
+        : activeTargets.filter((pos) => draftSlots[pos] !== null).length,
+    [currentDeal.isFinal, draftSlots, activeTargets],
   );
 
-  const filledCount = draftSlots.filter((s) => s !== null).length;
-  const canSubmit = phase === "pick" && filledCount === CODE_LEN;
-  const allHintsRevealed = revealedHints.every(Boolean);
+  const canSubmit = phase === "pick" && filledCount === requiredAnswers;
+  const allHintsRevealed = effectiveRevealed.every(Boolean);
   const canBuyHint =
     phase === "pick" &&
     !allHintsRevealed &&
     Boolean(onSpendHint) &&
     balance + 1e-6 >= hintCost;
 
+  // Sentence answer cards for live preview on the black card (K1–K3)
+  const liveAnswerCards = useMemo<(ZvrateneWhiteCard | null)[]>(() => {
+    if (revealRound) return [...revealRound.answerCards];
+    if (currentDeal.isFinal) return stackState.draftCards;
+    return activeTargets.map((pos) => (draftSlots[pos] ? stackState.draftCards[pos] : null));
+  }, [revealRound, currentDeal.isFinal, activeTargets, draftSlots, stackState.draftCards]);
+
+  const formattedJoke = useMemo(
+    () => formatCompletedJokeParts(currentDeal.black, liveAnswerCards),
+    [currentDeal.black, liveAnswerCards],
+  );
+
+  const handleToggleTarget = useCallback(
+    (pos: number) => {
+      if (phase !== "pick" || currentDeal.isFinal) return;
+      if (activeTargets.includes(pos)) {
+        // If already filled, remove card from that slot
+        if (draftSlots[pos] !== null) {
+          sfx.playClick();
+          setDraftSlots((prev) => {
+            const next = [...prev];
+            next[pos] = null;
+            return next;
+          });
+        }
+        return;
+      }
+      // Swap `pos` into activeTargets by replacing the last empty target (or last target if all filled)
+      sfx.playClick();
+      const emptyTargets = activeTargets.filter((t) => draftSlots[t] === null);
+      const toRemove = emptyTargets.length > 0 ? emptyTargets[emptyTargets.length - 1] : activeTargets[activeTargets.length - 1];
+      const nextTargets = activeTargets.filter((t) => t !== toRemove).concat(pos).sort((a, b) => a - b);
+      setActiveTargets(nextTargets);
+      setDraftSlots((prev) => {
+        const next = [...prev];
+        next[toRemove] = null;
+        return next;
+      });
+    },
+    [phase, currentDeal.isFinal, activeTargets, draftSlots],
+  );
+
   const handlePlayFromStack = useCallback(
     (style: HumorStyle) => {
       if (phase !== "pick") return;
-      const nextEmpty = draftSlots.indexOf(null);
-      if (nextEmpty < 0) return;
+      const targets = currentDeal.isFinal ? ALL_TARGETS : activeTargets;
+      const nextEmpty = targets.find((pos) => draftSlots[pos] === null);
+      if (nextEmpty === undefined) return;
       sfx.playClick();
       setDraftSlots((prev) => {
-        const idx = prev.indexOf(null);
-        if (idx < 0) return prev;
-        const copy = [...prev];
-        copy[idx] = style;
-        return copy;
+        const next = [...prev];
+        next[nextEmpty] = style;
+        return next;
       });
     },
-    [phase, draftSlots],
+    [phase, currentDeal.isFinal, activeTargets, draftSlots],
   );
 
   const handleRemoveSlot = useCallback(
-    (slotIdx: number) => {
+    (pos: number) => {
       if (phase !== "pick") return;
-      if (draftSlots[slotIdx] === null) return;
+      if (currentDeal.isFinal && overloadLockedSlots[pos]) return;
+      if (!draftSlots[pos]) return;
       sfx.playClick();
       setDraftSlots((prev) => {
-        const copy = [...prev];
-        copy[slotIdx] = null;
-        return copy;
+        const next = [...prev];
+        next[pos] = null;
+        return next;
       });
     },
-    [phase, draftSlots],
+    [phase, currentDeal.isFinal, overloadLockedSlots, draftSlots],
   );
 
   const handleClearSlots = useCallback(() => {
     if (phase !== "pick") return;
     sfx.playClick();
-    setDraftSlots(EMPTY_SLOTS);
-  }, [phase]);
+    if (currentDeal.isFinal) {
+      setDraftSlots([0, 1, 2, 3].map((i) => (overloadLockedSlots[i] ? secretCode[i] : null)));
+    } else {
+      setDraftSlots(EMPTY_SLOTS);
+    }
+  }, [phase, currentDeal.isFinal, overloadLockedSlots, secretCode]);
+
+  const handleBuyHint = useCallback(() => {
+    if (!canBuyHint || !onSpendHint) return;
+    const slot = pickUnrevealedHintSlot(effectiveRevealed);
+    if (slot === null) return;
+    const paid = onSpendHint(hintCost);
+    if (!paid) {
+      setHintError(true);
+      window.setTimeout(() => setHintError(false), 900);
+      return;
+    }
+    sfx.playWin("spark");
+    setRevealedHints((prev) => {
+      const next = [...prev];
+      next[slot] = true;
+      return next;
+    });
+  }, [canBuyHint, onSpendHint, effectiveRevealed, hintCost]);
 
   const handleSubmitRound = useCallback(() => {
     if (!canSubmit) return;
-    const guess = draftSlots as HumorStyle[];
-    sfx.playClick();
-    const encoded = encodeZvratenePick(guess);
+    const encoded = currentDeal.isFinal
+      ? encodeZvratenePick(draftSlots.map((s) => s ?? HUMOR_STYLES[0]))
+      : encodeZvrateneRoundSubmission(draftSlots);
     const nextPicks = [...picks, encoded];
+    const nextOut = resolveZvrateneShow(show, nextPicks);
+    const rr = nextOut.rounds[nextPicks.length - 1];
+
+    if (rr?.isFinal) {
+      if (nextOut.cracked) sfx.playBigWin();
+      else if (nextOut.finalExact >= 2) sfx.playWin("full");
+      else sfx.playClick();
+    } else if (rr) {
+      if (rr.modTriggers.overloadLocked.length > 0 || rr.modTriggers.scannerRevealed.length > 0) {
+        sfx.playWin("full");
+      } else if (rr.feedback.exact >= 1) {
+        sfx.playWin("spark");
+      } else if (rr.feedback.partial >= 1 || rr.judgeBonuses.marcipanX > 0 || rr.judgeBonuses.lekarnikX > 0) {
+        sfx.playWin("spark");
+      } else {
+        sfx.playClick();
+      }
+    }
+
     setPicks(nextPicks);
-    setDraftSlots(EMPTY_SLOTS);
     onPicks(nextPicks);
     setPhase("reveal");
-  }, [canSubmit, draftSlots, picks, onPicks]);
-
-  const handleBuyHint = useCallback(() => {
-    if (phase !== "pick" || allHintsRevealed || !onSpendHint) return;
-    if (balance + 1e-6 < hintCost) {
-      setHintError(true);
-      window.setTimeout(() => setHintError(false), 1200);
-      return;
-    }
-    const slot = pickUnrevealedHintSlot(revealedHints);
-    if (slot === null) return;
-    const ok = onSpendHint(hintCost);
-    if (!ok) {
-      setHintError(true);
-      window.setTimeout(() => setHintError(false), 1200);
-      return;
-    }
-    sfx.playClick();
-    setRevealedHints((prev) => prev.map((v, i) => (i === slot ? true : v)));
-  }, [phase, allHintsRevealed, onSpendHint, balance, hintCost, revealedHints]);
+  }, [canSubmit, currentDeal.isFinal, draftSlots, picks, show, onPicks]);
 
   const handleNext = useCallback(() => {
     if (phase !== "reveal") return;
     sfx.playClick();
-    setPhase(picks.length >= ZVRATENE_ROUNDS ? "summary" : "pick");
-  }, [phase, picks.length]);
+    if (picks.length >= ZVRATENE_ROUNDS) {
+      const res = settle(picks);
+      setSettled(res);
+      setPhase("summary");
+    } else {
+      setPhase("pick");
+    }
+  }, [phase, picks, settle]);
 
   useEffect(() => {
-    if (phase !== "reveal") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
+      if (phase === "reveal" && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         handleNext();
+      } else if (phase === "pick" && e.key === "Enter" && canSubmit) {
+        e.preventDefault();
+        handleSubmitRound();
+      } else if (phase === "pick" && e.key === "Backspace") {
+        const targets = currentDeal.isFinal ? ALL_TARGETS : activeTargets;
+        const lastFilled = [...targets]
+          .reverse()
+          .find((pos) => draftSlots[pos] !== null && !(currentDeal.isFinal && overloadLockedSlots[pos]));
+        if (lastFilled !== undefined) {
+          e.preventDefault();
+          handleRemoveSlot(lastFilled);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, handleNext]);
+  }, [phase, handleNext, canSubmit, handleSubmitRound, currentDeal.isFinal, activeTargets, draftSlots, overloadLockedSlots, handleRemoveSlot]);
 
   const handleDone = useCallback(() => {
-    if (phase !== "summary") return;
+    sfx.playClick();
     onFinish(picks);
-  }, [phase, picks, onFinish]);
+  }, [onFinish, picks]);
 
-  useEffect(() => {
-    if (phase !== "summary") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handleDone();
+  const judgeStates: readonly JudgeMood[] = useMemo(() => {
+    if (phase === "summary" && partialOutcome?.goldenBuzzer) return ["gold", "gold", "gold"];
+    if (revealRound) {
+      if (revealRound.isFinal && partialOutcome?.cracked) return ["gold", "gold", "gold"];
+      return revealRound.votes.map((v) => (v ? "yes" : "no")) as [JudgeMood, JudgeMood, JudgeMood];
+    }
+    return ["idle", "idle", "idle"];
+  }, [phase, partialOutcome, revealRound]);
+
+  const masterSlotDisplays = useMemo(() => {
+    return Array.from({ length: CODE_LEN }, (_, idx) => {
+      if (revealRound?.isFinal && partialOutcome) {
+        return partialOutcome.masterSentence.slots[idx];
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [phase, handleDone]);
-
-  const isGoldenBuzzerNow =
-    Boolean(partialOutcome?.goldenBuzzer) &&
-    (phase === "summary" || (phase === "reveal" && Boolean(revealRound?.isFinal)));
-
-  const clueHistory = useMemo(
-    () => (partialOutcome?.rounds ?? []).filter((r) => !r.isFinal),
-    [partialOutcome],
-  );
-
-  const finalRoundResult = useMemo(
-    () => (partialOutcome?.rounds ?? []).find((r) => r.isFinal) ?? null,
-    [partialOutcome],
-  );
-
-  const moodMeta = HUMOR_STYLE_META[currentDeal.mood];
-  const patoPowerPct = finalRoundResult ? partialOutcome!.patoPowerPct : 100;
-  const patoDeltaPct = finalRoundResult ? partialOutcome!.patoDeltaPct : 0;
+      const style = draftSlots[idx];
+      const card = style ? stackState.draftCards[idx] : null;
+      return {
+        index: idx,
+        text: card?.text ?? null,
+        style,
+        golden: Boolean(overloadLockedSlots[idx]),
+        lockedByOverload: Boolean(overloadLockedSlots[idx]),
+      };
+    });
+  }, [revealRound, partialOutcome, draftSlots, stackState.draftCards, overloadLockedSlots]);
 
   return (
     <div
-      className={`zv-overlay${gold ? " is-gold" : ""}${isGoldenBuzzerNow ? " is-buzzer" : ""}${reduced ? " is-reduced" : ""}`}
+      className={`zv-overlay${gold ? " is-gold" : ""}${phase === "summary" && partialOutcome?.goldenBuzzer ? " is-buzzer" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label="Zvrátené karty: Code Breaker"
+      aria-label="Zvrátené karty: Modded Code Breaker"
     >
-      <div className="zv-stage-bg" aria-hidden="true" />
-      <div className="zv-stage-scrim" aria-hidden="true" />
+      <div className="zv-stage-bg" aria-hidden="true">
+        <div className="zv-spot zv-spot-l" />
+        <div className="zv-spot zv-spot-c" />
+        <div className="zv-spot zv-spot-r" />
+        <div className="zv-floor-glow" />
+      </div>
 
-      {isGoldenBuzzerNow && !reduced ? (
+      {!reduced &&
+      ((phase === "summary" && partialOutcome?.goldenBuzzer) || (revealRound?.isFinal && partialOutcome?.cracked)) ? (
         <div className="zv-confetti" aria-hidden="true">
           {CONFETTI.map((c) => (
-            <span
-              key={c.id}
-              className="zv-confetti-piece"
-              style={{ left: c.left, animationDelay: c.delay, animationDuration: c.dur }}
-            />
+            <span key={c.id} className="zv-conf" style={{ left: c.left, animationDelay: c.delay, animationDuration: c.dur }} />
           ))}
         </div>
       ) : null}
 
       <div className="zv-shell">
-        <header className="zv-topbar">
-          <div className="zv-live-tag">
-            <span className="zv-live-dot" aria-hidden="true" />
-            <span className="zv-live-text">
-              {gold ? "ZLATÝ BONUS · ZVRÁTENÉ KARTY" : "NAŽIVO · ZVRÁTENÉ KARTY"}
-            </span>
+        <header className="zv-top-bar">
+          <div className="zv-brand">
+            <span className="zv-brand-tag">{gold ? "★ ZLATÉ ZVRÁTENÉ KARTY" : "ZVRÁTENÉ KARTY"}</span>
+            <span className="zv-brand-sub">MODDED CODE BREAKER</span>
           </div>
 
-          <div className={`zv-rounds-pill${currentDeal.isFinal ? " is-final" : ""}`}>
-            <span className="zv-rounds-label">
-              {currentDeal.isFinal
-                ? "FINÁLNE KOLO"
-                : `KOLO ${displayRoundIndex + 1}/${ZVRATENE_CLUE_ROUNDS}`}
-            </span>
-            <span className="zv-round-dots">
-              {Array.from({ length: ZVRATENE_ROUNDS }, (_, i) => {
-                const rr = partialOutcome?.rounds[i];
-                const isFinalDot = i === ZVRATENE_ROUNDS - 1;
-                const cls = rr
-                  ? isFinalDot
-                    ? rr.codeX > 0 && partialOutcome?.cracked
-                      ? "is-hit"
-                      : rr.codeX > 0
-                        ? "is-wild"
-                        : "is-miss"
-                    : rr.feedback.exact === CODE_LEN
-                      ? "is-hit"
-                      : rr.feedback.exact + rr.feedback.partial > 0
-                        ? "is-wild"
-                        : "is-miss"
-                  : i === roundIndex && phase === "pick"
-                    ? "is-now"
-                    : "";
-                return (
-                  <i
-                    key={i}
-                    className={`zv-rdot ${cls}${isFinalDot ? " is-final-dot" : ""}`}
-                    title={isFinalDot ? "Finálne kolo" : `Kolo ${i + 1}`}
-                  />
-                );
-              })}
-            </span>
+          <div className="zv-round-pills" aria-label="Priebeh kôl">
+            {Array.from({ length: ZVRATENE_ROUNDS }, (_, i) => {
+              const rr = partialOutcome?.rounds[i];
+              const isFinalPill = i === ZVRATENE_ROUNDS - 1;
+              const isCurrent = phase !== "summary" && i === displayRoundIndex;
+              const cls = rr
+                ? rr.isFinal
+                  ? partialOutcome?.cracked
+                    ? "is-hit"
+                    : partialOutcome!.finalExact >= 2
+                      ? "is-wild"
+                      : "is-miss"
+                  : rr.feedback.exact >= 1
+                    ? "is-hit"
+                    : rr.feedback.partial >= 1
+                      ? "is-wild"
+                      : "is-miss"
+                : isCurrent
+                  ? "is-now"
+                  : "";
+              return (
+                <span key={i} className={`zv-rpill ${cls}${isFinalPill ? " is-final-pill" : ""}`}>
+                  {isFinalPill ? "FINÁLE" : `K${i + 1}`}
+                  {rr
+                    ? rr.isFinal
+                      ? ` ${partialOutcome!.finalExact}/4`
+                      : ` ✓${rr.feedback.exact}`
+                    : ""}
+                </span>
+              );
+            })}
           </div>
 
-          <div className="zv-top-right">
-            <div className="zv-pot-pill">
-              <span className="zv-pot-x">{fmtX(runningX)}</span>
-              <span className="zv-pot-eur">{formatMoney(+(runningX * bet).toFixed(2))}</span>
-            </div>
+          <div className="zv-score-box">
+            <span className="zv-score-lbl">VÝHRA</span>
+            <span className="zv-score-val">
+              {formatMoney(settled ? settled.net : +(runningX * bet).toFixed(2))}
+            </span>
           </div>
         </header>
 
+        {/* 3 Judges Desk with distinct non-conflicting role badges */}
         <section className="zv-judges-area" aria-label="Porota">
           <div className="zv-judges-row">
             {ZVRATENE_JUDGES.map((j, idx) => {
-              let state: JudgeMood = "idle";
-              let reaction = "";
-              if (isGoldenBuzzerNow) {
-                state = "gold";
-                reaction = j.goldLine;
-              } else if (revealRound) {
-                if (revealRound.isFinal && j.id === "pato") {
-                  state = partialOutcome!.finalExact >= 3 ? "yes" : "no";
-                  reaction =
-                    partialOutcome!.finalExact >= 3
-                      ? `Sila zrazená o ${Math.abs(patoDeltaPct)} %! Brácho, toto bolelo!`
-                      : `Netrafil si kód! Moja sila stúpla na ${patoPowerPct} %!`;
-                } else {
-                  state = revealRound.offer.votes[idx] ? "yes" : "no";
-                  reaction = revealRound.offer.reactions[idx];
-                }
-              }
+              const st = judgeStates[idx];
+              const reaction = revealRound
+                ? revealRound.reactions[idx]
+                : phase === "summary" && partialOutcome?.goldenBuzzer
+                  ? j.goldLine
+                  : null;
+
+              const roleStat =
+                j.id === "pato"
+                  ? `Odpor ${patoPowerPct}%`
+                  : j.id === "marcipan"
+                    ? `+${fmtX(partialOutcome?.judgeSummary.marcipan.multX ?? 0)}`
+                    : `${uniqueArrowsTested.length}/4 · +${fmtX(partialOutcome?.judgeSummary.lekarnik.multX ?? 0)}`;
+
+              const roundBoost =
+                revealRound && j.id === "pato" && revealRound.judgeBonuses.patoCodeX > 0
+                  ? `+${fmtX(revealRound.judgeBonuses.patoCodeX)}`
+                  : revealRound && j.id === "marcipan" && revealRound.judgeBonuses.marcipanX > 0
+                    ? `+${fmtX(revealRound.judgeBonuses.marcipanX)}`
+                    : revealRound && j.id === "lekarnik" && revealRound.judgeBonuses.lekarnikX > 0
+                      ? `+${fmtX(revealRound.judgeBonuses.lekarnikX)}`
+                      : null;
+
               return (
-                <div key={j.id} className={`zv-judge is-${state} is-j-${j.id}`}>
-                  <div className={`zv-judge-light is-${state}`}>
-                    {state === "gold"
-                      ? "★ ZLATÝ"
-                      : j.id === "pato" && (currentDeal.isFinal || finalRoundResult)
-                        ? `PAŤO ${patoPowerPct}%`
-                        : state === "yes"
-                          ? "✓ ÁNO!"
-                          : state === "no"
-                            ? "✕"
-                            : j.role}
-                  </div>
+                <div key={j.id} className={`zv-judge-col is-${st}`}>
+                  {reaction ? <div className="zv-bubble">{reaction}</div> : null}
                   <div className="zv-judge-portrait">
-                    <img src={judgeArt(j.id, state)} alt={j.name} draggable={false} />
+                    <img src={judgeArt(j.id, st)} alt={j.name} draggable={false} />
+                    {st === "yes" ? <span className="zv-stamp is-yes">ÁNO</span> : null}
+                    {st === "no" ? <span className="zv-stamp is-no">✕</span> : null}
+                    {st === "gold" ? <span className="zv-stamp is-gold">★</span> : null}
                   </div>
-                  <div className="zv-judge-plate">
-                    <strong>{j.name}</strong>
+                  <div className="zv-judge-meta">
+                    <span className="zv-judge-name">{j.name}</span>
+                    <span className="zv-judge-role-pill">{j.roleBadge}</span>
+                    <span className={`zv-judge-stat${roundBoost ? " is-boost" : ""}`}>
+                      {roleStat}
+                      {roundBoost ? <b> ({roundBoost})</b> : null}
+                    </span>
                   </div>
-                  {reaction ? <div className="zv-judge-bubble">{reaction}</div> : null}
                 </div>
               );
             })}
           </div>
 
           <div className="zv-desk-rail" aria-hidden="true">
-            <span className={`zv-dome ${revealRound ? (revealRound.offer.votes[0] ? "is-yes" : "is-no") : ""}`}>
-              {revealRound ? (revealRound.offer.votes[0] ? "✓" : "✕") : "✕"}
+            <span className={`zv-dome${judgeStates[0] === "no" ? " is-red" : judgeStates[0] === "yes" ? " is-green" : judgeStates[0] === "gold" ? " is-gold" : ""}`}>
+              {judgeStates[0] === "no" ? "✕" : judgeStates[0] === "yes" ? "✓" : judgeStates[0] === "gold" ? "★" : ""}
             </span>
-            <span className={`zv-dome ${revealRound ? (revealRound.offer.votes[1] ? "is-yes" : "is-no") : ""}`}>
-              {revealRound ? (revealRound.offer.votes[1] ? "✓" : "✕") : "✕"}
+            <span className={`zv-dome is-gold-dome${judgeStates[1] === "gold" ? " is-gold" : judgeStates[1] === "no" ? " is-red" : judgeStates[1] === "yes" ? " is-green" : ""}`}>
+              {judgeStates[1] === "no" ? "✕" : judgeStates[1] === "yes" ? "✓" : "★"}
             </span>
-            <span className={`zv-dome is-gold-dome${isGoldenBuzzerNow ? " is-fired" : ""}`}>★</span>
-            <span className={`zv-dome ${revealRound ? (revealRound.offer.votes[2] ? "is-yes" : "is-no") : ""}`}>
-              {revealRound ? (revealRound.offer.votes[2] ? "✓" : "✕") : "✕"}
+            <span className={`zv-dome${judgeStates[2] === "no" ? " is-red" : judgeStates[2] === "yes" ? " is-green" : judgeStates[2] === "gold" ? " is-gold" : ""}`}>
+              {judgeStates[2] === "no" ? "✕" : judgeStates[2] === "yes" ? "✓" : judgeStates[2] === "gold" ? "★" : ""}
             </span>
           </div>
         </section>
@@ -412,7 +536,7 @@ export function ZvrateneBonus({
         {phase !== "summary" ? (
           <>
             <section className="zv-center-stage">
-              {/* WWE SuperCard faithful Code Breaker board */}
+              {/* Code Breaker board */}
               <div className={`zv-cb${currentDeal.isFinal ? " is-final-mode" : ""}`} aria-label="Code Breaker">
                 <div className="zv-cb-final-bar">
                   <div className="zv-cb-final-left">
@@ -422,17 +546,20 @@ export function ZvrateneBonus({
                         const meta = HUMOR_STYLE_META[st];
                         const isFinalReveal = Boolean(finalRoundResult);
                         const matched = finalRoundResult?.finalMatches?.[idx];
-                        const playedStyle = finalRoundResult?.guess[idx];
+                        const playedStyle = finalRoundResult?.testedSlots[idx];
                         const playedMeta = playedStyle ? HUMOR_STYLE_META[playedStyle] : null;
-                        const unlocked = isFinalReveal || revealedHints[idx];
+                        const isLockedOverload = overloadLockedSlots[idx];
+                        const isScanned = scannerRevealedSlots[idx];
+                        const isHinted = revealedHints[idx];
+                        const unlocked = isFinalReveal || isLockedOverload || isScanned || isHinted;
 
                         if (isFinalReveal && playedMeta) {
                           return (
                             <span
                               key={idx}
-                              className={`zv-cb-secret-slot is-final-${matched ? "ok" : "no"}`}
-                              style={{ ["--cb" as string]: matched ? "#4ade80" : "#f87171" }}
-                              title={matched ? `Pozícia ${idx + 1}: trafená (${meta.arrow})` : `Pozícia ${idx + 1}: netrafená (kód bol ${meta.arrow})`}
+                              className={`zv-cb-secret-slot is-final-${matched ? "ok" : "no"}${matched ? " is-gold-unlock" : ""}`}
+                              style={{ ["--cb" as string]: matched ? "#facc15" : "#f87171" }}
+                              title={matched ? `Zlatý slot ${idx + 1}: trafený (${meta.arrow})` : `Pozícia ${idx + 1}: netrafená (kód bol ${meta.arrow})`}
                             >
                               <b className="zv-cb-final-mark">{matched ? "✓" : "✕"}</b>
                               <span className="zv-cb-final-arr">{playedMeta.arrow}</span>
@@ -444,22 +571,57 @@ export function ZvrateneBonus({
                         return (
                           <span
                             key={idx}
-                            className={`zv-cb-secret-slot${unlocked ? " is-hinted" : " is-locked"}`}
-                            style={unlocked ? { ["--cb" as string]: meta.accent } : undefined}
-                            title={unlocked ? `Odhalené: ${meta.arrow} ${meta.short}` : `Zamknutá pozícia ${idx + 1}`}
+                            className={`zv-cb-secret-slot${
+                              isLockedOverload
+                                ? " is-overload-locked"
+                                : isScanned
+                                  ? " is-scanner-revealed"
+                                  : isHinted
+                                    ? " is-hinted"
+                                    : " is-locked"
+                            }`}
+                            style={unlocked ? { ["--cb" as string]: isLockedOverload ? "#4ade80" : meta.accent } : undefined}
+                            title={
+                              isLockedOverload
+                                ? `⚡ OVERLOAD zamknuté do finále: ${meta.arrow} ${meta.short}`
+                                : isScanned
+                                  ? `📡 SCANNER odhalil: ${meta.arrow} ${meta.short}`
+                                  : isHinted
+                                    ? `Odhalené nápovedou: ${meta.arrow} ${meta.short}`
+                                    : `Zamknutá pozícia ${idx + 1}`
+                            }
                           >
                             {unlocked ? (
                               <>
                                 <span className="zv-cb-arr">{meta.arrow}</span>
-                                <small>{meta.badge}</small>
+                                <small className="zv-cb-src-tag">
+                                  {isLockedOverload ? "⚡" : isScanned ? "📡" : meta.badge}
+                                </small>
                               </>
                             ) : (
-                              <span className="zv-cb-q">?</span>
+                              <span className="zv-cb-q">{idx + 1}</span>
                             )}
                           </span>
                         );
                       })}
                     </div>
+                  </div>
+
+                  {/* Lekárnik diversity mini-meter */}
+                  <div className="zv-div-mini" title="Lekárnik · Diverzita šípok (otestuj rôzne šípky v K1–K3)">
+                    {HUMOR_STYLES.map((st) => {
+                      const m = HUMOR_STYLE_META[st];
+                      const done = uniqueArrowsTested.includes(st);
+                      return (
+                        <span
+                          key={st}
+                          className={`zv-div-dot${done ? " is-on" : ""}`}
+                          style={done ? { ["--cb" as string]: m.accent } : undefined}
+                        >
+                          {m.arrow}
+                        </span>
+                      );
+                    })}
                   </div>
 
                   {onSpendHint ? (
@@ -473,7 +635,7 @@ export function ZvrateneBonus({
                           ? "Všetky pozície sú odhalené"
                           : balance + 1e-6 < hintCost
                             ? `Nedostatok kreditu (potrebuješ ${formatMoney(hintCost)})`
-                            : `Odhalí 1 náhodnú pozíciu tajného kódu za ${formatMoney(hintCost)}`
+                            : `Odhalí 1 neodhalenú pozíciu tajného kódu za ${formatMoney(hintCost)}`
                       }
                     >
                       <span className="zv-hint-q">?</span>
@@ -483,12 +645,12 @@ export function ZvrateneBonus({
                   ) : null}
                 </div>
 
-                {/* Clue history K1–K3: ONLY ✓ and ◯ (zero ✕, zero partial code payout) */}
+                {/* Clue history K1–K3: positional sparse chips + ✓ / ◯ */}
                 <div className="zv-cb-history">
                   <div className="zv-cb-legend-row">
                     <span>STOPY K1–K3</span>
                     <span className="zv-cb-legend">
-                      <b className="ok">✓</b> správne miesto · <b className="near">◯</b> iné miesto
+                      <b className="ok">✓</b> presne · <b className="near">◯</b> inde · 📡/🃏/⚡ mody
                     </span>
                   </div>
                   {clueHistory.length > 0 ? (
@@ -500,17 +662,26 @@ export function ZvrateneBonus({
                         >
                           <span className="zv-cb-k">K{rr.round + 1}</span>
                           <div className="zv-cb-chips">
-                            {rr.guess.map((st, k) => {
+                            {rr.testedSlots.map((st, k) => {
+                              if (!st) {
+                                return (
+                                  <span key={k} className="zv-cb-chip is-skip" title={`Pozícia ${k + 1}: netestovaná`}>
+                                    ·
+                                  </span>
+                                );
+                              }
                               const m = HUMOR_STYLE_META[st];
+                              const card = rr.playedCardsBySlot[k];
+                              const modMeta = card?.mod ? WHITE_CARD_MOD_META[card.mod] : null;
                               return (
                                 <span
                                   key={k}
-                                  className="zv-cb-chip"
+                                  className={`zv-cb-chip${modMeta ? " is-modded" : ""}`}
                                   style={{ ["--cb" as string]: m.accent }}
-                                  title={`${m.arrow} ${m.short}`}
+                                  title={`Poz. ${k + 1}: ${m.arrow} ${m.short}${modMeta ? ` · ${modMeta.icon} ${modMeta.name}` : ""}`}
                                 >
                                   <b>{m.arrow}</b>
-                                  <small>{m.badge}</small>
+                                  <small>{modMeta ? modMeta.icon : m.badge}</small>
                                 </span>
                               );
                             })}
@@ -524,19 +695,19 @@ export function ZvrateneBonus({
                     </div>
                   ) : (
                     <p className="zv-cb-empty">
-                      Zahráš 4 biele karty — ich šípky (← → ↑ ↓) tvoria tvoj tip kódu.
+                      Žiadne mŕtve sloty — každá odpoveď na čiernej karte otestuje 1 zvolenú pozíciu kódu (1–4).
                     </p>
                   )}
                 </div>
 
-                {/* PAŤO resistance bar in Final Round */}
-                {currentDeal.isFinal || finalRoundResult ? (
+                {/* PAŤO resistance bar (always shown in Final Round or when CHAOS shifted it) */}
+                {currentDeal.isFinal || finalRoundResult || patoPowerPct !== 100 ? (
                   <div className="zv-pato-meter" aria-label="Odpor porotcu PAŤA">
                     <span className="zv-pato-lbl">
                       ODPOR PAŤA: <b>{patoPowerPct} %</b>
-                      {finalRoundResult ? (
+                      {patoDeltaPct !== 0 ? (
                         <em className={patoDeltaPct < 0 ? "is-down" : "is-up"}>
-                          {" "}({patoDeltaPct > 0 ? `+${patoDeltaPct} %` : `${patoDeltaPct} %`}){" "}
+                          {" "}({patoDeltaPct > 0 ? `+${patoDeltaPct} %` : `${patoDeltaPct} %`})
                         </em>
                       ) : null}
                     </span>
@@ -550,112 +721,202 @@ export function ZvrateneBonus({
                 ) : null}
               </div>
 
-              {/* Black Card with live 1× / 2× / 3× answer filling */}
-              <div
-                className={`zv-black-card${currentDeal.isFinal ? " is-final-card" : ""}${
-                  revealRound
-                    ? revealRound.isFinal
+              {/* Round 4: MASTER VETA zo zlatých slotov | Rounds 1–3: Čierna karta (pick 1/2/3) */}
+              {currentDeal.isFinal ? (
+                <div
+                  className={`zv-black-card is-final-card zv-master-card${
+                    revealRound
                       ? partialOutcome?.cracked
-                        ? " is-hit"
+                        ? " is-hit is-master-complete"
                         : partialOutcome!.finalExact >= 2
                           ? " is-wild"
                           : " is-miss"
-                      : revealRound.moodHit
-                        ? " is-hit"
-                        : revealRound.hit
-                          ? " is-wild"
-                          : " is-miss"
-                    : ""
-                }`}
-              >
-                <div className="zv-card-kicker">
-                  <span className="zv-kicker-left">
-                    {currentDeal.isFinal
-                      ? "ČIERNA KARTA · FINÁLNE KOLO"
-                      : `ČIERNA KARTA · KOLO ${displayRoundIndex + 1}`}
-                    {requiredAnswers >= 2 ? (
-                      <span className="zv-multi-badge">{requiredAnswers}× ODPOVEĎ</span>
-                    ) : null}
-                  </span>
-                  {revealRound ? (
-                    <span className={`zv-round-payout${revealRound.codeX > 0 || revealRound.moodHit ? " is-hit" : ""}`}>
-                      +{fmtX(revealRound.multX + revealRound.codeX)} (
-                      {formatMoney(+((revealRound.multX + revealRound.codeX) * bet).toFixed(2))})
+                      : ""
+                  }`}
+                >
+                  <div className="zv-card-kicker">
+                    <span className="zv-kicker-left">
+                      ★ MASTER VETA · FINÁLNE KOLO
+                      <span className="zv-multi-badge is-gold-badge">
+                        {revealRound
+                          ? `${partialOutcome!.finalExact}/4 ZLATÉ SLOTY`
+                          : "4 ZLATÉ SLOTY"}
+                      </span>
                     </span>
-                  ) : (
-                    <span className="zv-mood-mini" style={{ ["--mood-accent" as string]: moodMeta.accent }}>
-                      {moodMeta.arrow} {moodMeta.badge} {moodMeta.short}
-                    </span>
-                  )}
-                </div>
-
-                {formattedJoke.isBlank ? (
-                  <p className="zv-black-text">
-                    {formattedJoke.segments.map((seg, i) =>
-                      seg.kind === "answer" ? (
-                        <span key={i} className="zv-filled-blank">
-                          {requiredAnswers >= 2 && seg.index != null ? (
-                            <sup className="zv-ans-num">{seg.index + 1}</sup>
-                          ) : null}
-                          {seg.text}
-                        </span>
-                      ) : seg.kind === "blank" ? (
-                        <span key={i} className="zv-empty-blank">
-                          [{seg.text}]
-                        </span>
-                      ) : (
-                        <span key={i}>{seg.text}</span>
-                      ),
+                    {revealRound ? (
+                      <span className={`zv-round-payout${revealRound.codeX > 0 ? " is-hit" : ""}`}>
+                        +{fmtX(revealRound.multX + revealRound.codeX)} (
+                        {formatMoney(+((revealRound.multX + revealRound.codeX) * bet).toFixed(2))})
+                      </span>
+                    ) : (
+                      <span className="zv-master-sub">{show.masterSentence.title}</span>
                     )}
-                  </p>
-                ) : (
-                  <div className="zv-black-qa">
-                    <p className="zv-black-text">{currentDeal.black.text}</p>
-                    <div className="zv-qa-answers">
-                      {formattedJoke.answers.map((ans, idx) => (
-                        <p key={idx} className={`zv-punchline-answer${ans ? "" : " is-placeholder"}`}>
-                          {requiredAnswers >= 2 ? <span className="zv-ans-tag">{idx + 1}.</span> : null}
-                          {ans ? `„${ans}“` : `Vyber ${idx + 1}. odpoveď…`}
-                        </p>
-                      ))}
-                    </div>
                   </div>
-                )}
 
-                {revealRound ? (
-                  <div
-                    className={`zv-verdict-strip ${
-                      revealRound.isFinal
-                        ? partialOutcome?.cracked
+                  <p className="zv-black-text zv-master-text">
+                    {show.masterSentence.segments.map((seg, i) => {
+                      const slot = i < CODE_LEN ? masterSlotDisplays[i] : null;
+                      return (
+                        <span key={i}>
+                          <span>{seg}</span>
+                          {slot ? (
+                            revealRound ? (
+                              <span
+                                className={`zv-master-slot${slot.golden ? " is-golden-slot" : " is-missed-slot"}`}
+                              >
+                                <sup className="zv-ans-num">{slot.golden ? "★" : "✕"}</sup>
+                                {slot.golden ? slot.text : `[✕ Poz. ${i + 1}]`}
+                              </span>
+                            ) : slot.text ? (
+                              <span
+                                className={`zv-filled-blank${slot.lockedByOverload ? " is-overload-slot" : ""}`}
+                              >
+                                <sup className="zv-ans-num">{slot.lockedByOverload ? "⚡" : i + 1}</sup>
+                                {slot.text}
+                              </span>
+                            ) : (
+                              <span className="zv-empty-blank">[Zlatý slot {i + 1}]</span>
+                            )
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                  </p>
+
+                  {revealRound ? (
+                    <div
+                      className={`zv-verdict-strip ${
+                        partialOutcome?.cracked
                           ? "is-hit"
                           : partialOutcome!.finalExact >= 2
                             ? "is-wild"
                             : "is-miss"
-                        : revealRound.feedback.exact === CODE_LEN
-                          ? "is-hit"
-                          : revealRound.feedback.exact + revealRound.feedback.partial >= 2
-                            ? "is-wild"
-                            : "is-miss"
-                    }`}
-                  >
-                    {revealRound.isFinal ? (
-                      partialOutcome?.cracked ? (
-                        `★ KÓD PRELOMENÝ 4/4! ZLATÝ BZUČIAK · PAŤO −90 % · BONUS +${fmtX(show.buzzerBonusX)}!`
-                      ) : (
-                        `FINÁLNE KOLO: ${partialOutcome!.finalExact}/4 ✓ · PAŤO ${patoDeltaPct > 0 ? `+${patoDeltaPct}` : patoDeltaPct} % · KÓD +${fmtX(revealRound.codeX)}`
-                      )
-                    ) : revealRound.feedback.exact === CODE_LEN ? (
-                      `🔥 4× ✓ V ${revealRound.round + 1}. KOLE! Kód máš — potvrď ho vo 4. FINÁLNOM KOLE!`
+                      }`}
+                    >
+                      {partialOutcome?.cracked
+                        ? `★ MASTER VETA KOMPLETNÁ 4/4! ZLATÝ BZUČIAK · PAŤO ${patoDeltaPct} % · BONUS +${fmtX(show.buzzerBonusX)}!`
+                        : `FINÁLNE KOLO: ${partialOutcome!.finalExact}/4 ZLATÝCH SLOTOV · PAŤO ${patoDeltaPct > 0 ? `+${patoDeltaPct}` : patoDeltaPct} % · KÓD +${fmtX(revealRound.codeX)}`}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div
+                  className={`zv-black-card${
+                    revealRound
+                      ? revealRound.feedback.exact >= 1
+                        ? " is-hit"
+                        : revealRound.feedback.partial >= 1
+                          ? " is-wild"
+                          : " is-miss"
+                      : ""
+                  }`}
+                >
+                  <div className="zv-card-kicker">
+                    <span className="zv-kicker-left">
+                      ČIERNA KARTA · KOLO {displayRoundIndex + 1}
+                      <span className="zv-multi-badge">
+                        {requiredAnswers === 1 ? "1 POZÍCIA" : `${requiredAnswers}× KOMBO`}
+                      </span>
+                    </span>
+                    {revealRound ? (
+                      <span className={`zv-round-payout${revealRound.multX > 0 ? " is-hit" : ""}`}>
+                        +{fmtX(revealRound.multX)} ({formatMoney(+(revealRound.multX * bet).toFixed(2))})
+                      </span>
                     ) : (
-                      `STOPY K${revealRound.round + 1}: ✓ ${revealRound.feedback.exact} na mieste · ◯ ${revealRound.feedback.partial} inde`
+                      <span className="zv-target-hint">
+                        Testuješ pozície: <b>{activeTargets.map((t) => t + 1).join(", ")}</b>
+                      </span>
                     )}
                   </div>
-                ) : null}
 
-              </div>
+                  {formattedJoke.isBlank ? (
+                    <p className="zv-black-text">
+                      {formattedJoke.segments.map((seg, i) =>
+                        seg.kind === "answer" ? (
+                          <span key={i} className="zv-filled-blank">
+                            {requiredAnswers >= 2 && seg.index != null ? (
+                              <sup className="zv-ans-num">{seg.index + 1}</sup>
+                            ) : null}
+                            {seg.text}
+                          </span>
+                        ) : seg.kind === "blank" ? (
+                          <span key={i} className="zv-empty-blank">
+                            [{seg.text}]
+                          </span>
+                        ) : (
+                          <span key={i}>{seg.text}</span>
+                        ),
+                      )}
+                    </p>
+                  ) : (
+                    <div className="zv-black-qa">
+                      <p className="zv-black-text">{currentDeal.black.text}</p>
+                      <div className="zv-qa-answers">
+                        {formattedJoke.answers.map((ans, idx) => (
+                          <p key={idx} className={`zv-punchline-answer${ans ? "" : " is-placeholder"}`}>
+                            {requiredAnswers >= 2 ? <span className="zv-ans-tag">{idx + 1}.</span> : null}
+                            {ans ? `„${ans}“` : `Vyber ${idx + 1}. odpoveď…`}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {revealRound ? (
+                    <>
+                      <div
+                        className={`zv-verdict-strip ${
+                          revealRound.feedback.exact === revealRound.pickCount
+                            ? "is-hit"
+                            : revealRound.feedback.exact + revealRound.feedback.partial >= 1
+                              ? "is-wild"
+                              : "is-miss"
+                        }`}
+                      >
+                        STOPY K{revealRound.round + 1}: ✓ {revealRound.feedback.exact} presne · ◯ {revealRound.feedback.partial} inde
+                        {revealRound.judgeBonuses.marcipanX > 0
+                          ? ` · Marcipán +${fmtX(revealRound.judgeBonuses.marcipanX)}`
+                          : ""}
+                        {revealRound.judgeBonuses.lekarnikX > 0
+                          ? ` · Lekárnik +${fmtX(revealRound.judgeBonuses.lekarnikX)}`
+                          : ""}
+                      </div>
+
+                      {revealRound.modTriggers.scannerRevealed.length > 0 ||
+                      revealRound.modTriggers.overloadLocked.length > 0 ||
+                      revealRound.modTriggers.chaosEvents.length > 0 ? (
+                        <div className="zv-mod-events">
+                          {revealRound.modTriggers.scannerRevealed.map((pos) => (
+                            <span key={`sc-${pos}`} className="zv-mod-ev is-scanner">
+                              📡 SCANNER odhalil pozíciu #{pos + 1} ({HUMOR_STYLE_META[secretCode[pos]].arrow})!
+                            </span>
+                          ))}
+                          {revealRound.modTriggers.overloadLocked.length > 0 ? (
+                            <span className="zv-mod-ev is-overload">
+                              ⚡ OVERLOAD natrvalo zamkol pozície{" "}
+                              {revealRound.modTriggers.overloadLocked.map((p) => `#${p + 1}`).join(", ")} do finále!
+                            </span>
+                          ) : null}
+                          {revealRound.modTriggers.chaosEvents.map((ev, i) => (
+                            <span
+                              key={`ch-${i}`}
+                              className={`zv-mod-ev is-chaos-${ev.outcome}`}
+                            >
+                              🃏 CHAOS (Poz. #{ev.slot + 1}): Žolík ✓ ·{" "}
+                              {ev.outcome === "bonus"
+                                ? `BONUS! PAŤO ${ev.patoDeltaPct} % & +${fmtX(ev.bonusX)}`
+                                : `RISK! PAŤO +${ev.patoDeltaPct} % odpor`}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              )}
             </section>
 
-            {/* Dedicated in-flow action bar (never overlaps white cards on PC or mobile) */}
+            {/* Dedicated in-flow action bar (preserved PC fix: flex-shrink: 0, z-index 5–6, never overlapped) */}
             {phase === "reveal" ? (
               <div className="zv-reveal-bar">
                 <button type="button" className="zv-next-btn" onClick={handleNext} autoFocus>
@@ -667,53 +928,62 @@ export function ZvrateneBonus({
                 </button>
               </div>
             ) : (
-              <div className="zv-play-bar" aria-label="4 sloty pre tvoje zahrané karty a kód">
+              <div className="zv-play-bar" aria-label="Pozície kódu pre toto kolo">
                 <div className="zv-play-slots">
                   {slotAssignments.map((slot) => {
                     const idx = slot.slotIndex;
                     const m = slot.style ? HUMOR_STYLE_META[slot.style] : null;
-                    const slotLabel = slot.isSentenceSlot
-                      ? requiredAnswers >= 2
-                        ? `${idx + 1}. odpoveď`
-                        : "Odpoveď"
-                      : `Kód ${idx + 1}`;
+                    const isActive = currentDeal.isFinal || slot.isSentenceSlot;
+                    const isOverloadLocked = currentDeal.isFinal && overloadLockedSlots[idx];
+                    const modMeta = slot.card?.mod ? WHITE_CARD_MOD_META[slot.card.mod] : null;
+
+                    const slotLabel = currentDeal.isFinal
+                      ? isOverloadLocked
+                        ? `⚡ Poz. ${idx + 1}`
+                        : `Zlatý ${idx + 1}`
+                      : isActive
+                        ? requiredAnswers >= 2 && slot.sentenceIndex != null
+                          ? `Poz. ${idx + 1} · ${slot.sentenceIndex + 1}. odp.`
+                          : `Poz. ${idx + 1} · Odpoveď`
+                        : `Poz. ${idx + 1}`;
+
                     return (
                       <button
                         key={idx}
                         type="button"
                         className={`zv-play-slot${m ? " is-filled" : ""}${
-                          slot.isSentenceSlot ? " is-answer-slot" : " is-code-slot"
+                          isOverloadLocked
+                            ? " is-overload-fixed"
+                            : isActive
+                              ? " is-answer-slot"
+                              : " is-inactive-target"
                         }`}
-                        style={m ? { ["--cb" as string]: m.accent } : undefined}
-                        disabled={!m}
-                        onClick={() => handleRemoveSlot(idx)}
+                        style={m ? { ["--cb" as string]: isOverloadLocked ? "#4ade80" : m.accent } : undefined}
+                        disabled={isOverloadLocked || (currentDeal.isFinal && !m)}
+                        onClick={() => (currentDeal.isFinal ? handleRemoveSlot(idx) : handleToggleTarget(idx))}
                         title={
-                          m
-                            ? `Klikni pre odobratie zo slotu ${idx + 1}`
-                            : slot.isSentenceSlot
-                              ? `Prázdny slot vety (${slotLabel})`
-                              : `Prázdna šípka kódu (${slotLabel})`
+                          isOverloadLocked
+                            ? `⚡ Zamknuté cez OVERLOAD: ${m?.arrow ?? ""}`
+                            : isActive
+                              ? m
+                                ? `Klikni pre odobratie karty z pozície ${idx + 1}`
+                                : `Aktívna pozícia kódu ${idx + 1} — klikni na kartu dole`
+                              : `Klikni pre prepnutie testovania na pozíciu ${idx + 1}`
                         }
                       >
                         <span className="zv-slot-lbl">{slotLabel}</span>
                         {m ? (
-                          slot.isSentenceSlot && slot.card ? (
-                            <>
-                              <span className="zv-slot-arr">
-                                {m.arrow} {m.badge}
-                              </span>
-                              <span className="zv-slot-txt">{slot.card.text}</span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="zv-slot-arr">
-                                {m.arrow} {m.badge}
-                              </span>
-                              <span className="zv-slot-code-tag">Len šípka kódu</span>
-                            </>
-                          )
+                          <>
+                            <span className="zv-slot-arr">
+                              {m.arrow} {m.badge}
+                              {modMeta ? <em className="zv-slot-mod">{modMeta.icon}</em> : null}
+                            </span>
+                            {slot.card ? <span className="zv-slot-txt">{slot.card.text}</span> : null}
+                          </>
+                        ) : isActive ? (
+                          <span className="zv-slot-empty">+</span>
                         ) : (
-                          <span className="zv-slot-empty">{slot.isSentenceSlot ? "+" : "→"}</span>
+                          <span className="zv-slot-inactive-tag">Zvoliť</span>
                         )}
                       </button>
                     );
@@ -721,7 +991,7 @@ export function ZvrateneBonus({
                 </div>
 
                 <div className="zv-play-actions">
-                  {filledCount > 0 ? (
+                  {filledCount > (currentDeal.isFinal ? overloadLockedSlots.filter(Boolean).length : 0) ? (
                     <button type="button" className="zv-clear-btn" onClick={handleClearSlots}>
                       Vymazať
                     </button>
@@ -733,50 +1003,72 @@ export function ZvrateneBonus({
                     onClick={handleSubmitRound}
                   >
                     {currentDeal.isFinal
-                      ? `ZADAŤ FINÁLNY KÓD (${filledCount}/4) ↵`
-                      : `ODOSLAŤ KÓD (${filledCount}/4) ↵`}
+                      ? `ZADAŤ MASTER KÓD (${filledCount}/4) ↵`
+                      : `ODOSLAŤ (${filledCount}/${requiredAnswers}) ↵`}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* 4 Arrow Stacks (16-card pool: 4× ←, 4× →, 4× ↑, 4× ↓) */}
+            {/* 4 Arrow Stacks (16-card pool with ~25% Modded 1-icon badges) */}
             <section className={`zv-hand-area${phase === "reveal" ? " is-reveal" : ""}`} aria-label="4 kôpky bielych kariet podľa šípok">
               <div className="zv-hand-grid">
                 {HUMOR_STYLES.map((style) => {
                   const st = HUMOR_STYLE_META[style];
                   const top = stackState.topCards[style];
-                  const isDisabled = phase !== "pick" || filledCount >= CODE_LEN;
-                  const codeOnlyPick = phase === "pick" && nextEmptySlot >= 0 && !nextIsSentenceSlot;
+                  const modMeta = top.card.mod ? WHITE_CARD_MOD_META[top.card.mod] : null;
+                  const isDisabled = phase !== "pick" || filledCount >= requiredAnswers;
                   return (
                     <button
                       key={style}
                       type="button"
                       className={`zv-white-card zv-stack-card${phase === "reveal" ? " is-dim" : ""}${
-                        codeOnlyPick ? " is-code-only" : ""
+                        modMeta ? ` is-mod-card is-mod-${modMeta.id}` : ""
                       }`}
                       disabled={isDisabled}
                       onClick={() => handlePlayFromStack(style)}
-                      style={{ ["--card-accent" as string]: st.accent }}
+                      style={{
+                        ["--card-accent" as string]: st.accent,
+                        ...(modMeta ? { ["--mod-accent" as string]: modMeta.accent } : {}),
+                      }}
+                      title={
+                        modMeta
+                          ? `${modMeta.icon} ${modMeta.name}: ${modMeta.fullDesc}`
+                          : `Zahrať kartu (${st.arrow} ${st.short})`
+                      }
                     >
-                      <span className="zv-stack-head">
+                      <div className="zv-stack-head">
                         <span className="zv-arrow-pill">
                           <b>{st.arrow}</b> {st.badge} {st.short}
                         </span>
-                        <span className="zv-stack-depth" title="Kôpka 4 kariet (zahraná ide naspodok)">
-                          {top.pointer + 1}/{top.depth}
-                        </span>
-                      </span>
-                      <span className="zv-white-body">{top.card.text}</span>
-                      <span className="zv-white-foot">
-                        <span className="zv-play-cue">
-                          {codeOnlyPick
-                            ? `ŠÍPKA DO KÓDU ${nextEmptySlot + 1} +`
-                            : requiredAnswers >= 2 && nextEmptySlot >= 0
-                              ? `DO ${nextEmptySlot + 1}. ODPOVEDE +`
-                              : "DO VETY +"}
-                        </span>
-                      </span>
+                        <div className="zv-stack-right">
+                          {modMeta ? (
+                            <span
+                              className={`zv-mod-badge is-mod-${modMeta.id}`}
+                              title={`${modMeta.name}: ${modMeta.fullDesc}`}
+                            >
+                              {modMeta.icon}
+                            </span>
+                          ) : null}
+                          <span className="zv-stack-depth">
+                            {top.pointer + 1}/{top.depth}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="zv-white-body">{top.card.text}</p>
+                      <div className="zv-stack-foot">
+                        {modMeta ? (
+                          <span className="zv-mod-micro">
+                            {modMeta.name} · {modMeta.shortDesc}
+                          </span>
+                        ) : (
+                          <span className="zv-play-cue">
+                            {phase === "pick" && filledCount < requiredAnswers
+                              ? `ZAHRAŤ ${st.arrow}`
+                              : "PLNO"}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -784,14 +1076,36 @@ export function ZvrateneBonus({
             </section>
           </>
         ) : (
-          <section className="zv-summary-card" aria-label="Výsledok vystúpenia">
+          <section className="zv-summary">
             <div className={`zv-sum-badge${partialOutcome?.goldenBuzzer ? " is-gold" : ""}`}>
               {partialOutcome?.goldenBuzzer
-                ? "★ ZLATÝ BZUČIAK · KÓD PRELOMENÝ 4/4 ★"
-                : `FINÁLNE KOLO · ${partialOutcome?.finalExact ?? 0}/4 ✓ · PAŤO ${patoDeltaPct > 0 ? `+${patoDeltaPct}` : patoDeltaPct} %`}
+                ? "★ MASTER VETA KOMPLETNÁ · ZLATÝ BZUČIAK! ★"
+                : `FINÁLNE KOLO: ${partialOutcome?.finalExact ?? 0}/4 ZLATÝCH SLOTOV`}
             </div>
 
-            <div className="zv-sum-code" aria-label="Tajný kód finálneho kola">
+            {/* Master veta recap */}
+            {partialOutcome ? (
+              <div className="zv-sum-master">
+                <span className="zv-sum-master-lbl">MASTER VETA</span>
+                <p className="zv-sum-master-text">
+                  {partialOutcome.masterSentence.sentence.segments.map((seg, i) => {
+                    const slot = i < CODE_LEN ? partialOutcome.masterSentence.slots[i] : null;
+                    return (
+                      <span key={i}>
+                        <span>{seg}</span>
+                        {slot ? (
+                          <span className={`zv-master-slot${slot.golden ? " is-golden-slot" : " is-missed-slot"}`}>
+                            {slot.golden ? slot.text : `[✕ Poz. ${i + 1}]`}
+                          </span>
+                        ) : null}
+                      </span>
+                    );
+                  })}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="zv-sum-code" aria-label="Odhalený tajný kód">
               {secretCode.map((st, idx) => {
                 const m = HUMOR_STYLE_META[st];
                 const ok = partialOutcome?.finalMatches?.[idx];
@@ -799,7 +1113,7 @@ export function ZvrateneBonus({
                   <span
                     key={idx}
                     className={`zv-cb-secret-slot is-final-${ok ? "ok" : "no"}`}
-                    style={{ ["--cb" as string]: m.accent }}
+                    style={{ ["--cb" as string]: ok ? "#facc15" : m.accent }}
                   >
                     <b className="zv-cb-final-mark">{ok ? "✓" : "✕"}</b>
                     <span className="zv-cb-final-arr">{m.arrow}</span>
@@ -807,6 +1121,28 @@ export function ZvrateneBonus({
                 );
               })}
             </div>
+
+            {/* 3 Judge role contributions */}
+            {partialOutcome ? (
+              <div className="zv-sum-judges">
+                <div className="zv-sum-jcard">
+                  <span>🛡️ PAŤO</span>
+                  <b>Odpor {partialOutcome.patoPowerPct}% · +{fmtX(partialOutcome.judgeSummary.pato.codeX)}</b>
+                </div>
+                <div className="zv-sum-jcard">
+                  <span>✨ Marcipán</span>
+                  <b>
+                    {partialOutcome.judgeSummary.marcipan.modCardsPlayed} mod · +{fmtX(partialOutcome.judgeSummary.marcipan.multX)}
+                  </b>
+                </div>
+                <div className="zv-sum-jcard">
+                  <span>🧪 Lekárnik</span>
+                  <b>
+                    {partialOutcome.judgeSummary.lekarnik.uniqueArrowsCount}/4 šípok · +{fmtX(partialOutcome.judgeSummary.lekarnik.multX)}
+                  </b>
+                </div>
+              </div>
+            ) : null}
 
             <div className="zv-sum-win">
               <CountUp value={settled?.net ?? +(runningX * bet).toFixed(2)} ms={reduced ? 0 : 700} />

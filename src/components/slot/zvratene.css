@@ -1300,3 +1300,325 @@
   .zv-white-body { font-size: 0.82rem; }
   .zv-play-slot { min-height: 50px; padding: 4px 6px; }
 }
+
+
+/* ───────── Modded Code Breaker Mode (ULT-96) ───────── */
+.zv-judge-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 0.72);
+  border: 1px solid rgb(148 163 184 / 0.3);
+  color: #cbd5e1;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.zv-judge-stat {
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.zv-judge-stat.is-boost b {
+  color: #fde047;
+}
+
+.zv-div-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 0.75);
+  border: 1px solid rgb(148 163 184 / 0.28);
+}
+.zv-div-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: 900;
+  color: #475569;
+  background: rgb(30 41 59 / 0.65);
+}
+.zv-div-dot.is-on {
+  color: #ffffff;
+  background: color-mix(in srgb, var(--cb, #38bdf8) 38%, #0f172a);
+  border: 1px solid var(--cb, #38bdf8);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cb, #38bdf8) 45%, transparent);
+}
+
+.zv-cb-secret-slot.is-overload-locked {
+  border-color: #4ade80;
+  background: linear-gradient(180deg, rgb(22 163 74 / 0.35), rgb(15 23 42 / 0.92));
+  box-shadow: 0 0 12px rgb(74 222 128 / 0.45);
+}
+.zv-cb-secret-slot.is-scanner-revealed {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgb(56 189 248 / 0.32), rgb(15 23 42 / 0.92));
+  box-shadow: 0 0 14px rgb(56 189 248 / 0.5);
+  animation: zv-scan-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.zv-cb-secret-slot.is-gold-unlock {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgb(250 204 21 / 0.38), rgb(113 63 18 / 0.85));
+  box-shadow: 0 0 14px rgb(250 204 21 / 0.55);
+}
+.zv-cb-src-tag {
+  font-size: 0.56rem;
+  line-height: 1;
+}
+
+@keyframes zv-scan-pop {
+  0% { transform: scale(0.75); filter: brightness(1.8); }
+  65% { transform: scale(1.12); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.zv-cb-chip.is-skip {
+  opacity: 0.35;
+  border-style: dashed;
+  background: rgb(15 23 42 / 0.4);
+  color: #64748b;
+  min-width: 24px;
+  justify-content: center;
+}
+.zv-cb-chip.is-modded {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cb, #facc15) 45%, transparent);
+}
+
+.zv-target-hint {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.zv-target-hint b {
+  color: #fde047;
+}
+
+.zv-mod-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.zv-mod-ev {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.zv-mod-ev.is-scanner {
+  background: rgb(56 189 248 / 0.18);
+  border: 1px solid rgb(56 189 248 / 0.55);
+  color: #bae6fd;
+}
+.zv-mod-ev.is-overload {
+  background: rgb(74 222 128 / 0.18);
+  border: 1px solid rgb(74 222 128 / 0.55);
+  color: #bbf7d0;
+}
+.zv-mod-ev.is-chaos-bonus {
+  background: rgb(232 121 249 / 0.22);
+  border: 1px solid rgb(232 121 249 / 0.6);
+  color: #f5d0fe;
+}
+.zv-mod-ev.is-chaos-risk {
+  background: rgb(248 113 113 / 0.2);
+  border: 1px solid rgb(248 113 113 / 0.55);
+  color: #fecaca;
+}
+
+/* Round 4 Master Veta Golden Slots */
+.zv-master-card {
+  border-color: rgb(250 204 21 / 0.65);
+  background: linear-gradient(160deg, rgb(28 20 8 / 0.96) 0%, rgb(15 23 42 / 0.96) 100%);
+}
+.zv-master-card.is-master-complete {
+  box-shadow: 0 0 28px rgb(250 204 21 / 0.4), inset 0 0 22px rgb(250 204 21 / 0.12);
+}
+.zv-multi-badge.is-gold-badge {
+  background: linear-gradient(180deg, #fef08a, #eab308);
+  color: #1c1003;
+}
+.zv-master-sub {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fde047;
+}
+.zv-master-slot {
+  display: inline;
+  padding: 1px 6px;
+  margin: 0 2px;
+  border-radius: 6px;
+  font-weight: 900;
+}
+.zv-master-slot.is-golden-slot {
+  background: linear-gradient(180deg, rgb(254 240 138 / 0.3), rgb(234 179 8 / 0.22));
+  border: 1px solid rgb(250 204 21 / 0.78);
+  color: #fef08a;
+  box-shadow: 0 0 10px rgb(250 204 21 / 0.28);
+}
+.zv-master-slot.is-missed-slot {
+  background: rgb(248 113 113 / 0.16);
+  border: 1px dashed rgb(248 113 113 / 0.55);
+  color: #fca5a5;
+}
+.zv-filled-blank.is-overload-slot {
+  border-color: rgb(74 222 128 / 0.75);
+  background: rgb(22 163 74 / 0.22);
+  color: #bbf7d0;
+}
+
+/* Interactive Target Slots in Play Bar (Zero dead slots) */
+.zv-play-slot.is-inactive-target {
+  border-style: dashed;
+  border-color: rgb(148 163 184 / 0.28);
+  background: rgb(15 23 42 / 0.42);
+  opacity: 0.72;
+  cursor: pointer;
+}
+.zv-play-slot.is-inactive-target:hover {
+  opacity: 1;
+  border-color: rgb(250 204 21 / 0.65);
+  background: rgb(30 41 59 / 0.72);
+}
+.zv-slot-inactive-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.03em;
+}
+.zv-play-slot.is-overload-fixed {
+  border-color: #4ade80;
+  background: linear-gradient(180deg, rgb(22 163 74 / 0.28), rgb(15 23 42 / 0.88));
+  cursor: default;
+}
+.zv-slot-mod {
+  font-style: normal;
+  margin-left: 2px;
+}
+
+/* Modded White Cards (1-icon badge + glow) */
+.zv-stack-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.zv-mod-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  line-height: 1;
+  background: #0f172a;
+  border: 1.5px solid var(--mod-accent, #38bdf8);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mod-accent, #38bdf8) 55%, transparent);
+}
+.zv-stack-card.is-mod-card {
+  border-color: var(--mod-accent, #38bdf8);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mod-accent, #38bdf8) 55%, transparent),
+    0 3px 0 0 rgb(226 232 240 / 0.55),
+    0 6px 0 0 rgb(148 163 184 / 0.32),
+    0 10px 22px color-mix(in srgb, var(--mod-accent, #38bdf8) 28%, rgb(0 0 0 / 0.45));
+}
+.zv-stack-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.zv-mod-micro {
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+  background: color-mix(in srgb, var(--mod-accent, #38bdf8) 28%, #f8fafc);
+  border: 1px solid color-mix(in srgb, var(--mod-accent, #38bdf8) 65%, transparent);
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Summary Master Veta & 3 Judge Breakdown */
+.zv-sum-master {
+  width: 100%;
+  max-width: 680px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgb(28 20 8 / 0.9), rgb(15 23 42 / 0.92));
+  border: 1px solid rgb(250 204 21 / 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.zv-sum-master-lbl {
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #facc15;
+}
+.zv-sum-master-text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #f8fafc;
+}
+.zv-sum-judges {
+  width: 100%;
+  max-width: 680px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.zv-sum-jcard {
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgb(15 23 42 / 0.78);
+  border: 1px solid rgb(148 163 184 / 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.zv-sum-jcard span {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.zv-sum-jcard b {
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #fde047;
+}
+
+@media (max-width: 760px) {
+  .zv-judge-role-pill { font-size: 0.5rem; padding: 1px 4px; }
+  .zv-judge-stat { font-size: 0.52rem; }
+  .zv-div-mini { display: none; }
+  .zv-sum-judges { grid-template-columns: 1fr; }
+  .zv-mod-micro { font-size: 0.54rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zv-cb-secret-slot.is-scanner-revealed { animation: none; }
+}
