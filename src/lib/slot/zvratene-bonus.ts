@@ -34,6 +34,13 @@ import {
   type ZvrateneMasterSentence,
   type ZvrateneWhiteCard,
 } from "./zvratene-cards.ts";
+import { ZVRATENE_TRENDING_MASTER_SENTENCES } from "./zvratene-master-sentences.ts";
+
+/** Pôvodné + trendové Master vety (FINÁLNE KOLO). */
+export const ZVRATENE_ALL_MASTER_SENTENCES: readonly ZvrateneMasterSentence[] = [
+  ...ZVRATENE_MASTER_SENTENCES,
+  ...ZVRATENE_TRENDING_MASTER_SENTENCES,
+];
 
 export type KontraDrop = { parts: PartBag; tokens: number };
 
@@ -868,7 +875,7 @@ export function dealZvrateneShow(
     stacks[st] = arr;
   }
 
-  const masterSentence = pickFrom(ZVRATENE_MASTER_SENTENCES, rng);
+  const masterSentence = pickFrom(ZVRATENE_ALL_MASTER_SENTENCES, rng);
   const moods = shuffleCopy(HUMOR_STYLES, rng);
   const rounds: ZvrateneRoundDeal[] = [];
 

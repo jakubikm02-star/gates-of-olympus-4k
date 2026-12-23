@@ -82,6 +82,22 @@ describe("Zvrátené karty: cards, mods, judges & Master sentences integrity", (
     }
   });
 
+  it("has ≥30 trending Master sentences with exactly 4 golden slots", async () => {
+    const { ZVRATENE_TRENDING_MASTER_SENTENCES } = await import("./zvratene-master-sentences.ts");
+    const { ZVRATENE_ALL_MASTER_SENTENCES } = await import("./zvratene-bonus.ts");
+    assert.ok(ZVRATENE_TRENDING_MASTER_SENTENCES.length >= 30);
+    const ids = new Set<string>();
+    for (const ms of ZVRATENE_ALL_MASTER_SENTENCES) {
+      assert.equal(ms.segments.length, 5, ms.id);
+      assert.ok(ms.title.trim().length > 0, ms.id);
+      assert.ok(ms.segments.join("").trim().length > 0, ms.id);
+      assert.ok(ms.segments.slice(1).every((x) => x.trim().length > 0), ms.id);
+      assert.ok(ms.segments.join("").length <= 140, ms.id);
+      assert.ok(!ids.has(ms.id), ms.id);
+      ids.add(ms.id);
+    }
+  });
+
   it("supports 1×, 2× and 3× answers on black cards without ever leaking extra cards", () => {
     const singleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 1)!;
     const doubleBlank = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 2)!;
