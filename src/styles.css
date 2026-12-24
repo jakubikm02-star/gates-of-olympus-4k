@@ -8834,6 +8834,13 @@ html:-webkit-full-screen {
 }
 
 .fb-pylon {
+  /* ULT-131: návod (krok 5 · Rebríček) vkladá tabuľu do .wt-board, mimo .fb-sheet.
+     Bez týchto premenných sa červená hlavička CENNÍK VÝHIER nevykreslí. Rovnaké hodnoty ako .fb-sheet. */
+  --fb-red: #e3101b;
+  --fb-red-deep: #a70a12;
+  --fb-led: #ff3b2b;
+  --fb-ink: #f4f5f6;
+  --fb-mute: #8d96a1;
   margin: 12px 4px 4px;
   border-radius: 14px;
   overflow: hidden;

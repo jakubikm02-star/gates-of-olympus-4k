@@ -12,6 +12,14 @@
 .vx-fab-txt { font-family: var(--font-display); font-size: 10px; letter-spacing: .12em; font-weight: 600; }
 .vx-fab-dot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: #ffd45c; border: 2px solid #4a070d; box-shadow: 0 0 8px #ffd45c; }
 .vx-fab.is-pending .vx-fab-ico { animation: vxBob 2.4s ease-in-out infinite; }
+/* ULT-131: na úzkom portréte (390×844, 673×841) plávajúce DARČEK prekrýva červené logo hlavičky CENNÍK VÝHIER.
+   Kým je otvorený dialóg Tabuľa, tlačidlo sa len skryje. Mimo dialógu a na širších displejoch ostáva. */
+@media (max-width: 760px) {
+  body:has(.modal-back .modal-card.fb-sheet:not(.st-sheet)) .vx-fab {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
 @keyframes vxBob { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-4deg); } }
 
 /* Pozadie a panel */
