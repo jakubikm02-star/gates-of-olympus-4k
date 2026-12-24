@@ -188,7 +188,7 @@ export function recipeFromHow(how: string): WinRecipe | null {
     const id = NAME_TO_ID.get(p.toLowerCase());
     let m: RegExpExecArray | null;
     if (id) r.pays.push({ id, n: 8 });
-    else if ((m = /^(\d+)\s*(?:pop|cluster tumble)$/i.exec(p))) r.tumbles = Number(m[1]);
+    else if ((m = /^(\d+)\s*(?:pop|cluster tumble|tumble)$/i.exec(p))) r.tumbles = Number(m[1]);
     else if ((m = /^(\d+)\s*(?:FS|točení)$/i.exec(p))) r.spins = Number(m[1]);
     else if ((m = /^(\d+)\s*scatter$/i.exec(p))) r.scatters = Number(m[1]);
     else if ((m = /^SIGNÁL\s*(\d+)×$/i.exec(p))) r.mult = Number(m[1]);
@@ -225,7 +225,7 @@ export function recipeSentence(r: WinRecipe | null, payName: (id: PayId) => stri
   for (const p of r.pays) bits.push(r.legacy ? payName(p.id) : `${p.n}× ${payName(p.id)}`);
   if (r.cans?.length) bits.push(`plechovky ${r.cans.map((c) => `${c}×`).join(", ")}`);
   if (r.mult) bits.push(r.mode === "base" ? `násobič ${r.mult}×` : `celkový násobič ${r.mult}×`);
-  if (r.tumbles) bits.push(`${r.tumbles} Cluster tumble`);
+  if (r.tumbles) bits.push(`${r.tumbles} Tumble`);
   if (r.vs) bits.push(`skóre ${r.vs[0]} : ${r.vs[1]}`);
   if (r.mod) bits.push(r.mod > 1 ? `bonus ${r.mod}×` : `daň ${r.mod}×`);
   return bits.join(", ") + ".";

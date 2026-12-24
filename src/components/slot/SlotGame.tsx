@@ -1516,10 +1516,8 @@ export function SlotGame() {
 }
 
 function sayGoal(text: string): string {
-  return text
-    .replaceAll("pádov dokopy", "Cluster tumble dokopy")
-    .replaceAll("pádmi dokopy", "Cluster tumble dokopy")
-    .replaceAll("klastrami", "cluster");
+  // ULT-115: the same display rewrite as every other ticket text (old POP / Cluster tumble → Tumble, cluster → výherné zhluky).
+  return sayCluster(text);
 }
 
 function jobGoalLines(job: JobCard): string[] {

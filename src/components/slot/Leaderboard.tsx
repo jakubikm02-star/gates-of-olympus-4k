@@ -11,7 +11,7 @@ import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } fr
 import { deckTier } from "@/lib/slot/deck";
 import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { ticketLabel } from "@/lib/slot/ticket-names";
-import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
+import { recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
 import { ZASAH } from "@/lib/slot/zasah";
 import { BoardHub } from "./BoardHub";
@@ -234,13 +234,12 @@ function CascadeIcon() {
 }
 
 function CascadeChip({ n }: { n: number }) {
-  const word = cascadeWord(n);
   return (
-    <span className="fb-chip is-cascade" title={`${n} ${word} (Cluster tumble)`}>
+    <span className="fb-chip is-cascade" title={`${n} TUMBLE · koľkokrát po výhre spadli nové symboly`}>
       <CascadeIcon />
       <b>{n}</b>
       {" "}
-      {word.toUpperCase()}
+      TUMBLE
     </span>
   );
 }
@@ -524,7 +523,7 @@ export function PriceBoard({
           </li>
           <li>
             <CascadeChip n={3} />
-            <span>koľkokrát symboly dopadli znova (kaskády) · pri 4KA TV súčet za všetky točenia</span>
+            <span>koľkokrát po výhre spadli nové symboly (TUMBLE) · pri 4KA TV súčet za všetky točenia</span>
           </li>
           <li>
             <span className="fb-mode is-zasah">

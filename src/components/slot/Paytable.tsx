@@ -507,6 +507,14 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             <li>
               <b>Dokopy</b> = súčet, nemusí ísť po sebe. Po sebe sú len REŤAZ (mŕtvy spin rad vynuluje) a SUCHO (výhra tiket hneď ukončí).
             </li>
+            <li>
+              <b>Tumble</b> = jeden pád nových symbolov po výhre. „Tumble dokopy“ sčíta všetky tumble, „spinov s 2+ tumble“ ráta spiny,
+              v ktorých boli aspoň 2 tumble.
+            </li>
+            <li>
+              <b>Výherný zhluk</b> = jedna výhra 8 a viac rovnakých symbolov. „Spinov s aspoň 2 výhernými zhlukmi“ ráta spiny, v ktorých
+              boli dokopy (aj cez tumble) aspoň 2 také výhry. Zhluk nie je tumble.
+            </li>
             <li>Tikety so 4KA TV (TACHYKARDIA, PLECHOVKY) sa plnia len vo 4KA TV, POHOTOVOSŤ len v kúpenej 4KA TV.</li>
             <li>TIKET POT (sivý lístok {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))}) sa ponúka len pri stávke od 50 €, aj ako časť OTRS. Pod 50 € dostaneš namiesto neho iný tiket. Pri stávke 50 až 99 € má dlhšie okno, lebo {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))} tam padá zriedkavejšie.</li>
             <li>

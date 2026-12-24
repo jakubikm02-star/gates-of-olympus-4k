@@ -119,7 +119,7 @@ export function winHow(opts: {
   const cap = bits.length + 3;
   if (spin) {
     for (const name of (opts.pays ?? []).slice(0, 2)) bits.push(name);
-    if ((opts.pops ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pops} Cluster tumble`);
+    if ((opts.pops ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pops} Tumble`);
   } else {
     if ((opts.signal ?? 0) > 1) bits.push(`SIGNÁL ${Math.round(opts.signal!)}×`);
     if ((opts.pdf ?? 0) > 0 && bits.length < cap) bits.push(`${opts.pdf}× ${resolveSymbolText("PDF")}`);

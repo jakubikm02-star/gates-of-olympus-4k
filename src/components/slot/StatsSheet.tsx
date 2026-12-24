@@ -209,8 +209,8 @@ export function StatsSheet({
           <Row name="EPIC WIN" value={num(cget(s, "win.epic"))} />
           <Row name="MASÍVNA VÝHRA" value={num(cget(s, "win.massive"))} />
           <Row name="MAX WIN 5000×" value={num(cget(s, "win.max"))} />
-          <Row name="Clustery celkovo" value={num(cget(s, "cluster"))} />
-          <Row name="Cluster tumble celkovo" value={num(cget(s, "tumble"))} />
+          <Row name="Výherné zhluky celkovo" value={num(cget(s, "cluster"))} />
+          <Row name="Tumble celkovo" value={num(cget(s, "tumble"))} />
           <Row name="Spiny s 2+ tumble" value={num(cget(s, "chain"))} />
           <Row name="Výhry s plechovkou" value={num(cget(s, "orb.win"))} />
           <Row name="Výhra z plechoviek navyše" value={money(cget(s, "orb.extra"))} />
@@ -478,8 +478,8 @@ export function StatsSheet({
           <Row name="Najviac tumble v spine" value={num(s.hi["tumbles.max"] ?? 0)} />
           <Row name="Najviac plechoviek v spine" value={num(s.hi["can.maxSpin"] ?? 0)} />
           <Row name="Najvyšší súčet plechoviek" value={num(s.hi["can.sumMax"] ?? 0)} />
-          <Row name="Najviac clusterov v spine" value={num(s.hi["cluster.maxSpin"] ?? 0)} />
-          <Row name="Najväčší cluster" value={num(s.hi["cluster.biggest"] ?? 0)} />
+          <Row name="Najviac výherných zhlukov v spine" value={num(s.hi["cluster.maxSpin"] ?? 0)} />
+          <Row name="Najväčší výherný zhluk" value={num(s.hi["cluster.biggest"] ?? 0)} />
           <Row name="Najdlhšia séria výhier" value={num(s.hi["streak.max"] ?? winStreak)} />
           <Row name="Najdlhšie sucho" value={num(s.hi["dead.streak"] ?? 0)} />
           <Row name="Najviac retriggerov v jednej 4KA TV" value={num(s.hi["fs.retriggerMax"] ?? 0)} />

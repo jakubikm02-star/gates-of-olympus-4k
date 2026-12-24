@@ -131,8 +131,8 @@ const TEMPLATES: {
   payIds?: PayId[];
 }[] = [
   { id: "zber", titles: ["ZBER", "OBCHÔDZKA", "DENNÁ DÁVKA"], kind: "wins", scope: "base", need: [14, 22], until: [65, 65], line: "výherných spinov dokopy" },
-  { id: "balik", titles: ["CLUSTER TUMBLE", "REŤAZ CLUSTER TUMBLE", "DVA A VIAC"], kind: "chain", scope: "base", need: [4, 7], until: [60, 100], line: "spinov s 2+ Cluster tumble dokopy" },
-  { id: "pada", titles: ["SÚČET CLUSTER TUMBLE", "CLUSTER TUMBLE", "CLUSTER TUMBLE DOLE"], kind: "tumbles", scope: "base", need: [20, 30], until: [70, 70], line: "Cluster tumble dokopy" },
+  { id: "balik", titles: ["TUMBLE", "REŤAZ TUMBLE", "DVA A VIAC"], kind: "chain", scope: "base", need: [4, 7], until: [60, 100], line: "spinov s 2+ tumble dokopy" },
+  { id: "pada", titles: ["SÚČET TUMBLE", "TUMBLE", "TUMBLE DOLE"], kind: "tumbles", scope: "base", need: [20, 30], until: [70, 70], line: "Tumble dokopy" },
   { id: "siet", titles: ["SIEŤ", "ANTÉNA", "4KA TV", "ŠTYRI TELEVÍZORY"], kind: "live", scope: "base", need: [1, 1], until: [50, 720], line: "spustiť 4KA TV" },
   { id: "signal", titles: ["TACHYKARDIA", "TEP 180", "PULZ PLECHOVIEK"], kind: "signal", scope: "live", need: [10, 51], until: [30, 30], line: "z násobičov dokopy v 4KA TV" },
   { id: "retaz", titles: ["REŤAZ", "TRI V RADE", "BEZ PRESTÁVKY"], kind: "wins", scope: "base", need: [3, 3], until: [15, 110], line: "výhier po sebe, mŕtvy vynuluje" },
@@ -144,7 +144,7 @@ const TEMPLATES: {
   { id: "poistka", titles: ["POISTKA"], kind: "bet", scope: "any", need: [1, 1], until: [15, 60], line: "neklesni pod limit" },
   { id: "urok", titles: ["ÚROKOVÁ SADZBA"], kind: "bet", scope: "any", need: [1, 1], until: [15, 60], line: "sadzba na konci" },
   { id: "vynos", titles: ["VÝNOS", "PDF 8+", "PAPIER PLATÍ"], kind: "pdf", scope: "base", need: [1, 1], until: [50, 180], line: "PDF aspoň 8 na jednom spine" },
-  { id: "duo", titles: ["DUO", "DVA CLUSTER", "DVOJIČKA"], kind: "wins", scope: "base", need: [4, 7], until: [55, 90], line: "spinov s 2 cluster dokopy" },
+  { id: "duo", titles: ["DUO", "DVA ZHLUKY", "DVOJIČKA"], kind: "wins", scope: "base", need: [4, 7], until: [55, 90], line: "spinov s aspoň 2 výhernými zhlukmi dokopy" },
   {
     id: "vyherne",
     titles: ["VÝHERNÝ ZBER", "LEN ČO PLATÍ", "ZBER VÝHIER"],
@@ -430,15 +430,31 @@ export function jobClock(job: JobCard, inLive = false): string {
   return `ešte ${left} ${spinWord(left)}`;
 }
 
-/** Old tickets and board lines still say pop. Show the new name without rewriting saves. */
+/**
+ * ULT-115: one mechanic, one name. A cascade after a win is TUMBLE everywhere; an 8+ group of the same
+ * symbol is a výherný zhluk. Old tickets, saved goals and server title overrides are rewritten only for display;
+ * stored data is not changed.
+ */
 export function sayCluster(text: string): string {
   return resolveSymbolText(text)
-    .replaceAll("CLUSTER POP", "CLUSTER TUMBLE")
-    .replaceAll("REŤAZ POP", "REŤAZ CLUSTER TUMBLE")
-    .replaceAll("SÚČET POP", "SÚČET CLUSTER TUMBLE")
-    .replaceAll("POP DOLE", "CLUSTER TUMBLE DOLE")
-    .replaceAll(/\bPOP\b/g, "CLUSTER TUMBLE")
-    .replaceAll(/\bpop\b/g, "Cluster tumble");
+    .replaceAll("CLUSTER POP", "TUMBLE")
+    .replaceAll("REŤAZ POP", "REŤAZ TUMBLE")
+    .replaceAll("SÚČET POP", "SÚČET TUMBLE")
+    .replaceAll("POP DOLE", "TUMBLE DOLE")
+    .replaceAll(/\bPOP\b/g, "TUMBLE")
+    .replaceAll(/\bpop\b/g, "tumble")
+    .replaceAll(/(^|×\s)Cluster tumble dokopy/g, "$1Tumble dokopy")
+    .replaceAll("REŤAZ CLUSTER TUMBLE", "REŤAZ TUMBLE")
+    .replaceAll("SÚČET CLUSTER TUMBLE", "SÚČET TUMBLE")
+    .replaceAll("CLUSTER TUMBLE DOLE", "TUMBLE DOLE")
+    .replaceAll("CLUSTER TUMBLE", "TUMBLE")
+    .replaceAll("Cluster tumble", "tumble")
+    .replaceAll("cluster tumble", "tumble")
+    .replaceAll("pádov dokopy", "Tumble dokopy")
+    .replaceAll("pádmi dokopy", "Tumble dokopy")
+    .replaceAll("DVA CLUSTER", "DVA ZHLUKY")
+    .replaceAll(/(\d+)\s+(?:cluster|klastrami|klastrov|klastre)(?=\s+dokopy)/g, (_m, n: string) => `aspoň ${n} výhernými zhlukmi`,
+    );
 }
 
 export function jobShownGoal(job: JobCard): string {

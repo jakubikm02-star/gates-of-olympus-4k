@@ -170,7 +170,7 @@ describe("boardMark extras", () => {
     assert.equal(boardMark(pickHow("kontrola", true), null).gold, true);
   });
   it("winHow keeps the old shapes", () => {
-    assert.equal(winHow({ mode: "BASE", pays: ["Krytina", "PDF 4K 5G"], pops: 1 }), "BASE · Krytina · PDF 4K 5G · 1 Cluster tumble");
+    assert.equal(winHow({ mode: "BASE", pays: ["Krytina", "PDF 4K 5G"], pops: 1 }), "BASE · Krytina · PDF 4K 5G · 1 Tumble");
     assert.equal(winHow({ mode: "PARKNET", spins: 22, mult: 72 }), "4KA TV · 72× · 22 točení");
     assert.equal(winHow({ mode: "PARKNET", spins: 22, mult: 72, bought: true }), "KÚPA · 4KA TV · 72× · 22 točení");
     assert.equal(winHow({ mode: "DUEL", duel: "5 vs 3" }), "DUEL · 5 vs 3");
