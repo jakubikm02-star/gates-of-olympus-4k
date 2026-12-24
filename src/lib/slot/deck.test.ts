@@ -381,7 +381,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -400,7 +400,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
     assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
   });
 
@@ -501,7 +501,7 @@ describe("16 symbolov z Google Drive", () => {
     assert.ok(v.ok);
     assert.ok(swapSlotSymbol(v.state, 2, "router-sfp-modul").ok);
     assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt"]);
-    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-doktor-magneto"]);
+    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-trash-cash", "pdf-doktor-magneto"]);
 
     const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
     for (const packTier of [0, 1, 2, 3, 4, 5, 6, 7, 8] as const) {
@@ -1057,7 +1057,7 @@ describe("2 nové symboly 17. 12. 2026: BROKOLNICA a 3-FTTHAF", () => {
     }
   });
   it("zaplnili len voľné miesta OPTIKA, slot 1 má BROKOLNICU a slot 3 má 3-FTTHAF", () => {
-    assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica"]);
+    assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica", "rj45-skibidi-toilet"]);
     assert.equal(DECK_TIERS[4]!.name, "OPTIKA");
   });
 });

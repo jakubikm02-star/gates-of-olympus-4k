@@ -364,6 +364,11 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["filter-picovin", 4, 4, "roof-filter-picovin", "Filter pičovín"],
   ["liget-rack", 7, 5, "meter-liget-rack", "Liget Rack"],
   ["titanic", 9, 5, "dacia-titanic", "Titanič"],
+  // 4 nové symboly (24. 12. 2026, schválené): voľné miesta OPTIKA slot 7, 8 a DUO slot 1, 2; žiadny starý symbol sa nemení.
+  ["bordel", 7, 4, "meter-bordel", "Bordel"],
+  ["trash-cash", 8, 4, "pdf-trash-cash", "Trash Cash"],
+  ["skibidi-toilet", 1, 5, "rj45-skibidi-toilet", "Skibidi Toilet"],
+  ["humenne-avengers", 2, 5, "router-humenne-avengers", "Humenné Avengers"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -410,6 +415,10 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "filter-picovin": "Zachytí 99,9 % korporátnych kecov. Zvyšné 0,1 % povie vedúcko.",
   "liget-rack": "Káblový chaos za holografickými dverami. Ak to funguje, nechytaj to.",
   titanic: "Nepotopiteľný ako tvoja bilancia. Zatiaľ iba naberá vodu a sype mince.",
+  bordel: "Otvorené nonstop. Optika tam ešte nedošla.",
+  "trash-cash": "Vyhodené peniaze, ktoré sa vrátili v inom vreci.",
+  "skibidi-toilet": "Spláchne latenciu aj trpezlivosť.",
+  "humenne-avengers": "Zachránia Humenné. Router zachránia až potom.",
 };
 
 function buildSymbols(): SymbolDef[] {
