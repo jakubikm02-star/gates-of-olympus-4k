@@ -128,9 +128,12 @@ function useJtp3Layout(tierBarKey: string) {
       const bottomLimit = (land ? pr.bottom + 3 : tops.length ? Math.min(...tops) : pr.bottom + 4) - 2;
       const topLimit = 2;
       const leftLimit = Math.max(2, Math.min(pr.left, tbr.left) + 1);
-      const S = Math.floor(((bottomLimit - topLimit) / Math.max(0.1, fb - ft)) * 10) / 10;
+      // Martin 24. 12. 2026 21:22: „Symbol too big, zmensi“ + „Logo tieru“ — logo tieru o 25 % menšie, zvisle vycentrované na tier bar.
+      const S0 = Math.floor(((bottomLimit - topLimit) / Math.max(0.1, fb - ft)) * 10) / 10;
+      const S = Math.floor(S0 * 0.75 * 10) / 10;
       const embLeft = leftLimit - fl * S;
-      const embTop = topLimit - ft * S;
+      const barMid = tbr.top + tbr.height / 2;
+      const embTop = barMid - ((ft + fb) / 2) * S;
       const visRight = embLeft + fr * S;
       tb.style.setProperty("--j3-size", S + "px");
       tb.style.setProperty("--j3-left", embLeft - tbr.left + "px");

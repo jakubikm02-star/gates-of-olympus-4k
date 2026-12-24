@@ -5999,6 +5999,17 @@ export function useSlotGame() {
     return true;
   }, [persistNow]);
 
+  /** ULT-122 náhľad: pripíše vianočný darček do kreditu (len localStorage, žiadny server). */
+  const addGiftCredit = useCallback((amount: number) => {
+    if (!readySave.current) return false;
+    const add = Math.round(Math.max(0, amount) * 100) / 100;
+    if (!(add > 0)) return false;
+    balanceRef.current = +(balanceRef.current + add).toFixed(2);
+    setBalance(balanceRef.current);
+    persistNow();
+    return true;
+  }, [persistNow]);
+
   const noteNocna = useCallback((stats: Stats) => {
     nocnaRef.current = foldNocna(nocnaRef.current, stats);
     setNocna(nocnaRef.current);
@@ -6027,6 +6038,7 @@ export function useSlotGame() {
     saveReady: hydrated,
     balance,
     spendCredit,
+    addGiftCredit,
     nocna,
     noteNocna,
     lockNocna,

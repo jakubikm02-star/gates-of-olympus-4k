@@ -1,4 +1,5 @@
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { VianoceHost } from "./VianoceHost";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
 import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { gfxSnapshot, subscribeGfx } from "@/lib/slot/gfx-quality";
@@ -1516,6 +1517,7 @@ export function SlotGame() {
           </strong>
         </div>
       )}
+      {g.started ? <VianoceHost tierIndex={deckTier(deckState).tier.index} started={g.started} onCredit={g.addGiftCredit} /> : null}
       <DeckDropFly drops={g.deckDrops} onConsume={g.consumeDeckDrops} />
       {g.jobToast && !g.jpHit && (
         <div className="job-toast" aria-live="polite">
