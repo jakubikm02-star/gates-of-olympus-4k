@@ -95,7 +95,7 @@ function legFace(leg: Leg, key: string): ReactElement | null {
     return wrap(<Glyph kind="tumble" />);
   }
   if (leg.kind === "live") return wrap(<Icon src={SCATTER.src} alt="4KA TV" />);
-  if (leg.kind === "ticket") return wrap(<Icon src={TICKETS.ulica.src} alt="1-FTTB" />);
+  if (leg.kind === "ticket") return wrap(<Icon src={TICKETS.ulica.src} alt="pot lístok" />);
   if (leg.kind === "pdf") return wrap(<Icon src={payIcon("pdf")} alt="PDF" />, "8+");
   if (leg.kind === "signal") return wrap(<Icon src={canSrc(25)} alt="násobiče" />, "Mbps");
   if (leg.kind === "buy") return wrap(<Icon src={SCATTER.src} alt="kúpená 4KA TV" />, "kúpa");

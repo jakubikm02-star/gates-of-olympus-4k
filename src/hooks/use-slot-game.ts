@@ -20,6 +20,8 @@ import {
   type Cell,
   type PayId,
 } from "@/lib/slot/symbols";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { ticketLabel } from "@/lib/slot/ticket-names";
 import {
   cloneGrid,
   countScatters,
@@ -2239,10 +2241,12 @@ export function useSlotGame() {
         noteStat({ t: "jackpot", tier: h.id, payout: h.payout, poolBefore: h.poolBefore || poolBefore, credit: 0 });
       }
       if (credit > 0) noteStat({ t: "jackpot", tier: main.id, payout: credit, poolBefore, credit });
-      setSpinTape((t) => [{ label: shown.name, amount: formatMoney(payout) }, ...t].slice(0, 8));
+      // ULT-112: história výhier volá pot podľa tieru Zostavy, ako panel potov (uložený text best_how ostáva).
+      const potName = tierPotLabel(tierIndexRef.current, shown.id, ticketLabel(shown.id));
+      setSpinTape((t) => [{ label: potName, amount: formatMoney(payout) }, ...t].slice(0, 8));
       setPhase("max");
       setTopLine(
-        `${shown.name} ${formatMoney(poolBefore)} · ${Math.round(share * 100)} % = ${formatMoney(shown.payout)}`,
+        `${potName} ${formatMoney(poolBefore)} · ${Math.round(share * 100)} % = ${formatMoney(shown.payout)}`,
       );
       sfx.playMaxWin();
       const duelJp = Boolean(duelRef.current);
@@ -4105,7 +4109,7 @@ export function useSlotGame() {
           const scale = Math.min(1, dur(1000) / 1000);
           const t = ripTimes(scale);
           setFttbRip({ id, amount: ripSplit.parked, gross: ripSplit.gross, net: ripSplit.cash, total: spectrumRef.current.pending, scale });
-          setTopLine(`−${formatMoney(ripSplit.parked)} → 1-FTTB`);
+          setTopLine(`−${formatMoney(ripSplit.parked)} → ${tierPotLabel(tierIndexRef.current, "ulica", ticketLabel("ulica"))}`);
           await wait(t.tug, abort.current);
           setSpinWin(ripSplit.cash);
           if (!isFree) setDisplayWin(ripSplit.cash);

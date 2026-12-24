@@ -36,7 +36,8 @@ describe("Dnes v automate", () => {
     assert.deepEqual(plain.lines.map((l) => l.key), ["c5", "c6", "c0", "w"]);
     const busy = spektrumSummary(hud({ pending: 12.5, weather: 2 }));
     assert.deepEqual(busy.lines.map((l) => l.key), ["c5", "c6", "c0", "w", "p"]);
-    assert.match(busy.lines[4]!.text, /čaká na 1-FTTB/);
+    // ULT-112: pot sa volá podľa tieru Zostavy (predvolená Zostava = KREDIT → 1-KREDIT).
+    assert.match(busy.lines[4]!.text, /čaká na 1-(KREDIT|SIMKA|WIFI|ARCHÍV|VLÁKNO|DUO|5G|NEKON|FTTB)./);
     assert.match(busy.lines[3]!.lead, /Búrka/);
   });
 

@@ -1,4 +1,8 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { deckTier } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { ticketLabel } from "@/lib/slot/ticket-names";
 import { canSrc, PAY_SYMBOLS, FS_RETRIGGER, FS_RETRIGGER_SCATTERS, FS_SPINS, FS_TRIGGER_SCATTERS, MAX_WIN_X, SCATTER } from "@/lib/slot/symbols";
 import { CARRY_CAP, ECHO_FRAC, LOCK_MAX } from "@/lib/slot/spectrum";
 import { CAN_FACES, SPEKTRUM_RULES } from "@/lib/slot/spektrum-faces";
@@ -58,6 +62,9 @@ export function RulesQuick() {
 
 /** SPEKTRUM: každá farba ako karta s ▲ DOBRÁ / ▼ ZLÁ stranou + 5 špeciálnych mechaník v jednom riadku. */
 export function RulesSpektrum() {
+  // ULT-112: najmenší pot sa volá podľa tieru Zostavy (1-KREDIT … 1-FTTB).
+  const potDeck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const potLow = tierPotLabel(deckTier(potDeck).tier.index, "ulica", ticketLabel("ulica"));
   return (
     <>
       <p className="rc-lead">
@@ -93,8 +100,8 @@ export function RulesSpektrum() {
         <Card icon={<b>⛓</b>} title="REŤAZOVKA" tone="good">
           <p>Okolie na 1 symbol. 8+ vyplatí, tumble ide ďalej.</p>
         </Card>
-        <Card icon={<b>⇢</b>} title="1-FTTB" tone="gold">
-          <p>PRÍPLATOK ▼ pošle výhru do 1-FTTB potu. Uvidíš, ako odletí.</p>
+        <Card icon={<b>⇢</b>} title={potLow} tone="gold">
+          <p>PRÍPLATOK ▼ pošle výhru do potu {potLow}. Uvidíš, ako odletí.</p>
         </Card>
         <Card icon={<b>✦</b>} title="KOMBÁ">
           <p>{SPEKTRUM_RULES.combos}</p>

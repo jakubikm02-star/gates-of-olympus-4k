@@ -8,6 +8,9 @@ import { deskToday } from "@/lib/slot/desk-api";
 import "./tier-hud.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
 import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
+import { deckTier } from "@/lib/slot/deck";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { ticketLabel } from "@/lib/slot/ticket-names";
 import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
 import { ZASAH } from "@/lib/slot/zasah";
@@ -285,6 +288,10 @@ export function RecipeStrip({
   /** ULT-35: Zostava hráča v čase najväčšej výhry; ak je, symboly sa ukážu tak, ako ich hráč naozaj mal. */
   deck?: DeckSnap | null;
 }) {
+  // ULT-112: jackpotový lístok sa v rebríčku volá podľa tieru Zostavy diváka, ako panel potov.
+  const potDeck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const potTier = deckTier(potDeck).tier.index;
+  const potName = (id: PayId | string) => tierPotLabel(potTier, id as "ulica", ticketLabel(id as "ulica"));
   const mark = boardMark(how, recipe, best, stake);
   if (!recipe && mark.kind === "unknown") {
     return (
@@ -312,11 +319,11 @@ export function RecipeStrip({
       <ModeChip mark={mark} ante={r.ante} />
       {r.mode === "ticket" && r.ticket ? (
         <>
-          <span className="fb-ico fb-ticket" title={`Parkovací lístok ${TICKETS[r.ticket].name} (jackpot)`}>
-            <img src={TICKETS[r.ticket].src} alt={`lístok ${TICKETS[r.ticket].name}`} loading="lazy" draggable={false} />
+          <span className="fb-ico fb-ticket" title={`Parkovací lístok ${potName(r.ticket)} (jackpot)`}>
+            <img src={TICKETS[r.ticket].src} alt={`lístok ${potName(r.ticket)}`} loading="lazy" draggable={false} />
           </span>
           <span className="fb-chip">
-            <b>{TICKETS[r.ticket].name}</b> jackpot
+            <b>{potName(r.ticket)}</b> jackpot
           </span>
         </>
       ) : null}
@@ -545,7 +552,7 @@ export function PriceBoard({
               <ModeIcon mode="ticket" />
               LÍSTOK
             </span>
-            <span>jackpot z parkovacieho lístka (FTTB)</span>
+            <span>jackpot z parkovacieho lístka (pot podľa tvojho tieru)</span>
           </li>
           <li>
             <span className="fb-mode is-duel">

@@ -1,4 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { deckTier } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { ticketLabel } from "@/lib/slot/ticket-names";
 import { AlertTriangle, BarChart3, Check, ChevronRight, Lock, RotateCcw, Siren, Sparkles, Swords, Ticket } from "lucide-react";
 import type { BootSnapshot } from "@/lib/slot/preloader";
 import { formatMB, SLOW_HINT } from "@/lib/slot/preload-plan";
@@ -27,7 +31,7 @@ const FEATS: readonly Feat[] = [
   { id: "tv", title: "4KA TV", sub: "Voľné točenia od 15 FS", icon: <img src="/symbols/tv4ka.png" alt="" decoding="async" /> },
   { id: "zasah", title: "ZÁSAH", sub: "Finančná správa ide po tebe", icon: <Siren size={20} strokeWidth={2.2} /> },
   { id: "kontrola", title: "KONTROLA", sub: "Cashback bonus · KONTROLA, Ž-BOX, KOLESO", icon: <img src="/symbols/park.svg" alt="" decoding="async" /> },
-  { id: "jp", title: "JACKPOTY", sub: `4 poty FTTB cez lístok · 1-FTTB od 1 €, 2–4 FTTB od ${POOL_ELIGIBLE_BET}`, icon: <img src="/symbols/fttb-stat.png?v=fttb3" alt="" decoding="async" /> },
+  { id: "jp", title: "JACKPOTY", sub: "4 poty cez lístok", icon: <img src="/symbols/fttb-stat.png?v=fttb3" alt="" decoding="async" /> },
   { id: "tikety", title: "TIKETY", sub: "Úlohy pri akomkoľvek kredite", icon: <Ticket size={20} strokeWidth={2.2} /> },
   { id: "duel", title: "DUEL", sub: "1 v 1 pri stole aj online · víťaz berie oboje", icon: <Swords size={20} strokeWidth={2.2} /> },
   { id: "massive", title: "MASÍVNA VÝHRA", sub: `Ceremónia od ${WIN_POP_X.massive}× stávky`, icon: <Sparkles size={20} strokeWidth={2.2} /> },
@@ -51,6 +55,12 @@ interface Props {
 }
 
 export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, onStart, onRank, onTransfer }: Props) {
+  // ULT-112: poty sa volajú podľa tieru Zostavy hráča.
+  const potDeck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const potTier = deckTier(potDeck).tier.index;
+  const potLo = tierPotLabel(potTier, "ulica", ticketLabel("ulica"));
+  const potMid = tierPotLabel(potTier, "okres", ticketLabel("okres"));
+  const potHi = tierPotLabel(potTier, "stat", ticketLabel("stat"));
   const [yard, setYard] = useState(false);
   const shown = ready ? 100 : Math.max(0, Math.min(100, Math.round(pct)));
   const failed = snap?.phase === "error";
@@ -104,7 +114,7 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
               <span className="bs-ico">{f.icon}</span>
               <span className="bs-ft">
                 <b>{f.title}</b>
-                <small>{f.sub}</small>
+                <small>{f.id === "jp" ? `4 poty cez lístok · ${potLo} od 1 €, ${potMid}–${potHi} od ${POOL_ELIGIBLE_BET}` : f.sub}</small>
               </span>
             </li>
           ))}

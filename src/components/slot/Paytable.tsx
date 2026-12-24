@@ -355,7 +355,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
                   <span>ZLATÝ {tierPotLabel(tierIndex, "stat", ticketLabel("stat"))}</span>
                 </div>
                 <p className="man-p">
-                  Neráta sa do 8+ ani do násobiča, najviac 1 na spin. 1-FTTB už od stávky 1 € (šanca úmerná stávke), 2–4 FTTB od stávky {POOL_ELIGIBLE_BET} (pozri <a onClick={() => go("jackpoty")}>Jackpoty</a>).
+                  Neráta sa do 8+ ani do násobiča, najviac 1 na spin. {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))} už od stávky 1 € (šanca úmerná stávke), {tierPotLabel(tierIndex, "okres", ticketLabel("okres"))} až {tierPotLabel(tierIndex, "stat", ticketLabel("stat"))} od stávky {POOL_ELIGIBLE_BET} (pozri <a onClick={() => go("jackpoty")}>Jackpoty</a>).
                 </p>
               </div>
             </div>
@@ -482,12 +482,12 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
           <p className="man-p">Všetky postavy (Peter Marcipán, Jožo Pročkár, Betka Frekvencová, Lukáš Adapter, JUDr. Zabavil, Daňová Danka, Kuriér Nezastihol) sú vymyslené paródie.</p>
         </Sec>
 
-        <Sec id="jackpoty" lead={`Štyri spoločné poty pre všetkých hráčov. Padnú len cez LÍSTOK. 1-FTTB môže padnúť už od stávky 1 €: pod stávkou ${POOL_ELIGIBLE_BET} prispievaš do 1-FTTB úmerne stávke a šanca na jeho lístok je stávka/${POOL_ELIGIBLE_BET} oproti plnej. 2–4 FTTB padnú len pri stávke od ${POOL_ELIGIBLE_BET} (kúpa 4KA TV sa ráta vždy). Lístok, ktorý padne, patrí len hráčovi, ktorému padol. TIKET POT sa ponúka od stávky 50 €.`}>
+        <Sec id="jackpoty" lead={`Štyri spoločné poty pre všetkých hráčov. Padnú len cez LÍSTOK. ${tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))} môže padnúť už od stávky 1 €: pod stávkou ${POOL_ELIGIBLE_BET} prispievaš do ${tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))} úmerne stávke a šanca na jeho lístok je stávka/${POOL_ELIGIBLE_BET} oproti plnej. ${tierPotLabel(tierIndex, "okres", ticketLabel("okres"))} až ${tierPotLabel(tierIndex, "stat", ticketLabel("stat"))} padnú len pri stávke od ${POOL_ELIGIBLE_BET} (kúpa 4KA TV sa ráta vždy). Lístok, ktorý padne, patrí len hráčovi, ktorému padol. TIKET POT sa ponúka od stávky 50 €.`}>
           <div className="man-pots">
             {TIERS.map((t) => (
               <div key={t.id} className={`is-${t.id}`}>
                 <img src={TICKETS[t.id].src} alt="" />
-                <b>{t.name}</b>
+                <b>{tierPotLabel(tierIndex, t.id, ticketLabel(t.id))}</b>
                 <span>
                   {t.seed.toLocaleString("sk-SK")} → max {t.cap.toLocaleString("sk-SK")}
                 </span>
@@ -508,7 +508,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
               <b>Dokopy</b> = súčet, nemusí ísť po sebe. Po sebe sú len REŤAZ (mŕtvy spin rad vynuluje) a SUCHO (výhra tiket hneď ukončí).
             </li>
             <li>Tikety so 4KA TV (TACHYKARDIA, PLECHOVKY) sa plnia len vo 4KA TV, POHOTOVOSŤ len v kúpenej 4KA TV.</li>
-            <li>TIKET POT (sivý lístok 1-FTTB) sa ponúka len pri stávke od 50 €, aj ako časť OTRS. Pod 50 € dostaneš namiesto neho iný tiket. Pri stávke 50 až 99 € má dlhšie okno, lebo 1-FTTB tam padá zriedkavejšie.</li>
+            <li>TIKET POT (sivý lístok {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))}) sa ponúka len pri stávke od 50 €, aj ako časť OTRS. Pod 50 € dostaneš namiesto neho iný tiket. Pri stávke 50 až 99 € má dlhšie okno, lebo {tierPotLabel(tierIndex, "ulica", ticketLabel("ulica"))} tam padá zriedkavejšie.</li>
             <li>
               Tikety na ZÁSAH, Cashback bonus, KONTROLU a Ž-BOX rátajú platené spiny základnej hry (spiny ZÁSAHU áno, 4KA TV nie). ZÁSAH alebo bonus,
               ktorý začal včas, sa dohrá aj po poslednom točení.

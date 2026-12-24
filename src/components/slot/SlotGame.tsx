@@ -473,7 +473,7 @@ export function SlotGame() {
       <div className="stage-bg" aria-hidden="true" />
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       <DesktopPromo active={g.started} />
-      <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} />
+      <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} potLabel={tierPotLabel(g.tierIndex, "ulica", ticketLabel("ulica"))} />
       <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} hidden={Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
       <MirrorArmed mirror={g.specHud.on ? g.specHud.mirror : 0} hidden={g.mirrorFx != null || Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
       <div className="stage-glow" />
@@ -566,7 +566,7 @@ export function SlotGame() {
                     key={id}
                     className={`jp-row ${id} ${isTierHot(def, t.pool) ? "is-hot" : ""} ${g.jpHit?.id === id ? "is-win" : ""}${stash > 0 ? " has-stash" : ""}${id === "ulica" && fttbPot.potClass ? " " + fttbPot.potClass : ""}`}
                     data-fttb-pot={id === "ulica" ? "" : undefined}
-                    title={stash > 0 ? `V 1-FTTB poti máš odložených ${formatMoney(stash)} z výhier, ktoré ti zobral PRÍPLATOK. Vyplatia sa s 1-FTTB.` : undefined}
+                    title={stash > 0 ? `V poti ${tierPotLabel(g.tierIndex, "ulica", ticketLabel("ulica"))} máš odložených ${formatMoney(stash)} z výhier, ktoré ti zobral PRÍPLATOK. Vyplatia sa s ${tierPotLabel(g.tierIndex, "ulica", ticketLabel("ulica"))}.` : undefined}
                   >
                     <span>{tierPotLabel(g.tierIndex, id, ticketLabel(id))}</span>
                     <b>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { RankFrame } from "./RankFrame";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { PAY_SYMBOLS, equippedPayName, equippedPaySrc, type PayId } from "@/lib/slot/symbols";
@@ -21,6 +21,11 @@ import {
   setStatsBackupEnabled,
 } from "@/lib/slot/stats";
 import { statsDrop } from "@/lib/slot/stats-api";
+import { deckTier } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
+import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
+import type { TicketId } from "@/lib/slot/symbols";
 import { RibbonToday } from "./RibbonBadge";
 import "./stats-sheet.css";
 
@@ -119,6 +124,12 @@ export function StatsSheet({
   playerId,
   onStatsChange,
 }: Props) {
+  // ULT-112: štatistiky pomenúvajú poty podľa aktuálneho tieru Zostavy (1-KREDIT … 4-FTTB), rovnako ako panel potov.
+  const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const potTier = deckTier(deck).tier.index;
+  const [, potNames] = useState(0);
+  useEffect(() => subscribeTicketNames(() => potNames((n) => n + 1)), []);
+  const potLabel = (id: TicketId) => tierPotLabel(potTier, id, ticketLabel(id));
   const [tab, setTab] = useState<TabId>(() => {
     if (typeof localStorage === "undefined") return "main";
     const t = localStorage.getItem(STATS_TAB_KEY);
@@ -400,7 +411,7 @@ export function StatsSheet({
         <>
           <Sec title="JACKPOTY & VERSUS" />
           {TIERS.map((t) => (
-            <Row key={t} name={`Lístky ${t === "ulica" ? "1" : t === "okres" ? "2" : t === "kraj" ? "3" : "4"}-FTTB`} value={num(cget(s, `jp.${t}`))} />
+            <Row key={t} name={`Lístky ${potLabel(t as TicketId)}`} value={num(cget(s, `jp.${t}`))} />
           ))}
           <Row name="Jackpot výplaty spolu" value={money(cget(s, "jp.paid"))} />
           <Row name="Lístok odložený na koniec 4KA TV" value={num(cget(s, "jp.stash"))} />
@@ -546,10 +557,10 @@ export function StatsSheet({
       { k: "unik", name: "Prvý DAŇOVÝ ÚNIK" },
       { k: "job.ok", name: "Prvý splnený tiket" },
       { k: "otrs.ok", name: "Prvý OTRS" },
-      { k: "jp.ulica", name: "Prvý 1-FTTB" },
-      { k: "jp.okres", name: "Prvý 2-FTTB" },
-      { k: "jp.kraj", name: "Prvý 3-FTTB" },
-      { k: "jp.stat", name: "Prvý 4-FTTB" },
+      { k: "jp.ulica", name: `Prvý ${potLabel("ulica")}` },
+      { k: "jp.okres", name: `Prvý ${potLabel("okres")}` },
+      { k: "jp.kraj", name: `Prvý ${potLabel("kraj")}` },
+      { k: "jp.stat", name: `Prvý ${potLabel("stat")}` },
       { k: "bust", name: "Prvá exekúcia" },
       { k: "duel.win", name: "Prvá vyhraná VERSUS hra" },
       { k: "can.500", name: "Prvá plechovka 500×" },

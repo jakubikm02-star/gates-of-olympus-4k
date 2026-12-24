@@ -51,7 +51,7 @@ function centre(el: Element | null): { x: number; y: number } | null {
  * real rect of the 1-FTTB pot, and on impact the pot swells (useFttbPot raises the number and shows "+X,XX €").
  * reduced motion: no flight, the badge flashes at the win and the pot flashes with the exact "+X,XX €".
  */
-export function FttbRipLayer({ rip, reduced, onLand }: { rip: FttbRipFx | null; reduced: boolean; onLand: (r: FttbRipFx) => void }) {
+export function FttbRipLayer({ rip, reduced, onLand, potLabel = "1-FTTB" }: { rip: FttbRipFx | null; reduced: boolean; onLand: (r: FttbRipFx) => void; potLabel?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const landRef = useRef(onLand);
   landRef.current = onLand;
@@ -81,7 +81,7 @@ export function FttbRipLayer({ rip, reduced, onLand }: { rip: FttbRipFx | null; 
     const land = () => landRef.current(rip);
     src?.classList.add("is-ripped");
     timers.push(window.setTimeout(() => src?.classList.remove("is-ripped"), t.tug + 260));
-    const badge = mk("fttb-rip-badge", "−" + formatMoney(rip.amount) + " → 1-FTTB");
+    const badge = mk("fttb-rip-badge", "−" + formatMoney(rip.amount) + " → " + potLabel);
     badge.style.left = from.x + "px";
     badge.style.top = from.y + "px";
     if (rip.scale <= 0.01 || !to) {

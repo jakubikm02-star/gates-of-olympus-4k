@@ -4,13 +4,17 @@
  */
 import { COLORS, ECHO_FRAC, ECHO_NAME, ROLE_MOOD, ROLE_OPPONENT, ROLE_SUPPORT, type SpectrumHud } from "./spectrum.ts";
 import { formatMoney } from "./format.ts";
+import { deckTier } from "./deck.ts";
+import { getDeck } from "./deck-store.ts";
+import { tierPotLabel } from "./tier-pots.ts";
+import { ticketLabel } from "./ticket-names.ts";
 import { cashbackLabel } from "./cashback.ts";
 import { CAN_FACES, SPEKTRUM_RULES, type FaceText } from "./spektrum-faces.ts";
 
 /** What each colour does to the slot, without its name. Same facts as COLOR_TIP in spectrum.ts. */
 export const COLOR_DOES: Readonly<Record<number, string>> = {
   0: "×2 a okolie +25 %, alebo sa pokrčí na 0×",
-  1: "ostatné +35 %, alebo celá výhra do 1-FTTB",
+  1: "ostatné +35 %, alebo celá výhra do najmenšieho potu",
   2: "hlásenie; dobrá: ZÁSAH s plechovkami 4KA TV",
   3: "zámok na náhodný počet spinov, alebo tumble −30 %",
   4: "odpáli a vyplatí 2 najčastejšie symboly + tumble, alebo bar −n %",
@@ -182,7 +186,7 @@ export function spektrumSummary(hud: SpectrumHud, last: LastCombo | null = null)
       text: `ďalšia plechovka dostane ${Math.round(ECHO_FRAC * 100)} % zlej strany: ${CAN_FACES[id]?.echo ?? ECHO_NAME[id] ?? ""}.`,
     });
   }
-  if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na 1-FTTB.` });
+  if (hud.pending > 0) lines.push({ key: "p", lead: "Odložené", text: `${formatMoney(hud.pending)} z PRÍPLATKU čaká na ${tierPotLabel(deckTier(getDeck()).tier.index, "ulica", ticketLabel("ulica"))}.` });
   return {
     title: "DNES V AUTOMATE",
     kicker: "Čo ti automat dnes namiešal",
