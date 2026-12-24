@@ -131,12 +131,6 @@ export const DEMO_ARCHIVE: DayArchive = {
     demoRow("d5", "NočnáZmena", 1180, "Ž-BOX · 12×", 100, 4800, 900),
   ],
 };
-export const DEMO_LEGACY: BoardRow[] = [
-  demoRow("l1", "Palica360", 4317750, "4KA TV · 104× · 17 točení", 1000, 22546070, 38117171),
-  demoRow("l2", "Technikubík", 2712000, "VERSUS", 16000, 48907238, 59876642),
-  demoRow("l3", "ParkMajster", 18450, "4KA TV · 38×", 50, 6200, 21900),
-];
-
 type StepId = "welcome" | "spin" | "tumble" | "can" | "bonus" | "board" | "finish";
 const STEPS: StepId[] = ["welcome", "spin", "tumble", "can", "bonus", "board", "finish"];
 
@@ -337,11 +331,10 @@ export function Walkthrough({ open, nick, onSaveNick, onClose }: WalkthroughProp
               <h2 id="wt-title">5 · Rebríček</h2>
               <p className="wt-text">
                 <b>ALL TIME HIGH</b> je nový rebríček najväčších výhier. <b>WEEKLY</b> ráta tento týždeň a{" "}
-                <b>DO VÝPLATY ĎALEKO</b> ukáže, kto je tento týždeň najviac v pluse a v mínuse. Staré rekordy nájdeš v{" "}
-                <b>LEGACY</b>. Prepni si kategórie:
+                <b>DO VÝPLATY ĎALEKO</b> ukáže, kto je tento týždeň najviac v pluse a v mínuse. Prepni si kategórie:
               </p>
               <div className="wt-board">
-                <BoardHub isMine={() => false} legacyRows={DEMO_LEGACY} legacyScope="all" onLegacyScope={() => {}} demo={{ archive: DEMO_ARCHIVE, today: "2026-12-24" }} />
+                <BoardHub isMine={() => false} demo={{ archive: DEMO_ARCHIVE, today: "2026-12-24" }} />
               </div>
             </>
           ) : null}

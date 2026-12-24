@@ -10,37 +10,30 @@ import {
   loadEra,
   type DayArchive,
 } from "@/lib/slot/board-era";
-import { EraPriceBoard, PriceBoard } from "./Leaderboard";
+import { EraPriceBoard } from "./Leaderboard";
 import "./board-era.css";
 
-export type BoardCat = "all" | "week" | "balance" | "legacy";
+export type BoardCat = "all" | "week" | "balance";
 
 const CATS: { id: BoardCat; label: string; sub: string }[] = [
   { id: "all", label: "ALL TIME HIGH", sub: "nový rebríček" },
   { id: "week", label: "WEEKLY", sub: "tento týždeň" },
   { id: "balance", label: "DO VÝPLATY ĎALEKO", sub: "týždenná bilancia" },
-  { id: "legacy", label: "LEGACY", sub: "staré top výhry" },
 ];
 
 
 export interface BoardHubProps {
   isMine: (row: BoardRow) => boolean;
-  /** Legacy: pôvodná tabuľa DNES / CELKOVO. */
-  legacyRows: BoardRow[];
-  legacyScope: "today" | "all";
-  onLegacyScope: (s: "today" | "all") => void;
-  legacyErr?: string;
   /** Demo v tutoriáli: vzorové dáta, nič sa nenačítava ani neukladá. */
   demo?: { archive: DayArchive; today: string; cat?: BoardCat };
   initialCat?: BoardCat;
 }
 
-export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legacyErr, demo, initialCat = "all" }: BoardHubProps) {
+export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
   const [cat, setCat] = useState<BoardCat>(demo?.cat ?? initialCat);
   const [archive, setArchive] = useState<DayArchive>(demo?.archive ?? {});
   const [today, setToday] = useState(demo?.today ?? ERA_START);
   const [server, setServer] = useState(false);
-  const [legacySub, setLegacySub] = useState<"today" | "all">(legacyScope);
   useEffect(() => {
     if (demo) {
       setArchive(demo.archive);
@@ -62,7 +55,6 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
       window.clearInterval(iv);
     };
   }, [demo]);
-  useEffect(() => setLegacySub(legacyScope), [legacyScope]);
 
   const all = useMemo(() => eraAllTime(archive, today), [archive, today]);
   const week = useMemo(() => eraWeekly(archive, today), [archive, today]);
@@ -97,25 +89,7 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
         ))}
       </div>
 
-      {cat === "legacy" ? (
-        <div className="be-legacy">
-          <p className="be-legacy-note">
-            <b>LEGACY</b> · pôvodný rebríček top výhier s tiermi a silou Zostavy. História ostáva celá zachovaná.
-          </p>
-          <PriceBoard
-            rows={legacyRows}
-            scope={legacySub}
-            onScope={(s) => {
-              setLegacySub(s);
-              onLegacyScope(s);
-            }}
-            isMine={isMine}
-            sample={Boolean(demo)}
-            note={legacyRows.length === 0 && !legacyErr ? "Zatiaľ tu nikto nie je." : undefined}
-          />
-        </div>
-      ) : (
-        <div className={"be-era is-" + cat} aria-live="polite">
+      <div className={"be-era is-" + cat} aria-live="polite">
           {cat === "all" || cat === "week" ? (
             <EraPriceBoard
               subtitle={
@@ -125,7 +99,7 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
               }
               lead={
                 cat === "all"
-                  ? "Najväčšia jedna výhra každého hráča od štartu nového rebríčka. Staré rekordy sú v LEGACY."
+                  ? "Najväčšia jedna výhra každého hráča od štartu nového rebríčka."
                   : "Najväčšia jedna výhra každého hráča v tomto týždni (od pondelka). V pondelok začína odznova."
               }
               sample={Boolean(demo)}
@@ -143,8 +117,7 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
               isMine={mineEra}
             />
           )}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

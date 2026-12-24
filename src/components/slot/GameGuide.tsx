@@ -13,7 +13,7 @@ const CARDS: { img: string; title: string; text: string; tone?: string }[] = [
   { img: "/deck/packs/pack-paralen.webp", title: "ZOSTAVA", text: "9 kariet mení symboly a výplaty. Silnejšia Zostava = vyšší tier a vyššia stávka.", tone: "violet" },
   { img: "/deck/pharmacy/pharmacist-greet.webp", title: "DR. MAX BET", text: "Lekárnik predá balíčky, vykúpi kontraband a vydá Predpis.", tone: "green" },
   { img: "/deck/part-pokuta.webp", title: "KONTRABAND", text: "Dieliky z tiketov a bonusov. Vylepšujú karty Zostavy.", tone: "violet" },
-  { img: "/intro-emblem-3d.webp", title: "REBRÍČEK", text: "ALL TIME HIGH, WEEKLY, DO VÝPLATY ĎALEKO a staré rekordy v LEGACY.", tone: "gold" },
+  { img: "/intro-emblem-3d.webp", title: "REBRÍČEK", text: "ALL TIME HIGH, WEEKLY a DO VÝPLATY ĎALEKO.", tone: "gold" },
 ];
 
 const BONUS: { img: string; title: string; text: string }[] = [

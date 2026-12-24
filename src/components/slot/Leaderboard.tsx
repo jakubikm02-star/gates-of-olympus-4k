@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { fetchBoard, publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
+import { publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
 import { formatDec, formatMoneyShort } from "@/lib/slot/format";
 import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
@@ -852,9 +852,6 @@ export function Leaderboard({
   onClose: () => void;
   onSave: (name: string) => Promise<string | null>;
 }) {
-  const [scope, setScope] = useState<"today" | "all">("today");
-  const [rows, setRows] = useState<BoardRow[]>([]);
-  const [err, setErr] = useState("");
   const [name, setName] = useState(nick);
   const [nickErr, setNickErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -871,21 +868,6 @@ export function Leaderboard({
       stop = true;
     };
   }, [deviceId]);
-  useEffect(() => {
-    if (!open) return;
-    let stop = false;
-    setErr("");
-    void fetchBoard(scope)
-      .then((list) => {
-        if (!stop) setRows(list);
-      })
-      .catch(() => {
-        if (!stop) setErr("Tabuľu sa nepodarilo načítať.");
-      });
-    return () => {
-      stop = true;
-    };
-  }, [open, scope]);
   // ULT-30: vlastná sila Zostavy na server, aby ostatní videli tvoj tier. Po zmene Zostavy s odstupom 4 s,
   // a pri každom otvorení tabule. Kým server RPC nemá, putBoardPower to po prvom 404 už neskúša.
   const deckNow = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
@@ -941,14 +923,7 @@ export function Leaderboard({
         {!nick ? (
           <p className="sound-note">Bez mena si na tabuli Anonym. Výhra, stávka, stavené aj vyhrané sa zapíšu aj tak.</p>
         ) : null}
-        {err ? <p className="sound-err">{err}</p> : null}
-        <BoardHub
-          isMine={isMine}
-          legacyRows={rows}
-          legacyScope={scope}
-          onLegacyScope={setScope}
-          legacyErr={err}
-        />
+        <BoardHub isMine={isMine} />
         </>
       </div>
     </div>
