@@ -576,7 +576,11 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       f2d.clearRect(0, 0, fog.width, fog.height);
       const hasVolumetric = smokeImgs[0] || smokeImgs[1] || smokeImgs[2];
       if (!sheet && !hasVolumetric) return;
-      f2d.globalCompositeOperation = "lighter";
+      // Pale volumetric smoke sits under the rainbow fog. Additive stacking made that haze brighter
+      // and pushed the coloured fog further toward white. source-over keeps it a soft veil, and when
+      // the rainbow sheet is present the veil is thinned so the hues stay visible.
+      // Low quality has no rainbow sheet, so its smoke stays at the original strength.
+      f2d.globalCompositeOperation = "source-over";
       const cx = ox + w / 2;
       const cy = oy + h / 2;
 
@@ -600,9 +604,10 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
         const s2 = Math.sin(rot) * fs;
         f2d.setTransform(c, s2, -s2, c, (cx + dx) * fs, (cy + dy) * fs);
         const aLayer = Math.min(0.95, L.baseA * (aBack / VIZ.FOG_BASE) + L.surgeA * smokeSurge + (li === 1 ? warmGlow * 0.14 : 0));
-        f2d.globalAlpha = aLayer;
+        f2d.globalAlpha = sheet ? aLayer * 0.28 : aLayer;
         f2d.drawImage(L.img, -span / 2, -span / 2, span, span);
       }
+      f2d.globalCompositeOperation = "lighter";
 
       if (!sheet) {
         if (mask) {
@@ -615,6 +620,10 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       }
       const base = small ? Math.max(130, Math.min(190, w * 0.46)) : Math.max(190, Math.min(300, w * 0.42));
       const ts = ft;
+      // Rainbow blobs were drawn additively ("lighter"). Where several bright hues overlap, the
+      // channels clipped to 255 and the bonus background, especially the top-right above the reels,
+      // became blinding white instead of the coloured fog. source-over keeps the overlap coloured.
+      f2d.globalCompositeOperation = "source-over";
       // Phones: 12 of the 18 blobs (each a bit bigger), low quality: every other one.
       for (let b = 0; b < blobs.length; b += lowQ || QUALITY[level].blobs === "half" ? 2 : 1) {
         if (small && !lowQ && b % 3 === 2) continue;
