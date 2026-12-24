@@ -14,7 +14,8 @@ import { BedVisualizer } from "./BedVisualizer";
 import { TaxChip } from "./TaxChip";
 import { TaxBoard, useLastDanTax, type TaxBoardWhere } from "./TaxBoard";
 import { PoliceSmog } from "./PoliceSmog";
-import { formatDec, formatMoney } from "@/lib/slot/format";
+import { formatDec, formatMoney, formatMoneyShort } from "@/lib/slot/format";
+
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
 import { BetMeter, GoalFace, Hazard } from "./TicketFace";
@@ -106,6 +107,9 @@ import "./compact-bets.css";
 import "./ult68-layout.css";
 import { OnlineMeter } from "./OnlineMeter";
 import { DesktopPromo } from "./DesktopApp";
+
+/** ULT-119 náhľad: tlačidlo KÚPIŤ 4KA TV – od 1 000 000 „M“, od 100 000 „K“ (aj 123 000,00 tam pretieklo), len na veľkostiach, kde preteká (CSS). */
+const SHORT_FROM: 1_000_000 | 100_000 = 100_000;
 
 const AUTO_OPTS = [25, 50, 100] as const;
 
@@ -528,7 +532,7 @@ export function SlotGame() {
         />
       )}
 
-      <div className="table">
+      <div className="table is-jp-tier is-jtp2 is-jtp3">
         <SpektrumDock hud={g.specHud} />
         <div className="table-head">
           <div className="head-rank">
@@ -612,7 +616,10 @@ export function SlotGame() {
               <img className="buy-sym" src="/symbols/tv4ka-buy.webp" alt="" draggable={false} decoding="async" />
               <span className="buy-txt">
                 <em>KÚPIŤ</em>
-                <strong>{formatMoney(g.bet * g.buyX)}</strong>
+                <strong>
+                  <span className="buy-amt-full">{formatMoney(g.bet * g.buyX)}</span>
+                  <span className="buy-amt-short" aria-hidden="true">{formatMoneyShort(g.bet * g.buyX, SHORT_FROM)}</span>
+                </strong>
               </span>
             </button>
             <button

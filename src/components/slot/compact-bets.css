@@ -262,3 +262,25 @@
   filter: none;
   cursor: default;
 }
+
+/* ULT-119 (náhľad): skrátené M/K len tam, kde suma na tlačidle KÚPIŤ 4KA TV preteká
+   (telefón na výšku, telefón na šírku, PC/tablet na šírku). Portrét Fold/tablet (is-pc-compact) ostáva celý. */
+.bet-box .buy-amt-short { display: none; }
+.stage:not(.shell-pc) .bet-box .buy-amt-full,
+.stage.is-land .bet-box .buy-amt-full,
+.stage.shell-pc:not(.is-pc-compact) .bet-box .buy-amt-full { display: none; }
+.stage:not(.shell-pc) .bet-box .buy-amt-short,
+.stage.is-land .bet-box .buy-amt-short,
+.stage.shell-pc:not(.is-pc-compact) .bet-box .buy-amt-short { display: inline; }
+
+/* ULT-119 (náhľad): rebríček – STAVENÉ / VYHRANÉ skrátené len na portrét tablete 820×1180, kde sa prekrývajú. */
+.fb-amt-short { display: none; }
+@media (min-width: 800px) and (max-width: 900px) and (orientation: portrait) {
+  .fb-amt-full { display: none; }
+  .fb-amt-short { display: inline; }
+}
+/* ULT-119 (náhľad): rebríček – STAVENÉ / VYHRANÉ sa prekrývajú aj na telefóne na šírku (844×390). */
+@media (orientation: landscape) and (max-height: 560px) {
+  .fb-amt-full { display: none; }
+  .fb-amt-short { display: inline; }
+}

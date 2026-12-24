@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { fetchBoard, publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
-import { formatDec } from "@/lib/slot/format";
+import { formatDec, formatMoneyShort } from "@/lib/slot/format";
 import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { readBestDeck, snapArtFor, snapNameFor, snapshotDeck, type DeckSnap } from "@/lib/slot/board-deck";
@@ -116,6 +116,14 @@ function ledText(n: number): string {
 /** ULT-116: bilancia so znamienkom pre LED (mínus je segment „-“; plus sa kreslí vedľa číslic). */
 function ledSigned(n: number): string {
   return (n < 0 ? "-" : "") + ledText(Math.abs(n));
+}
+
+/** ULT-119 náhľad: STAVENÉ / VYHRANÉ od 1 000 000 skrátené („62M“, „21.9M“); CSS ukáže skrátený tvar len na 820×1180 a telefóne na šírku, kde sa čísla prekrývajú. */
+const SHORT_FROM: 1_000_000 | 100_000 = 1_000_000;
+function metaAmount(n: number): string {
+  const v = Math.max(0, n);
+  if (v >= 999_995 || (SHORT_FROM === 100_000 && v >= 100_000)) return formatMoneyShort(v, SHORT_FROM);
+  return plain(v);
 }
 
 function plain(n: number): string {
@@ -477,11 +485,11 @@ function Grade({
         </div>
         <div title="Koľko kreditu hráč spolu stavil">
           <dt>stavené</dt>
-          <dd>{plain(row.wagered)}</dd>
+          <dd>{plain(row.wagered) !== metaAmount(row.wagered) ? (<><span className="fb-amt-full">{plain(row.wagered)}</span><span className="fb-amt-short" aria-hidden="true">{metaAmount(row.wagered)}</span></>) : plain(row.wagered)}</dd>
         </div>
         <div title="Koľko kreditu hráč spolu vyhral">
           <dt>vyhrané</dt>
-          <dd>{plain(row.paid)}</dd>
+          <dd>{plain(row.paid) !== metaAmount(row.paid) ? (<><span className="fb-amt-full">{plain(row.paid)}</span><span className="fb-amt-short" aria-hidden="true">{metaAmount(row.paid)}</span></>) : plain(row.paid)}</dd>
         </div>
       </dl>
     </li>

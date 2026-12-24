@@ -334,6 +334,10 @@ export function payBoostOf(id: PayId): number {
 export function setDeckReelArt(map: Partial<Record<PayId, string>> | null): void {
   payArt = map ? { ...map } : {};
 }
+/** ULT-118: art vybavených kariet vyššieho tieru, ktorý valce práve používajú (na držanie dekódovaných bitmap). */
+export function deckReelArtSrcs(): string[] {
+  return [...new Set(Object.values(payArt).filter((s): s is string => Boolean(s)))];
+}
 export function deckReelArtOf(id: PayId | undefined): string | undefined {
   return id ? payArt[id] : undefined;
 }

@@ -328,3 +328,137 @@
   pointer-events: none;
 }
 .dfly.is-flying .dfly-name { opacity: 0; transition: opacity 0.18s ease; }
+
+/* 3D metalické + / ++ v Tier bare (suffix názvu + značky v metri) */
+.tier-bar .tb-name .tb-sfx {
+  display: inline-block;
+  margin-left: 1px;
+  font-weight: 900;
+  font-size: 1.22em;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  vertical-align: 0.02em;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.tier-bar .tb-name .tb-sfx.is-s1 {
+  background-image: linear-gradient(180deg, #ffffff 0%, #ffffff 32%, #c3ccd8 49%, #f6f9fc 57%, #98a3b2 100%);
+  filter: drop-shadow(0 1px 0 #171b22) drop-shadow(0 2px 0 #0a0c10) drop-shadow(0 0 3px rgb(235 242 255 / 0.8));
+}
+.tier-bar .tb-name .tb-sfx.is-s2 {
+  background-image: linear-gradient(180deg, #fff9d6 0%, #ffdc74 30%, #d8910f 50%, #ffc642 58%, #8d5206 100%);
+  filter: drop-shadow(0 1px 0 #4a2a00) drop-shadow(0 2px 0 #1d0f00) drop-shadow(0 0 4px rgb(255 196 70 / 0.65));
+}
+.tb-meter:has(.tb-pip) { height: 12px; }
+.tb-seg.tb-seg-plus { z-index: 1; }
+.tb-pip {
+  display: block;
+  height: 10px;
+  width: auto;
+  overflow: visible;
+  opacity: 0.62;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.85));
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+.tb-pip-2 { height: 9.5px; }
+.tb-seg-plus.is-on .tb-pip { opacity: 1; }
+.tb-seg-plus.is-on .tb-pip-1 { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.9)) drop-shadow(0 0 2.5px rgb(225 235 250 / 0.7)); }
+.tb-seg-plus.is-on .tb-pip-2 { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.9)) drop-shadow(0 0 3px rgb(255 190 60 / 0.75)); }
+@media (prefers-reduced-motion: reduce) { .tb-pip { transition: none; } }
+
+/* Jackpot panel na celú šírku hornej lišty; tier osadený do jeho pozadia vľavo. */
+.table.is-jp-tier .table-head { position: relative; }
+.table.is-jp-tier .table-head > .head-end,
+.table.is-jp-tier .head-end {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  width: 100%;
+  max-width: none;
+}
+.table.is-jp-tier .head-rank {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  width: 41%;
+  max-width: 41%;
+  pointer-events: none;
+}
+.table.is-jp-tier .head-rank > * { pointer-events: auto; }
+.table.is-jp-tier .tier-bar {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: 2.65rem;
+  padding: 3px 8px 3px 6px;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  gap: 6px;
+}
+.table.is-jp-tier .jp-stack.is-strip {
+  width: 100%;
+  padding-left: calc(41% + 8px) !important;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--pot-acc, #8d939b) 10%, transparent), transparent 38%),
+    linear-gradient(180deg, #123038, #071014);
+}
+.table.is-jp-tier .jp-stack.is-strip .jp-mark { visibility: hidden; }
+.table.is-jp-tier .tier-bar::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 18%;
+  bottom: 18%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgb(62 198 224 / 0.45), transparent);
+}
+.table.is-jp-tier .tier-bar .tb-em-next { display: none; }
+.table.is-jp-tier .tier-bar .tb-mid { padding-right: 2px; }
+
+/* PC / tablet & landscape: jackpot panel na celú šírku hlavičky */
+.table.is-jp-tier .table-head > .head-end.is-jp-only { grid-column: 1 / -1 !important; justify-self: stretch !important; width: 100% !important; max-width: none !important; }
+.stage.is-land .table.is-jp-tier > .head-end.is-jp-only,
+.stage.is-land .table.is-jp-tier .head-end.is-jp-only { grid-column: 1 / 3 !important; margin-left: calc(-1 * 156px + 6px); width: auto !important; }
+.stage.is-land .table.is-jp-tier .head-rank { z-index: 6; }
+
+/* Veľké logo tieru v ľavom rohu bez orezu, progress bar vychádza spod loga, názov tieru vľavo hneď za viditeľným okrajom loga */
+.table.is-jtp2 .tier-bar { overflow: visible; padding-left: 0; }
+.table.is-jtp2 .head-rank { overflow: visible; }
+.table.is-jtp2 .tier-bar .tb-em-now {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 54px;
+  height: 54px;
+  z-index: 7;
+}
+.table.is-jtp2 .tier-bar .tb-em-now .tb-emblem { width: 54px; height: 54px; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.8)) drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); }
+.table.is-jtp2 .tier-bar .tb-mid { margin-left: 56px; align-items: stretch; }
+.stage.is-land .table.is-jtp2 .tier-bar .tb-em-now { left: 6px; }
+.stage.is-land .table.is-jtp2 .tier-bar .tb-mid { margin-left: 62px; }
+
+.table.is-jtp3 .table-head, .table.is-jtp3 .head-rank, .table.is-jtp3 .tier-bar { overflow: visible; }
+.table.is-jtp3 .tier-bar .tb-em-now {
+  left: var(--j3-left, 1px);
+  top: var(--j3-top, 0px);
+  transform: none;
+  width: var(--j3-size, 54px);
+  height: var(--j3-size, 54px);
+  z-index: 7;
+}
+.table.is-jtp3 .tier-bar .tb-em-now .tb-emblem { width: var(--j3-size, 54px); height: var(--j3-size, 54px); }
+.table.is-jtp3 .tier-bar .tb-mid { position: relative; z-index: 2; margin-left: var(--j3-bar, 30px); }
+.table.is-jtp3 .tier-bar .tb-name {
+  display: block;
+  width: max-content;
+  max-width: none;
+  text-align: left;
+  margin-left: calc(var(--j3-name, 60px) - var(--j3-bar, 30px) - var(--tb-x, 0px));
+}
+.stage.is-land .table.is-jtp3 .tier-bar .tb-em-now { left: var(--j3-left, 6px); }
+.stage.is-land .table.is-jtp3 .tier-bar .tb-mid { margin-left: var(--j3-bar, 30px); }
+.stage.is-land .table.is-jtp3 .head-rank { width: 100%; }

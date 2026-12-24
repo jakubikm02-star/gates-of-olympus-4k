@@ -5,7 +5,7 @@ import { formatDec } from "@/lib/slot/format";
 import { predecode } from "@/lib/slot/predecode";
 import { reportSpinFrames } from "@/lib/slot/perf-guard";
 import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter-sfx";
-import { COLS, ROWS, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, equippedPayName, equippedPaySrc, type Cell, type PayId } from "@/lib/slot/symbols";
+import { COLS, ROWS, deckReelArtSrcs, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, equippedPayName, equippedPaySrc, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import { deckTier } from "@/lib/slot/deck";
@@ -195,6 +195,9 @@ const CellView = memo(function CellView({
           alt=""
           draggable={false}
           className="cell-img"
+          // ULT-118: decode before the first paint. With the default async decode a freshly mounted travel
+          // strip (300 new <img>) painted empty cells for a few frames on phones while the bitmaps decoded.
+          decoding="sync"
           onError={
             specArt
               ? (e) => {
@@ -388,6 +391,13 @@ export function SlotGrid({
   const [token, setToken] = useState(0);
   /** Token whose travel strips were unmounted after every reel landed (deferred to idle time). */
   const [swept, setSwept] = useState(0);
+  /**
+   * ULT-118: token whose travel strips have every <img> loaded and decoded. Until then the previous board
+   * (hold strip) stays visible and the travel strips stay hidden, so a freshly mounted strip never paints
+   * empty cells while its deck art / evicted bitmaps are still loading or decoding (phones).
+   */
+  const [travelReady, setTravelReady] = useState(0);
+  const travelReadyRef = useRef(0);
   const cache = useRef<{ token: number; hold: Cell[][]; strips: Cell[][]; olds: Cell[][] } | null>(null);
   const spinToken = holdGrid?.[0]?.[0]?.uid ?? 0;
   if (holdGrid && spinStrips && spinStrips.length === COLS && (cache.current?.token !== spinToken || cache.current.strips !== spinStrips)) {
@@ -500,7 +510,8 @@ export function SlotGrid({
   // Board idle: keep every reel bitmap decoded and referenced for the next spin.
   useEffect(() => {
     if (cascading) return;
-    return whenIdle(() => void predecode(REEL_ART), 1500, 300);
+    // ULT-118: the equipped deck art (higher tiers) is on the reels too; hold it decoded like the base art.
+    return whenIdle(() => void predecode([...REEL_ART, ...deckReelArtSrcs()]), 1500, 300);
   }, [cascading]);
 
   // Every reel landed: drop the hidden travel strips (~300 cells) in one commit when the main thread is idle.
@@ -578,6 +589,8 @@ export function SlotGrid({
         frameN++;
         if (raw > frameMax) frameMax = raw;
       }
+      // ULT-118: hold the reels on the previous board until the travel strips can paint their symbols.
+      if (travelReadyRef.current !== token) return true;
       if (!primed) {
         h = cellH.current;
         if (h <= 0) return true;
@@ -682,6 +695,39 @@ export function SlotGrid({
     };
   }, [token, reduced]);
 
+  // ULT-118: reveal the travel strips only once all their images are loaded and decoded (or after a cap,
+  // so a broken image can never freeze the reels).
+  useLayoutEffect(() => {
+    if (!token || reduced) return;
+    let cancelled = false;
+    const win = windowRef.current;
+    const imgs = win ? [...win.querySelectorAll<HTMLImageElement>(".strip-travel img.cell-img")] : [];
+    const ready = () => {
+      if (cancelled) return;
+      travelReadyRef.current = token;
+      setTravelReady(token);
+    };
+    if (!imgs.length) {
+      ready();
+      return;
+    }
+    const one = (img: HTMLImageElement) =>
+      typeof img.decode === "function"
+        ? img.decode().catch(() => undefined)
+        : img.complete
+          ? Promise.resolve()
+          : new Promise<void>((res) => {
+              img.addEventListener("load", () => res(), { once: true });
+              img.addEventListener("error", () => res(), { once: true });
+            });
+    void Promise.all(imgs.map(one)).then(ready);
+    const cap = window.setTimeout(ready, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(cap);
+    };
+  }, [token, reduced]);
+
   return (
     <FsSymContext.Provider value={fsSym}>
     <SpecMarkContext.Provider value={specMark}>
@@ -710,13 +756,17 @@ export function SlotGrid({
           const filler = frozen?.strips[c];
           const oldCol = frozen ? frozen.olds[c] : null;
           const travel = colTravel(c) && Boolean(filler && oldCol);
+          // ULT-118: travel strips mounted but not yet paintable → keep the previous board on screen.
+          const warming = travel && travelReady !== token;
           const moving = travel && !landed[c];
           // Final symbols known (landing phase or later): the board strip is mounted, and while this reel
           // still travels it is "staged" (hidden, then carried by the driver into place).
           const finalsKnown = landing || !pending;
           const showHold = !travel && pending && Boolean(oldCol);
-          const showNew = travel ? finalsKnown : !pending;
-          const staged = moving && showNew;
+          // ULT-118: while the travel strips warm up, the board strip that was on screen before the spin stays
+          // mounted (same key) and visible, so its already painted symbols never blink out.
+          const showNew = travel ? finalsKnown || warming : !pending;
+          const staged = moving && showNew && !warming;
           const shown = !moving;
           const msPerCell = colAnti ? 22 : fast ? 44 : turbo ? 30 : quick ? 52 : spinPace === "up" ? 156 : 84;
           const drv = colsRef.current[c];
@@ -729,6 +779,7 @@ export function SlotGrid({
               className={[
                 "reel-col",
                 moving ? "is-charging" : "",
+                warming ? "is-warming" : "",
                 justLand ? "is-landing" : "",
                 colAnti ? "is-anticipate" : "",
               ].join(" ")}
@@ -738,7 +789,7 @@ export function SlotGrid({
                 <TravelColumn key={`${token}-${c}`} filler={filler} oldCol={oldCol} bind={binds.current[c]} />
               ) : null}
               {showHold && oldCol ? (
-                <div className="strip">
+                <div key="hold" className="strip">
                   {oldCol.map((cell, r) => (
                     <CellView
                       key={cell.uid}
@@ -760,7 +811,7 @@ export function SlotGrid({
                 </div>
               ) : null}
               {showNew ? (
-                <div ref={travel ? finalBinds.current[c] : undefined} className={`strip${staged ? " is-staged" : ""}`}>
+                <div key="board" ref={travel ? finalBinds.current[c] : undefined} className={`strip${staged ? " is-staged" : ""}`}>
                   {Array.from({ length: ROWS }, (_, r) => {
                     const cell = grid[r][c];
                     return (

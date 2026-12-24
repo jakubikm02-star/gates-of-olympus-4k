@@ -1,15 +1,178 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierAccSrc, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
+import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips } from "./DeckParts";
 import "./tier-hud.css";
+
+/** 3D metalické + (striebro, Tier+) / ++ (zlato, Tier++) v metri Tier baru. Čisté SVG, ostré aj na malom displeji. */
+function MetalPip({ kind }: { kind: 1 | 2 }) {
+  const uid = "mp" + kind;
+  const P = "M3.1 0.6h2.8v3.1h3.1v2.8h-3.1v3.1H3.1V6.5H0V3.7h3.1z";
+  const w = kind === 1 ? 9 : 19.4;
+  return (
+    <svg className={"tb-pip tb-pip-" + kind} viewBox={`-0.8 -0.6 ${w + 1.6} 10.6`} aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={uid + "f"} x1="0" y1="0" x2="0" y2="1">
+          {kind === 1 ? (
+            <>
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="0.28" stopColor="#eef2f7" />
+              <stop offset="0.5" stopColor="#aab4c2" />
+              <stop offset="0.56" stopColor="#d9e0e9" />
+              <stop offset="1" stopColor="#6f7a89" />
+            </>
+          ) : (
+            <>
+              <stop offset="0" stopColor="#fff8cf" />
+              <stop offset="0.28" stopColor="#ffd766" />
+              <stop offset="0.5" stopColor="#d9900f" />
+              <stop offset="0.56" stopColor="#ffc23d" />
+              <stop offset="1" stopColor="#8a4f05" />
+            </>
+          )}
+        </linearGradient>
+        <linearGradient id={uid + "e"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={kind === 1 ? "#5b6472" : "#6b3c02"} />
+          <stop offset="1" stopColor={kind === 1 ? "#1d222a" : "#2a1600"} />
+        </linearGradient>
+      </defs>
+      {[0, kind === 2 ? 10.4 : -100].filter((x) => x >= 0).map((x) => (
+        <g key={x} transform={`translate(${x} 0)`}>
+          {/* bočná hrana (extrúzia) pre 3D hĺbku */}
+          <path d={P} transform="translate(0 1)" fill={`url(#${uid}e)`} stroke={`url(#${uid}e)`} strokeWidth="1.1" strokeLinejoin="round" />
+          {/* tmavý obrys + kovová výplň */}
+          <path d={P} fill={`url(#${uid}f)`} stroke={kind === 1 ? "#2a303a" : "#4a2a00"} strokeWidth="1" strokeLinejoin="round" />
+          {/* svetelný odlesk na hornej hrane */}
+          <path d="M3.6 1.25h1.8" stroke="#ffffff" strokeOpacity={kind === 1 ? 0.95 : 0.9} strokeWidth="0.7" strokeLinecap="round" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Viditeľné hranice loga (vrátane + / ++ evolúcie) v zlomkoch šírky/výšky emblému. */
+const jtp3BoundsCache = new Map<string, Promise<[number, number, number, number]>>();
+function jtp3LogoBounds(embSrc: string): Promise<[number, number, number, number]> {
+  let pr = jtp3BoundsCache.get(embSrc);
+  if (!pr) {
+    const load = (src: string) =>
+      new Promise<HTMLImageElement>((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = rej;
+        i.src = src;
+      });
+    pr = load(embSrc)
+      .then((em) => {
+        const S = 256;
+        const c = document.createElement("canvas");
+        c.width = S;
+        c.height = S;
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(em, 0, 0, S, S);
+        const d = g.getImageData(0, 0, S, S).data;
+        let x0 = S, y0 = S, x1 = -1, y1 = -1;
+        for (let y = 0; y < S; y++) {
+          for (let x = 0; x < S; x++) {
+            if (d[(y * S + x) * 4 + 3] > 24) {
+              if (x < x0) x0 = x;
+              if (x > x1) x1 = x;
+              if (y < y0) y0 = y;
+              if (y > y1) y1 = y;
+            }
+          }
+        }
+        if (x1 < 0) return [0, 0, 1, 1] as [number, number, number, number];
+        return [x0 / S, y0 / S, (x1 + 1) / S, (y1 + 1) / S] as [number, number, number, number];
+      })
+      .catch(() => [0.05, 0.05, 0.95, 0.95] as [number, number, number, number]);
+    jtp3BoundsCache.set(embSrc, pr);
+  }
+  return pr;
+}
+
+/** Logo čo najväčšie v ľavom rohu bez orezu, progress bar vychádza spod loga, názov hneď za viditeľným okrajom loga. */
+function useJtp3Layout(tierBarKey: string) {
+  useEffect(() => {
+    let alive = true;
+    let raf = 0;
+    const run = async () => {
+      const tb = document.querySelector<HTMLElement>(".tier-bar");
+      const table = document.querySelector<HTMLElement>(".table");
+      if (!tb || !table) return;
+      table.classList.add("is-jp-tier", "is-jtp2", "is-jtp3");
+      const em = tb.querySelector<HTMLElement>(".tb-em-now");
+      const img = tb.querySelector<HTMLImageElement>(".tb-em-now .tb-emblem");
+      const name = tb.querySelector<HTMLElement>(".tb-name");
+      const meter = tb.querySelector<HTMLElement>(".tb-meter");
+      const pots = document.querySelector<HTMLElement>(".jp-stack");
+      if (!em || !img || !name || !meter || !pots) return;
+      const src = img.currentSrc || img.src;
+      if (!src) return;
+      const [fl, ft, fr, fb] = await jtp3LogoBounds(src);
+      if (!alive) return;
+      tb.style.removeProperty("--j3-size");
+      const pr = pots.getBoundingClientRect();
+      const tbr = tb.getBoundingClientRect();
+      const land = !!document.querySelector(".stage.is-land");
+      const tops: number[] = [];
+      for (const e of Array.from(document.querySelectorAll<HTMLElement>(".spk-can"))) {
+        const r = e.getBoundingClientRect();
+        if (r.height > 4 && r.top > pr.top + 10) tops.push(r.top + r.height * 0.14);
+      }
+      for (const e of Array.from(document.querySelectorAll<HTMLElement>(".spk-ring"))) {
+        const r = e.getBoundingClientRect();
+        if (r.height > 4 && r.top > pr.top + 10) tops.push(r.top);
+      }
+      const bottomLimit = (land ? pr.bottom + 3 : tops.length ? Math.min(...tops) : pr.bottom + 4) - 2;
+      const topLimit = 2;
+      const leftLimit = Math.max(2, Math.min(pr.left, tbr.left) + 1);
+      const S = Math.floor(((bottomLimit - topLimit) / Math.max(0.1, fb - ft)) * 10) / 10;
+      const embLeft = leftLimit - fl * S;
+      const embTop = topLimit - ft * S;
+      const visRight = embLeft + fr * S;
+      tb.style.setProperty("--j3-size", S + "px");
+      tb.style.setProperty("--j3-left", embLeft - tbr.left + "px");
+      tb.style.setProperty("--j3-top", embTop - tbr.top + "px");
+      const barLeft = embLeft + (fl + (fr - fl) * 0.5) * S;
+      tb.style.setProperty("--j3-bar", barLeft - tbr.left + "px");
+      const gap = Math.max(3, Math.round(S * 0.07));
+      tb.style.setProperty("--j3-name", visRight + gap + "px");
+      tb.dataset.j3 = JSON.stringify({ S, embLeft, embTop, visRight, barLeft, bottomLimit, b: [fl, ft, fr, fb] });
+    };
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        void run();
+        setTimeout(() => void run(), 120);
+      });
+    };
+    schedule();
+    const t1 = setTimeout(schedule, 600);
+    const t2 = setTimeout(schedule, 1800);
+    window.addEventListener("resize", schedule);
+    const mo = new MutationObserver(schedule);
+    const tb0 = document.querySelector(".tier-bar");
+    if (tb0) mo.observe(tb0, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+    return () => {
+      alive = false;
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener("resize", schedule);
+      mo.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [tierBarKey]);
+}
 
 const num = (n: number) => Math.round(n).toLocaleString("sk-SK");
 
 /** Tier bar v hlavičke. Sila 9-slotovej zostavy, tier, progres do ďalšieho tieru; ťuk otvorí Zostavu / Tiery. */
 export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => void }) {
   const t = info.tier;
+  const emblemSrc = tierEmblemSrc(t.index, info.subTier);
+  useJtp3Layout(t.id + ":" + info.subTier + ":" + info.displayName + ":" + emblemSrc);
   const nextTarget = info.subNextAt !== null && info.nextLabel ? ", do " + info.nextLabel + " " + num(Math.max(0, info.subNextAt - info.power)) : ", maximum";
   const label = "Tier " + info.displayName + ", sila zostavy " + num(info.power) + nextTarget;
   return (
@@ -19,19 +182,25 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
       onClick={onOpen}
       aria-label={label}
       title={label}
-      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": (info.next ? info.tierFrac * 100 : (info.subTier + info.subProgress) / 3 * 100) + "%" } as CSSProperties}
+      style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": (info.next ? info.tierFrac * 100 : ((info.subTier + info.subProgress) / 3) * 100) + "%" } as CSSProperties}
     >
       <span className="tb-em tb-em-now" aria-hidden="true">
-        <img className="tb-emblem" src={tierEmblemSrc(t.index)} alt="" draggable={false} decoding="async" />
-        {info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} decoding="async" /> : null}
+        <img className="tb-emblem" src={emblemSrc} alt="" draggable={false} decoding="async" />
       </span>
       <span className="tb-mid">
-        <b className="tb-name">{info.displayName}</b>
+        <b className="tb-name">
+          {info.subSuffix ? info.displayName.slice(0, -info.subSuffix.length) : info.displayName}
+          {info.subSuffix ? (
+            <span className={"tb-sfx is-s" + info.subTier} aria-hidden="true">
+              {info.subSuffix}
+            </span>
+          ) : null}
+        </b>
         <span className="tb-meter" aria-hidden="true">
           <i className="tb-meter-fill" />
           <span className="tb-seg" />
-          <span className="tb-seg"><img src="/deck/tiers/acc-pip-silver.webp" alt="" /></span>
-          <span className="tb-seg"><img src="/deck/tiers/acc-pip-gold.webp" alt="" /></span>
+          <span className={"tb-seg tb-seg-plus" + (info.subTier >= 1 ? " is-on" : "")}><MetalPip kind={1} /></span>
+          <span className={"tb-seg tb-seg-plus" + (info.subTier >= 2 ? " is-on" : "")}><MetalPip kind={2} /></span>
         </span>
       </span>
       <span className={"tb-em tb-em-next" + (info.next ? "" : " is-max")} aria-hidden="true">

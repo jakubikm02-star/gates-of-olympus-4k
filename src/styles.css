@@ -1705,6 +1705,12 @@
   filter: none;
 }
 
+/* ULT-118: travel strip mounted but its symbols are still loading/decoding: hidden while the previous
+   board (hold strip) stays visible, so no empty cells flash at spin start. */
+.reel-col.is-warming .strip-travel {
+  visibility: hidden;
+}
+
 .strip-hold.is-leaving {
   animation: reel-leave 0.48s linear forwards;
 }

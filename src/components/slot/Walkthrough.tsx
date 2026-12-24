@@ -318,7 +318,7 @@ export function Walkthrough({ open, nick, onSaveNick, onClose }: WalkthroughProp
                 <figure><img src="/zvratene/judge-pato.webp" alt="" /><figcaption><b>ZVRÁTENÉ KARTY</b>skladaj vety pre porotu</figcaption></figure>
               </div>
               <p className="wt-text">
-                Výhry plnia <b>lištu Cashback bonusu</b>. Keď je plná, spustí sa jeden zo štyroch bonusov. Každý môže navyše dať
+                Prehry plnia <b>lištu Cashback bonusu</b>, výhry nie. Keď je plná, spustí sa jeden zo štyroch bonusov. Každý môže navyše dať
                 <b> kontraband</b>.
               </p>
               <div className="wt-deck">
