@@ -93,7 +93,7 @@ import { Leaderboard, NickAsk } from "./Leaderboard";
 import { StatsSheet } from "./StatsSheet";
 import { HEAT_MAX } from "@/lib/slot/heat";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
-import { tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
+import { tierPotAmount, tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
 import { TierUpOverlay } from "./TierUpOverlay";
 import { depositTotal, writeAppReloadMarker } from "@/lib/slot/duel-deposit";
 import "./duel-ui.css";
@@ -571,7 +571,11 @@ export function SlotGame() {
                     <span>{tierPotLabel(g.tierIndex, id, ticketLabel(id))}</span>
                     <b>
                       <CountUp
-                        value={g.jpHit?.id === id && g.jpHit.poolBefore > 0 ? g.jpHit.poolBefore : t.pool + stash}
+                        value={
+                          g.jpHit?.id === id && g.jpHit.poolBefore > 0
+                            ? g.jpHit.poolBefore
+                            : tierPotAmount(t.pool, g.tierIndex) + stash
+                        }
                         meter
                       />
                     </b>
@@ -581,7 +585,7 @@ export function SlotGame() {
               })}
               {g.jpHit ? (
                 <em>
-                  {tierPotLabel(g.tierIndex, g.jpHit.id, ticketLabel(g.jpHit.id))} · {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}
+                  {tierPotLabel(g.tierIndex, g.jpHit.id, ticketLabel(g.jpHit.id))} · celý pot {formatMoney(g.jpHit.payout)}
                 </em>
               ) : g.poolEligible ? null : (
                 <em title={"Pod stávkou 100 hráš len o " + tierPotTheme(g.tierIndex).labels.ulica + ", so šancou úmernou stávke. Vyššie poty od stávky 100."}>{tierPotTheme(g.tierIndex).lowBetNote}</em>
@@ -787,7 +791,7 @@ export function SlotGame() {
                 </>
               ) : (
                 <>
-                  POOL <b>{formatMoney(g.pots.stat.pool)}</b>
+                  POOL <b>{formatMoney(tierPotAmount(g.pots.stat.pool, g.tierIndex))}</b>
                 </>
               )}
             </span>
@@ -1497,7 +1501,7 @@ export function SlotGame() {
             <b>{tierPotLabel(g.tierIndex, g.jpHit.id, ticketLabel(g.jpHit.id))}</b>
             {g.jpHit.poolBefore > 0 ? <em>{formatMoney(g.jpHit.poolBefore)}</em> : null}
             <span>
-              tvoj podiel {Math.round((g.jpHit.share || 1) * 100)} % = {formatMoney(g.jpHit.payout)}
+              celý pot = {formatMoney(g.jpHit.payout)}
             </span>
             <button type="button" className="jp-seen" onClick={g.dismissJp}>
               VIDENÉ{g.autoOn && g.autoLeft > 0 ? ` · AUTO ${g.autoLeft}` : ""}

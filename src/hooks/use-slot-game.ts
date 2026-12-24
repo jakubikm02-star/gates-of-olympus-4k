@@ -20,7 +20,7 @@ import {
   type Cell,
   type PayId,
 } from "@/lib/slot/symbols";
-import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { tierPotAmount, tierPotLabel } from "@/lib/slot/tier-pots";
 import { ticketLabel } from "@/lib/slot/ticket-names";
 import {
   cloneGrid,
@@ -1689,7 +1689,7 @@ export function useSlotGame() {
     if (!hydrated) return;
     const POOL_TTL = 60_000;
     const DESK_TTL = 60_000;
-    const cachedPool = readCache<BoardSnap>("parkizmus-cache-pool-v1", POOL_TTL);
+    const cachedPool = readCache<BoardSnap>("parkizmus-cache-pool-v2", POOL_TTL);
     if (cachedPool?.value) {
       applyBoard(cachedPool.value);
     }
@@ -1699,7 +1699,7 @@ export function useSlotGame() {
       void withRetry(fetchParkPool)
         .then((s) => {
           applyBoard(s);
-          writeCache("parkizmus-cache-pool-v1", s);
+          writeCache("parkizmus-cache-pool-v2", s);
         })
         .catch(() => {})
         .finally(bootPoolRef.current.done);
@@ -1731,7 +1731,7 @@ export function useSlotGame() {
       void withRetry(fetchParkPool)
         .then((s) => {
           applyBoard(s);
-          writeCache("parkizmus-cache-pool-v1", s);
+          writeCache("parkizmus-cache-pool-v2", s);
         })
         .catch(() => {});
     };
@@ -2225,7 +2225,7 @@ export function useSlotGame() {
       const payout = jackpots.reduce((s, h) => s + h.payout, 0) + credit;
       if (payout <= 0) return;
       const live = potsRef.current[main.id]?.pool ?? 0;
-      const poolBefore = main.poolBefore > 0 ? main.poolBefore : live;
+      const poolBefore = main.poolBefore > 0 ? main.poolBefore : tierPotAmount(live, tierIndexRef.current);
       const share = main.share > 0 ? main.share : TIER_BY_ID[main.id].winnerShare;
       const shown: JackpotHit = { ...main, payout: main.payout, poolBefore, share };
       jpShowRef.current = true;
@@ -2246,7 +2246,7 @@ export function useSlotGame() {
       setSpinTape((t) => [{ label: potName, amount: formatMoney(payout) }, ...t].slice(0, 8));
       setPhase("max");
       setTopLine(
-        `${potName} ${formatMoney(poolBefore)} · ${Math.round(share * 100)} % = ${formatMoney(shown.payout)}`,
+        `${potName} · celý pot ${formatMoney(shown.payout)}`,
       );
       sfx.playMaxWin();
       const duelJp = Boolean(duelRef.current);
@@ -2280,7 +2280,7 @@ export function useSlotGame() {
         setPhase("max");
         sfx.playCollect();
         await wait(400);
-        const claimed = await withRetry(() => postParkClaim(tier, playerIdRef.current));
+        const claimed = await withRetry(() => postParkClaim(tier, playerIdRef.current, tierIndexRef.current));
         applyBoard(claimed);
         if (tier === "ulica") {
           const parked = takeUlicaPending(spectrumRef.current);

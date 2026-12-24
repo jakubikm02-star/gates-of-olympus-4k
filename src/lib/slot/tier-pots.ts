@@ -1,5 +1,5 @@
 import type { TicketId } from "./symbols.ts";
-import { DECK_TIERS } from "./deck.ts";
+import { BET_LADDER, DECK_TIERS } from "./deck.ts";
 
 export interface TierPotTheme {
   tierId: string;
@@ -133,3 +133,28 @@ export function tierPotLabel(tierIndex: number, id: TicketId, adminLabel?: strin
 export function allTierPotThemesMatchDeck(): boolean {
   return TIER_POT_THEMES.length === DECK_TIERS.length && TIER_POT_THEMES.every((p, i) => p.tierId === DECK_TIERS[i]!.id);
 }
+
+/**
+ * ULT-112 (schválené Martinom 24. 12. 2026 13:47): spoločný pot sa na serveri vedie v jednotkách KREDITU.
+ * Tier škáluje druhou odmocninou stropu stávky tieru: sqrt(strop tieru / 1). KREDIT 1×, 4-FTTB ~126,49×.
+ */
+export function tierPotScale(tierIndex: number): number {
+  const i = Math.min(DECK_TIERS.length - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
+  return Math.sqrt(BET_LADDER[i]! / BET_LADDER[0]!);
+}
+
+/** Spoločná hodnota potu (jednotky KREDITU) prevedená na sumu tieru, na centy. */
+export function tierPotAmount(shared: number, tierIndex: number): number {
+  const n = Number(shared);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * tierPotScale(tierIndex) * 100) / 100;
+}
+
+/** Minimum a strop potu pre daný tier (zobrazenie v pravidlách). */
+export function tierPotRange(id: TicketId, tierIndex: number): { min: number; cap: number } {
+  const min = POT_SHARED_MIN[id];
+  return { min: tierPotAmount(min, tierIndex), cap: tierPotAmount(min * POT_CAP_RATIO[id], tierIndex) };
+}
+
+const POT_SHARED_MIN: Record<TicketId, number> = { ulica: 5_000, okres: 40_000, kraj: 280_000, stat: 1_200_000 };
+const POT_CAP_RATIO: Record<TicketId, number> = { ulica: 3.6, okres: 3.5, kraj: 90_000 / 28_000, stat: 220_000 / 120_000 };

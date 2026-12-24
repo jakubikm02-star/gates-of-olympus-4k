@@ -119,13 +119,20 @@ export async function postParkSpin(input: PoolSpinInput): Promise<PoolSpinResult
   );
 }
 
-export async function postParkClaim(tier: TierId, player: string): Promise<PoolSpinResult> {
-  return boardFromRpc(
-    await rpc("park_jackpot_claim", {
-      p_tier: tier,
-      p_player: player.slice(0, 64),
-    }),
-  );
+export async function postParkClaim(tier: TierId, player: string, deckTier?: number): Promise<PoolSpinResult> {
+  const body: Record<string, unknown> = {
+    p_tier: tier,
+    p_player: player.slice(0, 64),
+  };
+  // ULT-112: server vyplatí celý pot × násobok tieru Zostavy (sqrt stropu stávky).
+  if (deckTier !== undefined && Number.isFinite(deckTier)) body.p_deck_tier = Math.min(8, Math.max(0, Math.floor(deckTier)));
+  try {
+    return boardFromRpc(await rpc("park_jackpot_claim", body));
+  } catch (err) {
+    // Server bez parametra tieru (pred migráciou): pôvodné volanie, lístok sa nestratí.
+    if (body.p_deck_tier === undefined || !/PGRST202|404|could not find/i.test(String(err))) throw err;
+    return boardFromRpc(await rpc("park_jackpot_claim", { p_tier: tier, p_player: player.slice(0, 64) }));
+  }
 }
 
 export { shouldRetry, withRetry } from "./net-retry";

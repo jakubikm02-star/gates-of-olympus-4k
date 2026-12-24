@@ -23,7 +23,7 @@ import {
 import { statsDrop } from "@/lib/slot/stats-api";
 import { deckTier } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
-import { tierPotLabel } from "@/lib/slot/tier-pots";
+import { tierPotLabel, tierPotRange } from "@/lib/slot/tier-pots";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import type { TicketId } from "@/lib/slot/symbols";
 import { RibbonToday } from "./RibbonBadge";
@@ -414,6 +414,12 @@ export function StatsSheet({
             <Row key={t} name={`Lístky ${potLabel(t as TicketId)}`} value={num(cget(s, `jp.${t}`))} />
           ))}
           <Row name="Jackpot výplaty spolu" value={money(cget(s, "jp.paid"))} />
+          {TIERS.map((t) => {
+            const rg = tierPotRange(t, potTier);
+            const f = (n: number) => Math.round(n).toLocaleString("sk-SK");
+            return <Row key={`rg-${t}`} name={`${potLabel(t as TicketId)} · minimum – strop pre tvoj tier`} value={`${f(rg.min)} – ${f(rg.cap)}`} />;
+          })}
+          <Row name="Pravidlá potov" value="celý pot výhercovi · po výplate 0 · padá až od minima" />
           <Row name="Lístok odložený na koniec 4KA TV" value={num(cget(s, "jp.stash"))} />
           <Row name="Najväčší pool pri výhre" value={money(s.hi["jp.pool"] ?? 0)} />
           <Row name="VERSUS hry odohrané" value={num(cget(s, "duel.play"))} />

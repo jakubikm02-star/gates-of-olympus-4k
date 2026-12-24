@@ -16,10 +16,11 @@ export interface TierDef {
 }
 
 export const TIERS: readonly TierDef[] = [
-  { id: "ulica", name: "1-FTTB", seed: 500, cap: 1_800, contrib: 0.008, winnerShare: 1 },
-  { id: "okres", name: "2-FTTB", seed: 4_000, cap: 14_000, contrib: 0.006, winnerShare: 1 },
-  { id: "kraj", name: "3-FTTB", seed: 28_000, cap: 90_000, contrib: 0.005, winnerShare: 1 },
-  { id: "stat", name: "4-FTTB", seed: 120_000, cap: 220_000, contrib: 0.004, winnerShare: 0.7 },
+  // ULT-112: seed = minimum v jednotkách KREDITU, cap = minimum × pôvodný pomer cap/seed. Výherca berie celý pot.
+  { id: "ulica", name: "1-FTTB", seed: 5_000, cap: 18_000, contrib: 0.08, winnerShare: 1 },
+  { id: "okres", name: "2-FTTB", seed: 40_000, cap: 140_000, contrib: 0.06, winnerShare: 1 },
+  { id: "kraj", name: "3-FTTB", seed: 280_000, cap: 900_000, contrib: 0.05, winnerShare: 1 },
+  { id: "stat", name: "4-FTTB", seed: 1_200_000, cap: 2_200_000, contrib: 0.04, winnerShare: 1 },
 ] as const;
 
 export const TIER_BY_ID: Record<TierId, TierDef> = {
@@ -110,7 +111,7 @@ export function rollHidden(tier: TierDef, rng: () => number): number {
 }
 
 export function isTierHot(tier: TierDef, pool: number): boolean {
-  if (tier.id === "stat") return pool >= 140_000;
+  if (tier.id === "stat") return pool >= 1_400_000;
   const span = tier.cap - tier.seed;
   if (span <= 0) return false;
   return (pool - tier.seed) / span >= 0.7;
@@ -118,10 +119,10 @@ export function isTierHot(tier: TierDef, pool: number): boolean {
 
 export function emptyPots(): Record<TierId, TierSnap> {
   return {
-    ulica: { id: "ulica", pool: 500, hits: 0, lastHit: 0, hit: false, payout: 0 },
-    okres: { id: "okres", pool: 4_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
-    kraj: { id: "kraj", pool: 28_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
-    stat: { id: "stat", pool: 120_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
+    ulica: { id: "ulica", pool: 5_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
+    okres: { id: "okres", pool: 40_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
+    kraj: { id: "kraj", pool: 280_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
+    stat: { id: "stat", pool: 1_200_000, hits: 0, lastHit: 0, hit: false, payout: 0 },
   };
 }
 
@@ -167,13 +168,14 @@ export function simulateTable(spins: number, players = 3, bet = 100, rng: () => 
         if (pot.left === 0 && !ticket) ticket = t.id;
       }
       if (!ticket) ticket = rollTicket(rng);
+      // ULT-112: pot pod minimom (seed) nepadne; po výplate začína od 0.
+      if (ticket && (pots.find((x) => x.id === ticket)?.pool ?? 0) < TIER_BY_ID[ticket].seed) ticket = null;
       if (ticket) {
         const pot = pots.find((x) => x.id === ticket);
         const def = TIER_BY_ID[ticket];
         if (pot) {
           pot.hits += 1;
-          pot.pool = round2(def.seed + pot.pool * 0); // reseed
-          pot.pool = def.seed;
+          pot.pool = 0;
           pot.hidden = rollHidden(def, rng);
           pot.left = null;
         }

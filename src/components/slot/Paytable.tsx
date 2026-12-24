@@ -29,7 +29,7 @@ import { RulesKontraCan, RulesQuick, RulesSpektrum, RulesTiketSpin, RulesZostava
 import { levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
-import { tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
+import { tierPotRange, tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
 import type { DeskDay } from "@/lib/slot/desk-api";
 import { HEAT_MAX } from "@/lib/slot/heat";
 import { MUST_HIT_SPINS, POOL_ELIGIBLE_BET, TIERS } from "@/lib/slot/jackpot";
@@ -489,15 +489,15 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
                 <img src={TICKETS[t.id].src} alt="" />
                 <b>{tierPotLabel(tierIndex, t.id, ticketLabel(t.id))}</b>
                 <span>
-                  {t.seed.toLocaleString("sk-SK")} → max {t.cap.toLocaleString("sk-SK")}
+                  min {tierPotRange(t.id, tierIndex).min.toLocaleString("sk-SK", { maximumFractionDigits: 0 })} → max {tierPotRange(t.id, tierIndex).cap.toLocaleString("sk-SK", { maximumFractionDigits: 0 })}
                 </span>
-                {t.winnerShare < 1 ? <em>výherca {pct(t.winnerShare)}</em> : null}
+                <em>výherca dostane celý pot</em>
               </div>
             ))}
           </div>
           <ul className="man-list">
             <li>Lístok padne až po dokončení tumble, nikdy uprostred reťaze. Neráta sa do 8+ ani do násobiča.</li>
-            <li>Každý pot má skrytý prah. Keď ho pot prekročí, musí padnúť do {MUST_HIT_SPINS} spinov. Po výhre začína znova od štartovej hodnoty.</li>
+            <li>Každý pot má skrytý prah. Keď ho pot prekročí, musí padnúť do {MUST_HIT_SPINS} spinov. Pot nikdy nepadne pod svoje minimum, ani náhodne, ani povinne. Výherca dostane celý pot. Po výplate začína pot od 0 a znova sa plní.</li>
             <li>Lístok vo 4KA TV počká; ceremónia príde po jej konci.</li>
           </ul>
         </Sec>

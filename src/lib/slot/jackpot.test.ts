@@ -23,7 +23,7 @@ import { bumpLocalDesk, bumpTicketDesk, emptyDesk, ticketProfit } from "./desk-a
 
 describe("park jackpots", () => {
   it("takes 2.3% visible + 0.3% reserve", () => {
-    assert.equal(contribution(100), 2.3);
+    assert.equal(contribution(100), 23);
     assert.equal(reserveTake(100), 0.3);
     assert.equal(contribution(0), 0);
     assert.ok(isEligibleBet(100));
@@ -33,7 +33,7 @@ describe("park jackpots", () => {
   it("hidden sits between seed+15% range and cap", () => {
     const t = TIER_BY_ID.stat;
     const lo = hiddenFloor(t);
-    assert.equal(lo, 135_000);
+    assert.equal(lo, 1_350_000);
     for (let i = 0; i < 40; i++) {
       const h = rollHidden(t, () => i / 39);
       assert.ok(h >= lo && h <= t.cap, `h=${h}`);
@@ -45,8 +45,8 @@ describe("park jackpots", () => {
     const ulica = pots.find((p) => p.id === "ulica")!;
     const stat = pots.find((p) => p.id === "stat")!;
     assert.equal(stat.hits, 0);
-    assert.ok(stat.pool >= 120_000 && stat.pool < 121_000, `stat ${stat.pool}`);
-    assert.ok(ulica.pool > 500 && ulica.pool < 520, `ulica ${ulica.pool}`);
+    assert.ok(stat.pool >= 1_200_000 && stat.pool < 1_210_000, `stat ${stat.pool}`);
+    assert.ok(ulica.pool > 5_000 && ulica.pool < 5_200, `ulica ${ulica.pool}`);
   });
 
   it("500 spins × 3: ULICA drops, ŠTÁT does not", () => {
@@ -60,16 +60,16 @@ describe("park jackpots", () => {
     const stat = pots.find((p) => p.id === "stat")!;
     assert.ok(ulica.hits >= 1, `ulica hits ${ulica.hits}`);
     assert.equal(stat.hits, 0);
-    assert.ok(stat.pool >= 120_000, `stat ${stat.pool}`);
-    assert.ok(stat.pool < 140_000, `stat grew too fast ${stat.pool}`);
+    assert.ok(stat.pool >= 1_200_000, `stat ${stat.pool}`);
+    assert.ok(stat.pool < 1_400_000, `stat grew too fast ${stat.pool}`);
   });
 
   it("tier contrib rates match the table", () => {
-    assert.equal(TIERS[0].contrib, 0.008);
-    assert.equal(TIERS[1].contrib, 0.006);
-    assert.equal(TIERS[2].contrib, 0.005);
-    assert.equal(TIERS[3].contrib, 0.004);
-    assert.equal(TIERS[3].winnerShare, 0.7);
+    assert.equal(TIERS[0].contrib, 0.08);
+    assert.equal(TIERS[1].contrib, 0.06);
+    assert.equal(TIERS[2].contrib, 0.05);
+    assert.equal(TIERS[3].contrib, 0.04);
+    assert.equal(TIERS[3].winnerShare, 1);
   });
 });
 
