@@ -8,6 +8,7 @@
  * ho použije a archív prestane byť potrebný (kým RPC neexistuje, 404 sa zapamätá).
  */
 import { fetchBoard, type BoardRow } from "./board-api.ts";
+import { recipeFromHow } from "./win-recipe.ts";
 import { deskToday } from "./desk-api.ts";
 
 /** Prvý deň nového rebríčka (Europe/Bratislava). Staršie dni patria len do Legacy. */
@@ -113,7 +114,9 @@ async function fetchServerDays(from: string): Promise<DayArchive | null> {
         best: n(item.best),
         how: typeof item.best_how === "string" ? item.best_how : "",
         stake: n(item.best_stake),
-        recipe: null,
+        // ULT-116: board_days neposiela recept; zo starého textu best_how sa dá prečítať rovnako ako v LEGACY
+        // („starý zápis“). Keď text nič nehovorí, ostáva null → „bez záznamu“.
+        recipe: recipeFromHow(typeof item.best_how === "string" ? item.best_how : ""),
         power: null,
         deck: null,
       });
@@ -145,6 +148,28 @@ export async function loadEra(force = false): Promise<EraData> {
   const from = ERA_START < ws ? ERA_START : ws;
   const server = await fetchServerDays(from);
   if (server) {
+    // ULT-116: dnešná tabuľa board_today (tiež zo servera, rovnaké hashované id) nesie recept a silu Zostavy,
+    // ktoré board_days nemá. Dnešné riadky ich prevezmú; sila Zostavy je vlastnosť hráča, preto ju dostanú
+    // aj jeho riadky zo starších dní. Nič sa nevymýšľa: čo nie je ani tam, ostáva neznáme.
+    const live = archive[today];
+    if (live) {
+      const byId = new Map(live.filter((r) => r.id).map((r) => [r.id, r]));
+      for (const [day, list] of Object.entries(server)) {
+        server[day] = list.map((r) => {
+          const t = byId.get(r.id);
+          if (!t) return r;
+          const power = r.power ?? t.power;
+          if (day !== today) return { ...r, power };
+          const sameBest = t.best === r.best;
+          return {
+            ...r,
+            power,
+            recipe: sameBest && t.recipe ? t.recipe : r.recipe,
+            deck: sameBest && t.deck ? t.deck : r.deck,
+          };
+        });
+      }
+    }
     if (archive[today] && !server[today]) server[today] = archive[today]!;
     return { archive: server, server: true, today };
   }

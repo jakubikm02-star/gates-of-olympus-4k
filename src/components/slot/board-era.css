@@ -1,4 +1,4 @@
-/* ULT-110: nový rebríček – kategórie ALL TIME HIGH, WEEKLY, DO VÝPLATY ĎALEKO, LEGACY. */
+/* ULT-110/ULT-116: nový rebríček – kategórie ALL TIME HIGH, WEEKLY, DO VÝPLATY ĎALEKO, LEGACY. */
 .be-hub { display: grid; gap: 10px; margin-top: 8px; }
 .be-cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .be-cat {
@@ -71,10 +71,37 @@
 .be-legacy-note { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 0.8rem; color: #c9d2da; background: rgb(255 255 255 / 0.05); border: 1px dashed rgb(255 255 255 / 0.18); }
 .be-legacy-note b { color: #e6ebef; letter-spacing: 0.08em; }
 .be-legacy .fb-pylon { margin-top: 8px; }
+
+/* ULT-116: nové kategórie majú rovnakú tabuľu (fb-pylon) ako LEGACY; tu sú len doplnky pre ne. */
+.be-era .fb-pylon { margin-top: 2px; }
+.fb-era-lead { line-height: 1.4; padding-top: 6px; }
+.fb-era-side { margin-top: 6px; }
+.fb-era-side-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 6px 12px 0; padding: 7px 10px;
+  border: 1px solid #2c333b; border-radius: 6px;
+  background: #13171c;
+  font-family: var(--font-display); font-weight: 600; letter-spacing: 0.16em;
+}
+.fb-era-side-head span { font-size: 0.95rem; }
+.fb-era-side-head small { font-family: inherit; font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+.fb-era-side-head.is-plus { color: #fff; border-color: #3f7d4f; background: linear-gradient(180deg, #1d3a26, #14271b); }
+.fb-era-side-head.is-plus span { color: #8ff0a8; }
+.fb-era-side-head.is-minus { color: #fff; border-color: var(--fb-red, #e3101b); background: linear-gradient(180deg, #3a1418, #261012); }
+.fb-era-side-head.is-minus span { color: #ff8a80; }
+.fb-bal-sign {
+  align-self: center;
+  font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; line-height: 1;
+  color: #8ff0a8;
+  text-shadow: 0 0 8px rgb(80 220 120 / 0.55);
+}
+.fb-bal.is-plus { box-shadow: inset 0 0 0 1px #000, inset 0 2px 8px rgb(0 0 0 / 0.9), 0 0 0 1px #2f6b40; }
+.fb-bal-row.is-plus::before { background: #3fbf62; box-shadow: 0 0 10px rgb(63 191 98 / 0.5); }
 @media (max-width: 520px) {
   .be-balance { grid-template-columns: 1fr; }
   .be-cat b { font-size: 9.5px; }
   .be-cat small { font-size: 8.5px; }
+  .fb-era-side-head { margin-left: 8px; margin-right: 8px; }
 }
 @media (max-height: 600px) and (orientation: landscape) {
   .be-balance { grid-template-columns: 1fr 1fr; }

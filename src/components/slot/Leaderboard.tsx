@@ -113,6 +113,11 @@ function ledText(n: number): string {
   return s.replace(/\B(?=(\d{3})+(?!\d))/g, THIN);
 }
 
+/** ULT-116: bilancia so znamienkom pre LED (mínus je segment „-“; plus sa kreslí vedľa číslic). */
+function ledSigned(n: number): string {
+  return (n < 0 ? "-" : "") + ledText(Math.abs(n));
+}
+
 function plain(n: number): string {
   return Math.round(n).toLocaleString("sk-SK");
 }
@@ -404,7 +409,20 @@ function deckFor(row: BoardRow, mine: boolean, scope: "today" | "all" = "today")
   return readBestDeck(deskToday()) ?? snapshotDeck(getDeck());
 }
 
-function Grade({ row, rank, mine, scope = "today" }: { row: BoardRow; rank: number; mine: boolean; scope?: "today" | "all" }) {
+function Grade({
+  row,
+  rank,
+  mine,
+  scope = "today",
+  balance,
+}: {
+  row: BoardRow;
+  rank: number;
+  mine: boolean;
+  scope?: "today" | "all";
+  /** ULT-116: DO VÝPLATY ĎALEKO – LED ukazuje týždennú bilanciu (vyhrané − stavené) namiesto najväčšej výhry. */
+  balance?: { value: number; side: "plus" | "minus" };
+}) {
   const rawX = row.stake > 0 && row.best > 0 ? row.best / row.stake : 0;
   // A slot round tops out at 5000x (x1.23 bonus). Above that the stored stake is wrong — old clients saved
   // a stale bet for base-game wins — so don't print a fake multiple.
@@ -412,7 +430,9 @@ function Grade({ row, rank, mine, scope = "today" }: { row: BoardRow; rank: numb
   const badStake = rawX > 6200 && !pool;
   const x = badStake ? 0 : rawX;
   return (
-    <li className={`fb-row ${mine ? "is-me" : ""} ${rank <= 3 ? `is-top is-top${rank}` : ""}`}>
+    <li
+      className={`fb-row ${mine ? "is-me" : ""} ${rank <= 3 ? `is-top is-top${rank}` : ""}${balance ? ` fb-bal-row is-${balance.side}` : ""}`}
+    >
       <div className="fb-grade">
         <span className="fb-rank" aria-label={`${rank}. miesto`}>
           {rank}
@@ -426,10 +446,25 @@ function Grade({ row, rank, mine, scope = "today" }: { row: BoardRow; rank: numb
           <TierChip row={row} mine={mine} />
         </div>
       </div>
-      <div className="fb-price">
-        <SegLed text={row.best > 0 ? ledText(row.best) : "-"} label={`Najväčšia výhra ${plain(row.best)}`} />
-        <span className="fb-unit">kredit</span>
-      </div>
+      {balance ? (
+        <div className={`fb-price fb-bal is-${balance.side}`}>
+          {balance.value > 0 ? (
+            <span className="fb-bal-sign" aria-hidden="true">
+              +
+            </span>
+          ) : null}
+          <SegLed
+            text={ledSigned(balance.value)}
+            label={`Bilancia týždňa ${balance.value > 0 ? "plus" : balance.value < 0 ? "mínus" : ""} ${plain(Math.abs(balance.value))}`}
+          />
+          <span className="fb-unit">bilancia</span>
+        </div>
+      ) : (
+        <div className="fb-price">
+          <SegLed text={row.best > 0 ? ledText(row.best) : "-"} label={`Najväčšia výhra ${plain(row.best)}`} />
+          <span className="fb-unit">kredit</span>
+        </div>
+      )}
       {row.best > 0 ? <RecipeStrip recipe={row.recipe} how={row.how} best={row.best} stake={row.stake} deck={deckFor(row, mine, scope)} /> : <RecipeStrip recipe={null} />}
       <dl className="fb-meta">
         <div title={badStake ? "Starý záznam: stávka sa pri tejto výhre uložila chybne" : "Stávka na spin, pri ktorom padla najväčšia výhra"}>
@@ -567,6 +602,182 @@ export function PriceBoard({
         </ul>
       </details>
       <p className="fb-foot">Spôsob výhry hlási hra z tvojho zariadenia. Server kontroluje rozsahy, nie samotný spin.</p>
+    </div>
+  );
+}
+
+/* ---------- ULT-116: nové kategórie v dizajne tabule LEGACY ---------- */
+
+export interface EraBoardRow extends BoardRow {
+  balance: number;
+}
+
+function eraAsBoard(r: EraBoardRow): BoardRow {
+  return r;
+}
+
+/**
+ * Tabuľa čerpacej stanice pre ALL TIME HIGH, WEEKLY a DO VÝPLATY ĎALEKO.
+ * Používa tie isté časti ako LEGACY (fb-pylon, hlavička, Grade s LED, tierom, receptom a spodnými údajmi).
+ */
+export function EraPriceBoard({
+  subtitle,
+  lead,
+  sample,
+  note,
+  isMine,
+  rows,
+  balance,
+  empty = "Zatiaľ tu nie je žiadna výhra. Prvý záznam môže byť tvoj.",
+}: {
+  subtitle: string;
+  lead?: string;
+  sample?: boolean;
+  note?: string;
+  isMine: (row: BoardRow) => boolean;
+  rows?: EraBoardRow[];
+  balance?: { plus: EraBoardRow[]; minus: EraBoardRow[] };
+  empty?: string;
+}) {
+  const legend = (
+    <>
+      <details className="fb-legend">
+        <summary>AKO ČÍTAŤ RIADOK</summary>
+        <ul>
+          <li>
+            <Icon src={PAY_SYMBOLS[8].src} alt="symbol" badge="12×" />
+            <span>symbol, ktorý platil · koľko kusov naraz</span>
+          </li>
+          <li>
+            <Can value={50} />
+            <span>plechovka = násobič, ktorý padol s výhrou</span>
+          </li>
+          <li>
+            <span className="fb-chip is-mult">
+              Σ <b>64×</b>
+            </span>
+            <span>celkový násobič na konci 4KA TV</span>
+          </li>
+          <li>
+            <Icon src={SCATTER.src} alt={SCATTER.name} badge="4×" />
+            <span>4KA TV, ktoré otvorili točenia</span>
+          </li>
+          <li>
+            <span className="fb-chip">
+              <b>20</b> FS<em>+5</em>
+            </span>
+            <span>odohrané točenia 4KA TV · z toho navyše</span>
+          </li>
+          <li>
+            <CascadeChip n={3} />
+            <span>koľkokrát po výhre spadli nové symboly (TUMBLE) · pri 4KA TV súčet za všetky točenia</span>
+          </li>
+          <li>
+            <span className="fb-mode is-zasah">
+              <ModeIcon mode="zasah" />
+              ZÁSAH
+            </span>
+            <span>výhra počas ZÁSAHU (bonus {String(ZASAH.BOOST).replace(".", ",")}×)</span>
+          </li>
+<li>
+            <span className="fb-mode is-buy">
+              <ModeIcon mode="buy" />
+              KÚPA
+            </span>
+            <span>4KA TV kúpená tlačidlom KÚPIŤ</span>
+          </li>
+          <li>
+            <span className="fb-mode is-koleso">
+              <ModeIcon mode="koleso" />
+              KOLESO
+            </span>
+            <span>výhra z bonusu z lišty: KONTROLA, Ž-BOX alebo KOLESO · ZLATÝ BONUS = prvý bonus dňa</span>
+          </li>
+          <li>
+            <span className="fb-mode is-ticket">
+              <ModeIcon mode="ticket" />
+              LÍSTOK
+            </span>
+            <span>jackpot z parkovacieho lístka (pot podľa tvojho tieru)</span>
+          </li>
+          <li>
+            <span className="fb-mode is-duel">
+              <ModeIcon mode="duel" />
+              VERSUS
+            </span>
+            <span>výhra vo VERSUS, skóre ty : najlepší súper</span>
+          </li>
+                    <li>
+            <span className="fb-meta-key">stávka · × stávky</span>
+            <span>stávka pri najväčšej výhre obdobia a koľkonásobok to bol</span>
+          </li>
+          {balance ? (
+            <li>
+              <span className="fb-meta-key">+ / −</span>
+              <span>bilancia týždňa = vyhrané − stavené od pondelka; + je v pluse, − v mínuse</span>
+            </li>
+          ) : null}
+        </ul>
+      </details>
+      <p className="fb-foot">Spôsob výhry hlási hra z tvojho zariadenia. Server kontroluje rozsahy, nie samotný spin.</p>
+    </>
+  );
+  return (
+    <div className={`fb-pylon fb-era${balance ? " is-balance" : ""}`}>
+      <div className="fb-cap">
+        <span className="fb-mark" aria-hidden="true">
+          <i />
+        </span>
+        <div className="fb-title">
+          <strong>CENNÍK VÝHIER</strong>
+          <span>{subtitle}</span>
+        </div>
+      </div>
+      {sample ? <p className="fb-sample">UKÁŽKA · vzoroví hráči z tutoriálu</p> : null}
+      {lead ? <p className="fb-note fb-era-lead">{lead}</p> : null}
+      {note ? <p className="fb-note">{note}</p> : null}
+      {balance ? (
+        <>
+          {(
+            [
+              ["plus", "▲ TOP PLUS", balance.plus, "Tento týždeň zatiaľ nikto nie je v pluse."],
+              ["minus", "▼ TOP MÍNUS", balance.minus, "Tento týždeň zatiaľ nikto nie je v mínuse."],
+            ] as const
+          ).map(([side, label, list, emptyText]) => (
+            <section key={side} className={`fb-era-side is-${side}`} aria-label={label.replace(/^\S+\s/, "")}>
+              <h4 className={`fb-era-side-head is-${side}`}>
+                <span>{label}</span>
+                <small>{side === "plus" ? "vyhrané viac než stavené" : "stavené viac než vyhrané"}</small>
+              </h4>
+              {list.length ? (
+                <ol className="fb-list">
+                  {list.slice(0, 10).map((row, i) => (
+                    <Grade
+                      key={row.id || row.nick}
+                      row={eraAsBoard(row)}
+                      rank={i + 1}
+                      mine={isMine(row)}
+                      scope="all"
+                      balance={{ value: row.balance, side }}
+                    />
+                  ))}
+                </ol>
+              ) : (
+                <p className="fb-note">{emptyText}</p>
+              )}
+            </section>
+          ))}
+        </>
+      ) : rows && rows.length ? (
+        <ol className="fb-list">
+          {rows.slice(0, 40).map((row, i) => (
+            <Grade key={row.id || row.nick} row={eraAsBoard(row)} rank={i + 1} mine={isMine(row)} scope="all" />
+          ))}
+        </ol>
+      ) : (
+        <p className="fb-note">{empty}</p>
+      )}
+      {legend}
     </div>
   );
 }

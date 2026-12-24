@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
+import { type BoardRow } from "@/lib/slot/board-api";
 import {
   ERA_START,
   coveredDays,
@@ -9,9 +9,8 @@ import {
   eraWeekly,
   loadEra,
   type DayArchive,
-  type EraRow,
 } from "@/lib/slot/board-era";
-import { PriceBoard } from "./Leaderboard";
+import { EraPriceBoard, PriceBoard } from "./Leaderboard";
 import "./board-era.css";
 
 export type BoardCat = "all" | "week" | "balance" | "legacy";
@@ -23,59 +22,6 @@ const CATS: { id: BoardCat; label: string; sub: string }[] = [
   { id: "legacy", label: "LEGACY", sub: "staré top výhry" },
 ];
 
-const fmt = (n: number) => Math.round(n).toLocaleString("sk-SK");
-const fmtBal = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.round(Math.abs(n)).toLocaleString("sk-SK");
-const daySk = (d: string) => {
-  const [y, m, dd] = d.split("-");
-  return dd && m ? Number(dd) + ". " + Number(m) + ". " + y : d;
-};
-
-function Medal({ rank }: { rank: number }) {
-  return (
-    <span className={"be-rank" + (rank <= 3 ? " is-m" + rank : "")} aria-label={rank + ". miesto"}>
-      {rank}
-    </span>
-  );
-}
-
-function WinRow({ row, rank, mine }: { row: EraRow; rank: number; mine: boolean }) {
-  const x = row.stake > 0 && row.best > 0 ? row.best / row.stake : 0;
-  return (
-    <li className={"be-row" + (mine ? " is-me" : "") + (rank <= 3 ? " is-top is-top" + rank : "")}>
-      <Medal rank={rank} />
-      <div className="be-who">
-        <b className={isAnonNick(row.nick) ? "is-anon" : ""}>{boardNickLabel(row.nick)}</b>
-        {mine ? <em>TY</em> : null}
-        <small>
-          {row.how || "výhra"} · {daySk(row.day)}
-        </small>
-      </div>
-      <div className="be-val">
-        <strong>{fmt(row.best)}</strong>
-        <small>{x > 0 && x < 6200 ? (x >= 100 ? fmt(x) : x.toFixed(2).replace(".", ",")) + "× stávky" : "kredit"}</small>
-      </div>
-    </li>
-  );
-}
-
-function BalRow({ row, rank, mine, side }: { row: EraRow; rank: number; mine: boolean; side: "plus" | "minus" }) {
-  return (
-    <li className={"be-row is-" + side + (mine ? " is-me" : "")}>
-      <Medal rank={rank} />
-      <div className="be-who">
-        <b className={isAnonNick(row.nick) ? "is-anon" : ""}>{boardNickLabel(row.nick)}</b>
-        {mine ? <em>TY</em> : null}
-        <small>
-          stavené {fmt(row.wagered)} · vyhrané {fmt(row.paid)}
-        </small>
-      </div>
-      <div className="be-val">
-        <strong>{fmtBal(row.balance)}</strong>
-        <small>bilancia</small>
-      </div>
-    </li>
-  );
-}
 
 export interface BoardHubProps {
   isMine: (row: BoardRow) => boolean;
@@ -121,11 +67,17 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
   const all = useMemo(() => eraAllTime(archive, today), [archive, today]);
   const week = useMemo(() => eraWeekly(archive, today), [archive, today]);
   const bal = useMemo(() => eraBalance(archive, today), [archive, today]);
-  const mineEra = (r: EraRow) => isMine(r as unknown as BoardRow);
+  const mineEra = (r: BoardRow) => isMine(r);
 
   const range = eraRange(cat === "all" ? "all" : "week", today);
   const cov = coveredDays(archive, range.from, range.to);
   const partial = !demo && !server && cov.have < cov.total;
+  const partialNote =
+    "Dnešok je živý z tabule. Staršie dni obdobia sú len z denných tabúľ uložených v tomto zariadení (" +
+    cov.have +
+    " z " +
+    cov.total +
+    " dní), takže nejde o úplný spoločný súčet za celé obdobie.";
 
   return (
     <div className="be-hub" data-cat={cat}>
@@ -163,81 +115,35 @@ export function BoardHub({ isMine, legacyRows, legacyScope, onLegacyScope, legac
           />
         </div>
       ) : (
-        <section className={"be-board is-" + cat} aria-live="polite">
-          <header className="be-head">
-            <div>
-              <span className="be-kicker">PORTS OF PARKIZMUS · REBRÍČEK</span>
-              <h3>{CATS.find((c) => c.id === cat)!.label}</h3>
-            </div>
-            <span className="be-range">
-              {cat === "all" ? "od " + daySk(ERA_START) : daySk(range.from) + " – " + daySk(range.to)}
-            </span>
-          </header>
-          {demo ? <p className="be-sample">UKÁŽKA · vzoroví hráči z tutoriálu</p> : null}
-
+        <div className={"be-era is-" + cat} aria-live="polite">
           {cat === "all" || cat === "week" ? (
-            <>
-              <p className="be-lead">
-                {cat === "all"
+            <EraPriceBoard
+              subtitle={
+                cat === "all"
+                  ? "Ports of Parkizmus · all time high"
+                  : "Ports of Parkizmus · weekly · od pondelka"
+              }
+              lead={
+                cat === "all"
                   ? "Najväčšia jedna výhra každého hráča od štartu nového rebríčka. Staré rekordy sú v LEGACY."
-                  : "Najväčšia jedna výhra každého hráča v tomto týždni (od pondelka). V pondelok začína odznova."}
-              </p>
-              {(cat === "all" ? all : week).length ? (
-                <ol className="be-list">
-                  {(cat === "all" ? all : week).slice(0, 40).map((r, i) => (
-                    <WinRow key={r.id || r.nick} row={r} rank={i + 1} mine={mineEra(r)} />
-                  ))}
-                </ol>
-              ) : (
-                <p className="be-empty">Zatiaľ tu nie je žiadna výhra. Prvý záznam môže byť tvoj.</p>
-              )}
-            </>
+                  : "Najväčšia jedna výhra každého hráča v tomto týždni (od pondelka). V pondelok začína odznova."
+              }
+              sample={Boolean(demo)}
+              note={partial ? partialNote : undefined}
+              rows={cat === "all" ? all : week}
+              isMine={mineEra}
+            />
           ) : (
-            <>
-              <p className="be-lead">
-                Aktuálna bilancia tohto týždňa = vyhrané − stavené od pondelka po dnešok, vrátane dnešných priebežných
-                výsledkov. Hore tí, ktorí sú práve najviac v pluse, dole tí, ktorí sú práve najviac v mínuse. V pondelok sa
-                počíta odznova.
-              </p>
-              <div className="be-balance">
-                <div className="be-side is-plus">
-                  <h4>
-                    <span aria-hidden="true">▲</span> TOP PLUS
-                  </h4>
-                  {bal.plus.length ? (
-                    <ol className="be-list">
-                      {bal.plus.slice(0, 10).map((r, i) => (
-                        <BalRow key={r.id || r.nick} row={r} rank={i + 1} mine={mineEra(r)} side="plus" />
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="be-empty">Tento týždeň zatiaľ nikto nie je v pluse.</p>
-                  )}
-                </div>
-                <div className="be-side is-minus">
-                  <h4>
-                    <span aria-hidden="true">▼</span> TOP MÍNUS
-                  </h4>
-                  {bal.minus.length ? (
-                    <ol className="be-list">
-                      {bal.minus.slice(0, 10).map((r, i) => (
-                        <BalRow key={r.id || r.nick} row={r} rank={i + 1} mine={mineEra(r)} side="minus" />
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="be-empty">Tento týždeň zatiaľ nikto nie je v mínuse.</p>
-                  )}
-                </div>
-              </div>
-            </>
+            <EraPriceBoard
+              subtitle={"Ports of Parkizmus · týždenná bilancia"}
+              lead="Aktuálna bilancia tohto týždňa = vyhrané − stavené od pondelka po dnešok, vrátane dnešných priebežných výsledkov. Hore TOP PLUS: tí, ktorí sú práve najviac v pluse. Dole TOP MÍNUS: tí, ktorí sú práve najviac v mínuse. V pondelok sa počíta odznova."
+              sample={Boolean(demo)}
+              note={partial ? partialNote : undefined}
+              balance={bal}
+              isMine={mineEra}
+            />
           )}
-          {partial ? (
-            <p className="be-foot">
-              Dnešok je živý z tabule. Staršie dni obdobia sú len z denných tabúľ uložených v tomto zariadení ({cov.have} z{" "}
-              {cov.total} dní), takže nejde o úplný spoločný súčet za celé obdobie.
-            </p>
-          ) : null}
-        </section>
+        </div>
       )}
     </div>
   );
