@@ -45,6 +45,7 @@ import { KolesoRules } from "./KolesoRules";
 import "./rp-ui.css";
 import "./manual.css";
 import { PrimaryLink } from "./SaveMove";
+import { GameGuide } from "./GameGuide";
 
 interface Props {
   open: boolean;
@@ -55,6 +56,8 @@ interface Props {
   desk?: DeskDay;
   mine?: DeskDay;
   tierIndex?: number;
+  /** ULT-110: znova spustí úvodný walkthrough. */
+  onReplayWalkthrough?: () => void;
 }
 
 /** Slovak decimal comma for factors (1.13 → 1,13). */
@@ -62,7 +65,7 @@ const n = (v: number) => String(v).replace(".", ",");
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d).replace(".", ",")} %`;
 
 const SECTIONS: { id: string; chip: string; title: string; icon: ReactNode }[] = [
-  { id: "prehlad", chip: "Prehľad", title: "Prehľad v 6 kartách", icon: <Sparkles size={15} /> },
+  { id: "prehlad", chip: "Prehľad", title: "Prehľad hry v obrázkoch", icon: <Sparkles size={15} /> },
   { id: "zaklady", chip: "Základy", title: "Základy", icon: <Info size={15} /> },
   { id: "tabulka", chip: "Výherná tabuľka", title: "Výherná tabuľka", icon: <img src={PAY_SYMBOLS[PAY_SYMBOLS.length - 1].src} alt="" /> },
   { id: "symboly", chip: "Symboly", title: "Symboly", icon: <img src={canSrc(2)} alt="" /> },
@@ -87,7 +90,14 @@ function Sec({ id, children, lead }: { id: string; children: ReactNode; lead?: R
         {s.title}
       </h3>
       {lead ? <p className="man-lead">{lead}</p> : null}
-      {children}
+      {id === "prehlad" ? (
+        children
+      ) : (
+        <details className="man-details" open={id === "tabulka"}>
+          <summary>PODROBNOSTI</summary>
+          {children}
+        </details>
+      )}
     </section>
   );
 }
@@ -118,7 +128,7 @@ function canStats() {
  * Pravidlá: the game manual. Every number is read from the code it describes (symbols, ranks, zasah, zbox,
  * jackpot, pick-bonus, duel-deposit), so the text cannot drift from the game. Jump chips scroll inside the card.
  */
-export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierIndex = 0 }: Props) {
+export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierIndex = 0, onReplayWalkthrough }: Props) {
   const [, names] = useState(0);
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -192,7 +202,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
     <div className="modal-back" onClick={onClose} role="presentation">
       <div ref={cardRef} className="modal-card man-card" role="dialog" aria-labelledby="pay-title" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
-          <h2 id="pay-title">Pravidlá</h2>
+          <h2 id="pay-title">Informácie o hre</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Zavrieť">
             ×
           </button>
@@ -210,8 +220,21 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
           ))}
         </nav>
 
-        <Sec id="prehlad" lead="To najdôležitejšie. Podrobnosti a čísla sú nižšie.">
-          <RulesQuick />
+        <Sec id="prehlad" lead="Hra v obrázkoch: čo sa deje a prečo.">
+          <GameGuide
+            onReplay={
+              onReplayWalkthrough
+                ? () => {
+                    onClose();
+                    onReplayWalkthrough();
+                  }
+                : undefined
+            }
+          />
+          <details className="man-details">
+            <summary>RÝCHLY PREHĽAD V KARTÁCH</summary>
+            <RulesQuick />
+          </details>
         </Sec>
 
         <Sec id="zaklady" lead={`Mriežka ${COLS} × ${ROWS}. Výhra je 8 a viac rovnakých symbolov kdekoľvek na mriežke, nemusia byť vedľa seba.`}>

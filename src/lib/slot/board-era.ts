@@ -1,0 +1,245 @@
+/**
+ * ULT-110: nový rebríček (ALL TIME HIGH od štartu novej éry, WEEKLY, DO VÝPLATY ĎALEKO).
+ *
+ * Server dnes vracia len dnešnú tabuľu (board_today) a celoživotnú (board_all). Denné riadky po hráčoch
+ * (board_day) anon čítať nemôže, takže týždeň ani „od dátumu“ sa bez nového RPC nedá spočítať na serveri.
+ * Preto klient pri každom načítaní hry uloží snímku dnešnej tabule (board_today) do lokálneho archívu
+ * podľa dňa a nové kategórie poskladá z archívu. Keď server raz ponúkne RPC board_days(p_from), klient
+ * ho použije a archív prestane byť potrebný (kým RPC neexistuje, 404 sa zapamätá).
+ */
+import { fetchBoard, type BoardRow } from "./board-api.ts";
+import { deskToday } from "./desk-api.ts";
+
+/** Prvý deň nového rebríčka (Europe/Bratislava). Staršie dni patria len do Legacy. */
+export const ERA_START = "2026-12-24";
+const ARCHIVE_KEY = "parkizmus-board-archive-v1";
+const KEEP_DAYS = 400;
+const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
+const SUPA_ANON =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhncG5teGtxdXh6Ymhna3RqaXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzMzI1MDgsImV4cCI6MjEwMTkwODUwOH0.KrNERJS8gxc1663oN73CaZ2ZqXZOQTX-AnoMwCmWQUo";
+
+export type DayArchive = Record<string, BoardRow[]>;
+
+export interface EraRow {
+  id: string;
+  nick: string;
+  /** Najväčšia výhra v období. */
+  best: number;
+  how: string;
+  stake: number;
+  recipe: BoardRow["recipe"];
+  wagered: number;
+  paid: number;
+  /** paid − wagered za obdobie. */
+  balance: number;
+  power: number | null;
+  deck: BoardRow["deck"];
+  /** Deň, v ktorom padla najväčšia výhra obdobia. */
+  day: string;
+}
+
+function shiftDay(day: string, delta: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const t = new Date(Date.UTC(y!, (m ?? 1) - 1, (d ?? 1) + delta));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Pondelok týždňa, do ktorého patrí deň (YYYY-MM-DD). */
+export function weekStart(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const dow = new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1)).getUTCDay(); // 0 = nedeľa
+  return shiftDay(day, -((dow + 6) % 7));
+}
+
+export function readArchive(): DayArchive {
+  try {
+    const raw = localStorage.getItem(ARCHIVE_KEY);
+    if (!raw) return {};
+    const o = JSON.parse(raw) as unknown;
+    if (!o || typeof o !== "object" || Array.isArray(o)) return {};
+    const out: DayArchive = {};
+    for (const [day, rows] of Object.entries(o as Record<string, unknown>)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && Array.isArray(rows)) out[day] = rows as BoardRow[];
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Uloží (prepíše) snímku jedného dňa. Dni pred štartom éry sa neukladajú. */
+export function storeDay(day: string, rows: BoardRow[], archive = readArchive()): DayArchive {
+  if (day < ERA_START) return archive;
+  const next: DayArchive = { ...archive, [day]: rows };
+  const days = Object.keys(next).sort();
+  while (days.length > KEEP_DAYS) delete next[days.shift()!];
+  try {
+    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+  return next;
+}
+
+let daysRpc: boolean | null = null;
+
+/** Serverové denné riadky od dátumu (návrh RPC board_days). null = RPC neexistuje. */
+async function fetchServerDays(from: string): Promise<DayArchive | null> {
+  if (daysRpc === false) return null;
+  try {
+    const res = await fetch(SUPA_URL + "/rest/v1/rpc/board_days", {
+      method: "POST",
+      headers: { apikey: SUPA_ANON, Authorization: "Bearer " + SUPA_ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_from: from }),
+    });
+    if (res.status === 404) {
+      daysRpc = false;
+      return null;
+    }
+    if (!res.ok) return null;
+    const raw = (await res.json()) as unknown;
+    if (!Array.isArray(raw)) return null;
+    daysRpc = true;
+    const out: DayArchive = {};
+    for (const item of raw as Record<string, unknown>[]) {
+      const day = typeof item.day === "string" ? item.day.slice(0, 10) : "";
+      if (!day) continue;
+      const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+      (out[day] ??= []).push({
+        id: typeof item.id === "string" ? item.id : "",
+        nick: typeof item.nick === "string" ? item.nick : "",
+        wagered: n(item.wagered),
+        paid: n(item.paid),
+        best: n(item.best),
+        how: typeof item.best_how === "string" ? item.best_how : "",
+        stake: n(item.best_stake),
+        recipe: null,
+        power: null,
+        deck: null,
+      });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export interface EraData {
+  archive: DayArchive;
+  /** true = dáta prišli zo serverového RPC board_days (kompletné pre všetkých). */
+  server: boolean;
+  today: string;
+}
+
+/** Obnoví dnešnú snímku a vráti archív (serverový, ak RPC existuje, inak lokálny). */
+export async function loadEra(force = false): Promise<EraData> {
+  const today = deskToday();
+  let archive = readArchive();
+  try {
+    const rows = await fetchBoard("today", force);
+    archive = storeDay(today, rows, archive);
+  } catch {
+    /* offline: použi, čo je uložené */
+  }
+  const ws = weekStart(today);
+  const from = ERA_START < ws ? ERA_START : ws;
+  const server = await fetchServerDays(from);
+  if (server) {
+    if (archive[today] && !server[today]) server[today] = archive[today]!;
+    return { archive: server, server: true, today };
+  }
+  return { archive, server: false, today };
+}
+
+/** Pravidelná snímka dnešnej tabule, aby archív zachytil aj dni, keď hráč tabuľu neotvorí. */
+export function startEraRecorder(): () => void {
+  if (typeof window === "undefined") return () => {};
+  const tick = () => void loadEra(true);
+  const t0 = window.setTimeout(tick, 6000);
+  const iv = window.setInterval(tick, 5 * 60_000);
+  return () => {
+    window.clearTimeout(t0);
+    window.clearInterval(iv);
+  };
+}
+
+function merge(archive: DayArchive, from: string, to: string): EraRow[] {
+  const by = new Map<string, EraRow>();
+  for (const day of Object.keys(archive).sort()) {
+    if (day < from || day > to) continue;
+    for (const r of archive[day] ?? []) {
+      const key = r.id || "nick:" + r.nick;
+      const cur = by.get(key);
+      if (!cur) {
+        by.set(key, {
+          id: r.id,
+          nick: r.nick,
+          best: r.best,
+          how: r.how,
+          stake: r.stake,
+          recipe: r.recipe,
+          wagered: r.wagered,
+          paid: r.paid,
+          balance: r.paid - r.wagered,
+          power: r.power,
+          deck: r.deck,
+          day,
+        });
+        continue;
+      }
+      cur.wagered += r.wagered;
+      cur.paid += r.paid;
+      cur.balance = cur.paid - cur.wagered;
+      if (r.nick && r.nick !== "Anonym") cur.nick = r.nick;
+      if (r.power !== null) cur.power = r.power;
+      if (r.best > cur.best) {
+        cur.best = r.best;
+        cur.how = r.how;
+        cur.stake = r.stake;
+        cur.recipe = r.recipe;
+        cur.deck = r.deck;
+        cur.day = day;
+      }
+    }
+  }
+  return [...by.values()];
+}
+
+function weeklyFrom(today: string): string {
+  const ws = weekStart(today);
+  return ws > ERA_START ? ws : ERA_START;
+}
+
+export function eraAllTime(archive: DayArchive, today: string): EraRow[] {
+  return merge(archive, ERA_START, today)
+    .filter((r) => r.best > 0)
+    .sort((a, b) => b.best - a.best || a.day.localeCompare(b.day));
+}
+
+export function eraWeekly(archive: DayArchive, today: string): EraRow[] {
+  return merge(archive, weeklyFrom(today), today)
+    .filter((r) => r.best > 0)
+    .sort((a, b) => b.best - a.best || a.day.localeCompare(b.day));
+}
+
+export function eraBalance(archive: DayArchive, today: string): { plus: EraRow[]; minus: EraRow[] } {
+  const rows = merge(archive, weeklyFrom(today), today).filter((r) => r.wagered > 0 || r.paid > 0);
+  return {
+    plus: rows.filter((r) => r.balance > 0).sort((a, b) => b.balance - a.balance),
+    minus: rows.filter((r) => r.balance < 0).sort((a, b) => a.balance - b.balance),
+  };
+}
+
+export function coveredDays(archive: DayArchive, from: string, to: string): { have: number; total: number } {
+  let have = 0;
+  let total = 0;
+  for (let d = from; d <= to; d = shiftDay(d, 1)) {
+    total++;
+    if (archive[d]) have++;
+  }
+  return { have, total };
+}
+
+export function eraRange(kind: "all" | "week", today: string): { from: string; to: string } {
+  return { from: kind === "all" ? ERA_START : weeklyFrom(today), to: today };
+}

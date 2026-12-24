@@ -11,6 +11,7 @@ import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } fr
 import { cascadeWord, recipeSentence, type WinRecipe } from "@/lib/slot/win-recipe";
 import { BOARD_KIND, boardMark, isPoolKind, type BoardKind, type BoardMark } from "@/lib/slot/win-label";
 import { ZASAH } from "@/lib/slot/zasah";
+import { BoardHub } from "./BoardHub";
 
 /* ---------- 7-segment LED ---------- */
 
@@ -716,12 +717,12 @@ export function Leaderboard({
           <p className="sound-note">Bez mena si na tabuli Anonym. Výhra, stávka, stavené aj vyhrané sa zapíšu aj tak.</p>
         ) : null}
         {err ? <p className="sound-err">{err}</p> : null}
-        <PriceBoard
-          rows={rows}
-          scope={scope}
-          onScope={setScope}
+        <BoardHub
           isMine={isMine}
-          note={rows.length === 0 && !err ? "Zatiaľ tu nikto nie je." : undefined}
+          legacyRows={rows}
+          legacyScope={scope}
+          onLegacyScope={setScope}
+          legacyErr={err}
         />
         </>
       </div>

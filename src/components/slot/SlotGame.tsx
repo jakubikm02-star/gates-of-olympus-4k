@@ -65,6 +65,8 @@ import { CountUp } from "./CountUp";
 import { TierBar, DeckDropFly, ExekuciaCard } from "./TierHud";
 import { FttbDelta, FttbRipLayer, MirrorArmed, MirrorCallout, useFttbPot } from "./FttbRip";
 import { BootScreen } from "./BootScreen";
+import { Walkthrough, ContextTip, isNewPlayer, type TipId } from "./Walkthrough";
+import { startEraRecorder } from "@/lib/slot/board-era";
 import { startOrientationKeeper } from "@/lib/slot/orientation-lock";
 import { entryBlock, entryPrice } from "@/lib/revier/entry";
 import { HudMenu } from "./HudMenu";
@@ -291,6 +293,27 @@ export function SlotGame() {
   const [deckTab, setDeckTab] = useState<"zostava" | "tiery">("zostava");
   const [manFocus, setManFocus] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [walkOpen, setWalkOpen] = useState(false);
+  const walkChecked = useRef(false);
+  useEffect(() => startEraRecorder(), []);
+  useEffect(() => {
+    if (!g.started || walkChecked.current) return;
+    walkChecked.current = true;
+    if (isNewPlayer()) setWalkOpen(true);
+  }, [g.started]);
+  const tip: TipId | null = !g.started || walkOpen
+    ? null
+    : g.inFs
+      ? "fs"
+      : g.zbox || g.koleso || g.zvratene || g.pickOpen || g.modeStrip
+        ? "bonus"
+        : g.chase
+          ? "zasah"
+          : deckOpen
+            ? "zostava"
+            : g.job
+              ? "ticket"
+              : null;
   const [autoMenu, setAutoMenu] = useState(false);
   const [gate, setGate] = useState<"menu" | "klasicky" | "nocna">("menu");
   const gateRef = useRef(gate);
@@ -1302,7 +1325,10 @@ export function SlotGame() {
         desk={g.desk}
         mine={g.mine}
         tierIndex={g.tierIndex}
+        onReplayWalkthrough={() => setWalkOpen(true)}
       />
+      <Walkthrough open={walkOpen} nick={g.nick} onSaveNick={g.setNickName} onClose={() => setWalkOpen(false)} />
+      <ContextTip tip={tip} />
       <RibbonBind id={g.deviceId} nick={g.nick} />
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
