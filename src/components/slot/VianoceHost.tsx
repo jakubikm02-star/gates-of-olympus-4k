@@ -401,7 +401,8 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
 
   return (
     <div className="vx-root" style={tierStyle} data-reduced={reduced ? "1" : "0"}>
-      {started ? (
+      {/* ULT-125: keď je všetko dostupné otvorené (pending = false), tlačidlo DARČEK sa skryje; nový denný žreb ho znova ukáže. Otvorený dialóg ostáva. */}
+      {started && pending ? (
         <button
           type="button"
           className={"vx-fab" + (pending ? " is-pending" : "")}
