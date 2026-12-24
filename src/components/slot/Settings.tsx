@@ -45,7 +45,7 @@ import { contractCatalog } from "@/lib/slot/spend";
 import { saveContractTitles, subscribeContracts } from "@/lib/slot/job-titles";
 import { hudState, makeTapCounter, setHudEnabled } from "@/lib/slot/debug-hud";
 import { BUILD_ID } from "@/lib/slot/release";
-import { changeDayLabel, recentChanges } from "@/lib/slot/changelog";
+import { updateHistory, updateLabel } from "@/lib/slot/changelog";
 import { SavePortPanel } from "./SavePort";
 import { PrimaryLink } from "./SaveMove";
 
@@ -636,26 +636,78 @@ function VolumeSave({ password }: { password: string }) {
   );
 }
 
+function changeCount(n: number): string {
+  if (n === 1) return "1 zmena";
+  if (n >= 2 && n <= 4) return `${n} zmeny`;
+  return `${n} zmien`;
+}
+
 function ChangeLog() {
-  const groups = recentChanges();
-  if (!groups.length) return <p className="sound-note">Za posledný týždeň žiadna zmena.</p>;
+  const groups = updateHistory();
+  const [openKey, setOpenKey] = useState<string | null>(groups[0]?.key ?? null);
+  const [details, setDetails] = useState<Record<string, boolean>>({});
+  if (!groups.length) return <p className="sound-note">Zatiaľ žiadna zmena.</p>;
   return (
     <div className="change-log">
-      <p className="sound-note">Čo sa v hre zmenilo. Drží sa len posledný týždeň, po dňoch.</p>
-      {groups.map((group) => (
-        <section key={group.day}>
-          <h3>{changeDayLabel(group.day)}</h3>
-          <table>
-            <tbody>
-              {group.items.map((text) => (
-                <tr key={text}>
-                  <td>{text}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ))}
+      <p className="sound-note change-log-lead">
+        Aktualizácie najviac raz za 8 hodín, každá ako krátky zoznam zmien. Celá história je nižšie.
+      </p>
+      {groups.map((group, gi) => {
+        const open = openKey === group.key;
+        const count = group.items.reduce((sum, item) => sum + item.lines.length, 0);
+        const panelId = `change-upd-${gi}`;
+        return (
+          <section key={group.key} className={`change-upd${open ? " is-open" : ""}${gi === 0 ? " is-latest" : ""}`}>
+            <h3 className="change-upd-head">
+              <button
+                type="button"
+                className="change-upd-toggle"
+                aria-expanded={open}
+                aria-controls={panelId}
+                onClick={() => setOpenKey(open ? null : group.key)}
+              >
+                <span className="change-upd-title">
+                  {gi === 0 ? <span className="change-upd-badge">Najnovšia</span> : null}
+                  <span className="change-upd-when">{updateLabel(group)}</span>
+                </span>
+                <span className="change-upd-meta">
+                  <span className="change-upd-count">{changeCount(count)}</span>
+                  <span className="change-upd-chev" aria-hidden="true" />
+                </span>
+              </button>
+            </h3>
+            {open ? (
+              <ul id={panelId} className="change-upd-list">
+                {group.items.map((item, ii) => {
+                  const id = `${group.key}#${ii}`;
+                  const shown = !!details[id];
+                  const same = item.lines.length === 1 && item.lines[0] === item.text;
+                  return (
+                    <li key={id} className="change-item">
+                      {item.lines.map((line) => (
+                        <p key={line} className="change-line">
+                          {line}
+                        </p>
+                      ))}
+                      {same ? null : (
+                        <button
+                          type="button"
+                          className="change-more"
+                          aria-expanded={shown}
+                          onClick={() => setDetails((d) => ({ ...d, [id]: !d[id] }))}
+                        >
+                          {shown ? "Skryť podrobnosti" : "Podrobnosti"}
+                        </button>
+                      )}
+                      {shown ? <p className="change-detail">{item.text}</p> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </section>
+        );
+      })}
     </div>
   );
 }

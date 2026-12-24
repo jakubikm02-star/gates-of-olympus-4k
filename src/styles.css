@@ -13401,3 +13401,199 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   color: #ffe27a;
   font-weight: 800;
 }
+
+/* Nastavenia → Zmeny: aktualizácie po 8 hodinách, celá história */
+.change-log-lead {
+  padding: 0 2px 10px;
+}
+
+.change-upd {
+  margin: 0 0 8px;
+  border: 1px solid rgb(240 196 25 / 0.16);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.012));
+  overflow: hidden;
+}
+
+.change-upd.is-open {
+  border-color: rgb(240 196 25 / 0.38);
+}
+
+.change-upd.is-latest {
+  border-color: rgb(240 196 25 / 0.55);
+  box-shadow: inset 0 1px 0 rgb(255 229 106 / 0.14), 0 6px 18px rgb(0 0 0 / 0.28);
+  background: linear-gradient(180deg, rgb(240 196 25 / 0.07), rgb(255 255 255 / 0.015));
+}
+
+.change-log .change-upd-head {
+  margin: 0;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.change-upd-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #ffe56a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.change-upd-toggle:hover {
+  background: rgb(240 196 25 / 0.06);
+}
+
+.change-upd-toggle:focus-visible {
+  outline: 2px solid rgb(240 196 25 / 0.7);
+  outline-offset: -2px;
+}
+
+.change-upd-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.change-upd-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe56a, #d9a514);
+  color: #1a1406;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.change-upd-when {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.change-upd:not(.is-latest) .change-upd-when {
+  color: #e8d79a;
+}
+
+.change-upd-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.change-upd-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(0 0 0 / 0.25);
+  color: #c9d3dc;
+  font-size: 0.66rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.change-upd-chev {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #ffe56a;
+  border-bottom: 2px solid #ffe56a;
+  transform: rotate(45deg) translate(-1px, -1px);
+  transition: transform 0.18s ease;
+}
+
+.change-upd.is-open .change-upd-chev {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+
+.change-upd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 6px;
+  border-top: 1px solid rgb(240 196 25 / 0.14);
+}
+
+.change-item {
+  padding: 7px 0 6px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.change-item:last-child {
+  border-bottom: 0;
+}
+
+.change-line {
+  position: relative;
+  margin: 0;
+  padding: 1px 0 1px 16px;
+  color: #efe8da;
+  font-size: 0.84rem;
+  line-height: 1.38;
+}
+
+.change-line::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #ffe56a, #b98a0c);
+  box-shadow: 0 0 4px rgb(240 196 25 / 0.45);
+}
+
+.change-line + .change-line {
+  margin-top: 4px;
+}
+
+.change-more {
+  margin: 3px 0 0 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9fb3c2;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: underline dotted rgb(159 179 194 / 0.6);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.change-more:hover {
+  color: #ffe56a;
+}
+
+.change-detail {
+  margin: 6px 0 2px 16px;
+  padding: 8px 10px;
+  border-left: 2px solid rgb(240 196 25 / 0.45);
+  border-radius: 0 8px 8px 0;
+  background: rgb(0 0 0 / 0.22);
+  color: #cfc6b4;
+  font-size: 0.76rem;
+  line-height: 1.42;
+}
+
+@media (max-height: 600px) and (orientation: landscape) {
+  .change-upd-toggle {
+    padding: 8px 12px;
+  }
+  .change-item {
+    padding: 5px 0 5px;
+  }
+}
