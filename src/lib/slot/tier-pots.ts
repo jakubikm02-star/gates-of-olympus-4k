@@ -88,12 +88,12 @@ export const TIER_POT_THEMES: readonly TierPotTheme[] = [
   {
     tierId: "nekonecno",
     tierIndex: 7,
-    mark: "NEKON POT",
+    mark: "FUP POT",
     subtitle: "Karmínový tok",
     accent: "#ff4458",
     glow: "rgba(255, 68, 88, 0.48)",
-    labels: { ulica: "1-NEKON", okres: "2-NEKON", kraj: "3-NEKON", stat: "4-NEKON" },
-    lowBetNote: "1-NEKON od 1 €",
+    labels: { ulica: "1-FUP", okres: "2-FUP", kraj: "3-FUP", stat: "4-FUP" },
+    lowBetNote: "1-FUP od 1 €",
   },
   {
     tierId: "fttb4",
