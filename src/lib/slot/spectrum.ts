@@ -1607,7 +1607,7 @@ export interface SpectrumMark {
   boost: { r: number; c: number }[];
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
   blockBonus: boolean;
-  /** SIGNÁL bad TUMBLE −30 % factor (1 = none). Banner draws the red damage trail from it. */
+  /** SIGNÁL bad TUMBLE −30 % factor (1 = none). Banner shows the TUMBLE −30 % text from it. */
   tumbleCut: number;
   /** Combo one-liner for the banner ("" when there is no combo). */
   explain: string;
