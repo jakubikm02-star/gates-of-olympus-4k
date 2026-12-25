@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { detectProWinMilestones, levelOf, symbolArt, symbolDef, type DeckState, type ProWinMilestone } from "@/lib/slot/deck";
+import { getServerDeck } from "@/lib/slot/deck-store";
 import "./pro-milestone.css";
 
 const SHOW_MS = 5000;
@@ -8,11 +9,18 @@ const OUT_MS = 380;
 /** Vysúvacie okno pri kufri (Zostava) pre každý míľnik 25 výhier na PRO. Nikdy neblokuje klik. */
 export function ProMilestoneSlider({ deck }: { deck: DeckState }) {
   const prev = useRef(deck);
+  // Pri štarte je prvý stav serverový starter deck. Načítané uloženie nie je nový míľnik.
+  const baselineReady = useRef(deck !== getServerDeck());
   const [queue, setQueue] = useState<ProWinMilestone[]>([]);
   const [phase, setPhase] = useState<"in" | "out">("in");
   const [pos, setPos] = useState<{ style: CSSProperties; cls: string } | null>(null);
 
   useEffect(() => {
+    if (!baselineReady.current) {
+      prev.current = deck;
+      if (deck !== getServerDeck()) baselineReady.current = true;
+      return;
+    }
     const found = detectProWinMilestones(prev.current, deck);
     prev.current = deck;
     if (found.length) setQueue((q) => [...q, ...found]);
