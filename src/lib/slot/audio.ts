@@ -231,6 +231,7 @@ const FILES: Record<string, string> = {
   koleso_vo_tax: "/sfx/koleso/vo-tax.mp3?v=k2",
   koleso_vo_exek: "/sfx/pack/koleso_vo_exek.mp3?v=pack1",
   koleso_vo_courier: "/sfx/koleso/vo-courier.mp3?v=k2",
+  koleso_vo_courier_vola: "/sfx/koleso/vo-courier-vola.mp3?v=k1",
   koleso_vo_extra: "/sfx/pack/koleso_vo_extra.mp3?v=pack1",
   koleso_vo_x2: "/sfx/pack/koleso_vo_x2.mp3?v=pack1",
   koleso_vo_none: "/sfx/pack/koleso_vo_none.mp3?v=pack1",
@@ -2874,10 +2875,27 @@ if (typeof document !== "undefined") {
 export const KOLESO_VO = ["welcome", "spin", "bankrot", "vowel", "solve", "lost", "tax", "exek", "courier", "extra", "x2", "none", "end"] as const;
 export type KolesoVo = (typeof KOLESO_VO)[number];
 let voPlaying: { stop: () => void } | null = null;
+/** KURIÉR má dve hlášky: „Kuriér vás nezastihol!“ a „Do toho mi volá kuriér“. Striedajú sa. */
+export const KOLESO_COURIER_VO_KEYS = ["koleso_vo_courier", "koleso_vo_courier_vola"] as const;
+let courierVoLast = -1;
+/**
+ * Ktorá z dvoch hlášok KURIÉRA zaznie: striedajú sa, prvá v session je náhodná.
+ * Iba zvuk: používa Math.random, nikdy herný rng behu, a nemení výsledok kolesa.
+ * Keď vybraná hláška nie je načítaná (alebo je vymazaná), zahrá sa tá druhá.
+ */
+export function pickKolesoCourierVo(rand: () => number = Math.random): string {
+  const next = courierVoLast < 0 ? (rand() < 0.5 ? 0 : 1) : 1 - courierVoLast;
+  courierVoLast = next;
+  const want = KOLESO_COURIER_VO_KEYS[next];
+  const other = KOLESO_COURIER_VO_KEYS[1 - next];
+  const ready = (k: string) => Boolean(bufs[k]) || custom.has(k);
+  return ready(want) || !ready(other) ? want : other;
+}
+
 /** Host line; a new line cuts the previous one. Silent when the slot is empty (the banner says it anyway). */
 export function playKolesoVo(line: KolesoVo): void {
   wake();
-  const key = `koleso_vo_${line}`;
+  const key = line === "courier" ? pickKolesoCourierVo() : `koleso_vo_${line}`;
   withCue(key, () => {
     voPlaying?.stop();
     voPlaying = playBuf(key, { gain: 0.95 });

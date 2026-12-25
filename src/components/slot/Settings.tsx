@@ -138,6 +138,7 @@ const SOUND_CUES: { id: string; name: string; loop?: boolean; when?: string; hea
   { id: "koleso_vo_tax", name: "Hláška: daňová kontrola", when: "Nehraje. Daňová kontrola používa slot Daňový úrad, rovnaký ako neúspešný únik po zásahu." },
   { id: "koleso_vo_exek", name: "Hláška: exekúcia", when: "Predvolená: „Exekúcia!“ (JUDr. Zabavil)" },
   { id: "koleso_vo_courier", name: "Hláška: kuriér", when: "Predvolená: „Kuriér vás nezastihol!“ (Kuriér Nezastihol)" },
+  { id: "koleso_vo_courier_vola", name: "Hláška: kuriér 2", when: "Druhá hláška, keď koleso zastane na KURIÉR. Predvolená: „Do toho mi volá kuriér“. Strieda sa s hláškou 1 („Kuriér vás nezastihol!“)." },
   { id: "koleso_vo_extra", name: "Hláška: extra ťah", when: "Predvolená: „Extra ťah!“" },
   { id: "koleso_vo_x2", name: "Hláška: dvojnásobok", when: "Predvolená: „Dvojnásobok!“ (Lukáš Adapter)" },
   { id: "koleso_vo_none", name: "Hláška: nie je tam", when: "Predvolená: „Nie je tam!“" },
