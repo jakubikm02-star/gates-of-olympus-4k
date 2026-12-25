@@ -229,13 +229,13 @@ export function clampProRank(r: unknown): ProRank {
   return Math.min(MAX_PRO_RANK, Math.max(0, Math.floor(r))) as ProRank;
 }
 /**
- * Pevná podmienka: symbol musí vyhrať 200× (výherný payout daným symbolom v spine/tumble),
+ * Pevná podmienka: symbol musí vyhrať 100× (výherný payout daným symbolom v spine/tumble),
  * kým sa dá zlúčiť Base → PRO. Platí pre všetky tiery rovnako. Fortify kroky
  * (PRO → PRO PLUS → PRO MAX → ULTRA) už výhry nevyžadujú, iba duplikát.
  * Výhry sa počítajú až keď hráč vlastní duplikát (blueprint) symbolu; dovtedy "Vyžaduje duplikát pre postup".
  * Staré uložené decky bez počítadla majú wins = 0 (fallback vo winsOf).
  */
-export const PRO_WINS_REQUIRED = 200;
+export const PRO_WINS_REQUIRED = 100;
 /** Počet výhier symbolom potrebný na zlúčenie Base → PRO. */
 export function proWinsRequired(_def?: SymbolDef): number {
   return PRO_WINS_REQUIRED;
@@ -605,7 +605,7 @@ export function recordSymbolWins(state: DeckState, payIds: Iterable<PayId>): Dec
     if (slotIdx < 0) continue;
     const eqId = state.equipped[slotIdx];
     if (!eqId || !owned[eqId]) continue;
-    // Postup k 200 výhrám je zamknutý, kým hráč nemá duplikát symbolu.
+    // Postup k 100 výhrám je zamknutý, kým hráč nemá duplikát symbolu.
     if ((state.blueprints[eqId] ?? 0) < 1) continue;
     const cur = owned[eqId]!;
     owned[eqId] = { ...cur, wins: Math.min(1_000_000, (cur.wins ?? 0) + 1) };

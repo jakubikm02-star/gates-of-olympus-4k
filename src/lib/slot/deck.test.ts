@@ -1284,8 +1284,8 @@ describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
     assert.equal(T.deckTierForPower(n.minPower).tier.id, n.id);
   });
 
-  it("PRO vyžaduje presne 200 výhier symbolom; staré decky bez počítadla = 0", () => {
-    assert.equal(T.PRO_WINS_REQUIRED, 200);
+  it("PRO vyžaduje presne 100 výhier symbolom; staré decky bez počítadla = 0", () => {
+    assert.equal(T.PRO_WINS_REQUIRED, 100);
     // Bez duplikátu sa výhry nepočítajú
     let nd = T.starterDeck();
     nd = { ...nd, blueprints: {} };
@@ -1294,22 +1294,50 @@ describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
     assert.equal(T.canProUpgrade(nd, "rj45").reason, "Vyžaduje duplikát pre postup");
     let s = T.starterDeck();
     s = { ...s, blueprints: { rj45: 3 } };
-    for (const id of Object.keys(s.owned)) assert.equal(T.proWinsRequired(T.symbolDef(id)!), 200);
+    for (const id of Object.keys(s.owned)) assert.equal(T.proWinsRequired(T.symbolDef(id)!), 100);
     const owned = { ...s.owned } as any;
     owned.rj45 = { ...owned.rj45 }; delete owned.rj45.wins;
     const legacy = { ...s, owned };
     assert.equal(T.winsOf(legacy, "rj45"), 0);
     const c0 = T.canProUpgrade(legacy, "rj45");
-    assert.equal(c0.ok, false); assert.equal(c0.winsHave, 0); assert.equal(c0.winsNeed, 200);
+    assert.equal(c0.ok, false); assert.equal(c0.winsHave, 0); assert.equal(c0.winsNeed, 100);
     assert.equal(T.applyProUpgrade(legacy, "rj45").ok, false);
     let w = legacy;
-    for (let i = 0; i < 199; i++) w = T.recordSymbolWins(w, ["rj45"]);
-    assert.equal(T.winsOf(w, "rj45"), 199);
+    for (let i = 0; i < 99; i++) w = T.recordSymbolWins(w, ["rj45"]);
+    assert.equal(T.winsOf(w, "rj45"), 99);
     assert.equal(T.canProUpgrade(w, "rj45").ok, false);
     assert.equal(T.applyProUpgrade(w, "rj45").ok, false);
     w = T.recordSymbolWins(w, ["rj45"]);
     assert.equal(T.canProUpgrade(w, "rj45").ok, true);
     const r = T.applyProUpgrade(w, "rj45");
     assert.ok(r.ok); assert.equal(r.proRank, 1);
+  });
+
+  it("uložený počet výhier ostáva; od 100 výhier ide PRO, uložené PRO ostáva PRO", () => {
+    const base = T.starterDeck();
+    const mk = (wins: number, proRank = 0, bp = 1) => {
+      const owned = { ...base.owned, rj45: { ...base.owned.rj45!, wins, ...(proRank ? { proRank: proRank as 1 } : {}) } };
+      return T.sanitizeDeckState({ ...base, owned, blueprints: bp ? { rj45: bp } : {} });
+    };
+    // Hráč so 150 uloženými výhrami (starý limit 200) má PRO odomknuté podľa nového limitu
+    const saved = mk(150);
+    assert.equal(T.winsOf(saved, "rj45"), 150);
+    assert.equal(T.canProUpgrade(saved, "rj45").ok, true);
+    assert.equal(T.canProUpgrade(saved, "rj45").winsNeed, 100);
+    assert.equal(T.canProUpgrade(mk(100), "rj45").ok, true);
+    assert.equal(T.canProUpgrade(mk(99), "rj45").ok, false);
+    // Aj pri 100+ výhrach sa počítadlo odomyká až po duplikáte
+    assert.equal(T.canProUpgrade(mk(150, 0, 0), "rj45").reason, "Vyžaduje duplikát pre postup");
+    // Už uložené PRO ostáva PRO aj s menej než 100 výhrami
+    const pro = mk(40, 1, 2);
+    assert.equal(T.proRankOf(pro, "rj45"), 1);
+    assert.equal(T.winsOf(pro, "rj45"), 40);
+    // PRO PLUS / PRO MAX / ULTRA ďalej žerú iba duplikát, bez limitu výhier
+    let f = mk(0, 1, 3);
+    for (const expected of [2, 3, 4] as const) {
+      const u = T.applyProUpgrade(f, "rj45");
+      assert.ok(u.ok); assert.equal(u.proRank, expected);
+      f = u.state;
+    }
   });
 });
