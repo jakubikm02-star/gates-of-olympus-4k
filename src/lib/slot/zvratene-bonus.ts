@@ -326,7 +326,9 @@ export function evaluateCodeBreakerGuess<T>(secret: readonly T[], guess: readonl
 /**
  * Evaluates a sparse (1, 2, 3, or 4 tested positions) Code Breaker guess with CHAOS wildcard support.
  * - Any tested slot whose card has mod === "chaos" ALWAYS counts as exact ✓ on that position.
- * - Partial ◯ checks remaining non-exact tested arrows against the remaining unmatched secret positions (no double counting).
+ * - Partial ◯ (ULT-154): for every distinct tested arrow that is not exact ✓ but occurs in the secret code,
+ *   adds the number of times that arrow occurs in the WHOLE secret code (a repeated arrow counts once per round).
+ *   partialPositions lists every non-exact tested position whose arrow occurs in the secret (used by SCANNER).
  */
 export function evaluatePartialCodeBreakerGuess(
   secret: readonly HumorStyle[],
@@ -348,29 +350,36 @@ export function evaluatePartialCodeBreakerGuess(
     }
   }
 
-  const remSecret = new Map<HumorStyle, number>();
+  // ULT-154: ◯ = súčet výskytov testovaných symbolov v celom tajnom kóde.
+  // Počíta sa každý testovaný symbol, ktorý nie je presne ✓ a v kóde sa nachádza;
+  // rovnaký symbol testovaný viackrát v jednom kole sa započíta len raz.
+  const secretCount = new Map<HumorStyle, number>();
   for (let i = 0; i < CODE_LEN; i++) {
-    if (!exactSet.has(i)) {
-      const s = secret[i];
-      remSecret.set(s, (remSecret.get(s) ?? 0) + 1);
-    }
+    secretCount.set(secret[i], (secretCount.get(secret[i]) ?? 0) + 1);
   }
 
   const partialPositions: number[] = [];
+  const countedStyles = new Set<HumorStyle>();
+  let partial = 0;
+  let miss = 0;
   for (let i = 0; i < CODE_LEN; i++) {
     const st = slots[i];
     if (!st || exactSet.has(i)) continue;
-    const c = remSecret.get(st) ?? 0;
+    const c = secretCount.get(st) ?? 0;
     if (c > 0) {
       partialPositions.push(i);
-      remSecret.set(st, c - 1);
+      if (!countedStyles.has(st)) {
+        countedStyles.add(st);
+        partial += c;
+      }
+    } else {
+      miss++;
     }
   }
 
   const exact = exactPositions.length;
-  const partial = partialPositions.length;
   return {
-    feedback: { exact, partial, miss: Math.max(0, testedCount - exact - partial) },
+    feedback: { exact, partial, miss },
     exactPositions,
     partialPositions,
   };

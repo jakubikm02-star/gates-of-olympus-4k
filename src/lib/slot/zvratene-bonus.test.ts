@@ -197,7 +197,8 @@ describe("Zvrátené karty Modded: zero dead slots (pick 1/2/3) & sparse encodin
         assert.equal(rr.playedCards.length, expectedPick, "playedCards must equal pickCount (zero dead slots)");
         assert.equal(rr.answerCards.length, expectedPick, "answerCards must equal pickCount");
         assert.equal(rr.testedPositions.length, expectedPick);
-        assert.equal(rr.feedback.exact + rr.feedback.partial + rr.feedback.miss, expectedPick);
+        // ULT-154: ◯ už nie je počet kolíkov, ale súčet výskytov, preto súčet nemusí dať expectedPick.
+        assert.ok(rr.feedback.exact + rr.feedback.miss <= expectedPick);
         assert.equal(rr.codeX, 0, "no code payout in clue rounds K1–K3");
         assert.equal(rr.finalMatches, null);
       }
