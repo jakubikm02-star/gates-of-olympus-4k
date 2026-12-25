@@ -1,0 +1,587 @@
+/**
+ * MANAŽÉRI: obrazovka zbierky (ULT-150). Samostatný komponent, nikam v hre zatiaľ nie je zapojený.
+ * 14 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
+ */
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  ACTIVE_MAX,
+  ACTIVE_RULES_SOURCE,
+  activeCharacters,
+  formatRemaining,
+  remainingMs,
+  requestSwap,
+  settleSwap,
+  stateFromOwnedKeys,
+  type ActiveState,
+} from "./active";
+import {
+  LOCAL_MANAGERS,
+  MANAGER_ROLES,
+  MANAGER_TIERS,
+  managerArtPath,
+  managerKey,
+  type ManagerDef,
+  type ManagerRole,
+  type ManagerRoleId,
+  type ManagerTier,
+} from "./catalog";
+import "../managers.css";
+import {
+  RANK_NAMES,
+  applyManagerDismantle,
+  applyManagerUpgrade,
+  canUpgradeManager,
+  formatManagerOffer,
+  managerBonusText,
+  managerRankOf,
+  pendingDuplicates,
+  previewManagersState,
+  rulesReady,
+  simulateManagerTrigger,
+  versionId as rulesVersionId,
+  type ManagersState,
+} from "./rulesBridge";
+
+/* ── Pravidlá: ak src/lib/slot/managers.ts existuje a exportuje katalóg, použije sa ── */
+const rulesModules = import.meta.glob<Record<string, unknown>>("../../../lib/slot/managers.ts", { eager: true });
+
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null;
+
+function pickArray(mod: Raw, keys: string[]): unknown[] | null {
+  for (const k of keys) {
+    const v = mod[k];
+    if (Array.isArray(v) && v.length) return v;
+  }
+  return null;
+}
+
+function normRole(v: unknown): ManagerRoleId | null {
+  if (typeof v !== "string") return null;
+  const s = v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "");
+  if (s.startsWith("peniaz") || s === "money" || s === "cash") return "peniaze";
+  if (s.startsWith("kontra")) return "kontraband";
+  if (s.startsWith("pro") || s.includes("zber")) return "pro";
+  if (s.startsWith("tiket")) return "tikety";
+  if (s.startsWith("bonus")) return "bonusy";
+  if (s.startsWith("versus") || s === "duel") return "versus";
+  return null;
+}
+
+const ROLE_BONUS_TEXT: Record<ManagerRoleId, string> = {
+  peniaze: "k peňažným výhram",
+  kontraband: "ku kontrabandu",
+  pro: "k zberu PRO výhier na symboly, ktoré postupujú na PRO",
+  tikety: "k tiketom",
+  bonusy: "k bonusovým hrám",
+  versus: "vo Versus",
+};
+
+function adaptRules(): { list: ManagerDef[]; source: "rules" | "local" } {
+  const mod = Object.values(rulesModules)[0];
+  const chars = mod?.MANAGER_CHARACTERS;
+  const bonusFn = mod?.managerVersionBonus;
+  if (!mod || !Array.isArray(chars) || chars.length < LOCAL_MANAGERS.length) return { list: [...LOCAL_MANAGERS], source: "local" };
+  const byId = new Map(LOCAL_MANAGERS.map((m) => [m.id, m]));
+  const out: ManagerDef[] = [];
+  for (const item of chars) {
+    if (!isObj(item) || typeof item.id !== "string") continue;
+    const base = byId.get(item.id);
+    const role = normRole(item.role) ?? base?.role;
+    if (!role) continue;
+    const textFn = mod?.managerBonusText;
+    const bonus = (t: number): string => {
+      if (typeof textFn === "function") {
+        const v = (textFn as (id: string, tierIndex: number, rank?: number) => unknown)(String(item.id), t - 1, 0);
+        if (typeof v === "string" && v) return v;
+      }
+      if (typeof bonusFn === "function") {
+        const v = (bonusFn as (tierIndex: number) => unknown)(t - 1);
+        if (typeof v === "number" && Number.isFinite(v)) {
+          const pctText = (Math.round(v * 1000) / 10).toLocaleString("sk-SK");
+          return `+${pctText} % ${ROLE_BONUS_TEXT[role]}`;
+        }
+      }
+      return base ? base.bonus(t) : "";
+    };
+    out.push({
+      id: item.id,
+      name: typeof item.name === "string" ? item.name : (base?.name ?? item.id),
+      role,
+      fallbackArt: typeof item.sourceArt === "string" ? item.sourceArt : (base?.fallbackArt ?? ""),
+      trait: base?.trait ?? "",
+      bonus,
+    });
+  }
+  if (out.length < LOCAL_MANAGERS.length) return { list: [...LOCAL_MANAGERS], source: "local" };
+  return { list: out, source: "rules" };
+}
+
+export interface ManagerSimulateEvent {
+  hit: boolean;
+  character: string;
+  role: string;
+  tier: number;
+}
+
+export interface ManagersPanelProps {
+  /** Kľúče vlastnených verzií "<id>-t<n>" alebo id z pravidiel "mgr-<id>-t<n>". Bez zadania sa ukáže ukážkový stav náhľadu. */
+  owned?: Iterable<string>;
+  onClose?: () => void;
+  /** Predvybraný manažér. */
+  initialId?: string;
+  /** Aktívne postavy, najviac 2. Bez zadania platí ukážka náhľadu. */
+  initialActive?: string[];
+  /** Simulácia zásahu v náhľade: hit = manažér zabral, role = oblasť hry, ktorú ovplyvnil. */
+  onSimulate?: (ev: ManagerSimulateEvent) => void;
+  /** Rozbehnutá výmena pre náhľad. */
+  initialPending?: { from: string; to: string; startedAt: number } | null;
+}
+
+/** Ukážkový stav pre náhľad: rôzne počty vlastnených tierov, aby boli vidieť oba stavy. */
+export const PREVIEW_OWNED: readonly string[] = [
+  "inkasak-t1", "inkasak-t2", "inkasak-t3", "inkasak-t4",
+  "neplatic-t1", "neplatic-t2",
+  "myto-t1",
+  "zlodej-t1", "zlodej-t2", "zlodej-t3", "zlodej-t4", "zlodej-t5", "zlodej-t6",
+  "ozran-t1", "ozran-t2", "ozran-t3",
+  "krovinorez-t1", "krovinorez-t2", "krovinorez-t3", "krovinorez-t4", "krovinorez-t5",
+  "pokutomat-t1", "pokutomat-t2", "pokutomat-t3", "pokutomat-t4", "pokutomat-t5", "pokutomat-t6", "pokutomat-t7", "pokutomat-t8", "pokutomat-t9",
+  "kurier-t1",
+  "uradnicka-t1", "uradnicka-t2", "uradnicka-t3", "uradnicka-t4",
+  "demon-t1", "demon-t2",
+  "prednosta-t1", "prednosta-t2", "prednosta-t3", "prednosta-t4", "prednosta-t5", "prednosta-t6", "prednosta-t7",
+  "motorka-t1", "motorka-t2", "motorka-t3",
+  "anjel-t1", "anjel-t2", "anjel-t3", "anjel-t4", "anjel-t5", "anjel-t6", "anjel-t7", "anjel-t8",
+];
+
+function ManagerImage({ m, tier, className, locked }: { m: ManagerDef; tier: number; className?: string; locked?: boolean }) {
+  const primary = managerArtPath(m.id, tier);
+  const [src, setSrc] = useState(primary);
+  useEffect(() => setSrc(primary), [primary]);
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={`${m.name}, ${MANAGER_TIERS[tier - 1]?.name ?? ""}`}
+      draggable={false}
+      data-fallback={src !== primary ? "1" : undefined}
+      data-locked={locked ? "1" : undefined}
+      onError={() => {
+        if (src !== m.fallbackArt && m.fallbackArt) setSrc(m.fallbackArt);
+      }}
+    />
+  );
+}
+
+const roleOf = (id: ManagerRoleId): ManagerRole => MANAGER_ROLES.find((r) => r.id === id) ?? MANAGER_ROLES[0]!;
+const tierOf = (n: number): ManagerTier => MANAGER_TIERS[n - 1] ?? MANAGER_TIERS[0]!;
+
+/** Ukážka náhľadu: dvaja aktívni a výmena, ktorá čaká. */
+const PREVIEW_ACTIVE = ["inkasak", "pokutomat"];
+
+export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending, onSimulate }: ManagersPanelProps) {
+  const { list, source } = useMemo(adaptRules, []);
+  const ownedSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const k of owned ?? PREVIEW_OWNED) set.add(k.startsWith("mgr-") ? k.slice(4) : k);
+    return set;
+  }, [owned]);
+  const [filter, setFilter] = useState<ManagerRoleId | "all">("all");
+  const [selectedId, setSelectedId] = useState<string>(initialId ?? list[0]!.id);
+  const [tierPick, setTierPick] = useState<Record<string, number>>({});
+  /** Na mobile sa detail otvára cez zoznam. */
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [swapFrom, setSwapFrom] = useState<string | null>(null);
+  const [swapNote, setSwapNote] = useState("");
+  const [duty, setDuty] = useState<ActiveState>(() => {
+    const pending =
+      initialPending === undefined
+        ? { from: "inkasak", to: "krovinorez", startedAt: Date.now() - 18 * 60 * 1000 }
+        : initialPending;
+    return stateFromOwnedKeys(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending);
+  });
+  const [bag, setBag] = useState<ManagersState | null>(() => {
+    if (!rulesReady) return null;
+    const pending =
+      initialPending === undefined
+        ? { from: "inkasak", to: "krovinorez", startedAt: Date.now() - 18 * 60 * 1000 }
+        : initialPending;
+    return previewManagersState(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending as ManagersState["pendingSwap"]);
+  });
+  const [dupNote, setDupNote] = useState("");
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    setDuty((d) => settleSwap(d, now));
+  }, [now]);
+
+  const ownedTiers = (id: string) => MANAGER_TIERS.filter((t) => ownedSet.has(managerKey(id, t.n))).map((t) => t.n);
+  const bestTier = (id: string) => {
+    const o = ownedTiers(id);
+    return o.length ? Math.max(...o) : 0;
+  };
+
+  const visible = filter === "all" ? list : list.filter((m) => m.role === filter);
+  const selected = list.find((m) => m.id === selectedId) ?? list[0]!;
+  const selBest = bestTier(selected.id);
+  const selTier = tierPick[selected.id] ?? (selBest || 1);
+  const selOwned = ownedSet.has(managerKey(selected.id, selTier));
+  const role = roleOf(selected.role);
+  const tier = tierOf(selTier);
+  const totalOwned = list.reduce((a, m) => a + ownedTiers(m.id).length, 0);
+  const totalAll = list.length * MANAGER_TIERS.length;
+  const hired = list.filter((m) => bestTier(m.id) > 0).length;
+
+  const activeIds = activeCharacters(duty, now);
+  const pending = duty.pendingSwap;
+  const waitMs = remainingMs(duty, now);
+  const nameOf = (id: string) => list.find((m) => m.id === id)?.name ?? id;
+  const selectedActive = activeIds.includes(selected.id);
+  const selectedPendingTo = pending?.to === selected.id;
+  const selectedOwnedAny = bestTier(selected.id) > 0;
+
+  const deploy = (from?: string) => {
+    const result = requestSwap(duty, selected.id, Date.now(), from);
+    if (!result.ok) {
+      const why: Record<string, string> = {
+        "not-owned": "Túto postavu ešte nevlastníš.",
+        "already-active": "Tento manažér už je aktívny.",
+        "swap-pending": "Výmena už beží. Počkaj, kým sa dokončí.",
+        "not-active": "Vyber, ktorého aktívneho manažéra nahradiť.",
+        full: "Aktívni môžu byť najviac dvaja.",
+      };
+      setSwapNote(why[result.reason] ?? "Výmenu sa nepodarilo spustiť.");
+      return;
+    }
+    setDuty(result.state);
+    setSwapFrom(null);
+    setSwapNote(
+      result.delayed
+        ? `Výmena začala. ${nameOf(selected.id)} nastúpi o 60 minút, dovtedy ostáva pôvodný manažér.`
+        : `${nameOf(selected.id)} je aktívny.`,
+    );
+  };
+
+  const onDeploy = () => {
+    if (!selectedOwnedAny || selectedActive || selectedPendingTo) return;
+    if (pending) {
+      setSwapNote("Výmena už beží. Počkaj, kým sa dokončí.");
+      return;
+    }
+    if (activeIds.length >= ACTIVE_MAX) {
+      setSwapFrom(activeIds[0] ?? null);
+      setSwapNote("Vyber, ktorého aktívneho manažéra nahradiť.");
+      return;
+    }
+    deploy();
+  };
+
+  const selVersion = rulesVersionId(selected.id, selTier);
+  const selRank = bag ? managerRankOf(bag, selVersion) : 0;
+  const bonusLine = rulesReady ? managerBonusText(selected.id, selTier - 1, selRank) : selected.bonus(selTier);
+  const dups = bag && selOwned ? pendingDuplicates(bag, selVersion) : [];
+  const upgradeCheck = bag ? canUpgradeManager(bag, selVersion) : null;
+
+  const onUpgrade = (key: string) => {
+    if (!bag) return;
+    const res = applyManagerUpgrade(bag, selVersion, key);
+    if (!res.ok) {
+      setDupNote(res.reason);
+      return;
+    }
+    setBag(res.state);
+    setDupNote(`Vylepšené na ${RANK_NAMES[res.rank] ?? res.rank}. Percento tejto verzie stúplo.`);
+  };
+  const onDismantle = (key: string) => {
+    if (!bag) return;
+    const res = applyManagerDismantle(bag, selVersion, key);
+    if (!res.ok) {
+      setDupNote(res.reason);
+      return;
+    }
+    setBag(res.state);
+    setDupNote(`Duplikát rozobratý. Ponuka: ${formatManagerOffer(res.offer)}. Do živého kontrabandu sa v náhľade nezapisuje.`);
+  };
+  const onTrigger = () => {
+    if (!bag) return;
+    const roleKey = selected.role === "pro" ? "pro_zber" : selected.role;
+    const result = simulateManagerTrigger(bag, selected.id, roleKey, selTier - 1);
+    // Žiadne okno: zásah len ohlási náhľadu, ktorý ukáže krátky záblesk na hernej obrazovke.
+    onSimulate?.({ hit: result.hit, character: selected.id, role: roleKey, tier: selTier });
+  };
+
+  const style = {
+    "--role": role.color,
+    "--tier": tier.color,
+    "--tier-ink": tier.ink,
+  } as CSSProperties;
+
+  return (
+    <section className="mgr-root" style={style} data-detail={detailOpen ? "1" : "0"} data-source={source} data-active-source={ACTIVE_RULES_SOURCE} aria-label="Manažéri">
+      <header className="mgr-head">
+        <div className="mgr-head-title">
+          <span className="mgr-kicker">TRVALÁ PODPORA AUTOMATU</span>
+          <h2>MANAŽÉRI</h2>
+        </div>
+        <div className="mgr-head-stats">
+          <div className="mgr-stat">
+            <b>{hired}<i>/{list.length}</i></b>
+            <span>najatých</span>
+          </div>
+          <div className="mgr-stat">
+            <b>{totalOwned}<i>/{totalAll}</i></b>
+            <span>verzií</span>
+          </div>
+          <div className="mgr-progress" aria-hidden="true">
+            <span style={{ width: `${(totalOwned / totalAll) * 100}%` }} />
+          </div>
+        </div>
+        {onClose ? (
+          <button type="button" className="mgr-close" onClick={onClose} aria-label="Zavrieť">
+            ×
+          </button>
+        ) : null}
+      </header>
+
+      <nav className="mgr-filters" aria-label="Filter podľa časti automatu">
+        <button type="button" className="mgr-chip" data-on={filter === "all" ? "1" : "0"} onClick={() => setFilter("all")}>
+          VŠETCI <em>{list.length}</em>
+        </button>
+        {MANAGER_ROLES.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            className="mgr-chip"
+            style={{ "--chip": r.color } as CSSProperties}
+            data-on={filter === r.id ? "1" : "0"}
+            onClick={() => setFilter(r.id)}
+          >
+            <i className="mgr-dot" />
+            {r.label} <em>{list.filter((m) => m.role === r.id).length}</em>
+          </button>
+        ))}
+      </nav>
+
+      <div className="mgr-duty" data-pending={pending ? "1" : "0"} aria-label="Aktívni manažéri">
+        <div className="mgr-duty-label">
+          <span>AKTÍVNI</span>
+          <b>{activeIds.length}<i>/{ACTIVE_MAX}</i></b>
+        </div>
+        <div className="mgr-duty-slots">
+          {Array.from({ length: ACTIVE_MAX }, (_, i) => {
+            const id = activeIds[i];
+            const m = id ? list.find((x) => x.id === id) : undefined;
+            const leaving = pending && id === pending.from;
+            return (
+              <div key={i} className="mgr-duty-slot" data-empty={m ? "0" : "1"} data-leaving={leaving ? "1" : "0"}>
+                {m ? (
+                  <>
+                    <span className="mgr-duty-art">
+                      <ManagerImage m={m} tier={bestTier(m.id) || 1} />
+                    </span>
+                    <span className="mgr-duty-name">{m.name}</span>
+                    {leaving ? <span className="mgr-duty-tag">OSTÁVA</span> : <span className="mgr-duty-tag">AKTÍVNY</span>}
+                  </>
+                ) : (
+                  <span className="mgr-duty-name">Voľné miesto</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {pending ? (
+          <div className="mgr-duty-wait" role="status">
+            <span>
+              Výmena {nameOf(pending.from)} → {nameOf(pending.to)}
+            </span>
+            <b>ostáva {formatRemaining(waitMs)}</b>
+          </div>
+        ) : (
+          <div className="mgr-duty-wait" data-idle="1">
+            Naraz najviac {ACTIVE_MAX}. Výmena trvá 60 minút, keď máš viac manažérov.
+          </div>
+        )}
+      </div>
+
+      <div className="mgr-body">
+        <div className="mgr-grid" role="list">
+          {visible.map((m) => {
+            const best = bestTier(m.id);
+            const count = ownedTiers(m.id).length;
+            const r = roleOf(m.role);
+            const showTier = best || 1;
+            return (
+              <button
+                type="button"
+                role="listitem"
+                key={m.id}
+                className="mgr-card"
+                data-selected={m.id === selected.id ? "1" : "0"}
+                data-locked={best ? "0" : "1"}
+                style={{ "--role": r.color, "--tier": tierOf(showTier).color, "--tier-ink": tierOf(showTier).ink } as CSSProperties}
+                onClick={() => {
+                  setSelectedId(m.id);
+                  setDetailOpen(true);
+                }}
+              >
+                <span className="mgr-card-tier">{best ? tierOf(best).name : "ZAMKNUTÝ"}</span>
+                {activeIds.includes(m.id) ? <span className="mgr-card-active">AKTÍVNY</span> : null}
+                {pending?.to === m.id ? <span className="mgr-card-active" data-wait="1">ČAKÁ</span> : null}
+                <span className="mgr-card-art">
+                  <ManagerImage m={m} tier={showTier} locked={!best} />
+                </span>
+                <span className="mgr-card-info">
+                  <span className="mgr-card-role">
+                    <i className="mgr-dot" />
+                    {r.label}
+                  </span>
+                  <span className="mgr-card-name">{m.name}</span>
+                  <span className="mgr-pips" aria-label={`Vlastnené verzie: ${count} z 9`}>
+                    {MANAGER_TIERS.map((t) => (
+                      <i key={t.n} data-on={ownedSet.has(managerKey(m.id, t.n)) ? "1" : "0"} style={{ "--pip": t.color } as CSSProperties} />
+                    ))}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <aside className="mgr-detail" aria-label={`Detail: ${selected.name}`}>
+          <button type="button" className="mgr-back" onClick={() => setDetailOpen(false)}>
+            ‹ SPÄŤ NA ZBIERKU
+          </button>
+          <div className="mgr-hero">
+            <div className="mgr-hero-art" data-locked={selOwned ? "0" : "1"}>
+              <ManagerImage m={selected} tier={selTier} locked={!selOwned} />
+              {!selOwned ? <span className="mgr-lock">ZAMKNUTÉ</span> : null}
+            </div>
+            <div className="mgr-hero-text">
+              <span className="mgr-role-badge">
+                <i className="mgr-dot" />
+                {role.label}
+              </span>
+              <h3>{selected.name}</h3>
+              <span className="mgr-hero-tier">
+                TIER {selTier} · {tier.name}
+              </span>
+              <p className="mgr-trait">{selected.trait}</p>
+            </div>
+          </div>
+
+          <div className="mgr-bonus" data-locked={selOwned ? "0" : "1"}>
+            <span className="mgr-bonus-label">TRVALÝ BONUS · {selected.role === "pro" ? role.label : role.part.toUpperCase()}</span>
+            <strong>{bonusLine}</strong>
+            <span className="mgr-bonus-state">
+              {selOwned
+                ? selected.role === "bonusy"
+                  ? "Pasívne: platí, keď ho vlastníš, aj keď nie je medzi 2 aktívnymi."
+                  : selectedActive
+                    ? selTier === selBest
+                      ? "Aktívny: platí najvyššia vlastnená verzia."
+                      : `Vlastnené, nahradené vyššou verziou ${tierOf(selBest).name}.`
+                    : selectedPendingTo
+                      ? "Vlastnené. Nastúpi až po dokončení výmeny."
+                      : "Vlastnené, ale nie je aktívny. Naraz môžu byť aktívni najviac dvaja."
+                : "Zatiaľ nevlastníš. Manažér padá na valcoch ako symbol."}
+            </span>
+          <div className="mgr-deploy">
+            {selectedActive ? null : selectedPendingTo ? (
+              <span className="mgr-deploy-state">Čaká na výmenu · ostáva {formatRemaining(waitMs)}</span>
+            ) : selectedOwnedAny ? (
+              <button type="button" className="mgr-deploy-btn" onClick={onDeploy}>
+                {activeIds.length >= ACTIVE_MAX ? "VYMENIŤ ZA AKTÍVNEHO" : "NASADIŤ"}
+              </button>
+            ) : (
+              <span className="mgr-deploy-state">Zamknutý manažér sa nedá nasadiť.</span>
+            )}
+            {swapFrom && !pending && !selectedActive ? (
+              <div className="mgr-swap-pick" role="group" aria-label="Koho nahradiť">
+                {activeIds.map((id) => (
+                  <button key={id} type="button" className="mgr-swap-btn" data-on={swapFrom === id ? "1" : "0"} onClick={() => deploy(id)}>
+                    Nahradiť {nameOf(id)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {swapNote ? <span className="mgr-deploy-note">{swapNote}</span> : null}
+          </div>
+
+          </div>
+
+
+          <div className="mgr-dups" aria-label="Duplikáty tejto verzie">
+            <div className="mgr-dups-head">
+              <span>DUPLIKÁTY TEJTO VERZIE</span>
+              <b>{RANK_NAMES[selRank] ?? "BASE"}</b>
+            </div>
+            <p className="mgr-dups-lead">
+              Duplikát tej istej verzie sa dá použiť na vylepšenie, bez levelovania a bez 100 výhier. Stupne PRO, PRO PLUS, PRO MAX a ULTRA sú návrh. Nechcený duplikát sa dá rozobrať na uloženú RNG ponuku kontrabandu.
+            </p>
+            {dups.length === 0 ? (
+              <span className="mgr-dups-empty">{selOwned ? "Táto verzia nemá nevyužitý duplikát." : "Zamknutá verzia duplikát nemá."}</span>
+            ) : (
+              <ul className="mgr-dup-list">
+                {dups.map((d, i) => (
+                  <li key={d.key} className="mgr-dup">
+                    <span className="mgr-dup-title">Duplikát {i + 1}</span>
+                    <span className="mgr-dup-offer">Ponuka kontrabandu: {formatManagerOffer(d.offer)}</span>
+                    <span className="mgr-dup-actions">
+                      <button type="button" className="mgr-dup-up" disabled={!upgradeCheck?.ok} onClick={() => onUpgrade(d.key)}>
+                        VYLEPŠIŤ{upgradeCheck?.nextRank ? ` NA ${RANK_NAMES[upgradeCheck.nextRank]}` : ""}
+                      </button>
+                      <button type="button" className="mgr-dup-cut" onClick={() => onDismantle(d.key)}>
+                        ROZOBRAŤ
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {upgradeCheck && !upgradeCheck.ok && dups.length > 0 ? <span className="mgr-dups-empty">{upgradeCheck.reason}</span> : null}
+            {dupNote ? <span className="mgr-dup-note">{dupNote}</span> : null}
+            <button type="button" className="mgr-trigger-btn" onClick={onTrigger}>
+              SIMULOVAŤ ZÁSAH MANAŽÉRA
+            </button>
+          </div>
+
+          <div className="mgr-tiers" role="list" aria-label="Verzie podľa tieru">
+            {MANAGER_TIERS.map((t) => {
+              const has = ownedSet.has(managerKey(selected.id, t.n));
+              return (
+                <button
+                  type="button"
+                  role="listitem"
+                  key={t.n}
+                  className="mgr-tier"
+                  data-on={t.n === selTier ? "1" : "0"}
+                  data-locked={has ? "0" : "1"}
+                  style={{ "--tier": t.color, "--tier-ink": t.ink } as CSSProperties}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setTierPick((p) => ({ ...p, [selected.id]: t.n }))}
+                  aria-pressed={t.n === selTier}
+                >
+                  <span className="mgr-tier-thumb">
+                    <ManagerImage m={selected} tier={t.n} locked={!has} />
+                  </span>
+                  <span className="mgr-tier-n">{t.n}</span>
+                  <span className="mgr-tier-name">{t.name}</span>
+                  <span className="mgr-tier-state">{has ? "VLASTNÍŠ" : "ZAMKNUTÉ"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      </div>
+
+    </section>
+  );
+}
+
+export default ManagersPanel;

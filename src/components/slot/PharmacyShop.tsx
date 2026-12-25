@@ -444,10 +444,10 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
                 </div>
 
                 <div className="dmb-pack-foot">
-                  <span className="dmb-pack-loot" title={p.parts + " kontrabandu · blueprint " + Math.round(p.blueprintChance * 100) + " %"}>
+                  <span className="dmb-pack-loot" title={p.parts + " kontrabandu · " + Math.round(p.blueprintChance * 100) + " % symbol alebo support"}>
                     <b>×{p.parts}</b>
                     <span>
-                      <ScrollText size={11} /> {Math.round(p.blueprintChance * 100)} %
+                      <ScrollText size={11} /> {Math.round(p.blueprintChance * 100)} % symbol alebo support
                     </span>
                   </span>
 

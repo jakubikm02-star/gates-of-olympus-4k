@@ -92,6 +92,12 @@ export const DECK_TIERS: readonly TierDef[] = TIER_ROWS.map(([id, name, color, i
   bet: BET_LADDER[index]!,
 }));
 export const TIER_COUNT = DECK_TIERS.length;
+/**
+ * Strop pre celú hru, nie len pre manažérov: najviac 24 tierov.
+ * Keď neskôr pribudne 25. tier, odoberie sa najstarší, aby ich ostalo najviac 24.
+ * Teraz má hra 9 tierov a nič sa neodoberá.
+ */
+export const GAME_TIER_MAX = 24;
 
 /* ───────────────────────── Dieliky a token ───────────────────────── */
 
