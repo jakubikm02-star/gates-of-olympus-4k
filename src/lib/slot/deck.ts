@@ -227,7 +227,7 @@ export const PRO_RANK_BG: Readonly<Record<ProRank, string>> = {
 export function tierEmblemSrc(tierIndex: number, subTier: SubTier = 0): string {
   const n = Math.min(TIER_COUNT, Math.max(1, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0) + 1));
   // Query mení adresu, aby telefón so starou cache-first kópiou nestiahol znova staré logo tieru.
-  const v = "?v=20261225c";
+  const v = "?v=20261225p";
   if (subTier === 1) return "/deck/tiers/tier-" + n + "-plus.webp" + v;
   if (subTier === 2) return "/deck/tiers/tier-" + n + "-plusplus.webp" + v;
   return "/deck/tiers/tier-" + n + ".webp" + v;
@@ -693,7 +693,7 @@ export function tierForPower(power: number): TierDef {
 
 /** Strieborné (Tier+) / zlaté (Tier++) Blender prídavky k emblému. */
 export function tierAccSrc(subTier: SubTier): string {
-  return subTier === 2 ? "/deck/tiers/acc-plusplus-gold.webp" : "/deck/tiers/acc-plus-silver.webp";
+  return (subTier === 2 ? "/deck/tiers/acc-plusplus-gold.webp" : "/deck/tiers/acc-plus-silver.webp") + "?v=20261225p";
 }
 
 export function deckTier(state: DeckState): DeckTierInfo {
