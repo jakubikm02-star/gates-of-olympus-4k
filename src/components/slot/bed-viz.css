@@ -142,3 +142,14 @@
 .stage:has(> .bv-portrait) .bottom-hud {
   background: none;
 }
+
+/* Telefón na šírku počas 4KA TV bonusu: plátno .table je nepriehľadné (#05080c) a zakrylo by
+   hodváb, preto je počas bonusu priehľadné. Staré plátno hmly je tu zlé: aréna má nulovú veľkosť,
+   takže hmla má len rozmer rámu a leží v ľavom hornom rohu ako farebný fľak. */
+.stage.is-land.in-fs:has(> .bv-portrait) .table {
+  background-color: transparent;
+}
+
+.stage.is-land.in-fs .park-lines {
+  opacity: 0;
+}

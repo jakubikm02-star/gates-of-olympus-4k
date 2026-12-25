@@ -343,7 +343,9 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       if (!w || !h) return;
       const small = w < 560;
       portrait = window.innerHeight > window.innerWidth;
-      if (!portrait) dropPortrait();
+      // Telefón na šírku (.stage.is-land): rovnaké celoplošné hodvábne plátno ako portrét.
+      landPhone = !portrait && !!stageEl?.classList.contains("is-land");
+      if (!portrait && !landPhone) dropPortrait();
 
       const fr = f.getBoundingClientRect();
       const vw = window.innerWidth;
@@ -614,7 +616,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       f2d.globalAlpha = 1;
       if (mask) f2d.drawImage(mask, 0, 0);
       f2d.globalCompositeOperation = "source-over";
-      if (portrait) paintPortrait(ft, Math.max(0.55, Math.min(1.15, aBack / VIZ.FOG_BASE)), lowQ);
+      if (portrait || landPhone) paintPortrait(ft, Math.max(0.55, Math.min(1.15, aBack / VIZ.FOG_BASE)), lowQ);
     };
 
     /**
@@ -622,6 +624,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
      * orezané arénou a spodok obrazovky by ostal čierny. Na šírku sa nepoužíva.
      */
     let portrait = false;
+    let landPhone = false;
     let pcv: HTMLCanvasElement | null = null;
     let p2d: CanvasRenderingContext2D | null = null;
     const stageEl = host.closest<HTMLElement>(".stage");
@@ -630,6 +633,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       pcv = null;
       p2d = null;
       stageEl?.classList.remove("is-bv-portrait");
+      stageEl?.classList.remove("is-bv-land");
     };
     const PORTRAIT_RIBBONS = 7;
     const paintPortrait = (ft: number, alpha: number, lowQ: boolean) => {
@@ -644,6 +648,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
         p2d = pcv.getContext("2d", { alpha: true });
         stageEl.classList.add("is-bv-portrait");
       }
+      stageEl.classList.toggle("is-bv-land", landPhone);
       if (!p2d || !pcv) return;
       const W = stageEl.clientWidth || window.innerWidth;
       const H = stageEl.clientHeight || window.innerHeight;
