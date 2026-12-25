@@ -4,6 +4,7 @@ import {
   DECK_TIERS,
   SLOTS,
   deckDisplayPower,
+  formatTierPowerK,
   deckPower,
   deckTier,
   equippedDefs,
@@ -61,5 +62,19 @@ describe("texty tieru na škále zobrazenej sily symbolov", () => {
       assert.ok(deckDisplayPower(s) >= th[info.tier.index]!);
       if (info.next) assert.ok(deckDisplayPower(s) < th[info.next.index]!);
     }
+  });
+});
+
+describe("skratka k pre zobrazenú silu tieru", () => {
+  it("pod 1 000 celé, od 1 000 tisíce so slovenskou čiarkou", () => {
+    assert.equal(formatTierPowerK(0), "0");
+    assert.equal(formatTierPowerK(650), "650");
+    assert.equal(formatTierPowerK(999), "999");
+    assert.equal(formatTierPowerK(1000), "1k");
+    assert.equal(formatTierPowerK(9000), "9k");
+    assert.equal(formatTierPowerK(10226), "10,2k");
+    assert.equal(formatTierPowerK(1226), "1,2k");
+    assert.equal(formatTierPowerK(15319), "15,3k");
+    assert.equal(formatTierPowerK(157021), "157k");
   });
 });

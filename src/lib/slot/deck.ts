@@ -672,6 +672,18 @@ export function deckDisplayPower(state: DeckState): number {
 }
 
 /**
+ * Skratka zobrazenej sily tieru / zostavy, aby dlhé čísla nepretekali cez emblémy a texty.
+ * Pod 1 000 celé číslo, od 1 000 v tisícoch s jedným desatinným miestom a slovenskou čiarkou, bez koncovej nuly:
+ * 9 000 → „9k“, 10 226 → „10,2k“, 15 319 → „15,3k“. Mení len text, nie škálu ani hodnoty.
+ */
+export function formatTierPowerK(n: number): string {
+  const v = Math.round(Number.isFinite(n) ? n : 0);
+  if (Math.abs(v) < 1000) return String(v);
+  const k = Math.round(v / 100) / 10;
+  return (Number.isInteger(k) ? String(k) : k.toFixed(1).replace(".", ",")) + "k";
+}
+
+/**
  * Prepočet interného čísla sily (sila zostavy, prah tieru, ďalší pod-tier) na škálu zobrazenej sily hráča.
  * Prah sa vynásobí pomerom zobrazená / interná sila aktuálnej Zostavy, takže pomer postupu ostáva rovnaký
  * a zobrazená sila dosiahne zobrazený cieľ práve vtedy, keď interná sila dosiahne skutočný prah

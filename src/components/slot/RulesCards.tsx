@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { deckTier, tierPowerOnDisplayScale } from "@/lib/slot/deck";
+import { deckTier, formatTierPowerK, tierPowerOnDisplayScale } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { ticketLabel } from "@/lib/slot/ticket-names";
@@ -160,7 +160,7 @@ export function RulesZostava() {
         {DECK_TIERS.map((t) => (
           <span key={t.id} role="row" className="rc-tier" style={{ "--tc": t.color, "--ti": t.ink } as CSSProperties}>
             <b role="cell">{t.name}</b>
-            <small role="cell">sila {tierPowerOnDisplayScale(t.minPower, rulesDeck).toLocaleString("sk-SK")}</small>
+            <small role="cell">sila {formatTierPowerK(tierPowerOnDisplayScale(t.minPower, rulesDeck))}</small>
             <i role="cell">{t.bet.toLocaleString("sk-SK")} €</i>
           </span>
         ))}

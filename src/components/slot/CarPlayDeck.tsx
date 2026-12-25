@@ -40,6 +40,7 @@ import {
   deckAttention,
   deckTier,
   deckDisplayPower,
+  formatTierPowerK,
   tierPowerOnDisplayScale,
   duplicateParts,
   duplicateUnlockTarget,
@@ -418,8 +419,8 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   <i style={{ width: info.subFill + "%" }} />
                 </span>
                 <small>
-                  <Zap size={10} /> {num(deckDisplayPower(deck))}
-                  {info.subNextAt ? " / " + num(tierPowerOnDisplayScale(info.subNextAt, deck)) : " MAX"}
+                  <Zap size={10} /> {formatTierPowerK(deckDisplayPower(deck))}
+                  {info.subNextAt ? " / " + formatTierPowerK(tierPowerOnDisplayScale(info.subNextAt, deck)) : " MAX"}
                 </small>
               </span>
             </button>
@@ -1062,10 +1063,10 @@ function TierView({ power, tierIndex, subTier, displayName, deck }: { power: num
               <span className="cpd-tier-emwrap"><TierEmblem className="cpd-tier-emblem" tierIndex={t.index} subTier={isNow ? (subTier ?? 0) : 0} src={deckEmblem(t.index, isNow ? subTier : 0).src} alt={t.name} />{isNow && deckEmblem(t.index, subTier).overlay ? <img className="acc-ov" src={tierAccSrc(subTier!)} alt="" draggable={false} /> : null}</span>
               <div className="cpd-tier-meta">
                 <b>{isNow ? displayName : t.name}</b>
-                <small>sila {num(tierPowerOnDisplayScale(t.minPower, deck))}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>
+                <small>sila {formatTierPowerK(tierPowerOnDisplayScale(t.minPower, deck))}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>
               </div>
               <span className="cpd-tier-bet">max {formatMoney(t.bet)}</span>
-              {isNow ? <i className="cpd-tier-you">TY · {num(power)} {subTier === 2 ? "(++)" : subTier === 1 ? "(+)" : ""}</i> : null}
+              {isNow ? <i className="cpd-tier-you">TY · {formatTierPowerK(power)} {subTier === 2 ? "(++)" : subTier === 1 ? "(+)" : ""}</i> : null}
             </li>
           );
         })}

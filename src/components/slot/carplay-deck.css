@@ -1453,6 +1453,15 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
   align-items: center;
   gap: 10px;
 }
+/* Stĺpec emblému: „.cpd-tiers li“ vyššie má 28px a vyššiu špecificitu, takže 46px emblém (scale 1.12 ≈ 52px)
+   pretekal cez názov tieru a riadok „sila …“. Stĺpec musí emblém obsiahnuť. */
+.cpd-tiers li.cpd-tier-row {
+  grid-template-columns: 56px minmax(0, 1fr) auto auto;
+}
+.cpd-tier-emwrap {
+  justify-content: center;
+  width: 100%;
+}
 .cpd-tier-emblem {
   width: 46px;
   height: 46px;
@@ -1947,4 +1956,10 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
     overflow: visible;
     text-overflow: clip;
   }
+}
+
+/* Dlhší popis potu v zozname Tierov sa zalomí namiesto orezania za stĺpcom „max …“.
+   „.cpd-tiers li small“ má vyššiu špecificitu a drží nowrap, preto selektor s li. */
+.cpd-tiers li.cpd-tier-row .cpd-tier-meta small {
+  white-space: normal;
 }

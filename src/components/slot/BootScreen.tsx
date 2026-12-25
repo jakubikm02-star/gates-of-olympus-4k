@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { deckDisplayPower, deckTier } from "@/lib/slot/deck";
+import { deckDisplayPower, deckTier, formatTierPowerK } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { ticketLabel } from "@/lib/slot/ticket-names";
@@ -138,7 +138,7 @@ export function BootScreen({ ready, pct, snap, onRetry, onSkip, booting, rank, o
             </i>
           </span>
           <span className="bs-rank-rp">
-            <b>{deckDisplayPower(potDeck).toLocaleString("sk-SK")}</b>
+            <b>{formatTierPowerK(deckDisplayPower(potDeck))}</b>
             <small>SILA</small>
           </span>
           <ChevronRight className="bs-rank-go" size={18} strokeWidth={2.4} aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag, deckDisplayPower, tierPowerOnDisplayScale } from "@/lib/slot/deck";
+import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag, deckDisplayPower, formatTierPowerK, tierPowerOnDisplayScale } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
@@ -189,8 +189,8 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
   const shownPower = deckDisplayPower(deck);
   const shownNext = info.subNextAt !== null ? tierPowerOnDisplayScale(info.subNextAt, deck) : null;
-  const nextTarget = shownNext !== null && info.nextLabel ? ", do " + info.nextLabel + " " + num(Math.max(0, shownNext - shownPower)) : ", maximum";
-  const label = "Tier " + info.displayName + ", sila zostavy " + num(shownPower) + nextTarget;
+  const nextTarget = shownNext !== null && info.nextLabel ? ", do " + info.nextLabel + " " + formatTierPowerK(Math.max(0, shownNext - shownPower)) : ", maximum";
+  const label = "Tier " + info.displayName + ", sila zostavy " + formatTierPowerK(shownPower) + nextTarget;
   return (
     <button
       type="button"
