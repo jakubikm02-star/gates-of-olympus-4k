@@ -31,7 +31,12 @@ export interface EraRow {
   recipe: BoardRow["recipe"];
   wagered: number;
   paid: number;
-  /** paid − wagered za obdobie. */
+  /** ULT-144: súčet extra za obdobie, ak ho board_days posiela. */
+  extra?: number;
+  /**
+   * Týždenná bilancia: paid − wagered + extra za obdobie.
+   * Bez stĺpca extra je extra 0 a vlastný riadok dostane lokálny denník.
+   */
   balance: number;
   power: number | null;
   deck: BoardRow["deck"];
@@ -83,6 +88,8 @@ export function storeDay(day: string, rows: BoardRow[], archive = readArchive())
 }
 
 let daysRpc: boolean | null = null;
+/** true = board_days vracia stĺpec extra (migrácia ULT-144 je spustená). */
+let daysExtra = false;
 
 /** Serverové denné riadky od dátumu (návrh RPC board_days). null = RPC neexistuje. */
 async function fetchServerDays(from: string): Promise<DayArchive | null> {
@@ -106,7 +113,7 @@ async function fetchServerDays(from: string): Promise<DayArchive | null> {
       const day = typeof item.day === "string" ? item.day.slice(0, 10) : "";
       if (!day) continue;
       const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-      (out[day] ??= []).push({
+      const row: BoardRow = {
         id: typeof item.id === "string" ? item.id : "",
         nick: typeof item.nick === "string" ? item.nick : "",
         wagered: n(item.wagered),
@@ -119,7 +126,13 @@ async function fetchServerDays(from: string): Promise<DayArchive | null> {
         recipe: recipeFromHow(typeof item.best_how === "string" ? item.best_how : ""),
         power: null,
         deck: null,
-      });
+      };
+      // ULT-144: extra je len vtedy, keď ho board_days naozaj posiela. Bez stĺpca sa nič nevymýšľa.
+      if (Object.prototype.hasOwnProperty.call(item, "extra")) {
+        daysExtra = true;
+        row.extra = n(item.extra);
+      }
+      (out[day] ??= []).push(row);
     }
     return out;
   } catch {
@@ -131,6 +144,8 @@ export interface EraData {
   archive: DayArchive;
   /** true = dáta prišli zo serverového RPC board_days (kompletné pre všetkých). */
   server: boolean;
+  /** true = board_days posiela extra, takže každý riadok vie rátať pohyby mimo tabule. */
+  extraReady: boolean;
   today: string;
 }
 
@@ -146,7 +161,9 @@ export async function loadEra(force = false): Promise<EraData> {
   }
   const ws = weekStart(today);
   const from = ERA_START < ws ? ERA_START : ws;
+  daysExtra = false;
   const server = await fetchServerDays(from);
+  const extraReady = Boolean(server) && daysExtra;
   if (server) {
     // ULT-116: dnešná tabuľa board_today (tiež zo servera, rovnaké hashované id) nesie recept a silu Zostavy,
     // ktoré board_days nemá. Dnešné riadky ich prevezmú; sila Zostavy je vlastnosť hráča, preto ju dostanú
@@ -171,9 +188,9 @@ export async function loadEra(force = false): Promise<EraData> {
       }
     }
     if (archive[today] && !server[today]) server[today] = archive[today]!;
-    return { archive: server, server: true, today };
+    return { archive: server, server: true, extraReady, today };
   }
-  return { archive, server: false, today };
+  return { archive, server: false, extraReady: false, today };
 }
 
 /** Pravidelná snímka dnešnej tabule, aby archív zachytil aj dni, keď hráč tabuľu neotvorí. */
@@ -205,7 +222,8 @@ function merge(archive: DayArchive, from: string, to: string): EraRow[] {
           recipe: r.recipe,
           wagered: r.wagered,
           paid: r.paid,
-          balance: r.paid - r.wagered,
+          extra: r.extra,
+          balance: r.paid - r.wagered + (r.extra ?? 0),
           power: r.power,
           deck: r.deck,
           day,
@@ -214,7 +232,8 @@ function merge(archive: DayArchive, from: string, to: string): EraRow[] {
       }
       cur.wagered += r.wagered;
       cur.paid += r.paid;
-      cur.balance = cur.paid - cur.wagered;
+      if (r.extra !== undefined) cur.extra = (cur.extra ?? 0) + r.extra;
+      cur.balance = cur.paid - cur.wagered + (cur.extra ?? 0);
       if (r.nick && r.nick !== "Anonym") cur.nick = r.nick;
       if (r.power !== null) cur.power = r.power;
       if (r.best > cur.best) {
@@ -247,12 +266,30 @@ export function eraWeekly(archive: DayArchive, today: string): EraRow[] {
     .sort((a, b) => b.best - a.best || a.day.localeCompare(b.day));
 }
 
-export function eraBalance(archive: DayArchive, today: string): { plus: EraRow[]; minus: EraRow[] } {
-  const rows = merge(archive, weeklyFrom(today), today).filter((r) => r.wagered > 0 || r.paid > 0);
+export interface BalanceBoard {
+  plus: EraRow[];
+  minus: EraRow[];
+  /** Riadky s bilanciou 0. Na tabuli nie sú, ale vlastný riadok sa z nich musí dať nájsť. */
+  even?: EraRow[];
+}
+
+function splitBalance(rows: EraRow[]): BalanceBoard {
   return {
     plus: rows.filter((r) => r.balance > 0).sort((a, b) => b.balance - a.balance),
     minus: rows.filter((r) => r.balance < 0).sort((a, b) => a.balance - b.balance),
+    even: rows.filter((r) => Math.abs(r.balance) < 0.005),
   };
+}
+
+function allBalanceRows(bal: BalanceBoard): EraRow[] {
+  return [...bal.plus, ...bal.minus, ...(bal.even ?? [])];
+}
+
+export function eraBalance(archive: DayArchive, today: string): BalanceBoard {
+  const rows = merge(archive, weeklyFrom(today), today).filter(
+    (r) => r.wagered > 0 || r.paid > 0 || Math.abs(r.extra ?? 0) >= 0.005,
+  );
+  return splitBalance(rows);
 }
 
 export function coveredDays(archive: DayArchive, from: string, to: string): { have: number; total: number } {
@@ -268,3 +305,107 @@ export function coveredDays(archive: DayArchive, from: string, to: string): { ha
 export function eraRange(kind: "all" | "week", today: string): { from: string; to: string } {
   return { from: kind === "all" ? ERA_START : weeklyFrom(today), to: today };
 }
+
+/**
+ * ULT-144: vlastný riadok v DO VÝPLATY ĎALEKO dostane pohyby kreditu mimo tabule (tikety, nákupy,
+ * upgrady, kaucia, darčeky…). `off` je súčet týchto pohybov od pondelka z lokálneho denníka.
+ * Keď hráč tento týždeň nie je na tabuli (nič nestavil ani nevyhral), ale kredit sa mu mimo tabule
+ * zmenil, pribudne jeho riadok. Cudzie riadky sa nemenia: ich pohyby mimo tabule nikde nie sú.
+ */
+export function withOwnOffBoard(
+  bal: BalanceBoard,
+  off: number | null,
+  mine: { id: string; nick: string; isMine: (row: BoardRow) => boolean },
+  today: string,
+): BalanceBoard {
+  if (off === null || !Number.isFinite(off) || Math.abs(off) < 0.005) return bal;
+  const add = Math.round(off * 100) / 100;
+  let found = false;
+  const rows: EraRow[] = [];
+  for (const r of allBalanceRows(bal)) {
+    if (mine.isMine(r)) {
+      found = true;
+      rows.push({ ...r, balance: Math.round((r.balance + add) * 100) / 100 });
+    } else rows.push(r);
+  }
+  if (!found) {
+    // Riadok s nulovou bilanciou tabule (stavil = vyhral) nie je ani v plus, ani v mínus.
+    rows.push({
+      id: mine.id,
+      nick: mine.nick,
+      best: 0,
+      how: "",
+      stake: 0,
+      recipe: null,
+      wagered: 0,
+      paid: 0,
+      balance: add,
+      power: null,
+      deck: null,
+      day: today,
+    });
+  }
+  return splitBalance(rows);
+}
+
+/**
+ * ULT-144: po migrácii má každý riadok bilanciu paid − wagered + extra.
+ * Vlastný riadok použije lokálny denník, ak existuje: je aktuálnejší než posledný odoslaný extra
+ * a zahŕňa aj dnešný tiket, ktorý ešte nemusel odísť na server. Serverové extra vlastného riadku
+ * sa vtedy nahradí, nepripočíta, aby sa tiket nerátal dvakrát.
+ */
+export function withOwnLocalExtra(
+  bal: BalanceBoard,
+  off: number | null,
+  mine: { id: string; nick: string; isMine: (row: BoardRow) => boolean },
+  today: string,
+): BalanceBoard {
+  if (off === null || !Number.isFinite(off)) return bal;
+  const local = Math.round(off * 100) / 100;
+  let found = false;
+  const rows: EraRow[] = [];
+  for (const r of allBalanceRows(bal)) {
+    if (!mine.isMine(r)) {
+      rows.push(r);
+      continue;
+    }
+    found = true;
+    const serverExtra = r.extra ?? 0;
+    const balance = Math.round((r.balance - serverExtra + local) * 100) / 100;
+    rows.push({ ...r, extra: local, balance });
+  }
+  if (!found && Math.abs(local) >= 0.005) {
+    rows.push({
+      id: mine.id,
+      nick: mine.nick,
+      best: 0,
+      how: "",
+      stake: 0,
+      recipe: null,
+      wagered: 0,
+      paid: 0,
+      extra: local,
+      balance: local,
+      power: null,
+      deck: null,
+      day: today,
+    });
+  }
+  return splitBalance(rows);
+}
+
+/** Súčet serverového extra vlastného riadku za dni pred začiatkom lokálneho denníka. */
+export function ownServerExtraBefore(
+  archive: DayArchive,
+  from: string,
+  before: string,
+  isMine: (row: BoardRow) => boolean,
+): number {
+  let sum = 0;
+  for (const [day, rows] of Object.entries(archive)) {
+    if (day < from || day >= before) continue;
+    for (const r of rows ?? []) if (isMine(r)) sum += r.extra ?? 0;
+  }
+  return Math.round(sum * 100) / 100;
+}
+

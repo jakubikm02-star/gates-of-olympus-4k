@@ -155,6 +155,7 @@ import { pullAndMergeStats, statsPut } from "@/lib/slot/stats-api";
 import { emptyBoard, isEligibleBet, ticketResolve, TIER_BY_ID, type BoardSnap, type JackpotHit, type TierId } from "@/lib/slot/jackpot";
 import { fetchParkPool, postParkClaim, postParkSpin, withRetry, type PoolSpinResult } from "@/lib/slot/jackpot-api";
 import { bumpDesk, bumpLocalDesk, bumpTicketDesk, deskToday, emptyDesk, fetchDesk, sameDesk, ticketProfit, type DeskDay } from "@/lib/slot/desk-api";
+import { ensureLedger, noteBoardDelta, noteCreditDelta } from "@/lib/slot/credit-ledger";
 import { putBoard, readBestMark, readBestRecipe, readNick, saveNick, skipNick, winHow, writeBestHow, writeBestRecipe } from "@/lib/slot/board-api";
 import { pickHow } from "@/lib/slot/win-label";
 import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type SeqTally, type WinRecipe } from "@/lib/slot/win-recipe";
@@ -973,6 +974,17 @@ export function useSlotGame() {
   anteRef.current = ante;
   inFsRef.current = inFs;
   balanceRef.current = balance;
+  // ULT-144: denník všetkých pohybov kreditu (len toto zariadenie). Pred načítaním účtu sa nič nezapisuje.
+  const ledgerSeenRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    const prev = ledgerSeenRef.current;
+    ledgerSeenRef.current = balance;
+    // Kým hráč nie je v hre, účet sa ešte môže načítať (predvolených 5 000 → uložený kredit).
+    // To nie je pohyb kreditu: len sa posunie základ.
+    if (prev === null || !startedRef.current) return;
+    noteCreditDelta(+(balance - prev).toFixed(2));
+  }, [balance, hydrated, started]);
   betIndexRef.current = betIndex;
   startedRef.current = started;
   autoRef.current = autoHoldRef.current || autoOn;
@@ -1310,6 +1322,8 @@ export function useSlotGame() {
     };
     flushDeskAndBoardRef.current = flushDeskAndBoard;
 
+    // ULT-144: čo z pohybu kreditu už je na tabuli (výhra − stávka), pre bilanciu DO VÝPLATY ĎALEKO.
+    noteBoardDelta(wager, win, day);
     pendingDeskRef.current.wager += Math.max(0, wager);
     pendingDeskRef.current.win += Math.max(0, win);
     if (playerIdRef.current) boardDirtyRef.current = true;
@@ -1527,7 +1541,10 @@ export function useSlotGame() {
       if (bootDeposit) {
         flushSave();
         reportDeposit(bootDeposit, true);
+        // ULT-144: kaucia vrátená pri načítaní stránky je pohyb kreditu mimo tabule.
+        if (bootDeposit.refund > 0) noteCreditDelta(bootDeposit.refund);
       }
+      ensureLedger();
       setHydrated(true);
       flushMirrorPush();
     };

@@ -44,6 +44,11 @@ export interface BoardRow {
   power: number | null;
   /** ULT-35: snímka Zostavy pri najväčšej výhre (best_recipe.deck). Server ju zatiaľ neukladá → null. */
   deck: DeckSnap | null;
+  /**
+   * ULT-144: denný súčet pohybov kreditu mimo tabule (tikety, nákupy, upgrady…).
+   * Chýba, kým board_days tento stĺpec neposiela.
+   */
+  extra?: number;
 }
 
 /** Strop sily, nad ktorým je hodnota zjavne cudzia/stará (9 kariet × Lv 10 je rádovo tisíce) a nezobrazí sa. */

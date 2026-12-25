@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { type BoardRow } from "@/lib/slot/board-api";
+import { readNick, type BoardRow } from "@/lib/slot/board-api";
 import {
   ERA_START,
   coveredDays,
@@ -8,8 +8,13 @@ import {
   eraRange,
   eraWeekly,
   loadEra,
+  ownServerExtraBefore,
+  weekStart,
+  withOwnLocalExtra,
+  withOwnOffBoard,
   type DayArchive,
 } from "@/lib/slot/board-era";
+import { readLedger, weekOffBoard } from "@/lib/slot/credit-ledger";
 import { EraPriceBoard } from "./Leaderboard";
 import "./board-era.css";
 
@@ -34,6 +39,7 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
   const [archive, setArchive] = useState<DayArchive>(demo?.archive ?? {});
   const [today, setToday] = useState(demo?.today ?? ERA_START);
   const [server, setServer] = useState(false);
+  const [extraReady, setExtraReady] = useState(false);
   useEffect(() => {
     if (demo) {
       setArchive(demo.archive);
@@ -47,6 +53,7 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
         setArchive(d.archive);
         setToday(d.today);
         setServer(d.server);
+        setExtraReady(d.extraReady);
       });
     load();
     const iv = window.setInterval(load, 60_000);
@@ -58,7 +65,26 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
 
   const all = useMemo(() => eraAllTime(archive, today), [archive, today]);
   const week = useMemo(() => eraWeekly(archive, today), [archive, today]);
-  const bal = useMemo(() => eraBalance(archive, today), [archive, today]);
+  // ULT-144: bez stĺpca extra vlastný riadok berie lokálny denník, ostatní ostávajú paid − wagered.
+  // So stĺpcom extra každý riadok už má paid − wagered + extra; vlastný lokálny denník extra nahradí, nepripočíta.
+  const bal = useMemo(() => {
+    const base = eraBalance(archive, today);
+    if (demo) return base;
+    const ws = weekStart(today);
+    const from = ws > ERA_START ? ws : ERA_START;
+    const mineIds = Object.values(archive)
+      .flat()
+      .find((r) => isMine(r));
+    const mine = { id: mineIds?.id ?? "", nick: mineIds?.nick || readNick() || "Ty", isMine };
+    const off = weekOffBoard(from, today);
+    if (!extraReady) return withOwnOffBoard(base, off, mine, today);
+    if (off === null) return base;
+    const ledger = readLedger();
+    const before = ledger && ledger.since > from ? ownServerExtraBefore(archive, from, ledger.since, isMine) : 0;
+    return withOwnLocalExtra(base, Math.round((off + before) * 100) / 100, mine, today);
+    // isMine je nová funkcia pri každom rendere; archív a deň stačia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archive, today, demo, extraReady]);
   const mineEra = (r: BoardRow) => isMine(r);
 
   const range = eraRange(cat === "all" ? "all" : "week", today);
@@ -110,7 +136,12 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
           ) : (
             <EraPriceBoard
               subtitle={"Ports of Parkizmus · týždenná bilancia"}
-              lead="Aktuálna bilancia tohto týždňa = vyhrané − stavené od pondelka po dnešok, vrátane dnešných priebežných výsledkov. Hore TOP PLUS: tí, ktorí sú práve najviac v pluse. Dole TOP MÍNUS: tí, ktorí sú práve najviac v mínuse. V pondelok sa počíta odznova."
+              lead={
+                extraReady
+                  ? "Aktuálna bilancia tohto týždňa = vyhrané − stavené + ostatné pohyby kreditu od pondelka po dnešok, vrátane dnešných priebežných výsledkov. Pri každom hráčovi sú započítané aj tikety, nákupy, upgrady, kaucia VERSUS, exekúcia a darčeky, ktoré jeho zariadenie poslalo ako denný súčet. Pohyby spred toho, ako si hráč túto zmenu načítal, sa spätne nedopočítajú. Hore TOP PLUS: tí, ktorí sú práve najviac v pluse. Dole TOP MÍNUS: tí, ktorí sú práve najviac v mínuse. V pondelok sa počíta odznova."
+                  : "Aktuálna bilancia tohto týždňa = všetky zisky − všetky výdavky kreditu od pondelka po dnešok, vrátane dnešných priebežných výsledkov. Pri tvojom riadku sú započítané aj tikety, nákupy, upgrady, kaucia VERSUS, exekúcia a darčeky z tohto zariadenia, od chvíle, keď sa táto zmena načítala. Pri ostatných hráčoch je zatiaľ vyhrané − stavené z tabule, lebo ich ostatné pohyby kreditu server ešte neukladá. Hore TOP PLUS: tí, ktorí sú práve najviac v pluse. Dole TOP MÍNUS: tí, ktorí sú práve najviac v mínuse. V pondelok sa počíta odznova."
+              }
+              foldLead
               sample={Boolean(demo)}
               note={partial ? partialNote : undefined}
               balance={bal}

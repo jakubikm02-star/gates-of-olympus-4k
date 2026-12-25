@@ -428,7 +428,7 @@ function Grade({
   rank: number;
   mine: boolean;
   scope?: "today" | "all";
-  /** ULT-116: DO VÝPLATY ĎALEKO – LED ukazuje týždennú bilanciu (vyhrané − stavené) namiesto najväčšej výhry. */
+  /** ULT-116: DO VÝPLATY ĎALEKO – LED ukazuje týždennú bilanciu (všetky zisky − všetky výdavky kreditu) namiesto najväčšej výhry. */
   balance?: { value: number; side: "plus" | "minus" };
 }) {
   const rawX = row.stake > 0 && row.best > 0 ? row.best / row.stake : 0;
@@ -624,6 +624,31 @@ function eraAsBoard(r: EraBoardRow): BoardRow {
   return r;
 }
 
+
+function FoldedEraInfo({ lead, note }: { lead?: string; note?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="fb-era-info">
+      <button
+        type="button"
+        className={"fb-era-info-btn" + (open ? " is-open" : "")}
+        aria-label={open ? "Skryť vysvetlenie bilancie" : "Zobraziť vysvetlenie bilancie"}
+        aria-expanded={open}
+        aria-controls="fb-era-info-text"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span aria-hidden="true">i</span>
+      </button>
+      {open ? (
+        <div id="fb-era-info-text">
+          {lead ? <p className="fb-note fb-era-lead">{lead}</p> : null}
+          {note ? <p className="fb-note">{note}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Tabuľa čerpacej stanice pre ALL TIME HIGH, WEEKLY a DO VÝPLATY ĎALEKO.
  * Používa tie isté časti ako LEGACY (fb-pylon, hlavička, Grade s LED, tierom, receptom a spodnými údajmi).
@@ -631,6 +656,7 @@ function eraAsBoard(r: EraBoardRow): BoardRow {
 export function EraPriceBoard({
   subtitle,
   lead,
+  foldLead,
   sample,
   note,
   isMine,
@@ -640,6 +666,8 @@ export function EraPriceBoard({
 }: {
   subtitle: string;
   lead?: string;
+  /** ULT-144: dlhý text DO VÝPLATY ĎALEKO je predvolene skrytý pod ikonou info. */
+  foldLead?: boolean;
   sample?: boolean;
   note?: string;
   isMine: (row: BoardRow) => boolean;
@@ -722,7 +750,7 @@ export function EraPriceBoard({
           {balance ? (
             <li>
               <span className="fb-meta-key">+ / −</span>
-              <span>bilancia týždňa = vyhrané − stavené od pondelka; + je v pluse, − v mínuse</span>
+              <span>bilancia týždňa = vyhrané − stavené a ostatné pohyby kreditu od pondelka; podrobnosti sú pod ikonou i; + je v pluse, − v mínuse</span>
             </li>
           ) : null}
         </ul>
@@ -742,8 +770,9 @@ export function EraPriceBoard({
         </div>
       </div>
       {sample ? <p className="fb-sample">UKÁŽKA · vzoroví hráči z tutoriálu</p> : null}
-      {lead ? <p className="fb-note fb-era-lead">{lead}</p> : null}
-      {note ? <p className="fb-note">{note}</p> : null}
+      {foldLead && (lead || note) ? <FoldedEraInfo lead={lead} note={note} /> : null}
+      {!foldLead && lead ? <p className="fb-note fb-era-lead">{lead}</p> : null}
+      {!foldLead && note ? <p className="fb-note">{note}</p> : null}
       {balance ? (
         <>
           {(
@@ -755,7 +784,7 @@ export function EraPriceBoard({
             <section key={side} className={`fb-era-side is-${side}`} aria-label={label.replace(/^\S+\s/, "")}>
               <h4 className={`fb-era-side-head is-${side}`}>
                 <span>{label}</span>
-                <small>{side === "plus" ? "vyhrané viac než stavené" : "stavené viac než vyhrané"}</small>
+                <small>{side === "plus" ? "zisky väčšie než výdavky" : "výdavky väčšie než zisky"}</small>
               </h4>
               {list.length ? (
                 <ol className="fb-list">
