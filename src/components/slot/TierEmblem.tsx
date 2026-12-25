@@ -339,11 +339,11 @@ function DuoOverlay({ uid }: { uid: string }) {
         {/* Abstract geometric equalizer pulses */}
         <g opacity="0.72">
           <rect className="te-duo-bars" x="22" y="65" width="3" height="11" rx="1" fill="#63f7ff" style={{ animationDelay: "0s" }} />
-          <rect className="te-duo-bars" x="30" y="61" width="3" height="15" rx="1" fill="#c778ff" style={{ animationDelay: "-0.35s" }} />
-          <rect className="te-duo-bars" x="38" y="64" width="3" height="12" rx="1" fill="#ff73de" style={{ animationDelay: "-0.7s" }} />
-          <rect className="te-duo-bars" x="62" y="63" width="3" height="13" rx="1" fill="#ffca57" style={{ animationDelay: "-0.2s" }} />
-          <rect className="te-duo-bars" x="70" y="60" width="3" height="16" rx="1" fill="#63f7ff" style={{ animationDelay: "-0.55s" }} />
-          <rect className="te-duo-bars" x="78" y="65" width="3" height="11" rx="1" fill="#ff73de" style={{ animationDelay: "-0.9s" }} />
+          <rect className="te-duo-bars" x="30" y="61" width="3" height="15" rx="1" fill="#c778ff" style={{ animationDelay: "-0.7s" }} />
+          <rect className="te-duo-bars" x="38" y="64" width="3" height="12" rx="1" fill="#ff73de" style={{ animationDelay: "-1.4s" }} />
+          <rect className="te-duo-bars" x="62" y="63" width="3" height="13" rx="1" fill="#ffca57" style={{ animationDelay: "-0.4s" }} />
+          <rect className="te-duo-bars" x="70" y="60" width="3" height="16" rx="1" fill="#63f7ff" style={{ animationDelay: "-1.1s" }} />
+          <rect className="te-duo-bars" x="78" y="65" width="3" height="11" rx="1" fill="#ff73de" style={{ animationDelay: "-1.8s" }} />
         </g>
       </g>
     </svg>

@@ -51,7 +51,7 @@
   opacity: 0.24;
   transform: scale(1.03);
   transform-origin: center;
-  animation: te-pp-blur-pulse 3.2s ease-in-out infinite;
+  animation: te-pp-blur-pulse 6.4s ease-in-out infinite;
   will-change: opacity, filter, transform;
 }
 
@@ -85,7 +85,7 @@
     transparent 64%
   );
   transform: translateX(-110%);
-  animation: te-pp-shine-sweep 3.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: te-pp-shine-sweep 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   will-change: transform;
 }
 
@@ -116,7 +116,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   mix-blend-mode: screen;
-  animation: te-sloboda-breathe 3.4s ease-in-out infinite;
+  animation: te-sloboda-breathe 6.8s ease-in-out infinite;
 }
 
 .te-sloboda-dash {
@@ -126,25 +126,25 @@
   mix-blend-mode: screen;
   stroke-dasharray: 13 87;
   stroke-dashoffset: 0;
-  animation: te-dash-travel 3.6s linear infinite;
+  animation: te-dash-travel 7.2s linear infinite;
 }
 
 .te-sloboda-dash.is-mid {
   stroke-dasharray: 11 89;
-  animation-duration: 3.1s;
-  animation-delay: -1.1s;
+  animation-duration: 6.2s;
+  animation-delay: -2.2s;
 }
 
 .te-sloboda-dash.is-inner-a {
   stroke-dasharray: 9 91;
-  animation-duration: 2.8s;
-  animation-delay: -0.5s;
+  animation-duration: 5.6s;
+  animation-delay: -1s;
 }
 
 .te-sloboda-dash.is-inner-b {
   stroke-dasharray: 9 91;
-  animation-duration: 2.95s;
-  animation-delay: -1.7s;
+  animation-duration: 5.9s;
+  animation-delay: -3.4s;
 }
 
 @keyframes te-sloboda-breathe {
@@ -162,12 +162,12 @@
  * ============================================================ */
 .te-smart-glow {
   mix-blend-mode: screen;
-  animation: te-smart-pulse 2.8s ease-in-out infinite;
+  animation: te-smart-pulse 5.6s ease-in-out infinite;
 }
 
 .te-smart-sheen {
   mix-blend-mode: screen;
-  animation: te-smart-sweep 3.2s ease-in-out infinite;
+  animation: te-smart-sweep 6.4s ease-in-out infinite;
 }
 
 @keyframes te-smart-pulse {
@@ -189,12 +189,12 @@
   mix-blend-mode: screen;
   transform-box: fill-box;
   transform-origin: center;
-  animation: te-4ka-bloom 2.6s ease-in-out infinite;
+  animation: te-4ka-bloom 5.2s ease-in-out infinite;
 }
 
 .te-4ka-core {
   mix-blend-mode: screen;
-  animation: te-4ka-core-glow 2.6s ease-in-out infinite;
+  animation: te-4ka-core-glow 5.2s ease-in-out infinite;
 }
 
 .te-4ka-ring {
@@ -203,7 +203,7 @@
   stroke-dasharray: 24 62;
   transform-box: fill-box;
   transform-origin: center;
-  animation: te-4ka-ring-spin 4.2s linear infinite;
+  animation: te-4ka-ring-spin 8.4s linear infinite;
 }
 
 @keyframes te-4ka-bloom {
@@ -228,7 +228,7 @@
 .te-optika-ambient {
   fill: none;
   mix-blend-mode: screen;
-  animation: te-optika-breathe 2.6s ease-in-out infinite;
+  animation: te-optika-breathe 5.2s ease-in-out infinite;
 }
 
 .te-optika-pulse {
@@ -236,19 +236,19 @@
   stroke-linecap: round;
   mix-blend-mode: screen;
   stroke-dasharray: 22 78;
-  animation: te-dash-travel 2.4s linear infinite;
+  animation: te-dash-travel 4.8s linear infinite;
 }
 
 .te-optika-pulse.is-b {
   stroke-dasharray: 18 82;
-  animation-duration: 2.9s;
-  animation-delay: -1.2s;
+  animation-duration: 5.8s;
+  animation-delay: -2.4s;
 }
 
 .te-optika-pulse.is-lead {
   stroke-dasharray: 16 84;
-  animation-duration: 1.9s;
-  animation-delay: -0.4s;
+  animation-duration: 3.8s;
+  animation-delay: -0.8s;
 }
 
 @keyframes te-optika-breathe {
@@ -261,29 +261,29 @@
  * ============================================================ */
 .te-duo-wave-a {
   mix-blend-mode: screen;
-  animation: te-duo-scroll-a 3.4s linear infinite;
+  animation: te-duo-scroll-a 6.8s linear infinite;
 }
 
 .te-duo-wave-b {
   mix-blend-mode: screen;
-  animation: te-duo-scroll-b 4.6s linear infinite;
+  animation: te-duo-scroll-b 9.2s linear infinite;
 }
 
 .te-duo-orb-a {
   mix-blend-mode: screen;
-  animation: te-duo-drift-a 3.8s ease-in-out infinite;
+  animation: te-duo-drift-a 7.6s ease-in-out infinite;
 }
 
 .te-duo-orb-b {
   mix-blend-mode: screen;
-  animation: te-duo-drift-b 4.4s ease-in-out infinite;
+  animation: te-duo-drift-b 8.8s ease-in-out infinite;
 }
 
 .te-duo-bars {
   mix-blend-mode: screen;
   transform-box: fill-box;
   transform-origin: bottom center;
-  animation: te-duo-eq 1.4s ease-in-out infinite alternate;
+  animation: te-duo-eq 2.8s ease-in-out infinite alternate;
 }
 
 @keyframes te-duo-scroll-a {
@@ -319,22 +319,22 @@
   stroke-linecap: round;
   mix-blend-mode: screen;
   transform-origin: 43px 23px;
-  animation: te-5g-radiate 2.4s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  animation: te-5g-radiate 4.8s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
 }
 
-.te-5g-wave.is-w2 { animation-delay: -0.8s; }
-.te-5g-wave.is-w3 { animation-delay: -1.6s; }
+.te-5g-wave.is-w2 { animation-delay: -1.6s; }
+.te-5g-wave.is-w3 { animation-delay: -3.2s; }
 
 .te-5g-beacon {
   mix-blend-mode: screen;
   transform-origin: 43px 23px;
-  animation: te-5g-beacon-pulse 1.2s ease-in-out infinite;
+  animation: te-5g-beacon-pulse 2.4s ease-in-out infinite;
 }
 
 .te-5g-beacon-sec {
   mix-blend-mode: screen;
   transform-origin: 71px 47px;
-  animation: te-5g-beacon-pulse 1.6s ease-in-out -0.6s infinite;
+  animation: te-5g-beacon-pulse 3.2s ease-in-out -1.2s infinite;
 }
 
 @keyframes te-5g-radiate {
@@ -354,7 +354,7 @@
 .te-5g-cosmic-aura {
   mix-blend-mode: screen;
   transform-origin: 43px 25px;
-  animation: te-5g-cosmic-breathe 3s ease-in-out infinite;
+  animation: te-5g-cosmic-breathe 6s ease-in-out infinite;
 }
 
 .te-5g-cosmic-wave {
@@ -362,19 +362,19 @@
   stroke-linecap: round;
   mix-blend-mode: screen;
   transform-origin: 43px 24px;
-  animation: te-5g-cosmic-expand 2.8s cubic-bezier(0.18, 0.68, 0.32, 1) infinite;
+  animation: te-5g-cosmic-expand 5.6s cubic-bezier(0.18, 0.68, 0.32, 1) infinite;
 }
 
-.te-5g-cosmic-wave.is-w2 { animation-delay: -0.93s; }
-.te-5g-cosmic-wave.is-w3 { animation-delay: -1.86s; }
+.te-5g-cosmic-wave.is-w2 { animation-delay: -1.86s; }
+.te-5g-cosmic-wave.is-w3 { animation-delay: -3.72s; }
 
 .te-5g-cosmic-dust {
   mix-blend-mode: screen;
   transform-origin: 43px 24px;
-  animation: te-5g-cosmic-drift 3.2s ease-out infinite;
+  animation: te-5g-cosmic-drift 6.4s ease-out infinite;
 }
 
-.te-5g-cosmic-dust.is-d2 { animation-delay: -1.6s; }
+.te-5g-cosmic-dust.is-d2 { animation-delay: -3.2s; }
 
 @keyframes te-5g-cosmic-breathe {
   0%, 100% { transform: scale(0.9); opacity: 0.42; }
@@ -399,29 +399,29 @@
  * ============================================================ */
 .te-bh-spin-inner {
   transform-origin: 50px 48.5px;
-  animation: te-bh-cw 5.4s linear infinite;
+  animation: te-bh-cw 10.8s linear infinite;
 }
 
 .te-bh-spin-mid {
   transform-origin: 50px 48.5px;
-  animation: te-bh-ccw 8.8s linear infinite;
+  animation: te-bh-ccw 17.6s linear infinite;
 }
 
 .te-bh-spin-outer {
   transform-origin: 50px 48.5px;
-  animation: te-bh-cw 13.5s linear infinite;
+  animation: te-bh-cw 27s linear infinite;
 }
 
 .te-bh-horizon {
   transform-origin: 50px 48.5px;
-  animation: te-bh-pull 3.2s ease-in-out infinite;
+  animation: te-bh-pull 6.4s ease-in-out infinite;
 }
 
 .te-bh-photon {
   fill: none;
   mix-blend-mode: screen;
   transform-origin: 50px 48.5px;
-  animation: te-bh-photon-glow 2.4s ease-in-out infinite;
+  animation: te-bh-photon-glow 4.8s ease-in-out infinite;
 }
 
 @keyframes te-bh-cw {
