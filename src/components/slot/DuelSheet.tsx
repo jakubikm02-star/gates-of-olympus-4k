@@ -185,6 +185,7 @@ export function DuelSeatRow({
   live,
   status,
   win,
+  turns,
 }: {
   seat: number;
   name: string;
@@ -197,6 +198,8 @@ export function DuelSeatRow({
   live?: boolean;
   status?: string;
   win?: boolean;
+  /** HP battle: show resolved turns as a count, never as x/limit. */
+  turns?: boolean;
 }) {
   return (
     <div className={`duel-seat ${SEAT_CLASS[seat] ?? "p1"} ${you ? "is-you" : ""} ${win ? "is-win" : ""}`}>
@@ -210,9 +213,9 @@ export function DuelSeatRow({
         {win ? <small className="duel-crown">VÍŤAZ</small> : null}
       </span>
       <span className="duel-seat-track">
-        <DuelPips have={have} need={need} live={live} />
+        {turns ? null : <DuelPips have={have} need={need} live={live} />}
         <span className="duel-seat-count">
-          {Math.min(have, need)}/{need}
+          {turns ? `${have} ${have === 1 ? "ŤAH" : have >= 2 && have <= 4 ? "ŤAHY" : "ŤAHOV"}` : `${Math.min(have, need)}/${need}`}
         </span>
       </span>
       <b className="duel-seat-score">{score == null ? "—" : formatMoney(score)}</b>
@@ -876,7 +879,7 @@ export function DuelSheet({
           : "PREHRAL SI · bank berie súper"
         : w === null
           ? hpMode
-            ? "Oba automaty padli na 0 HP v tom istom spine · remíza"
+            ? "Oba automaty padli na 0 HP v tom istom ťahu · remíza"
             : many
               ? `Remíza na čele · bank sa delí (${leaders.map((i) => duel.seats[i]!.name).join(", ")})`
               : "Remíza · každý si necháva svoju výhru"
@@ -933,6 +936,7 @@ export function DuelSheet({
                 you={duel.kind === "online" && duel.you === i}
                 win={leaders.includes(i)}
                 status={duel.seats[i]!.out ? "VZDAL" : undefined}
+                turns={hpMode}
               />
             ))}
           </div>
@@ -954,7 +958,7 @@ export function DuelSheet({
                 ODVETA
               </button>
               <p className="duel-rematch-note">
-                Rovnaká stávka {formatMoney(duel.bet)} · {duel.need} točení · vstup znova
+                Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`} · vstup znova
               </p>
             </>
           ) : null}
@@ -978,7 +982,7 @@ export function DuelSheet({
                   ODVETA
                 </button>
                 <p className="duel-rematch-note">
-                  Rovnaká stávka {formatMoney(duel.bet)} · {duel.need} točení
+                  Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`}
                   . Zahlasovať musí každý.
                 </p>
                 <button type="button" className="chip-btn duel-go" onClick={() => onVote("port")}>

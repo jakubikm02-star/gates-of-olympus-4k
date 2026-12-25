@@ -221,7 +221,7 @@ describe("VERSUS HP: battle end conditions & ties", () => {
     d = applyHpBoardStep(d, emptySlotMeters(), 100, 0);
     d = finishHpSpin(d, 0);
     assert.equal(d.phase, "play");
-    assert.equal(canDuelSpin(d), false, "seat 0 waits for seat 1 to finish spin 1");
+    assert.equal(canDuelSpin(d), true, "player may keep spinning; the result waits in the turn queue");
 
     // Seat 1 reconciles with 100 damage on spin 1 -> both at 0 HP on spin 1 -> tie!
     const tied = reconcileDuel(d, { forfeit: null, hostHave: 1, hostScore: 100, guestHave: 1, guestScore: 100 });

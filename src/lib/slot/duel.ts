@@ -37,6 +37,19 @@ export interface DuelSeat {
   maxHp?: number;
   /** HP battle mode: 9 slot damage meters (indexed 0..8 via SLOT_PAY_IDS). */
   meters?: SlotMeters;
+  /** HP battle: finished spins that are not yet resolved as turns (waiting for the alternating order). */
+  queue?: HpQueuedSpin[];
+  /** HP battle: meter state after this seat's last queued spin (so queued spins chain correctly). */
+  meterCursor?: SlotMeters;
+}
+
+/** One finished spin, stored until it becomes a turn. Damage is applied only then. */
+export interface HpQueuedStep {
+  meters: SlotMeters;
+  damage: number;
+}
+export interface HpQueuedSpin {
+  steps: HpQueuedStep[];
 }
 
 export interface Duel {
@@ -65,6 +78,10 @@ export interface Duel {
   nets?: boolean[];
   /** The game (not a player) ended the duel early, e.g. the room vanished: each seat keeps its own stack. */
   aborted?: boolean;
+  /** HP battle: seat whose spin is the next turn to resolve (alternating order, seat 0 first). */
+  hpNext?: number;
+  /** HP battle: the KO'd seat still owes its matching turn; later queued spins will not be resolved. */
+  hpMatch?: number | null;
 }
 
 export interface DuelLink {
@@ -142,6 +159,7 @@ export function startDuel(opts: {
     held: 0,
     forfeit: null,
     peerNet: false,
+    ...(opts.mode === "hp" ? { hpNext: 0, hpMatch: null } : {}),
   };
 }
 
@@ -245,6 +263,129 @@ export function tickHpDuel(d: Duel, damage: number, meters?: readonly number[], 
   return finishHpSpin(applyHpBoardStep(d, m, damage, seatN), seatN);
 }
 
+/** Meters this seat's next spin starts from: after its last queued spin, else its resolved meters. */
+export function hpSpinBaseMeters(d: Duel, seatN: number): SlotMeters {
+  const s = d.seats[seatN];
+  if (s?.queue?.length && s.meterCursor) return cloneSlotMeters(s.meterCursor);
+  return cloneSlotMeters(s?.meters ?? emptySlotMeters());
+}
+
+/** True when this seat's next finished spin is the next turn and can be applied as it is played. */
+export function hpSpinResolvesNow(d: Duel, seatN: number): boolean {
+  if (d.mode !== "hp" || d.phase !== "play") return false;
+  const next = d.hpNext ?? 0;
+  if (next !== seatN) return false;
+  return (d.seats[seatN]?.queue?.length ?? 0) === 0;
+}
+
+function hpNextStanding(d: Duel, from: number): number {
+  const n = d.seats.length;
+  for (let offset = 1; offset <= n; offset++) {
+    const idx = (from + offset) % n;
+    if (!d.seats[idx]!.out) return idx;
+  }
+  return from;
+}
+
+function hpEnd(d: Duel): Duel {
+  const seats = copySeats(d).map((s) => ({ ...s, queue: [] }));
+  return { ...d, seats, phase: "done", held: 0, hpMatch: null };
+}
+
+/**
+ * Resolve queued spins in alternating order (seat 0, seat 1, seat 0, ...).
+ * A spin's meters and damage apply only when it becomes a turn.
+ * When a turn drops a machine to 0 HP, the KO'd seat may still resolve its one matching turn
+ * (same-turn tie). Any further queued spins are dropped and do not extend the battle.
+ */
+export function resolveHpQueue(d: Duel): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  let cur: Duel = { ...d, seats: copySeats(d), hpNext: d.hpNext ?? 0, hpMatch: d.hpMatch ?? null };
+  for (let guard = 0; guard < 500; guard++) {
+    if (cur.phase !== "play") return cur;
+    const standing = cur.seats.filter((s) => !s.out);
+    if (cur.seats.length > 2 && standing.length <= 1) return hpEnd(cur);
+    if (cur.seats.some((s) => s.out) && cur.seats.length <= 2) return hpEnd(cur);
+
+    const dead = cur.seats.map((s, i) => (!s.out && (s.hp ?? 0) <= 0 ? i : -1)).filter((i) => i >= 0);
+    if (dead.length === cur.seats.filter((s) => !s.out).length && dead.length > 0) return hpEnd(cur);
+
+    if (dead.length > 0 && cur.seats.length <= 2) {
+      const deadSeat = dead[0]!;
+      const alive = deadSeat === 0 ? 1 : 0;
+      const owes = (cur.seats[deadSeat]!.have ?? 0) < (cur.seats[alive]!.have ?? 0);
+      if (!owes) return hpEnd(cur);
+      // The KO'd seat still gets its matching turn, if that spin is already queued.
+      if ((cur.hpNext ?? 0) !== deadSeat) cur = { ...cur, hpNext: deadSeat };
+      const q = cur.seats[deadSeat]!.queue ?? [];
+      if (!q.length) return { ...cur, hpMatch: deadSeat };
+      cur = applyQueuedTurn(cur, deadSeat);
+      return hpEnd(cur);
+    }
+
+    if (dead.length > 0 && cur.seats.length > 2) {
+      const standingAlive = cur.seats.filter((s) => !seatDead(s));
+      if (standingAlive.length <= 1) return hpEnd(cur);
+    }
+
+    const next = cur.hpNext ?? 0;
+    const q = cur.seats[next]?.queue ?? [];
+    if (!q.length) return { ...cur, hpMatch: null };
+    cur = applyQueuedTurn(cur, next);
+  }
+  return cur;
+}
+
+function applyQueuedTurn(d: Duel, seatN: number): Duel {
+  const seats = copySeats(d);
+  const seat = seats[seatN]!;
+  const q = [...(seat.queue ?? [])];
+  const spin = q.shift();
+  seats[seatN] = { ...seat, queue: q };
+  let cur: Duel = { ...d, seats };
+  if (spin) {
+    for (const step of spin.steps) {
+      cur = applyHpBoardStep(cur, step.meters, step.damage, seatN);
+    }
+  }
+  const after = copySeats(cur);
+  after[seatN] = { ...after[seatN]!, have: after[seatN]!.have + 1 };
+  if (!(after[seatN]!.queue?.length)) after[seatN] = { ...after[seatN]!, meterCursor: cloneSlotMeters(after[seatN]!.meters) };
+  const next = hpNextStanding({ ...cur, seats: after }, seatN);
+  return { ...cur, seats: after, hpNext: next, have: after[seatN]!.have };
+}
+
+/**
+ * A finished spin of `seatN`. If it is the next turn and nothing of this seat is waiting,
+ * pass `alreadyApplied` when its boards were applied live during the spin.
+ * Otherwise the spin waits in that seat's queue until the alternating order reaches it.
+ */
+export function commitHpSpin(d: Duel, seatN: number, spin: HpQueuedSpin, alreadyApplied = false): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  if (alreadyApplied) {
+    const seats = copySeats(d);
+    const seat = seats[seatN];
+    if (!seat) return d;
+    seats[seatN] = { ...seat, have: seat.have + 1, meterCursor: cloneSlotMeters(seat.meters) };
+    const next = hpNextStanding({ ...d, seats }, seatN);
+    return resolveHpQueue({ ...d, seats, hpNext: next, have: seats[d.kind === "online" ? d.you : seatN]!.have });
+  }
+  const seats = copySeats(d);
+  const seat = seats[seatN];
+  if (!seat) return d;
+  const last = spin.steps.length ? spin.steps[spin.steps.length - 1]!.meters : hpSpinBaseMeters(d, seatN);
+  seats[seatN] = {
+    ...seat,
+    queue: [...(seat.queue ?? []), { steps: spin.steps.map((st) => ({ meters: cloneSlotMeters(st.meters), damage: st.damage })) }],
+    meterCursor: cloneSlotMeters(last),
+  };
+  return resolveHpQueue({ ...d, seats });
+}
+
+export function hpQueuedCount(d: Duel, seatN: number): number {
+  return d.seats[seatN]?.queue?.length ?? 0;
+}
+
 /**
  * Resolve a simultaneous spin for all seats in a 2-player HP battle (e.g. both players finish spin k).
  * If both machines reach 0 HP on the same spin, the battle ends in a tie.
@@ -330,6 +471,10 @@ export function applyPeerTick(d: Duel, have: number, score: number, seatN?: numb
   if (other === d.you || !d.seats[other]) return d;
   const seats = copySeats(d);
   seats[other] = { ...seats[other]!, have: Math.max(seats[other]!.have, have), score };
+  if (d.mode === "hp") {
+    // HP battles end on 0 HP, never because a seat reached a spin count.
+    return { ...d, seats, held: 0 };
+  }
   const done = allFinished({ seats, need: d.need });
   return {
     ...d,
@@ -440,20 +585,16 @@ export function canDuelSpin(d: Duel): boolean {
   if (d.phase !== "play") return false;
   if (d.mode === "hp") {
     if (d.kind !== "online") {
-      const cur = d.seats[d.turn];
-      return Boolean(cur && !cur.out && (cur.hp ?? 0) > 0);
+      // Hot-seat preview: the local player is seat 0 and may spin without waiting for the opponent.
+      const cur = d.seats[0];
+      if (!cur || cur.out) return false;
+      if ((cur.hp ?? 0) > 0) return true;
+      return d.hpMatch === 0;
     }
     const me = d.seats[d.you];
     if (!me || me.out) return false;
-    const other = d.seats[d.you === 0 ? 1 : 0];
-    if ((me.hp ?? 0) <= 0) {
-      // Allow finishing the same spin as the opponent for a simultaneous-KO tie.
-      return Boolean(other && !other.out && (other.hp ?? 0) > 0 && me.have < other.have);
-    }
-    if (other && !other.out && (other.hp ?? 0) <= 0 && other.have < me.have) {
-      // Opponent hit 0 HP and still gets to finish their matching spin.
-      return false;
-    }
+    if ((me.hp ?? 0) <= 0) return d.hpMatch === d.you;
+    // Spins are free to continue even when earlier spins are queued for the opponent.
     return true;
   }
   if (d.kind !== "online") return !d.seats[d.turn]?.out;
@@ -479,6 +620,7 @@ export function duelView(d: Duel): { k: number; mine: number; peer: number; wait
 }
 
 export function duelLeft(d: Duel): number {
+  if (d.mode === "hp") return Number.POSITIVE_INFINITY;
   const who = d.kind === "online" ? d.you : d.turn;
   return Math.max(0, d.need - (d.seats[who]?.have ?? 0));
 }
@@ -518,7 +660,7 @@ export function reconcileDuel(d: Duel, room: DuelRoomView): Duel {
       if (room.seats[i]!.out && !next.seats[i]!.out) next = forfeitDuel({ ...next, phase: next.phase === "done" ? "play" : next.phase }, i);
     }
     if (next.phase === "done" && next.seats[d.you]!.out) return next;
-    const done = allFinished(next);
+    const done = next.mode === "hp" ? hpBattleDone({ mode: next.mode, kind: next.kind, seats: next.seats }) : allFinished(next);
     return { ...next, phase: done ? "done" : next.phase === "done" ? "play" : next.phase, held: 0 };
   }
   const peer = d.you === 0 ? 1 : 0;

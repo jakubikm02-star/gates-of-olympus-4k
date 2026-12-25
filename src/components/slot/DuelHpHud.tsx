@@ -3,7 +3,7 @@ import { SLOT_PAY_IDS, symbolArt, symbolDef } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, type PayId } from "@/lib/slot/symbols";
 import { formatHp, hitCallout, type SlotMeters } from "@/lib/slot/duel-hp";
 import { formatMoney } from "@/lib/slot/format";
-import type { Duel } from "@/lib/slot/duel";
+import { hpQueuedCount, type Duel } from "@/lib/slot/duel";
 import type { HpHitCue } from "@/hooks/use-slot-game";
 
 function slotIconSrc(slotIndex: number, deckEquipped?: readonly string[]): { src: string; name: string; payId: PayId } {
@@ -172,7 +172,15 @@ export function DuelHpArena({
   variant?: "bar" | "card" | "strip";
 }) {
   const online = duel.kind === "online";
-  const activeSeat = online ? duel.you : duel.turn;
+  const activeSeat = online ? duel.you : 0;
+  const resolvedTurns = duel.seats.reduce((n, s) => n + (s.have || 0), 0);
+  const nextSeat = duel.hpNext ?? 0;
+  const queued = hpQueuedCount(duel, activeSeat);
+  const turnLabel =
+    duel.phase === "done"
+      ? "KONIEC"
+      : "ŤAH " + (resolvedTurns + 1) + " · " + (duel.seats[nextSeat]?.name ?? "");
+  const queueLabel = queued > 0 ? "VO FRONTE " + queued : "";
   const activeMeters = duel.seats[activeSeat]?.meters ?? [0, 0, 0, 0, 0, 0, 0, 0, 0];
   const compact = variant === "strip";
 
@@ -207,7 +215,7 @@ export function DuelHpArena({
           <span className="duel-hp-turn">
             {duel.phase === "done"
               ? "KONIEC"
-              : "SPIN " + ((duel.seats[activeSeat]?.have ?? 0) + 1) + " · " + (duel.seats[activeSeat]?.name ?? "")}
+              : turnLabel + (queueLabel ? " · " + queueLabel : "")}
           </span>
         ) : null}
         {foldBtn}
@@ -216,7 +224,7 @@ export function DuelHpArena({
         <div className="duel-hp-turn-line">
           {duel.phase === "done"
             ? "KONIEC SÚBOJA"
-            : "SPIN " + ((duel.seats[activeSeat]?.have ?? 0) + 1) + " · NA ŤAHU " + (duel.seats[activeSeat]?.name ?? "")}
+            : turnLabel + (queueLabel ? " · " + queueLabel : "")}
         </div>
       ) : null}
 

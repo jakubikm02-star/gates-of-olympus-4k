@@ -2928,3 +2928,170 @@
     white-space: nowrap;
   }
 }
+
+
+/* HP HUD on phones/tablets lies over the locked KÚPIŤ / ANTE row (or the side column in landscape).
+   It is out of flow, so the reels keep the size they have outside VERSUS. */
+.stage .side-left.has-duel > .duel-hp-mobile-stack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stage .side-left.has-duel > .duel-hp-mobile-stack .duel-fold {
+  pointer-events: auto;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 2px 6px;
+  gap: 1px;
+  border-radius: 8px;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-head {
+  min-height: 0;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters.is-strip,
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  padding: 1px 2px;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell {
+  min-height: 0;
+  padding: 0;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell img {
+  width: 12px;
+  height: 12px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack {
+  justify-content: flex-start;
+  overflow: visible;
+}
+
+/* Keep the phone KÚPIŤ / ANTE row at its normal height during an HP battle. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel:has(> .duel-hp-mobile-stack),
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel:has(> .duel-hp-mobile-stack) {
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  flex-basis: 42px !important;
+}
+
+/* Compact portrait PC (e.g. 673x841): the HP card lies over the buy row instead of pushing the reels down. */
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left:has(> .duel-hp-arena) {
+  position: relative;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  max-height: 100%;
+  z-index: 8;
+  overflow: hidden;
+  padding: 2px 6px;
+  gap: 1px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-hp-turn-line,
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meters-head {
+  display: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-hp-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meter-cell img {
+  width: 12px;
+  height: 12px;
+}
+
+/* Phone portrait: the HP strip plus the 9 damage meters need more than the 42px buy row.
+   The stack grows up over the bonus meter and down over the idle ticker, stopping above the reels. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack {
+  inset: auto 0 auto 0;
+  top: -27px;
+  height: 99px;
+  overflow: visible;
+  justify-content: flex-start;
+  gap: 2px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  flex: 0 0 auto;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  flex: 0 0 auto;
+  background: rgba(6, 10, 18, 0.88);
+  border-radius: 8px;
+}
+
+/* Landscape phone: HP and meters move below QUICK / TURBO and the signal carton, so nothing is covered. */
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack {
+  inset: auto 0 auto 0;
+  top: 148px;
+  height: auto;
+  overflow: visible;
+  gap: 2px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 3px 5px;
+  gap: 2px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  padding: 2px;
+}
+
+/* Compact portrait PC (tablet): let the 9 meters show under the HP card, over the idle ticker above the reels. */
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  align-items: start;
+  grid-template-columns: 1fr auto;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meters {
+  grid-column: 1 / -1;
+  background: rgba(6, 10, 18, 0.88);
+  border-radius: 8px;
+}
+
+/* Phone portrait: the bonus meter label sits on top of the HP title; hide the bonus meter during the HP battle. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa):has(.duel-hp-mobile-stack) .arena > .board-meter {
+  visibility: hidden;
+}
+
+/* Landscape phone: keep the meter row fully above the bottom edge. */
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 2px 5px;
+  gap: 1px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-head {
+  min-height: 0;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  margin: 0;
+  padding: 2px 3px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell {
+  padding: 1px 0;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell img {
+  width: 13px;
+  height: 13px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-count {
+  font-size: 9px;
+}
+.stage .duel-meter-cell.is-empty {
+  opacity: 0.8;
+}

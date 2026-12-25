@@ -676,6 +676,29 @@ export function SlotGame() {
             {/* Desktop: the duel panel lives in the side column, never under the jackpot strip at the top.
                 Phones: a versus strip laid over the KÚPIŤ / ANTE row (both locked during a duel). It never
                 takes height from the board, so the reels stay exactly as big as in normal play. */}
+            {shell !== "pc" && g.duel && isHpDuel(g.duel) && g.duel.phase === "play" ? (
+              <div className="duel-hp-mobile-stack">
+                <DuelBar
+                  duel={g.duel}
+                  onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel}
+                  alone={g.duelAlone}
+                  canFold={g.canFold}
+                  deposit={depositTotal(g.duelDeposit)}
+                  ticketPaused={g.ticketPaused}
+                  hpHit={g.hpHit}
+                  hpMetersAdded={g.hpMetersAdded}
+                  deckEquipped={g.deckEquipped}
+                  variant="strip"
+                />
+                <DuelMetersGrid
+                  meters={g.duel.seats[g.duel.kind === "online" ? g.duel.you : 0]?.meters ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]}
+                  added={g.hpMetersAdded}
+                  hit={g.hpHit}
+                  deckEquipped={g.deckEquipped}
+                  variant="strip"
+                />
+              </div>
+            ) : null}
             {g.duel && g.duel.phase === "play" && (shell === "pc" || !isHpDuel(g.duel)) ? (
               <DuelBar duel={g.duel} onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel} alone={g.duelAlone} canFold={g.canFold} deposit={depositTotal(g.duelDeposit)} ticketPaused={g.ticketPaused} hpHit={g.hpHit} hpMetersAdded={g.hpMetersAdded} deckEquipped={g.deckEquipped} variant={shell === "pc" ? "card" : "strip"} />
             ) : null}
@@ -706,29 +729,6 @@ export function SlotGame() {
                 g.topLine
               ) : null}
             </div>
-            {shell !== "pc" && g.duel && isHpDuel(g.duel) && g.duel.phase === "play" ? (
-              <div className="duel-hp-mobile-stack">
-                <DuelBar
-                  duel={g.duel}
-                  onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel}
-                  alone={g.duelAlone}
-                  canFold={g.canFold}
-                  deposit={depositTotal(g.duelDeposit)}
-                  ticketPaused={g.ticketPaused}
-                  hpHit={g.hpHit}
-                  hpMetersAdded={g.hpMetersAdded}
-                  deckEquipped={g.deckEquipped}
-                  variant="strip"
-                />
-                <DuelMetersGrid
-                  meters={g.duel.seats[g.duel.kind === "online" ? g.duel.you : g.duel.turn]?.meters ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]}
-                  added={g.hpMetersAdded}
-                  hit={g.hpHit}
-                  deckEquipped={g.deckEquipped}
-                  variant="strip"
-                />
-              </div>
-            ) : null}
             <div className="reel-host" ref={reelHostRef}>
             <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />
             {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} /> : null}

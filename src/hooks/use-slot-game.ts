@@ -203,7 +203,7 @@ import {
   type DuelDeposit,
 } from "@/lib/slot/duel-deposit";
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
-import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
+import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
 import { calcMachineHp, hitSeverity, stepHpMeters, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
 
 export interface HpHitCue {
@@ -825,6 +825,11 @@ export function useSlotGame() {
   const settleGen = useRef(0);
   const duelFastRef = useRef(false);
   const skipDuelTick = useRef(false);
+  /** HP versus: boards of the spin in progress, applied now or queued until they become a turn. */
+  const hpSpinStepsRef = useRef<HpQueuedStep[]>([]);
+  const hpSpinLiveRef = useRef(false);
+  const hpSpinSeatRef = useRef(0);
+  const hpWorkMetersRef = useRef<SlotMeters | null>(null);
   /** The running round started inside a live duel: its wins are held back (decided once, at round start). */
   const roundEscrowRef = useRef(false);
   /** Start time of the current duel (part of the settle key). */
@@ -3676,11 +3681,17 @@ export function useSlotGame() {
         missT.note(board, ev.winMask);
         if (duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play" && !fsNow) {
           const curHpDuel = duelRef.current;
-          const who = curHpDuel.kind === "online" ? curHpDuel.you : curHpDuel.turn;
-          const hpStep = stepHpMeters(curHpDuel.seats[who]?.meters ?? [], board, ev.wins, currentBet);
-          const updatedDuel = applyHpBoardStep(curHpDuel, hpStep.meters, hpStep.damage, who);
-          duelRef.current = updatedDuel;
-          setDuel(updatedDuel);
+          const who = hpSpinSeatRef.current;
+          const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
+          const hpStep = stepHpMeters(baseMeters, board, ev.wins, currentBet);
+          hpWorkMetersRef.current = hpStep.meters;
+          hpSpinStepsRef.current = [...hpSpinStepsRef.current, { meters: hpStep.meters, damage: hpStep.damage }];
+          let updatedDuel = curHpDuel;
+          if (hpSpinLiveRef.current) {
+            updatedDuel = applyHpBoardStep(curHpDuel, hpStep.meters, hpStep.damage, who);
+            duelRef.current = updatedDuel;
+            setDuel(updatedDuel);
+          }
           if (hpStep.added.some((n) => n > 0)) {
             setHpMetersAdded(hpStep.added);
             if (hpAddedTimer.current != null) window.clearTimeout(hpAddedTimer.current);
@@ -4808,6 +4819,13 @@ export function useSlotGame() {
       // held back even if the duel ends while it runs (see the end of the round).
       const roundDuel = duelRef.current && duelRef.current.phase === "play" ? duelRef.current : null;
       roundEscrowRef.current = Boolean(roundDuel);
+      if (roundDuel && isHpDuel(roundDuel)) {
+        const seatN = roundDuel.kind === "online" ? roundDuel.you : 0;
+        hpSpinSeatRef.current = seatN;
+        hpSpinStepsRef.current = [];
+        hpSpinLiveRef.current = hpSpinResolvesNow(roundDuel, seatN);
+        hpWorkMetersRef.current = hpSpinBaseMeters(roundDuel, seatN);
+      }
       if (!opts?.buy && !opts?.resumeFs && !inFsRef.current) setDisplayWin(0);
       setTaxFly(null);
 
@@ -5154,7 +5172,7 @@ export function useSlotGame() {
         // A 4KA TV resumed inside a duel still counts as that round's duel spin.
         const resumedIn = duelRef.current;
         if (roundEscrowRef.current && resumedIn?.phase === "play") {
-          const next = isHpDuel(resumedIn) ? finishHpSpin(resumedIn) : tickDuel(resumedIn, roundCashRef.current);
+          const next = isHpDuel(resumedIn) ? commitHpSpin(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
           duelRef.current = next;
           setDuel(next);
           duelBlanks.current = 0;
@@ -5293,7 +5311,7 @@ export function useSlotGame() {
         }
       }
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
-        const next = isHpDuel(live) ? finishHpSpin(live) : tickDuel(live, roundCashRef.current);
+        const next = isHpDuel(live) ? commitHpSpin(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
         duelRef.current = next;
         setDuel(next);
         duelBlanks.current = 0;
@@ -5777,7 +5795,7 @@ export function useSlotGame() {
         return;
       }
       // VERSUS: vynechané točenie tiež nič nestojí.
-      const next = isHpDuel(cur) ? finishHpSpin(cur) : tickDuel(cur, 0);
+      const next = isHpDuel(cur) ? commitHpSpin(cur, cur.kind === "online" ? cur.you : 0, { steps: [] }, false) : tickDuel(cur, 0);
       duelRef.current = next;
       setDuel(next);
       setTopLine(`ČAS · SPIN ${next.seats[cur.you].have} = 0`);
@@ -5785,6 +5803,40 @@ export function useSlotGame() {
     }, 20_000);
     return () => window.clearTimeout(t);
   }, [duelSpinOpen, duelMyHave, settleDuel, forfeitSelf]);
+
+  // Local preview HP battle: the opponent is simulated in this browser and spins on its own clock,
+  // so the local player can spin several times in a row. Its spins enter the alternating turn queue.
+  const hpBotOn = Boolean(duel && duel.mode === "hp" && duel.kind === "hotseat" && duel.phase === "play");
+  useEffect(() => {
+    if (!hpBotOn) return;
+    const t = window.setInterval(() => {
+      const cur = duelRef.current;
+      if (!cur || cur.mode !== "hp" || cur.kind !== "hotseat" || cur.phase !== "play") return;
+      const opp = 1;
+      const seat = cur.seats[opp];
+      if (!seat || seat.out) return;
+      if ((seat.hp ?? 0) <= 0 && cur.hpMatch !== opp) return;
+      const bet = cur.bet;
+      const rng = Math.random;
+      let board = generateGrid(rng, false);
+      let meters = hpSpinBaseMeters(cur, opp);
+      const steps: HpQueuedStep[] = [];
+      for (let guard = 0; guard < 24; guard++) {
+        const ev = evaluate(board);
+        const step = stepHpMeters(meters, board, ev.wins, bet);
+        meters = step.meters;
+        steps.push({ meters: step.meters, damage: step.damage });
+        const mask = ev.winMask.map((row, r) => row.map((v, c) => (board[r]![c]!.kind === "scatter" || board[r]![c]!.kind === "park" ? false : v)));
+        if (!ev.wins.some((w) => w.payId !== "scatter") || !mask.some((row) => row.some(Boolean))) break;
+        board = tumble(board, mask, rng, false);
+      }
+      const next = commitHpSpin(cur, opp, { steps }, false);
+      duelRef.current = next;
+      setDuel(next);
+      if (next.phase === "done") settleDuel(next);
+    }, 6500);
+    return () => window.clearInterval(t);
+  }, [hpBotOn, settleDuel]);
 
   const flushRematch = useCallback(() => {
     const cur = duelRef.current;
