@@ -349,7 +349,7 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   // 9 nových symbolov (16. 12. 2026): SMART slot 1, 6, 7 (SMART je tým plný 9/9), 4KA TV slot 2, 4, 5, 8, 9 (4KA TV plná 9/9), OPTIKA slot 6.
   ["dr-fetker", 1, 2, "rj45-dr-fetker", "Dr. Fetker"],
   ["kolegov-prasok", 6, 2, "case-kolegov-prasok", "Kolegov prášok"],
-  ["firemne-palivo", 7, 2, "meter-firemne-palivo", "Firemné palivo (Tesco kapsuly)"],
+  ["firemne-palivo", 7, 2, "meter-firemne-palivo", "Firemné palivo"],
   ["hello-kitty-prsten", 2, 3, "router-hello-kitty-prsten", "Hello Kitty prsteň"],
   ["domaci-automat-babicky", 4, 3, "roof-domaci-automat-babicky", "Domáci automat od babičky"],
   ["hrncek-papez", 5, 3, "arris-hrncek-papez", "Hrnček s pápežom"],
