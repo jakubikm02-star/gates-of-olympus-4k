@@ -220,9 +220,11 @@ export const PRO_RANK_BG: Readonly<Record<ProRank, string>> = {
 };
 export function tierEmblemSrc(tierIndex: number, subTier: SubTier = 0): string {
   const n = Math.min(TIER_COUNT, Math.max(1, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0) + 1));
-  if (subTier === 1) return "/deck/tiers/tier-" + n + "-plus.webp";
-  if (subTier === 2) return "/deck/tiers/tier-" + n + "-plusplus.webp";
-  return "/deck/tiers/tier-" + n + ".webp";
+  // Query mení adresu, aby telefón so starou cache-first kópiou nestiahol znova staré logo tieru.
+  const v = "?v=20261225";
+  if (subTier === 1) return "/deck/tiers/tier-" + n + "-plus.webp" + v;
+  if (subTier === 2) return "/deck/tiers/tier-" + n + "-plusplus.webp" + v;
+  return "/deck/tiers/tier-" + n + ".webp" + v;
 }
 export function clampProRank(r: unknown): ProRank {
   if (typeof r !== "number" || !Number.isFinite(r)) return 0;

@@ -1,9 +1,9 @@
 /* Parkizmus service worker:
    - Page navigations stay network-first (with Slovak offline fallback), so a new build is never served stale.
    - Same-origin static assets (symbols, deck art, 3D models, audio, UI art, hashed /assets/ bundles)
-     are cached cache-first on the device in parkizmus-assets-v1 so repeat opens load straight from disk.
+     are cached cache-first on the device in parkizmus-assets-v2 so repeat opens load straight from disk.
    - API (/api/*) and Supabase calls are never intercepted by this worker. */
-const ASSET_CACHE = "parkizmus-assets-v1";
+const ASSET_CACHE = "parkizmus-assets-v2";
 const STATIC_PREFIXES = [
   "/assets/",
   "/symbols/",
