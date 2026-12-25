@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { tierEmblemSrc, type TierDef } from "@/lib/slot/deck";
+import { type TierDef } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
+import { TierEmblem } from "./TierEmblem";
 import { playCollect, playSoftHit, playThunder } from "@/lib/slot/audio";
 import "./tier-up.css";
 
