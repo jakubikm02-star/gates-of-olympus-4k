@@ -115,6 +115,16 @@ import { DesktopPromo } from "./DesktopApp";
 /** ULT-119 náhľad: tlačidlo KÚPIŤ 4KA TV – od 1 000 000 „M“, od 100 000 „K“ (aj 123 000,00 tam pretieklo), len na veľkostiach, kde preteká (CSS). */
 const SHORT_FROM: 1_000_000 | 100_000 = 100_000;
 
+/** Cena KÚPIŤ 4KA TV bez desatinných miest: 4080,00 → 4 080. */
+function formatBuyPrice(n: number): string {
+  return new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 0 }).format(Math.round(Math.max(0, n)));
+}
+
+function formatBuyPriceShort(n: number): string {
+  if (Math.max(0, n) < SHORT_FROM) return formatBuyPrice(n);
+  return formatMoneyShort(n, SHORT_FROM);
+}
+
 const AUTO_OPTS = [25, 50, 100] as const;
 
 function boltPath(x0: number, y0: number, x1: number, y1: number): string {
@@ -627,14 +637,14 @@ export function SlotGame() {
               className={"parchment buy" + ((g.busy || resolving || g.autoOn) ? " is-spin-lock" : "")}
               onClick={() => void g.buyBonus()}
               disabled={!g.canBuy}
-              aria-label={"Kúpiť 4KA TV za " + formatMoney(g.bet * g.buyX)}
+              aria-label={"Kúpiť 4KA TV za " + formatBuyPrice(g.bet * g.buyX)}
             >
               <img className="buy-sym" src="/symbols/tv4ka-buy.webp" alt="" draggable={false} decoding="async" />
               <span className="buy-txt">
                 <em>KÚPIŤ</em>
                 <strong>
-                  <span className="buy-amt-full">{formatMoney(g.bet * g.buyX)}</span>
-                  <span className="buy-amt-short" aria-hidden="true">{formatMoneyShort(g.bet * g.buyX, SHORT_FROM)}</span>
+                  <span className="buy-amt-full">{formatBuyPrice(g.bet * g.buyX)}</span>
+                  <span className="buy-amt-short" aria-hidden="true">{formatBuyPriceShort(g.bet * g.buyX)}</span>
                 </strong>
               </span>
             </button>
@@ -1151,7 +1161,7 @@ export function SlotGame() {
       {g.buyAsk && (
         <div className="buy-ask" role="dialog" aria-label="Kúpiť 4KA TV">
           <p>KÚPIŤ 4KA TV</p>
-          <strong>{formatMoney(g.bet * g.buyX)}</strong>
+          <strong>{formatBuyPrice(g.bet * g.buyX)}</strong>
           <div className="buy-ask-btns">
             <button type="button" className="buy-x" onClick={g.cancelBuy} aria-label="Zrušiť">
               ✕
@@ -1947,7 +1957,7 @@ function JobSheet({
               <span className="tb-actions">
                 {bonus.cta === "buy" ? (
                   <button type="button" className="tb-btn is-buy" onClick={onBuy} disabled={!canBuy}>
-                    <BonusIcon need="buy" size={15} /> KÚPIŤ 4KA TV · {formatMoney(buyCost)}
+                    <BonusIcon need="buy" size={15} /> KÚPIŤ 4KA TV · {formatBuyPrice(buyCost)}
                   </button>
                 ) : null}
                 {bonus.need === "trigger" || bonus.need === "fs" ? (

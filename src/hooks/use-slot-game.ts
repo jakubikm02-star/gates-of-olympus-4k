@@ -4089,6 +4089,14 @@ export function useSlotGame() {
             await wait(dur(80), abort.current);
           }
           board = clean.board.map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
+          // ČISTIČ pays the symbols it blows up, and the clusters that fall after it.
+          // Those wins must count for symbol tickets the same way a normal cluster win does.
+          for (const fr of clean.frames) {
+            if (!(fr.winX > 0)) continue;
+            for (const id of fr.ids) {
+              if (id && id !== "scatter") payHits.add(id as PayId);
+            }
+          }
         }
       }
 

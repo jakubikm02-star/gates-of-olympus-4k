@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { ClipboardCheck, Gauge, Package, Pill, RotateCw, ShoppingCart, Siren, Tv, Zap } from "lucide-react";
-import { formatMoney } from "@/lib/slot/format";
+/** Cena kúpy 4KA TV bez desatinných miest: 4 080,00 → 4 080. */
+function formatBuyPrice(n: number): string {
+  return new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 0 }).format(Math.round(Math.max(0, n)));
+}
 import type { BonusNeed, TicketBonus, TicketLeg } from "@/lib/slot/ticket-bonus";
 
 /** Display only. Every action goes through the existing hook calls (buyBonus opens the usual confirmation). */
@@ -86,7 +89,7 @@ export function BonusNote({
       ) : null}
       {compact ? null : <span className="tb-hint">{info.hint}</span>}
       {info.need === "buy" && buyCost ? (
-        <span className="tb-cost">cena kúpy 4KA TV: {formatMoney(buyCost)}</span>
+        <span className="tb-cost">cena kúpy 4KA TV: {formatBuyPrice(buyCost)}</span>
       ) : null}
       {children}
     </span>
