@@ -289,9 +289,13 @@ export function ZvrateneBonus({
     ),
   );
 
+  // ULT-178: aktívna prázdna pozícia vybraná na presun (ťuknutie na ňu ju vyberie, ďalšie ťuknutie na inú pozíciu ju tam presunie)
+  const [moveSource, setMoveSource] = useState<number | null>(null);
+
   // Sync activeTargets & prefill OVERLOAD-locked slots whenever entering a new pick round
   useEffect(() => {
     if (phase !== "pick") return;
+    setMoveSource(null);
     const deal = show.rounds[roundIndex];
     if (deal.isFinal) {
       setActiveTargets(ALL_TARGETS);
@@ -475,18 +479,29 @@ export function ZvrateneBonus({
       if (phase !== "pick" || currentDeal.isFinal) return;
       if (activeTargets.includes(pos)) {
         if (draftSlots[pos] !== null) {
+          // Vyplnená aktívna pozícia: odober kartu, aby sa dala vymeniť odpoveď.
           sfx.playClick();
+          setMoveSource(null);
           setDraftSlots((prev) => {
             const next = [...prev];
             next[pos] = null;
             return next;
           });
+          return;
         }
+        // Prázdna aktívna pozícia: vyber ju na presun (ďalšie ťuknutie na ňu výber zruší).
+        sfx.playClick();
+        setMoveSource((prev) => (prev === pos ? null : pos));
         return;
       }
       sfx.playClick();
+      const selected =
+        moveSource !== null && activeTargets.includes(moveSource) && draftSlots[moveSource] === null ? moveSource : null;
       const emptyTargets = activeTargets.filter((t) => draftSlots[t] === null);
-      const toRemove = emptyTargets.length > 0 ? emptyTargets[emptyTargets.length - 1] : activeTargets[activeTargets.length - 1];
+      const toRemove =
+        selected ??
+        (emptyTargets.length > 0 ? emptyTargets[emptyTargets.length - 1] : activeTargets[activeTargets.length - 1]);
+      setMoveSource(null);
       const nextTargets = activeTargets.filter((t) => t !== toRemove).concat(pos).sort((a, b) => a - b);
       setActiveTargets(nextTargets);
       setDraftSlots((prev) => {
@@ -495,7 +510,7 @@ export function ZvrateneBonus({
         return next;
       });
     },
-    [phase, currentDeal.isFinal, activeTargets, draftSlots],
+    [phase, currentDeal.isFinal, activeTargets, draftSlots, moveSource],
   );
 
   const handlePlayFromStack = useCallback(
@@ -1265,7 +1280,7 @@ export function ZvrateneBonus({
                               key={`ch-${i}`}
                               className={`zv-mod-ev is-chaos-${ev.outcome}`}
                             >
-                              🃏 CHAOS (Poz. #{ev.slot + 1}): Žolík ✓ ·{" "}
+                              🃏 CHAOS (Poz. #{ev.slot + 1}):{" "}
                               {ev.outcome === "bonus"
                                 ? `BONUS! PAŤO ${ev.patoDeltaPct} % & +${fmtX(ev.bonusX)}`
                                 : `RISK! PAŤO +${ev.patoDeltaPct} % odpor`}
@@ -1298,6 +1313,8 @@ export function ZvrateneBonus({
                     const m = slot.style ? HUMOR_STYLE_META[slot.style] : null;
                     const isActive = currentDeal.isFinal || slot.isSentenceSlot;
                     const isOverloadLocked = currentDeal.isFinal && overloadLockedSlots[idx];
+                    const isMoveSource =
+                      !currentDeal.isFinal && phase === "pick" && isActive && !m && moveSource === idx && activeTargets.includes(idx);
                     const modMeta = slot.card?.mod ? WHITE_CARD_MOD_META[slot.card.mod] : null;
 
                     const slotLabel = currentDeal.isFinal
@@ -1320,9 +1337,10 @@ export function ZvrateneBonus({
                             : isActive
                               ? " is-answer-slot"
                               : " is-inactive-target"
-                        }`}
+                        }${isMoveSource ? " is-move-source" : ""}`}
                         style={m ? { ["--cb" as string]: isOverloadLocked ? "#4ade80" : m.accent } : undefined}
                         disabled={isOverloadLocked || (currentDeal.isFinal && !m)}
+                        aria-pressed={!currentDeal.isFinal && isActive && !m ? isMoveSource : undefined}
                         onClick={() => (currentDeal.isFinal ? handleRemoveSlot(idx) : handleToggleTarget(idx))}
                         title={
                           isOverloadLocked
@@ -1330,8 +1348,12 @@ export function ZvrateneBonus({
                             : isActive
                               ? m
                                 ? `Klikni pre odobratie karty z pozície ${idx + 1}`
-                                : `Aktívna pozícia kódu ${idx + 1} — klikni na kartu dole`
-                              : `Klikni pre prepnutie testovania na pozíciu ${idx + 1}`
+                                : isMoveSource
+                                  ? `Pozícia ${idx + 1} je vybraná na presun — ťukni na inú pozíciu`
+                                  : `Aktívna pozícia kódu ${idx + 1} — ťukni pre výber na presun, alebo klikni na kartu dole`
+                              : moveSource !== null
+                                ? `Presuň vybranú pozíciu ${moveSource + 1} na pozíciu ${idx + 1}`
+                                : `Klikni pre prepnutie testovania na pozíciu ${idx + 1}`
                         }
                       >
                         <span className="zv-slot-lbl">{slotLabel}</span>
@@ -1344,7 +1366,7 @@ export function ZvrateneBonus({
                             {slot.card ? <span className="zv-slot-txt">{slot.card.text}</span> : null}
                           </>
                         ) : isActive ? (
-                          <span className="zv-slot-empty">+</span>
+                          <span className="zv-slot-empty">{isMoveSource ? "↔" : "+"}</span>
                         ) : (
                           <span className="zv-slot-inactive-tag">Zvoliť</span>
                         )}
@@ -1633,7 +1655,7 @@ export function ZvrateneBonus({
                 </div>
                 <div className="zv-tour-mod-row">
                   <span>🃏 <b>CHAOS</b></span>
-                  <small>Žolík ✓ s riskom alebo bonusom proti PAŤOvi</small>
+                  <small>Risk alebo bonus proti PAŤOvi; ✓ len keď symbol sedí</small>
                 </div>
                 <div className="zv-tour-mod-row">
                   <span>⚡ <b>OVERLOAD</b></span>

@@ -294,29 +294,27 @@ describe("Zvrátené karty Modded: SCANNER, CHAOS & OVERLOAD mechanics", () => {
     }
   });
 
-  it("CHAOS (🃏) acts as a wildcard ✓ on its slot AND triggers deterministic risk/bonus vs PAŤO", () => {
+  it("CHAOS (🃏) does NOT turn a wrong symbol into ✓, but still triggers deterministic risk/bonus vs PAŤO", () => {
     const baseShow = dealZvrateneShow(createRng(42));
     const code = zvrateneSecretCode(baseShow);
     const singleBlack = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 1)!;
 
-    // Pick a style that does NOT match code[0]
-    const wrongStyle = HUMOR_STYLES.find((st) => st !== code[0])!;
-    const stacks = {
-      ...baseShow.stacks,
-      [wrongStyle]: [{ ...baseShow.stacks[wrongStyle][0], mod: "chaos" as const }, ...baseShow.stacks[wrongStyle].slice(1)],
-    };
+    const stacks = { ...baseShow.stacks };
     const show: ZvrateneShowDeal = {
       ...baseShow,
       stacks,
       rounds: baseShow.rounds.map((r, i) => (i === 0 ? { ...r, black: singleBlack } : r)),
     };
+    // Kód závisí od čiernych kariet, preto nesprávny symbol vyberáme až z upraveného rozdania
+    const wrongStyle = HUMOR_STYLES.find((st) => st !== zvrateneSecretCode(show)[0])!;
+    stacks[wrongStyle] = [{ ...stacks[wrongStyle][0], mod: "chaos" as const }, ...stacks[wrongStyle].slice(1)];
 
     const pick = encodeZvrateneRoundSubmission([wrongStyle, null, null, null]);
     const out = resolveZvrateneShow(show, [pick]);
 
-    // Wildcard guarantees exact ✓ even though wrongStyle !== code[0]
-    assert.equal(out.rounds[0].feedback.exact, 1);
-    assert.deepEqual(out.rounds[0].exactPositions, [0]);
+    // ULT-178: wrongStyle !== code[0], so CHAOS must not be scored as exact ✓
+    assert.equal(out.rounds[0].feedback.exact, 0);
+    assert.deepEqual(out.rounds[0].exactPositions, []);
 
     // Deterministic CHAOS risk/bonus event recorded
     assert.equal(out.rounds[0].modTriggers.chaosEvents.length, 1);
@@ -330,6 +328,61 @@ describe("Zvrátené karty Modded: SCANNER, CHAOS & OVERLOAD mechanics", () => {
       assert.equal(ev.bonusX, 0);
       assert.equal(out.patoPowerPct, 100 + CHAOS_RISK_PATO_DELTA);
     }
+  });
+
+  it("CHAOS (🃏) on a matching symbol still counts ✓, and a wrong CHAOS in FINÁLNE KOLO is ✕", () => {
+    const baseShow = dealZvrateneShow(createRng(42));
+    const code = zvrateneSecretCode(baseShow);
+    const singleBlack = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 1)!;
+    const show: ZvrateneShowDeal = {
+      ...baseShow,
+      rounds: baseShow.rounds.map((r, i) => (i === 0 ? { ...r, black: singleBlack } : r)),
+    };
+    const right = zvrateneSecretCode(show)[0];
+    const stacks = {
+      ...baseShow.stacks,
+      [right]: [{ ...baseShow.stacks[right][0], mod: "chaos" as const }, ...baseShow.stacks[right].slice(1)],
+    };
+    const modShow: ZvrateneShowDeal = { ...show, stacks };
+    const out = resolveZvrateneShow(modShow, [encodeZvrateneRoundSubmission([right, null, null, null])]);
+    assert.equal(out.rounds[0].playedCardsBySlot[0]?.mod, "chaos");
+    assert.equal(out.rounds[0].feedback.exact, 1);
+
+    const chaosCard = { ...baseShow.stacks[right][0], mod: "chaos" as const };
+    const wrongFinal = code.map((c) => HUMOR_STYLES.find((st) => st !== c)!);
+    assert.deepEqual(
+      evaluateFinalRoundMatches(code, wrongFinal, [chaosCard, chaosCard, chaosCard, chaosCard]),
+      [false, false, false, false],
+    );
+    assert.deepEqual(evaluateFinalRoundMatches(code, code, [chaosCard, null, null, null]), [true, true, true, true]);
+    // OVERLOAD lock still keeps its slot ✓
+    assert.deepEqual(
+      evaluateFinalRoundMatches(code, wrongFinal, [chaosCard, null, null, null], [true, false, false, false]),
+      [true, false, false, false],
+    );
+  });
+
+  it("OVERLOAD (⚡) does not lock a position where a wrong CHAOS symbol was played", () => {
+    const baseShow = dealZvrateneShow(createRng(77));
+    const doubleBlack = ZVRATENE_BLACK_CARDS.find((c) => c.kind === "blank" && c.pick === 2)!;
+    const preShow: ZvrateneShowDeal = {
+      ...baseShow,
+      rounds: baseShow.rounds.map((r, i) => (i === 0 ? { ...r, black: doubleBlack } : r)),
+    };
+    const code = zvrateneSecretCode(preShow);
+    const s0 = code[0];
+    const wrong1 = HUMOR_STYLES.find((st) => st !== code[1] && st !== s0)!;
+    const stacks = {
+      ...baseShow.stacks,
+      [s0]: [{ ...baseShow.stacks[s0][0], mod: "overload" as const }, ...baseShow.stacks[s0].slice(1)],
+      [wrong1]: [{ ...baseShow.stacks[wrong1][0], mod: "chaos" as const }, ...baseShow.stacks[wrong1].slice(1)],
+    };
+    const show: ZvrateneShowDeal = { ...preShow, stacks };
+    const out = resolveZvrateneShow(show, [encodeZvrateneRoundSubmission([s0, wrong1, null, null])]);
+    assert.equal(out.rounds[0].playedCardsBySlot[1]?.mod, "chaos");
+    assert.deepEqual(out.rounds[0].exactPositions, [0]);
+    assert.deepEqual(out.rounds[0].modTriggers.overloadLocked, [0]);
+    assert.equal(out.overloadLockedSlots[1], false);
   });
 
   it("OVERLOAD (⚡) in pick 2–3 combo permanently locks exact ✓ positions all the way into Round 4 Final", () => {

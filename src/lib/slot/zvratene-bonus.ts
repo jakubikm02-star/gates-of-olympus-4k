@@ -8,7 +8,7 @@ import { liveContrabandBonus } from "./manager-live.ts";
  *   sentence blank AND tests a chosen position (1..4) of the 4-slot secret arrow code (← → ↑ ↓).
  * - 16-card 4-stack pool (4× ←, 4× →, 4× ↑, 4× ↓); ~25% of dealt white cards carry a modifier:
  *   - 📡 SCANNER (~8%): on a hit (✓ or ◯) in K1–K3, reveals 1 unrevealed secret code position for free.
- *   - 🃏 CHAOS (~9%): wildcard arrow (always counts as ✓ on its slot), with deterministic risk/bonus vs PAŤO.
+ *   - 🃏 CHAOS (~9%): deterministic risk/bonus vs PAŤO; ✓ still requires the symbol to match its position.
  *   - ⚡ OVERLOAD (~8%): in a pick 2–3 combo round with ≥1 exact ✓, permanently locks all ✓ positions into Final Round.
  * - 3 non-conflicting judge roles:
  *   - PAŤO: code resistance & Final Round code payout
@@ -325,8 +325,10 @@ export function evaluateCodeBreakerGuess<T>(secret: readonly T[], guess: readonl
 }
 
 /**
- * Evaluates a sparse (1, 2, 3, or 4 tested positions) Code Breaker guess with CHAOS wildcard support.
- * - Any tested slot whose card has mod === "chaos" ALWAYS counts as exact ✓ on that position.
+ * Evaluates a sparse (1, 2, 3, or 4 tested positions) Code Breaker guess.
+ * - Exact ✓ only when the tested symbol equals the secret symbol on that position.
+ *   CHAOS (ULT-178) no longer turns a wrong symbol into ✓; it only keeps its risk/bonus vs PAŤO.
+ *   `cards` is kept in the signature for callers but does not affect the ✓ count.
  * - Partial ◯ (ULT-154): for every distinct tested arrow that is not exact ✓ but occurs in the secret code,
  *   adds the number of times that arrow occurs in the WHOLE secret code (a repeated arrow counts once per round).
  *   partialPositions lists every non-exact tested position whose arrow occurs in the secret (used by SCANNER).
@@ -336,6 +338,7 @@ export function evaluatePartialCodeBreakerGuess(
   slots: readonly (HumorStyle | null)[],
   cards?: readonly (ZvrateneWhiteCard | null)[],
 ): { feedback: CodeBreakerFeedback; exactPositions: number[]; partialPositions: number[] } {
+  void cards;
   const exactPositions: number[] = [];
   const exactSet = new Set<number>();
   let testedCount = 0;
@@ -344,8 +347,7 @@ export function evaluatePartialCodeBreakerGuess(
     const st = slots[i];
     if (!st) continue;
     testedCount++;
-    const isWildcard = cards?.[i]?.mod === "chaos";
-    if (isWildcard || secret[i] === st) {
+    if (secret[i] === st) {
       exactPositions.push(i);
       exactSet.add(i);
     }
@@ -386,18 +388,22 @@ export function evaluatePartialCodeBreakerGuess(
   };
 }
 
-/** Per-position ✓/✕ evaluation for FINÁLNE KOLO (supports optional CHAOS wildcard cards and OVERLOAD locks). */
+/**
+ * Per-position ✓/✕ evaluation for FINÁLNE KOLO (OVERLOAD locks stay ✓).
+ * CHAOS (ULT-178) does not turn a wrong symbol into ✓; ✓ only when the symbol matches (or the slot is OVERLOAD-locked).
+ */
 export function evaluateFinalRoundMatches<T>(
   secret: readonly T[],
   guess: readonly T[],
   cards?: readonly (ZvrateneWhiteCard | null)[],
   locked?: readonly boolean[],
 ): FinalRoundMatches {
+  void cards;
   return [
-    Boolean(locked?.[0]) || cards?.[0]?.mod === "chaos" || secret[0] === guess[0],
-    Boolean(locked?.[1]) || cards?.[1]?.mod === "chaos" || secret[1] === guess[1],
-    Boolean(locked?.[2]) || cards?.[2]?.mod === "chaos" || secret[2] === guess[2],
-    Boolean(locked?.[3]) || cards?.[3]?.mod === "chaos" || secret[3] === guess[3],
+    Boolean(locked?.[0]) || secret[0] === guess[0],
+    Boolean(locked?.[1]) || secret[1] === guess[1],
+    Boolean(locked?.[2]) || secret[2] === guess[2],
+    Boolean(locked?.[3]) || secret[3] === guess[3],
   ] as const;
 }
 
@@ -1087,7 +1093,7 @@ export function resolveZvrateneShow(
     if (moodHit) moodHits++;
     if (hit) hits++;
 
-    // Code Breaker evaluation with CHAOS wildcard support
+    // Code Breaker evaluation: ✓ only when the symbol matches its position
     const { feedback, exactPositions, partialPositions } = evaluatePartialCodeBreakerGuess(
       code,
       testedSlots,
@@ -1106,7 +1112,7 @@ export function resolveZvrateneShow(
       if (!card?.mod) continue;
       roundModCount++;
 
-      // 🃏 CHAOS wildcard risk/bonus vs PAŤO
+      // 🃏 CHAOS risk/bonus vs PAŤO (does not grant ✓)
       if (card.mod === "chaos") {
         const h = deterministicHash(`${code.join("")}:${deal.black.id}:${r}:${pos}:${card.id}`);
         const isBonus = (h & 1) === 0;

@@ -2525,3 +2525,17 @@
 }
 @media (prefers-reduced-motion: reduce) { .zv-black-card.is-sentence-done { animation: none; } }
 
+
+
+/* ULT-178: aktívna prázdna pozícia vybraná na presun */
+.zv-play-slot.is-move-source {
+  border-style: solid;
+  border-color: #38bdf8;
+  background: rgb(56 189 248 / 0.2);
+  box-shadow: 0 0 0 2px rgb(56 189 248 / 0.85), 0 0 18px rgb(56 189 248 / 0.6);
+  transform: translateY(-1px);
+}
+.zv-play-slot.is-move-source .zv-slot-lbl,
+.zv-play-slot.is-move-source .zv-slot-empty {
+  color: #e0f2fe;
+}

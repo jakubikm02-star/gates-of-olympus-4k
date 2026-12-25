@@ -89,8 +89,8 @@ export const WHITE_CARD_MOD_META: Record<WhiteCardMod, WhiteCardModMeta> = {
     id: "chaos",
     icon: "🃏",
     name: "CHAOS",
-    shortDesc: "Žolík ✓ · ±PAŤO",
-    fullDesc: "Žolík symbolu: na zvolenej pozícii sa vždy počíta ako presný zásah ✓, ale prináša risk/bonus proti PAŤOvi.",
+    shortDesc: "Risk/bonus · ±PAŤO",
+    fullDesc: "Prináša risk alebo bonus proti PAŤOvi. Presný zásah ✓ sa počíta len vtedy, keď symbol na pozícii naozaj sedí.",
     accent: "#e879f9",
   },
   overload: {
