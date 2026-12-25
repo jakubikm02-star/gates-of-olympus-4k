@@ -379,14 +379,18 @@ export function SlotGame() {
     Boolean(g.banner) ||
     Boolean(g.jpHit) ||
     g.ticketLock;
+  const hideVersusWin = Boolean(g.duel && g.duel.phase === "play");
+  const showDisplayWin = !hideVersusWin && g.displayWin > 0;
+  const showPayHint = !hideVersusWin && Boolean(g.payHint);
+  const showSpinWin = !hideVersusWin && g.spinWin > 0;
   const winLine =
     g.inFs
       ? "4KA TV"
-      : spinning && g.displayWin <= 0 && !g.payHint
+      : spinning && !showDisplayWin && !showPayHint
         ? g.message === "TOČÍ SA..."
           ? "TOČÍ SA..."
           : "GOOD LUCK!"
-        : g.displayWin > 0 || g.payHint
+        : showDisplayWin || showPayHint
           ? null
           : "GOOD LUCK";
   const liveJob = g.job;
@@ -718,10 +722,10 @@ export function SlotGame() {
             <div className="board-stage" ref={boardStageRef}>
             <div className="board-stage-inner">
             {!stackedPortrait ? boardMeterEl : null}
-            <div className={`top-ticker ${g.chase ? "is-chase" : ""} ${g.chase || g.spinWin > 0 ? "has-win" : g.topLine && !g.topLine.startsWith("SYMBOLY PLATIA") ? "" : "is-idle"}`}>
+            <div className={`top-ticker ${g.chase ? "is-chase" : ""} ${g.chase || showSpinWin ? "has-win" : g.topLine && !g.topLine.startsWith("SYMBOLY PLATIA") ? "" : "is-idle"}`}>
               {g.chase ? (
                 <TargetHud aim={aim} strikes={g.chase.strikes} fsSym={g.chase.fsSym} turbo={g.turbo} />
-              ) : g.spinWin > 0 ? (
+              ) : showSpinWin ? (
                 <>
                   TUMBLE
                   <strong>
@@ -900,20 +904,20 @@ export function SlotGame() {
           </div>
 
           <div className="win-stack">
-            <p className={`win-line ${g.displayWin > 0 ? "has-win" : ""}`} data-win-src="">
-              {g.displayWin > 0 ? (
+            <p className={`win-line ${showDisplayWin ? "has-win" : ""}`} data-win-src="">
+              {showDisplayWin ? (
                 <>
                   VÝHRA <CountUp value={g.displayWin} glide={Boolean(g.taxFly)} ms={g.taxFly ? 850 : undefined} />
                   {g.taxFly ? <TaxChip key={g.taxKey} tax={g.taxFly} /> : null}
                 </>
-              ) : g.payHint ? (
+              ) : showPayHint ? (
                 "VÝHRA"
               ) : (
                 winLine
               )}
             </p>
-            <p className={`pay-hint ${g.payHint ? "" : "is-idle"}`} aria-hidden={!g.payHint}>
-              {g.payHint ? (
+            <p className={`pay-hint ${showPayHint ? "" : "is-idle"}`} aria-hidden={!showPayHint}>
+              {showPayHint && g.payHint ? (
                 <>
                   <img src={g.payHint.src} alt="" />
                   {g.payHint.count}× {g.payHint.name} = {g.payHint.amount}

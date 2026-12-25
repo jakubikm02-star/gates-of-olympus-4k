@@ -24,13 +24,60 @@ export interface HpSyncHandlers {
   onMaxHp: (seat: number, maxHp: number) => void;
 }
 
-interface Session {
+export interface HpOrderTracker {
+  seen: Set<string>;
+  pending: Map<number, Map<number, HpQueuedSpin>>;
+  nextExpected: Map<number, number>;
+}
+
+export function createHpOrderTracker(): HpOrderTracker {
+  return {
+    seen: new Set(),
+    pending: new Map(),
+    nextExpected: new Map(),
+  };
+}
+
+/**
+ * Deliver per-seat spins strictly in order (n = 1, 2, 3, ...), buffering out-of-order
+ * arrivals and ignoring duplicates / retransmits of already-delivered sequence numbers.
+ */
+export function deliverOrderedHpSpin(
+  tracker: HpOrderTracker,
+  seat: number,
+  n: number,
+  spin: HpQueuedSpin,
+  onSpin: (seat: number, n: number, spin: HpQueuedSpin) => void,
+): void {
+  const seq = Math.floor(Number(n));
+  if (!Number.isFinite(seq) || seq < 1) return;
+  const expected = tracker.nextExpected.get(seat) ?? 1;
+  if (seq < expected) return;
+  const key = seat + ":" + seq;
+  if (tracker.seen.has(key)) return;
+  let bag = tracker.pending.get(seat);
+  if (!bag) {
+    bag = new Map();
+    tracker.pending.set(seat, bag);
+  }
+  bag.set(seq, spin);
+  let next = expected;
+  while (bag.has(next)) {
+    const one = bag.get(next)!;
+    bag.delete(next);
+    tracker.seen.add(seat + ":" + next);
+    tracker.nextExpected.set(seat, next + 1);
+    onSpin(seat, next, one);
+    next += 1;
+  }
+}
+
+interface Session extends HpOrderTracker {
   room: string;
+  round: number;
   seat: number;
   spins: HpQueuedSpin[];
   maxHp: number;
-  seen: Set<string>;
-  pending: Map<number, Map<number, HpQueuedSpin>>;
   ws: WebSocket | null;
   joined: boolean;
   ref: number;
@@ -41,14 +88,14 @@ interface Session {
 
 let session: Session | null = null;
 
-function topic(room: string): string {
-  return "realtime:versus-hp-" + room;
+function topic(room: string, round: number): string {
+  return "realtime:versus-hp-" + room + (round > 1 ? "-r" + round : "");
 }
 
 function send(s: Session, event: string, payload: unknown): void {
   if (!s.ws || s.ws.readyState !== WebSocket.OPEN || !s.joined) return;
   s.ref += 1;
-  s.ws.send(JSON.stringify({ topic: topic(s.room), event, payload, ref: String(s.ref), join_ref: "1" }));
+  s.ws.send(JSON.stringify({ topic: topic(s.room, s.round), event, payload, ref: String(s.ref), join_ref: "1" }));
 }
 
 function broadcast(s: Session, msg: Msg): void {
@@ -67,25 +114,6 @@ function publishAll(s: Session): void {
   });
 }
 
-function deliver(s: Session, seat: number, n: number, spin: HpQueuedSpin): void {
-  const key = seat + ":" + n;
-  if (s.seen.has(key)) return;
-  let bag = s.pending.get(seat);
-  if (!bag) {
-    bag = new Map();
-    s.pending.set(seat, bag);
-  }
-  bag.set(n, spin);
-  let next = 1;
-  while (bag.has(next)) {
-    const one = bag.get(next)!;
-    bag.delete(next);
-    s.seen.add(seat + ":" + next);
-    s.handlers.onSpin(seat, next, one);
-    next += 1;
-  }
-}
-
 function handle(s: Session, msg: Msg): void {
   if (!msg || typeof msg !== "object") return;
   if (msg.kind === "hello") {
@@ -102,7 +130,7 @@ function handle(s: Session, msg: Msg): void {
       meters: (Array.isArray(st.meters) ? st.meters.map((n) => Number(n) || 0) : []) as unknown as SlotMeters,
       damage: Math.max(0, Number(st.damage) || 0),
     }));
-    deliver(s, msg.seat, msg.n, { steps });
+    deliverOrderedHpSpin(s, msg.seat, msg.n, { steps }, (seat, n, spin) => s.handlers.onSpin(seat, n, spin));
   }
 }
 
@@ -115,7 +143,7 @@ function connect(s: Session): void {
     if (s.closed) return;
     ws.send(
       JSON.stringify({
-        topic: topic(s.room),
+        topic: topic(s.room, s.round),
         event: "phx_join",
         payload: { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, private: false } },
         ref: "1",
@@ -149,20 +177,21 @@ function connect(s: Session): void {
   });
 }
 
-export function startHpSync(room: string, seat: number, maxHp: number, handlers: HpSyncHandlers): void {
-  if (session && session.room === room && session.seat === seat && !session.closed) {
+export function startHpSync(room: string, seat: number, maxHp: number, handlers: HpSyncHandlers, round = 1): void {
+  if (session && session.room === room && session.round === round && session.seat === seat && !session.closed) {
     session.handlers = handlers;
     session.maxHp = maxHp;
     return;
   }
   stopHpSync();
+  const tracker = createHpOrderTracker();
   const s: Session = {
     room,
+    round,
     seat,
     spins: [],
     maxHp,
-    seen: new Set(),
-    pending: new Map(),
+    ...tracker,
     ws: null,
     joined: false,
     ref: 1,
@@ -180,9 +209,9 @@ export function startHpSync(room: string, seat: number, maxHp: number, handlers:
   }, 2000);
 }
 
-export function noteLocalHpSpin(room: string, spin: HpQueuedSpin): void {
+export function noteLocalHpSpin(room: string, spin: HpQueuedSpin, round = 1): void {
   const s = session;
-  if (!s || s.closed || s.room !== room) return;
+  if (!s || s.closed || s.room !== room || s.round !== round) return;
   s.spins.push({ steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage })) });
   broadcast(s, {
     kind: "spin",

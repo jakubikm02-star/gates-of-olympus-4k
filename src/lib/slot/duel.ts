@@ -469,14 +469,13 @@ export function tickDuel(d: Duel, cash: number, seatN?: number): Duel {
 /** A peer seat's progress from the room (2 seats: `seatN` defaults to the other seat). */
 export function applyPeerTick(d: Duel, have: number, score: number, seatN?: number): Duel {
   if (d.kind !== "online") return d;
+  // HP battles sync turns, meters, score and HP exclusively via versus-hp-sync (commitHpSpin).
+  // Legacy room polling must not overwrite seat.have or seat.score mid-battle.
+  if (d.mode === "hp") return d;
   const other = seatN ?? (d.you === 0 ? 1 : 0);
   if (other === d.you || !d.seats[other]) return d;
   const seats = copySeats(d);
   seats[other] = { ...seats[other]!, have: Math.max(seats[other]!.have, have), score };
-  if (d.mode === "hp") {
-    // HP battles end on 0 HP, never because a seat reached a spin count.
-    return { ...d, seats, held: 0 };
-  }
   const done = allFinished({ seats, need: d.need });
   return {
     ...d,

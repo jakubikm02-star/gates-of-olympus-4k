@@ -836,6 +836,8 @@ export function useSlotGame() {
   const hpWorkMetersRef = useRef<SlotMeters | null>(null);
   /** The running round started inside a live duel: its wins are held back (decided once, at round start). */
   const roundEscrowRef = useRef(false);
+  /** The running round started inside a live HP duel (free spins: no credit win display or payout). */
+  const roundHpRef = useRef(false);
   /** Start time of the current duel (part of the settle key). */
   const duelStartedAtRef = useRef(0);
   /** Duels already credited on this device (duel + seat + start), so a duel never pays twice. */
@@ -993,7 +995,7 @@ export function useSlotGame() {
   autoHaltRef.current = autoHalt;
   busyRef.current = busy;
   gridRef.current = grid;
-  duelRef.current = duel;
+  // duelRef.current is updated synchronously at every setDuel site; never overwrite it on render with stale state.
   duelLinkRef.current = duelLink;
   chaseCardRef.current = chaseCard;
 
@@ -3841,24 +3843,28 @@ export function useSlotGame() {
             return { count: w.count, src, amount: amt, payX: w.payX, cells: w.cells };
           });
           const top = rows[0];
-          setPayHint({ count: top.count, src: top.src, amount: top.amount, name: payName(main.payId) });
-          setWinLog((log) => [...log, ...rows.map(({ count, src, amount }) => ({ count, src, amount }))]);
-          const avgR = main.cells.reduce((s, p) => s + p.r, 0) / main.cells.length;
-          const avgC = main.cells.reduce((s, p) => s + p.c, 0) / main.cells.length;
-          setClusterPay({
-            x: ((avgC + 0.5) / 6) * 100,
-            y: ((avgR + 0.5) / 5) * 100,
-            amount: top.amount,
-          });
+          if (!roundEscrowRef.current) {
+            setPayHint({ count: top.count, src: top.src, amount: top.amount, name: payName(main.payId) });
+            setWinLog((log) => [...log, ...rows.map(({ count, src, amount }) => ({ count, src, amount }))]);
+            const avgR = main.cells.reduce((s, p) => s + p.r, 0) / main.cells.length;
+            const avgC = main.cells.reduce((s, p) => s + p.c, 0) / main.cells.length;
+            setClusterPay({
+              x: ((avgC + 0.5) / 6) * 100,
+              y: ((avgR + 0.5) / 5) * 100,
+              amount: top.amount,
+            });
+          }
         }
 
         setPhase("win");
         await wait(dur(160), abort.current);
 
         const small = sequenceX * currentBet <= currentBet * 0.5;
-        setSpinWin(cashNow);
-        if (!isFree) setDisplayWin(cashNow);
-        setTopLine(`TUMBLE ${formatMoney(cashNow)}`);
+        if (!roundEscrowRef.current) {
+          setSpinWin(cashNow);
+          if (!isFree) setDisplayWin(cashNow);
+          setTopLine(`TUMBLE ${formatMoney(cashNow)}`);
+        }
         await wait(dur(240), abort.current);
         if (pendingFs && !fsNow && !fsAnnounced) {
           fsAnnounced = true;
@@ -4241,13 +4247,17 @@ export function useSlotGame() {
         const boosted = +(shownX * currentBet).toFixed(2);
         // 1-FTTB take: the win first counts up in full, then the ripped share is torn out of it.
         const grossShown = ripSplit ? ripSplit.gross : boosted;
-        setBaseWin(baseCash);
-        setSpinWin(baseCash);
-        if (!isFree) setDisplayWin(baseCash);
+        if (!roundEscrowRef.current) {
+          setBaseWin(baseCash);
+          setSpinWin(baseCash);
+          if (!isFree) setDisplayWin(baseCash);
+        }
         await wait(dur(120), abort.current);
-        setSpinWin(grossShown);
-        if (!isFree) setDisplayWin(grossShown);
-        setTopLine(`TUMBLE ${formatMoney(grossShown)}`);
+        if (!roundEscrowRef.current) {
+          setSpinWin(grossShown);
+          if (!isFree) setDisplayWin(grossShown);
+          setTopLine(`TUMBLE ${formatMoney(grossShown)}`);
+        }
         sfx.playMult();
         await wait(specFx?.label ? (turboRef.current ? 300 : 780) : dur(520), abort.current);
         if (ripSplit && ripSplit.parked > 0) {
@@ -4257,8 +4267,10 @@ export function useSlotGame() {
           setFttbRip({ id, amount: ripSplit.parked, gross: ripSplit.gross, net: ripSplit.cash, total: spectrumRef.current.pending, scale });
           setTopLine(`−${formatMoney(ripSplit.parked)} → ${tierPotLabel(tierIndexRef.current, "ulica", ticketLabel("ulica"))}`);
           await wait(t.tug, abort.current);
-          setSpinWin(ripSplit.cash);
-          if (!isFree) setDisplayWin(ripSplit.cash);
+          if (!roundEscrowRef.current) {
+            setSpinWin(ripSplit.cash);
+            if (!isFree) setDisplayWin(ripSplit.cash);
+          }
           await wait(Math.max(0, t.end - t.tug), abort.current);
           window.setTimeout(() => setFttbRip((cur) => (cur?.id === id ? null : cur)), 700);
         }
@@ -4424,20 +4436,23 @@ export function useSlotGame() {
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: "sucho", gross: cashTax, net: cash, delta: suchoDelta });
       }
-      setSpinWin(cash);
-      if (!isFree) setDisplayWin(cash);
+      if (!roundEscrowRef.current) {
+        setSpinWin(cash);
+        if (!isFree) setDisplayWin(cash);
+      }
       if ((Math.abs(taxDelta) >= 0.01 || suchoShown) && cash0 > 0) await wait(dur(isFree ? 480 : 900), abort.current);
 
       lastPaidXRef.current = currentBet > 0 ? cash / currentBet : 0;
-      if (!isFree) roundCashRef.current = cash;
-      if (cash > 0) {
-        setSpinTape((t) => [{ label: `${formatDec(lastPaidXRef.current)}×`, amount: formatMoney(cash) }, ...t].slice(0, 8));
-      } else {
-        setSpinTape((t) => [{ label: "0×", amount: DEAD[Math.floor(Math.random() * DEAD.length)] }, ...t].slice(0, 8));
-      }
-
-      if (cash > 0) {
-        setBestWin((w) => Math.max(w, cash));
+      if (!isFree) roundCashRef.current = roundHpRef.current ? 0 : cash;
+      if (!roundEscrowRef.current) {
+        if (cash > 0) {
+          setSpinTape((t) => [{ label: `${formatDec(lastPaidXRef.current)}×`, amount: formatMoney(cash) }, ...t].slice(0, 8));
+        } else {
+          setSpinTape((t) => [{ label: "0×", amount: DEAD[Math.floor(Math.random() * DEAD.length)] }, ...t].slice(0, 8));
+        }
+        if (cash > 0) {
+          setBestWin((w) => Math.max(w, cash));
+        }
       }
       await wait(dur(400));
       const escrow = roundEscrowRef.current;
@@ -4654,7 +4669,7 @@ export function useSlotGame() {
         window.setTimeout(() => setPityDelta(0), 900);
       }
 
-      if (kind && !isFree && !inFsRef.current) {
+      if (kind && !isFree && !inFsRef.current && !escrow) {
         if (!escrow) postLiveHit(playerIdRef.current, x, cash);
         bannerOpen.current = true;
         setBanner(kind);
@@ -4903,6 +4918,7 @@ export function useSlotGame() {
       // held back even if the duel ends while it runs (see the end of the round).
       const roundDuel = duelRef.current && duelRef.current.phase === "play" ? duelRef.current : null;
       roundEscrowRef.current = Boolean(roundDuel);
+      roundHpRef.current = Boolean(roundDuel && isHpDuel(roundDuel));
       if (roundDuel && isHpDuel(roundDuel)) {
         const seatN = roundDuel.kind === "online" ? roundDuel.you : 0;
         hpSpinSeatRef.current = seatN;
@@ -4939,7 +4955,7 @@ export function useSlotGame() {
           const betNow = BETS[betIndexRef.current];
           sess.cash = +(sess.cash + lastPaidXRef.current * betNow).toFixed(2);
           sess.peak = Math.max(sess.peak, globalMultRef.current);
-          setDisplayWin(+(sess.triggerCash + sess.cash).toFixed(2));
+          if (!roundEscrowRef.current) setDisplayWin(+(sess.triggerCash + sess.cash).toFixed(2));
           if (extraFsRef.current > 0) {
             const add = extraFsRef.current;
             extraFsRef.current = 0;
@@ -5015,8 +5031,10 @@ export function useSlotGame() {
           setTaxFly(fsSucho);
           await wait(dur(260), abort.current);
         }
-        setDisplayWin(featureTotal);
-        setSpinWin(featureTotal);
+        if (!roundEscrowRef.current) {
+          setDisplayWin(featureTotal);
+          setSpinWin(featureTotal);
+        }
         if (fsTax || fsSucho) await wait(dur(900), abort.current);
         const featureX = betNow > 0 ? featureTotal / betNow : 0;
         // 4KA TV pops no per-spin banners, so a massive bonus is announced once, at the end, before the summary.
@@ -5060,7 +5078,7 @@ export function useSlotGame() {
             },
           );
         }
-        roundCashRef.current = featureTotal;
+        roundCashRef.current = roundHpRef.current ? 0 : featureTotal;
         noteStat({
           t: "fsEnd",
           total: fsPaid,
@@ -5134,7 +5152,7 @@ export function useSlotGame() {
         setBannerTax(fsTax ?? fsSucho);
         setPhase(hitCap ? "max" : "big");
         setTopLine("4KA TV SKONČILA");
-        setMessage(featureTotal > 0 ? `VÝHRA ${formatMoney(featureTotal)}` : "4KA TV SKONČILA");
+        setMessage(!escrow && featureTotal > 0 ? `VÝHRA ${formatMoney(featureTotal)}` : "4KA TV SKONČILA");
         if (massive) sfx.playPayout();
         else if (featureTotal > 0 || hitCap) sfx.playBigWin();
         else sfx.playPayout();
@@ -5257,7 +5275,7 @@ export function useSlotGame() {
         const resumedIn = duelRef.current;
         if (roundEscrowRef.current && resumedIn?.phase === "play") {
           const next = isHpDuel(resumedIn) ? commitHpSpin(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
-          if (isHpDuel(resumedIn) && resumedIn.kind === "online" && resumedIn.room) noteLocalHpSpin(resumedIn.room, { steps: hpSpinStepsRef.current });
+          if (isHpDuel(resumedIn) && resumedIn.kind === "online" && resumedIn.room) noteLocalHpSpin(resumedIn.room, { steps: hpSpinStepsRef.current }, resumedIn.round ?? 1);
           duelRef.current = next;
           setDuel(next);
           duelBlanks.current = 0;
@@ -5316,7 +5334,7 @@ export function useSlotGame() {
         setInFs(true);
         inFsRef.current = true;
         setPhase("fs");
-        setDisplayWin(triggerCash);
+        if (!roundEscrowRef.current) setDisplayWin(triggerCash);
         setGlobalMult(0);
         globalMultRef.current = 0;
         setFsLeft(fsCount);
@@ -5376,7 +5394,7 @@ export function useSlotGame() {
       }
 
       const live = duelRef.current;
-      if (roundEscrowRef.current && live && live.phase === "done" && !skipDuelTick.current) {
+      if (roundEscrowRef.current && live && live.phase === "done" && !skipDuelTick.current && !isHpDuel(live)) {
         // The duel ended while this round ran (the opponent forfeited or timed out): the held-back
         // win of this round belongs to this player. A self-forfeit cannot happen mid-round (VZDAŤ is locked).
         const won = roundCashRef.current;
@@ -5397,7 +5415,7 @@ export function useSlotGame() {
       }
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
         const next = isHpDuel(live) ? commitHpSpin(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
-        if (isHpDuel(live) && live.kind === "online" && live.room) noteLocalHpSpin(live.room, { steps: hpSpinStepsRef.current });
+        if (isHpDuel(live) && live.kind === "online" && live.room) noteLocalHpSpin(live.room, { steps: hpSpinStepsRef.current }, live.round ?? 1);
         duelRef.current = next;
         setDuel(next);
         duelBlanks.current = 0;
@@ -5430,6 +5448,7 @@ export function useSlotGame() {
       busyRef.current = false;
       setBusy(false);
       roundEscrowRef.current = false;
+      roundHpRef.current = false;
       abort.current.skip = false;
       abort.current.aborted = false;
     }
@@ -5882,7 +5901,7 @@ export function useSlotGame() {
       }
       // VERSUS: vynechané točenie tiež nič nestojí.
       const next = isHpDuel(cur) ? commitHpSpin(cur, cur.kind === "online" ? cur.you : 0, { steps: [] }, false) : tickDuel(cur, 0);
-      if (isHpDuel(cur) && cur.kind === "online" && cur.room) noteLocalHpSpin(cur.room, { steps: [] });
+      if (isHpDuel(cur) && cur.kind === "online" && cur.room) noteLocalHpSpin(cur.room, { steps: [] }, cur.round ?? 1);
       duelRef.current = next;
       setDuel(next);
       setTopLine(`ČAS · SPIN ${next.seats[cur.you].have} = 0`);
@@ -5895,6 +5914,7 @@ export function useSlotGame() {
   // so the local player can spin several times in a row. Its spins enter the alternating turn queue.
   const hpOnlineRoom = duel && duel.mode === "hp" && duel.kind === "online" && duel.room ? duel.room : "";
   const hpOnlineSeat = duel && duel.kind === "online" ? duel.you : 0;
+  const hpOnlineRound = duel && duel.kind === "online" ? (duel.round ?? 1) : 1;
   useEffect(() => {
     if (!hpOnlineRoom) {
       stopHpSync();
@@ -5928,9 +5948,9 @@ export function useSlotGame() {
         duelRef.current = next;
         setDuel(next);
       },
-    });
+    }, hpOnlineRound);
     return () => stopHpSync();
-  }, [hpOnlineRoom, hpOnlineSeat, settleDuel]);
+  }, [hpOnlineRoom, hpOnlineSeat, hpOnlineRound, settleDuel]);
 
   const hpBotOn = Boolean(duel && duel.mode === "hp" && duel.kind === "hotseat" && duel.phase === "play");
   useEffect(() => {
