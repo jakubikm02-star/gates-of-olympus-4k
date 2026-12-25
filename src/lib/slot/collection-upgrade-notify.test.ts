@@ -27,13 +27,13 @@ function minusOne(parts: PartBag): PartBag {
   return out;
 }
 
-/** ULT-85 scenár: nasadený rj45 Lv 8 (sila 24), vlastnený rj45-t2 Lv 1 (sila 16, max 43) → potenciál. */
+/** Potenciál podľa výplaty: nasadený rj45 PRO Lv 10 (zobrazená sila 1498), vlastnený rj45-t2 Lv 1 (1100, max Base 1235, s PRO viac). */
 function potentialState(parts: PartBag): DeckState {
   const base = starterDeck();
   return {
     ...base,
     parts: { ...base.parts, ...parts },
-    owned: { ...base.owned, rj45: { level: 8 }, "rj45-t2": { level: 1 } },
+    owned: { ...base.owned, rj45: { level: 10, proRank: 1 }, "rj45-t2": { level: 1 } },
   };
 }
 
@@ -85,7 +85,7 @@ describe("ULT-138: zbierka symbolov – vyšší potenciál, ktorý sa dá vylep
     const maxed: DeckState = { ...base, parts: full, owned: { ...base.owned, rj45: { level: 7, proRank: 4 }, "rj45-t2": { level: MAX_LEVEL } } };
     expect(compareSlotSymbol(maxed, 1, "rj45-t2", RICH).relation).toBe("potential");
     expect(collectionPotentialUpgradeReady(maxed, 1, "rj45-t2", RICH)).toBe(false);
-    const locked: DeckState = { ...base, parts: full, owned: { ...base.owned, rj45: { level: 8 } }, blueprints: { "rj45-t2": 1 } };
+    const locked: DeckState = { ...base, parts: full, owned: { ...base.owned, rj45: { level: 10, proRank: 1 } }, blueprints: { "rj45-t2": 1 } };
     expect(collectionPotentialUpgradeReady(locked, 1, "rj45-t2", RICH)).toBe(false);
   });
 

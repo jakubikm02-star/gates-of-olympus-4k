@@ -2,7 +2,7 @@ import {
   DECK_PARTS,
   symbolDef,
   symbolPayMult,
-  symbolPower,
+  symbolDisplayPower,
   DECK_TIERS,
   MAX_PRO_RANK,
   PRO_RANK_NAMES,
@@ -80,7 +80,7 @@ export function cardStats(item: RevealItem, packTier: TierDef): CardStatRow[] {
     return [
       { label: "TIER", value: t.name },
       { label: "SLOT", value: "Slot " + def.slot },
-      { label: "SILA", value: String(symbolPower(def, 1)) },
+      { label: "SILA", value: String(symbolDisplayPower(def, 1)) },
       { label: "VÝPLATA", value: "×" + mult },
     ];
   }

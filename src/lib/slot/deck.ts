@@ -479,6 +479,16 @@ export function symbolPayMult(def: SymbolDef, level: number, proRank: ProRank = 
   const pm = proPowerMultiplier(def.tierIndex, proRank);
   return round(base * (1 + (pm - 1) * 0.55), 3);
 }
+/**
+ * Zobrazená sila symbolu (palubovka, porovnanie pri výmene, odhalenie balíčka).
+ * Sleduje násobič výplaty symbolPayMult (vrátane PRO bonusu, ktorý ukazuje výplata v palubovke),
+ * aby v tom istom slote symbol s vyššou zobrazenou silou nikdy nevyplácal menej.
+ * symbolPayMult je zaokrúhlený na 3 desatinné miesta, preto ×1000 dá celé číslo a zachová poradie.
+ * Interná symbolPower ostáva nezmenená: z nej sa počíta deckPower a tier hráča.
+ */
+export function symbolDisplayPower(def: SymbolDef, level: number, proRank: ProRank = 0): number {
+  return Math.round(symbolPayMult(def, level, proRank) * 1000);
+}
 function clampLevel(level: number): number {
   return Math.min(MAX_LEVEL, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)));
 }
@@ -1084,7 +1094,7 @@ function simulateAffordableUpgrade(
   if (lvl === 0) {
     const unlock = unlockCredits(def);
     if (bpLeft < 1 || remCredits + 1e-9 < unlock) {
-      return { level: 1, proRank: 0, power: symbolPower(def, 1, 0) };
+      return { level: 1, proRank: 0, power: symbolDisplayPower(def, 1, 0) };
     }
     remCredits -= unlock;
     bpLeft -= 1;
@@ -1105,7 +1115,7 @@ function simulateAffordableUpgrade(
     lvl += 1;
   }
 
-  return { level: lvl, proRank: pr, power: symbolPower(def, lvl, pr) };
+  return { level: lvl, proRank: pr, power: symbolDisplayPower(def, lvl, pr) };
 }
 
 /**
@@ -1124,7 +1134,7 @@ export function compareSlotSymbol(
   const eq = equippedDef(state, slot);
   const eqLvl = levelOf(state, eq.id) || 1;
   const eqPr = proRankOf(state, eq.id);
-  const equippedPower = symbolPower(eq, eqLvl, eqPr);
+  const equippedPower = symbolDisplayPower(eq, eqLvl, eqPr);
   const def = symbolDef(symbolId);
   if (!def || def.slot !== slot) {
     return {
@@ -1137,7 +1147,7 @@ export function compareSlotSymbol(
       currentDelta: -equippedPower,
       potentialProRank: eqPr,
       potentialPower: 0,
-      equippedPotential: symbolPower(eq, MAX_LEVEL, eqPr),
+      equippedPotential: symbolDisplayPower(eq, MAX_LEVEL, eqPr),
       potentialGain: -equippedPower,
       affordablePower: 0,
       affordableLevel: 1,
@@ -1148,11 +1158,11 @@ export function compareSlotSymbol(
   const owned = levelOf(state, def.id) > 0;
   const curLvl = owned ? levelOf(state, def.id) : 1;
   const curPr: ProRank = owned ? proRankOf(state, def.id) : 0;
-  const currentPower = symbolPower(def, curLvl, curPr);
+  const currentPower = symbolDisplayPower(def, curLvl, curPr);
   const currentDelta = currentPower - equippedPower;
   const potentialProRank = Math.max(curPr, eqPr) as ProRank;
-  const potentialPower = symbolPower(def, MAX_LEVEL, potentialProRank);
-  const equippedPotential = symbolPower(eq, MAX_LEVEL, potentialProRank);
+  const potentialPower = symbolDisplayPower(def, MAX_LEVEL, potentialProRank);
+  const equippedPotential = symbolDisplayPower(eq, MAX_LEVEL, potentialProRank);
   const potentialGain = potentialPower - equippedPower;
   const aff = simulateAffordableUpgrade(state, def, credits);
   const canSurpassWithCurrentResources = aff.power > equippedPower;

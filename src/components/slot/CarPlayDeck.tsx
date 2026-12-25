@@ -61,7 +61,7 @@ import {
   symbolArt,
   symbolDef,
   symbolPayMult,
-  symbolPower,
+  symbolDisplayPower,
   symbolTierPayouts,
   symbolsForSlot,
   unlockCredits,
@@ -547,8 +547,8 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
               </span>
             </span>
             <span className="cpd-tile-name">{def.name}</span>
-            <span className="cpd-tile-pow" title={"Sila " + symbolPower(def, lvl, pr) + " · " + PRO_RANK_NAMES[pr] + " · výplata pri stávke " + formatMoney(bet) + " €"}>
-              <b>Sila {symbolPower(def, lvl, pr)}</b>
+            <span className="cpd-tile-pow" title={"Sila " + symbolDisplayPower(def, lvl, pr) + " · " + PRO_RANK_NAMES[pr] + " · výplata pri stávke " + formatMoney(bet) + " €"}>
+              <b>Sila {symbolDisplayPower(def, lvl, pr)}</b>
               <em className="cpd-pay-full">{formatPayRange(pay)}</em>
               <em className="cpd-pay-top">až {formatPayCompact(pay.max)} €</em>
             </span>
@@ -726,8 +726,8 @@ function SlotDetail({
             <div>
               <dt>Sila</dt>
               <dd>
-                {symbolPower(def, lvl, pr)}
-                {maxed ? null : <small className="cpd-up"> → {symbolPower(def, lvl + 1, pr)}</small>}
+                {symbolDisplayPower(def, lvl, pr)}
+                {maxed ? null : <small className="cpd-up"> → {symbolDisplayPower(def, lvl + 1, pr)}</small>}
                 <small className="cpd-sub">{formatPayRange(pay)}</small>
               </dd>
             </div>
@@ -854,7 +854,7 @@ function SlotDetail({
                 <span className="cpd-swap-meta">
                   <b>{d.name}</b>
                   <small>
-                    {tierOf(d.tierIndex).name} · {l ? "Lv " + l + (dpr > 0 ? " " + PRO_RANK_SHORT[dpr] : "") + " · sila " + symbolPower(d, l, dpr) : "sila od " + d.basePower}
+                    {tierOf(d.tierIndex).name} · {l ? "Lv " + l + (dpr > 0 ? " " + PRO_RANK_SHORT[dpr] : "") + " · sila " + symbolDisplayPower(d, l, dpr) : "sila od " + symbolDisplayPower(d, 1, 0)}
                   </small>
                   <small className="cpd-swap-pay">{formatPayRange(dpay)}</small>
                 </span>
@@ -961,7 +961,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
               <div className="cpd-bp-meta">
                 <b>{d.name}</b>
                 <small>
-                  Slot {d.slot} · {t.name} · sila {d.basePower}+{d.powerStep}/Lv
+                  Slot {d.slot} · {t.name} · sila {symbolDisplayPower(d, levelOf(deck, d.id) || 1, dpr)}
                 </small>
                 <small className="cpd-swap-pay">{formatPayRange(bpay)}</small>
                 <PowerCompareTags cmp={cmp} compact />
