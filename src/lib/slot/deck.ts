@@ -616,9 +616,9 @@ export function recordSymbolWins(state: DeckState, payIds: Iterable<PayId>): Dec
   return changed ? { ...state, owned } : state;
 }
 
-/** Míľnik postupu Base → PRO (každých 50 výhier). */
+/** Míľnik postupu Base → PRO (každých 25 výhier: 25/100, 50/100, 75/100, 100/100). */
 export interface ProWinMilestone { id: string; milestone: number; required: number; ready: boolean }
-export const PRO_WIN_MILESTONE_STEP = 50;
+export const PRO_WIN_MILESTONE_STEP = 25;
 /**
  * Čistá detekcia prekročených míľnikov výhier na PRO medzi dvoma stavmi decku.
  * Hlási iba symboly s odomknutým počítaním (duplikát) a ešte nie PRO; pri skoku cez viac

@@ -5,7 +5,7 @@ import "./pro-milestone.css";
 const SHOW_MS = 5000;
 const OUT_MS = 380;
 
-/** Vysúvacie okno pri kufri (Zostava) pre každý míľnik 50 výhier na PRO. Nikdy neblokuje klik. */
+/** Vysúvacie okno pri kufri (Zostava) pre každý míľnik 25 výhier na PRO. Nikdy neblokuje klik. */
 export function ProMilestoneSlider({ deck }: { deck: DeckState }) {
   const prev = useRef(deck);
   const [queue, setQueue] = useState<ProWinMilestone[]>([]);
