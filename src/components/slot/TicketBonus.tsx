@@ -94,7 +94,7 @@ export function BonusNote({
 }
 
 /**
- * Every goal of a two-goal ticket (OTRS, dual or not): own title, own x/y, own bar and,
+ * Every goal of a two-goal ticket (OTRS, dual or not): own title, own x/y and,
  * for split dual tickets, its own budget left. Display only.
  */
 export function TicketGoals({ info, say = (t) => t }: { info: TicketBonus; say?: (text: string) => string }) {
@@ -112,9 +112,6 @@ export function TicketGoals({ info, say = (t) => t }: { info: TicketBonus; say?:
             <b>{leg.done ? `✓ ${leg.meter}` : leg.meter}</b>
           </span>
           <strong className="tg-title">{say(leg.goal)}</strong>
-          <span className="jc-bar tg-bar" aria-hidden="true">
-            <i style={{ transform: `scaleX(${leg.pct})` }} />
-          </span>
           {leg.budget ? <span className="tg-budget">{leg.budget}</span> : null}
         </li>
       ))}

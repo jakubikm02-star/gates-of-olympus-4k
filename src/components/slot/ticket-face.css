@@ -369,3 +369,34 @@
   text-overflow: ellipsis;
   max-width: 100%;
 }
+
+/* ULT-143: duo tikety skrývali textový priebeh, lebo mali vlastnú lištu. Lišta je preč (priebeh je v poličke),
+   preto textový priebeh ostáva viditeľný aj pri dvoch tiketoch vedľa seba. */
+.stage .board-job.is-duo .job-chip.is-compact .jc-meter,
+.stage.is-land .board-job.is-duo .job-chip.is-compact .jc-meter {
+  display: block;
+}
+/* Telefón na výšku: duo lišta už bola bez lišty a spodný riadok je polovičný (cieľ vľavo, striedavý slot vpravo).
+   Textový priebeh sa tam nezmestí bez prekrytia, priebeh ukazuje polička. */
+.stage:is(.shell-mw, .shell-pwa):not(.is-land):not(.fold-inner):not(.fold-flex-v) .board-job.is-duo .job-chip.is-compact .jc-meter {
+  display: none;
+}
+/* PC a tablet: textový priebeh duo tiketu ostáva vcelku (suma sa nezalomí pred €), keď sa nezmestí vedľa točení. */
+.stage .board-job.is-duo .job-chip.is-compact .jc-meter {
+  white-space: nowrap;
+}
+/* PC: polovica duo tiketu je úzka, „9.50 / 27.00 €“ inak končí tesne na deliacej čiare. */
+.stage.shell-pc:not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-meter {
+  font-size: 0.66rem;
+}
+/* Úzka polovica duo tiketu (PC okolo 1024 px): „9.50 / 27.00 €“ je širšie ako polovica a pretŕčalo cez deliacu čiaru.
+   Menšie písmo, aby textový priebeh ostal celý vnútri svojho tiketu. */
+.stage .board-job.is-duo .job-chip.is-compact {
+  container-type: inline-size;
+}
+@container (max-width: 5.4rem) {
+  .stage.shell-pc:not(.is-land) .board-job.is-duo .job-chip.is-compact .jc-meter,
+  .stage .board-job.is-duo .job-chip.is-compact .jc-meter {
+    font-size: 0.56rem;
+  }
+}

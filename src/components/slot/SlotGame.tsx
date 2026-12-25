@@ -19,7 +19,7 @@ import { formatDec, formatMoney, formatMoneyShort } from "@/lib/slot/format";
 
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
-import { BetMeter, GoalFace, Hazard } from "./TicketFace";
+import { GoalFace, Hazard } from "./TicketFace";
 import { betMeter } from "@/lib/slot/bet-ticket";
 import { TICKET_ROT_MS, ticketRotIndex, ticketRotItems } from "@/lib/slot/ticket-rot";
 import { VeduckoBubble } from "./VeduckoBubble";
@@ -1574,7 +1574,6 @@ function JobCardCompact({
   duo?: boolean;
 }) {
   const left = job.limit - job.spun;
-  const pct = Math.round(jobProgress(job) * 100);
   const goal = jobGoalLines(job).join(" + ");
   const bonus = ticketBonus(job);
   const flag = Boolean(bonus.need) && !seal;
@@ -1721,13 +1720,7 @@ function JobCardCompact({
             <LegCounters info={bonus} compact />
           ) : (
             <>
-              {job.bet ? (
-                <BetMeter job={job} />
-              ) : (
-                <span className="jc-bar" aria-hidden="true">
-                  <i style={{ transform: `scaleX(${pct / 100})` }} />
-                </span>
-              )}
+              {/* ULT-143: progress bar tiketu je v poličke pod automatom, v lište tiketu ostáva len textový priebeh. */}
               <b className="jc-meter">{jobMeter(job)}</b>
             </>
           )}
@@ -1881,7 +1874,6 @@ function JobSheet({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const pct = Math.round(jobProgress(job) * 100);
   const two = bonus.legs.length > 1;
   return (
     <div className="job-sheet-scrim" onClick={onClose}>
@@ -1914,15 +1906,8 @@ function JobSheet({
             )}
           </BonusNote>
         ) : null}
-        {job.bet ? (
-          <BetMeter job={job} big />
-        ) : two ? (
-          <TicketGoals info={bonus} say={sayGoal} />
-        ) : (
-          <span className="jc-bar is-big" aria-hidden="true">
-            <i style={{ transform: `scaleX(${pct / 100})` }} />
-          </span>
-        )}
+        {/* ULT-143: bez progress baru v detaile (priebeh ukazuje polička pod automatom); dvojcieľový tiket si nechá zoznam cieľov s textom x/y. */}
+        {two && !job.bet ? <TicketGoals info={bonus} say={sayGoal} /> : null}
         <dl>
           <dt>Stav</dt>
           <dd>{two ? `hotové ${bonus.legs.filter((l) => l.done).length} z ${bonus.legs.length}` : jobMeter(job)}</dd>
