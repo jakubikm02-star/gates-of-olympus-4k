@@ -1,6 +1,7 @@
 /**
  * VERSUS shared queue (versus_queue RPCs). Players never see the room code.
- * Pairing is same tier only. The room code is created by the queue and used under the hood.
+ * Pairing is any waiting player with any other, regardless of tier, once the any-tier queue migration is applied.
+ * Until then the database functions still pair same tier only. The room code is created by the queue and used under the hood.
  */
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";

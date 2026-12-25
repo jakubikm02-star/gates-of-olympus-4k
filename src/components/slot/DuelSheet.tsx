@@ -108,10 +108,10 @@ interface Props {
   machineHp?: MachineHpBreakdown;
   /** This phone (device id) for the online matchmaking preview queue. */
   selfId?: string;
-  /** Deck tier index + name: matchmaking pairs players of the same tier only. */
+  /** Deck tier index + name, shown in the VERSUS lobby. Pairing is not limited to the same tier. */
   tierIndex?: number;
   tierName?: string;
-  /** HĽADAŤ paired this phone with a same-tier opponent. Starts the hidden online HP room. */
+  /** HĽADAŤ paired this phone with a waiting opponent. Starts the hidden online HP room. */
   onMatched?: (match: MatchedRoom) => string;
 }
 
@@ -1042,7 +1042,7 @@ export function DuelSheet({
 
   if (link || !open) return null;
 
-  // Online VERSUS without room codes: one HĽADAŤ action, same-tier automatch (local preview queue).
+  // Online VERSUS without room codes: one HĽADAŤ action, shared queue, any tier with any tier.
   // The old create/join-by-code and "Pri stole" setup below is kept only so saved duels still render.
   if (!duel && !versusMaint) {
     return (

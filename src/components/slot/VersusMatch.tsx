@@ -44,7 +44,7 @@ function validId(id: string): boolean {
   return /^[A-Za-z0-9-]{8,64}$/.test(id);
 }
 
-/** VERSUS setup without room codes: shared queue, one HĽADAŤ action, same tier only. */
+/** VERSUS setup without room codes: shared queue, one HĽADAŤ action, any tier with any tier. */
 export function VersusMatchPanel({
   self,
   onClose,
@@ -58,7 +58,6 @@ export function VersusMatchPanel({
   self = { ...self, id: selfId };
   const [online, setOnline] = useState(0);
   const [looking, setLooking] = useState(0);
-  const [lookingTier, setLookingTier] = useState(0);
   const [searching, setSearching] = useState(false);
   const [partner, setPartner] = useState<{ id: string; nick: string; room: string } | null>(null);
   const [block, setBlock] = useState("");
@@ -98,7 +97,6 @@ export function VersusMatchPanel({
         setErr("");
         setOnline(b.online);
         setLooking(b.searching);
-        setLookingTier(b.searchingTier);
         if (b.pairedWith && b.room) takePair(b.pairedWith, b.room, null);
       } catch (e) {
         if (!stop) setErr(e instanceof Error ? e.message : "Fronta nie je dostupná.");
@@ -156,7 +154,7 @@ export function VersusMatchPanel({
         <header className="duel-setup-head">
           <div>
             <h2 id="duel-title">VERSUS</h2>
-            <p>Online · bez kódov · súper z rovnakého tieru</p>
+            <p>Online · bez kódov · každý s každým</p>
           </div>
           <button type="button" className="icon-btn" onClick={close} aria-label="Zavrieť">
             ×
@@ -173,10 +171,6 @@ export function VersusMatchPanel({
             <div className="vm-count is-search">
               <b>{looking}</b>
               <span>HĽADÁ HRU</span>
-            </div>
-            <div className="vm-count is-tier">
-              <b>{lookingTier}</b>
-              <span>V TVOJOM TIERI</span>
             </div>
           </div>
 
@@ -213,17 +207,17 @@ export function VersusMatchPanel({
               <b>
                 {self.nick} <em>VS</em> {partner.nick}
               </b>
-              <span>Obaja ste hľadali v tieri {self.tierName}. Súboj sa spúšťa bez kódu.</span>
+              <span>Súboj sa spúšťa bez kódu.</span>
             </div>
           ) : searching ? (
             <div className="vm-waiting" role="status">
               <i className="vm-radar" aria-hidden="true" />
               <b>HĽADÁM SÚPERA…</b>
-              <span>Keď niekto z tieru {self.tierName} tiež klikne HĽADAŤ alebo prijme tvoju výzvu, spojí vás to samo.</span>
+              <span>Keď niekto ďalší tiež klikne HĽADAŤ alebo prijme tvoju výzvu, spojí vás to samo.</span>
             </div>
           ) : (
             <p className="vm-lead">
-              Klikni <b>HĽADAŤ</b>. Keď hľadá aj ďalší hráč z tvojho tieru, spojí vás to automaticky. Ostatným hráčom vyskočí výzva „{self.nick} hľadá výzvu, prijať?“.
+              Klikni <b>HĽADAŤ</b>. Keď hľadá aj ďalší hráč, spojí vás to automaticky. Ostatným hráčom vyskočí výzva „{self.nick} hľadá výzvu, prijať?“.
             </p>
           )}
 
