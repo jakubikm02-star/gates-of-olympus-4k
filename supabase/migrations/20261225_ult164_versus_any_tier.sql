@@ -1,6 +1,6 @@
 -- VERSUS: pair any two waiting players, regardless of tier (ULT-164).
 --
--- NOT APPLIED. Prepared only. Do not run against production until Martin explicitly approves this migration.
+-- APPLIED to Parkizmus database xgpnmxkquxzbhgktjipa on 2026-12-25 after Martin said a fix he asks for does not need a separate approval.
 -- Replaces versus_queue_search and versus_queue_poll from 20261225_ult148_versus_queue.sql.
 -- Function signatures stay the same, so the client keeps calling the same RPCs.
 --
@@ -17,7 +17,7 @@
 -- - versus_queue_cancel, room codes, entry, HP fight and alternating turns.
 -- - Table, RLS and grants.
 --
--- Until this file is applied, production pairing stays same-tier only.
+-- Applied: production pairing is no longer limited to the same tier.
 
 -- Heartbeat: mark me online (not searching) and return counts.
 create or replace function public.versus_queue_beat(p_id text, p_nick text, p_tier int)
