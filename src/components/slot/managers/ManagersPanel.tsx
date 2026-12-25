@@ -40,7 +40,6 @@ import {
   simulateManagerTrigger,
   versionId as rulesVersionId,
   type ManagersState,
-  type TriggerPreview,
 } from "./rulesBridge";
 
 /* ── Pravidlá: ak src/lib/slot/managers.ts existuje a exportuje katalóg, použije sa ── */
@@ -118,6 +117,13 @@ function adaptRules(): { list: ManagerDef[]; source: "rules" | "local" } {
   return { list: out, source: "rules" };
 }
 
+export interface ManagerSimulateEvent {
+  hit: boolean;
+  character: string;
+  role: string;
+  tier: number;
+}
+
 export interface ManagersPanelProps {
   /** Kľúče vlastnených verzií "<id>-t<n>" alebo id z pravidiel "mgr-<id>-t<n>". Bez zadania sa ukáže ukážkový stav náhľadu. */
   owned?: Iterable<string>;
@@ -126,6 +132,8 @@ export interface ManagersPanelProps {
   initialId?: string;
   /** Aktívne postavy, najviac 2. Bez zadania platí ukážka náhľadu. */
   initialActive?: string[];
+  /** Simulácia zásahu v náhľade: hit = manažér zabral, role = oblasť hry, ktorú ovplyvnil. */
+  onSimulate?: (ev: ManagerSimulateEvent) => void;
   /** Rozbehnutá výmena pre náhľad. */
   initialPending?: { from: string; to: string; startedAt: number } | null;
 }
@@ -172,7 +180,7 @@ const tierOf = (n: number): ManagerTier => MANAGER_TIERS[n - 1] ?? MANAGER_TIERS
 /** Ukážka náhľadu: dvaja aktívni a výmena, ktorá čaká. */
 const PREVIEW_ACTIVE = ["inkasak", "pokutomat"];
 
-export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending }: ManagersPanelProps) {
+export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending, onSimulate }: ManagersPanelProps) {
   const { list, source } = useMemo(adaptRules, []);
   const ownedSet = useMemo(() => {
     const set = new Set<string>();
@@ -203,7 +211,6 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     return previewManagersState(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending as ManagersState["pendingSwap"]);
   });
   const [dupNote, setDupNote] = useState("");
-  const [trigger, setTrigger] = useState<(TriggerPreview & { artId: string; tier: number; name: string }) | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -305,7 +312,8 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     if (!bag) return;
     const roleKey = selected.role === "pro" ? "pro_zber" : selected.role;
     const result = simulateManagerTrigger(bag, selected.id, roleKey, selTier - 1);
-    setTrigger({ ...result, artId: selected.id, tier: selTier, name: selected.name });
+    // Žiadne okno: zásah len ohlási náhľadu, ktorý ukáže krátky záblesk na hernej obrazovke.
+    onSimulate?.({ hit: result.hit, character: selected.id, role: roleKey, tier: selTier });
   };
 
   const style = {
@@ -572,21 +580,6 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
         </aside>
       </div>
 
-      {trigger ? (
-        <div className="mgr-hit" data-hit={trigger.hit ? "1" : "0"} role="status" aria-live="polite">
-          <div className="mgr-hit-card">
-            <span className="mgr-hit-art">
-              <img src={`/managers/${trigger.artId}-t${trigger.tier}.webp`} alt={trigger.name} draggable={false} />
-            </span>
-            <span className="mgr-hit-kicker">{trigger.title}</span>
-            <strong>{trigger.name}</strong>
-            <span className="mgr-hit-detail">{trigger.detail}</span>
-            <button type="button" className="mgr-hit-close" onClick={() => setTrigger(null)}>
-              ROZUMIEM
-            </button>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }
