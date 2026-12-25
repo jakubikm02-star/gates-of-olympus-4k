@@ -360,3 +360,134 @@ function paintHem(g: CanvasRenderingContext2D, f: SilkFrame, sizeK: number): voi
   }
   g.globalAlpha = 1;
 }
+
+/**
+ * Portrét (mobil na výšku): hodvábne stuhy cez celú šírku obrazovky.
+ * Na výšku je okolo valcov len úzky pás hore a dole, takže stuhy vedené okolo rámu sa tam
+ * rozpadnú na oddelené fľaky. Tu je každá stuha vyplnený pás od ľavého po pravý okraj
+ * s mäkkým priečnym prechodom (tmavší okraj, sýte telo, svetelný saténový záhyb) a vlní sa.
+ * Pásy sú rozložené po celej výške nad tmavým farebným podkladom, takže pozadie je súvislé
+ * aj pod ovládaním dole. Pohyb beží na flow hodinách (basa zrýchľuje pohyb, nie veľkosť).
+ */
+const PORTRAIT: { y: number; amp: number; waves: number; speed: number; drift: number; phase: number; width: number; rgb: RGB; rgb2: RGB; alpha: number }[] = [
+  { y: 0.06, amp: 0.028, waves: 1.1, speed: 0.05, drift: 0.018, phase: 0.4, width: 0.11, rgb: [34, 70, 200], rgb2: [96, 160, 240], alpha: 0.9 },
+  { y: 0.19, amp: 0.036, waves: 1.35, speed: -0.04, drift: 0.014, phase: 2.1, width: 0.1, rgb: [124, 44, 196], rgb2: [190, 96, 228], alpha: 0.88 },
+  { y: 0.32, amp: 0.032, waves: 1.2, speed: 0.045, drift: 0.02, phase: 3.6, width: 0.1, rgb: [0, 146, 158], rgb2: [56, 206, 192], alpha: 0.86 },
+  { y: 0.46, amp: 0.04, waves: 1.55, speed: -0.05, drift: 0.016, phase: 5.0, width: 0.11, rgb: [190, 36, 118], rgb2: [236, 100, 160], alpha: 0.88 },
+  { y: 0.6, amp: 0.032, waves: 1.25, speed: 0.038, drift: 0.015, phase: 1.2, width: 0.1, rgb: [22, 56, 156], rgb2: [60, 126, 212], alpha: 0.88 },
+  { y: 0.74, amp: 0.038, waves: 1.45, speed: -0.042, drift: 0.019, phase: 4.3, width: 0.1, rgb: [150, 40, 180], rgb2: [214, 96, 204], alpha: 0.86 },
+  { y: 0.89, amp: 0.028, waves: 1.05, speed: 0.048, drift: 0.013, phase: 0.8, width: 0.12, rgb: [16, 130, 110], rgb2: [60, 194, 146], alpha: 0.84 },
+];
+
+export type PortraitFrame = {
+  ft: number;
+  /** Canvas size in CSS px. */
+  cw: number;
+  ch: number;
+  fs: number;
+  alpha: number;
+  hue: number;
+  ribbons: number;
+  sheen: boolean;
+};
+
+const pxBuf = new Float32Array(128);
+const pyBuf = new Float32Array(128);
+const phBuf = new Float32Array(128);
+
+export function paintSilkPortrait(g: CanvasRenderingContext2D, f: PortraitFrame): void {
+  const { fs, cw: W, ch: H } = f;
+  // Identity transform: gradient coordinates stay in canvas px, geometry is scaled by fs by hand.
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = 1;
+  // Deep colour ground, slowly shifting, so no area falls back to flat black.
+  const ground = g.createLinearGradient(0, 0, W * 0.6 * fs, H * fs);
+  const g1 = drift([18, 14, 62], f.hue * 0.4);
+  const g2 = drift([8, 26, 54], f.hue * 0.4);
+  const g3 = drift([38, 12, 58], f.hue * 0.4);
+  ground.addColorStop(0, rgba(g1, 1));
+  ground.addColorStop(0.5, rgba(g2, 1));
+  ground.addColorStop(1, rgba(g3, 1));
+  g.fillStyle = ground;
+  g.fillRect(0, 0, W * fs, H * fs);
+
+  const count = Math.min(f.ribbons, PORTRAIT.length);
+  const S = 40;
+  // Ribbon thickness scales with screen height, but stays generous on short portrait tablets.
+  const unit = Math.max(H * 0.9, W * 1.1);
+  for (let ri = 0; ri < count; ri++) {
+    const R = PORTRAIT[ri];
+    const base = drift(R.rgb, f.hue);
+    const lite = drift(R.rgb2, f.hue);
+    const half = ((R.width * unit) / 2) * fs;
+    const yBase = (R.y + Math.sin(f.ft * R.drift * TAU + R.phase) * 0.022) * H;
+    const flow = f.ft * R.speed * TAU;
+    for (let k = 0; k <= S; k++) {
+      const s = k / S;
+      const x = (-0.06 + 1.12 * s) * W;
+      const wave =
+        Math.sin(TAU * R.waves * s + flow + R.phase) * 0.72 +
+        Math.sin(TAU * R.waves * 2.1 * s - flow * 0.6 + R.phase * 1.6) * 0.28;
+      pxBuf[k] = x * fs;
+      pyBuf[k] = (yBase + wave * R.amp * H) * fs;
+      // Satin fold slides across the ribbon with the flow.
+      phBuf[k] = 0.5 + 0.2 * Math.sin(TAU * s * 1.3 + flow * 0.8 + R.phase);
+    }
+    // Smooth centre line through the samples (quadratic curves via midpoints).
+    const edge = (side: number, path: Path2D | CanvasRenderingContext2D, move: boolean) => {
+      const yy = (k: number) => pyBuf[k] + side * half * (0.82 + 0.18 * Math.sin(Math.PI * (k / S)));
+      if (move) path.moveTo(pxBuf[0], yy(0));
+      else path.lineTo(pxBuf[0], yy(0));
+      for (let k = 1; k < S; k++) {
+        const mx = (pxBuf[k] + pxBuf[k + 1]) / 2;
+        const my = (yy(k) + yy(k + 1)) / 2;
+        path.quadraticCurveTo(pxBuf[k], yy(k), mx, my);
+      }
+      path.lineTo(pxBuf[S], yy(S));
+    };
+    const band = new Path2D();
+    edge(-1, band, true);
+    // lower edge, right to left
+    const yyB = (k: number) => pyBuf[k] + half * (0.82 + 0.18 * Math.sin(Math.PI * (k / S)));
+    band.lineTo(pxBuf[S], yyB(S));
+    for (let k = S - 1; k > 0; k--) {
+      const mx = (pxBuf[k] + pxBuf[k - 1]) / 2;
+      const my = (yyB(k) + yyB(k - 1)) / 2;
+      band.quadraticCurveTo(pxBuf[k], yyB(k), mx, my);
+    }
+    band.lineTo(pxBuf[0], yyB(0));
+    band.closePath();
+
+    // Cross-ribbon gradient follows the centre line tilt: build it along the average normal (vertical).
+    const top = yBase * fs - half * 1.6;
+    const bot = yBase * fs + half * 1.6;
+    const grd = g.createLinearGradient(0, top, 0, bot);
+    const a = Math.min(1, R.alpha * f.alpha);
+    const fold = f.sheen ? 0.5 : 0.34;
+    grd.addColorStop(0, rgba(base, 0));
+    grd.addColorStop(0.18, rgba(base, a * 0.55));
+    grd.addColorStop(0.36, rgba(mix(base, lite, 0.35), a * 0.9));
+    grd.addColorStop(0.5, rgba(lite, Math.min(1, a * (0.75 + fold * 0.25))));
+    grd.addColorStop(0.64, rgba(mix(base, lite, 0.3), a * 0.85));
+    grd.addColorStop(0.82, rgba(base, a * 0.5));
+    grd.addColorStop(1, rgba(base, 0));
+    g.fillStyle = grd;
+    g.fill(band);
+
+    if (f.sheen) {
+      // Thin satin highlight running along the fold.
+      g.beginPath();
+      for (let k = 0; k <= S; k++) {
+        const y = pyBuf[k] + (phBuf[k] - 0.5) * half * 0.9;
+        if (k === 0) g.moveTo(pxBuf[k], y);
+        else g.lineTo(pxBuf[k], y);
+      }
+      g.strokeStyle = rgba(mix(lite, [255, 255, 255], 0.25), 0.22 * a);
+      g.lineWidth = Math.max(1.2, half * 0.08);
+      g.lineJoin = "round";
+      g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+}

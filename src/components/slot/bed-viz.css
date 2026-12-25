@@ -121,3 +121,24 @@
 .stage.in-fs .board-meter {
   z-index: 13;
 }
+
+/* Portrét na výšku: hodváb cez celú stage za obsahom; orezaná hmla v aréne a aura sa skryjú,
+   aby sa staré oddelené fľaky neukázali. */
+.bv-portrait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.stage:has(> .bv-portrait) .bv-fog,
+.stage:has(> .bv-portrait) .bv-aura {
+  opacity: 0 !important;
+}
+
+/* Portrét počas bonusu: spodný HUD bez tmavého prechodu, aby hodváb tiekol až po spodok. */
+.stage:has(> .bv-portrait) .bottom-hud {
+  background: none;
+}

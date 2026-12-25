@@ -33,7 +33,7 @@ import { gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type
 import { releaseImages } from "@/lib/slot/predecode";
 import { GFX_FULL_ART, GFX_MD_ART } from "@/lib/slot/gfx-quality";
 import { onFrame } from "@/lib/slot/frame-loop";
-import { paintSilk, SILK_HIGH, SILK_MEDIUM, SILK_LOW } from "@/lib/slot/aurora-silk";
+import { paintSilk, paintSilkPortrait, SILK_HIGH, SILK_MEDIUM, SILK_LOW } from "@/lib/slot/aurora-silk";
 
 /**
  * 4KA TV light show, driven by the bed loop ("Podklad 4KA TV").
@@ -342,6 +342,8 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       const h = f.offsetHeight;
       if (!w || !h) return;
       const small = w < 560;
+      portrait = window.innerHeight > window.innerWidth;
+      if (!portrait) dropPortrait();
 
       const fr = f.getBoundingClientRect();
       const vw = window.innerWidth;
@@ -612,6 +614,58 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       f2d.globalAlpha = 1;
       if (mask) f2d.drawImage(mask, 0, 0);
       f2d.globalCompositeOperation = "source-over";
+      if (portrait) paintPortrait(ft, Math.max(0.55, Math.min(1.15, aBack / VIZ.FOG_BASE)), lowQ);
+    };
+
+    /**
+     * Portrét na výšku: vlastné plátno cez celú stage (za obsahom), lebo plátno hmly je na mobile
+     * orezané arénou a spodok obrazovky by ostal čierny. Na šírku sa nepoužíva.
+     */
+    let portrait = false;
+    let pcv: HTMLCanvasElement | null = null;
+    let p2d: CanvasRenderingContext2D | null = null;
+    const stageEl = host.closest<HTMLElement>(".stage");
+    const dropPortrait = () => {
+      pcv?.remove();
+      pcv = null;
+      p2d = null;
+      stageEl?.classList.remove("is-bv-portrait");
+    };
+    const PORTRAIT_RIBBONS = 7;
+    const paintPortrait = (ft: number, alpha: number, lowQ: boolean) => {
+      if (!stageEl) return;
+      if (!pcv) {
+        pcv = document.createElement("canvas");
+        pcv.className = "bv-portrait";
+        pcv.setAttribute("aria-hidden", "true");
+        const bg = stageEl.querySelector(":scope > .stage-bg");
+        if (bg) bg.after(pcv);
+        else stageEl.prepend(pcv);
+        p2d = pcv.getContext("2d", { alpha: true });
+        stageEl.classList.add("is-bv-portrait");
+      }
+      if (!p2d || !pcv) return;
+      const W = stageEl.clientWidth || window.innerWidth;
+      const H = stageEl.clientHeight || window.innerHeight;
+      const pfs = Math.min(0.6, Math.sqrt(260000 / Math.max(1, W * H)));
+      const pw = Math.max(1, Math.round(W * pfs));
+      const ph = Math.max(1, Math.round(H * pfs));
+      if (pcv.width !== pw || pcv.height !== ph) {
+        pcv.width = pw;
+        pcv.height = ph;
+      }
+      p2d.setTransform(1, 0, 0, 1, 0, 0);
+      const q = level === "low" ? SILK_LOW : level === "medium" || lowQ ? SILK_MEDIUM : SILK_HIGH;
+      paintSilkPortrait(p2d, {
+        ft,
+        cw: W,
+        ch: H,
+        fs: pw / W,
+        alpha,
+        hue: hueT,
+        ribbons: PORTRAIT_RIBBONS,
+        sheen: q.sheen,
+      });
     };
 
     /** Reduced motion: one still, soft rainbow glow (no loop, no pulse). */
@@ -668,6 +722,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
         ro.disconnect();
         railMo.disconnect();
         window.removeEventListener("resize", relayout);
+        dropPortrait();
       };
     }
 
@@ -936,6 +991,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       document.removeEventListener("visibilitychange", onVis);
       bumpEl.style.transform = "";
       bumpEl.classList.remove("has-bed-viz");
+      dropPortrait();
     };
   }, [reduced, level]);
 
