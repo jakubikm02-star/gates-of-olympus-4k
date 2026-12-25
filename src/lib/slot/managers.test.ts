@@ -348,11 +348,11 @@ describe("manažéri: nové pravidlá percent, duplikátov a zásahu", () => {
     const versions = versionsOfCharacter("separ");
     assert.equal(versions.length, 9);
     assert.ok(versions.every((v) => v.art === "/managers/separ.png" && v.role === "zasah"));
-    assert.equal(MANAGER_PERCENTS.separ, undefined);
-    assert.equal(managerVersionPower("separ", 0).percent, 0);
-    assert.equal(managerBonusText("separ", 0), "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.");
-    assert.equal(managerBonusText("separ", 8), "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.");
-    assert.doesNotMatch(managerBonusText("separ", 4), /%/);
+    assert.deepEqual(MANAGER_PERCENTS.separ, { base: 4, step: 1 });
+    assert.equal(managerVersionPower("separ", 0).percent, 0.04);
+    assert.equal(managerVersionPower("separ", 8).percent, 0.12);
+    assert.match(managerBonusText("separ", 0), /4 % šanca zastaviť hit Finančnej správy a anulovať 1 hit/);
+    assert.match(managerBonusText("separ", 8), /12 % šanca zastaviť hit Finančnej správy a anulovať 1 hit/);
   });
 
   it("texty hovoria šancu na drop, dvojité PRO a krok tiketu, peniaze ostávajú +%", () => {

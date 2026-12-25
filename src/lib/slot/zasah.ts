@@ -79,6 +79,8 @@ export interface HackWindow {
   hover: number;
   result: "hit" | "fs" | "miss";
   lock: boolean;
+  /** Separ zastavil tento hit Finančnej správy: okno ostáva FS, ale strike sa nepočíta. */
+  cancelled?: boolean;
 }
 
 /** The target is never the FS symbol: 8 choices when FS holds a pay symbol, 9 when it holds 4KA TV. */
@@ -108,6 +110,7 @@ export function rollWindows(
   board: Cell[][],
   s: ChaseState,
   n: number,
+  cancelFsStrike?: () => boolean,
 ): { windows: HackWindow[]; next: ChaseState; outcome: "escape" | "unik" | null } {
   const cells = Array.from({ length: 30 }, (_, i) => i);
   const take = Math.min(n, cells.length);
@@ -131,9 +134,10 @@ export function rollWindows(
     const natural = tile?.kind === "pay" && tile.payId === s.target;
     // A window on the FS symbol is a strike. Only a window on the real target is a HIT; anything else is a miss.
     if (isFsCell(tile, s.fsSym)) {
-      strikes += 1;
-      windows.push({ cell, hover, result: "fs", lock: false });
-      if (strikes >= ZASAH.STRIKES) outcome = "unik";
+      const cancelled = Boolean(cancelFsStrike?.());
+      if (!cancelled) strikes += 1;
+      windows.push({ cell, hover, result: "fs", lock: false, cancelled: cancelled || undefined });
+      if (!cancelled && strikes >= ZASAH.STRIKES) outcome = "unik";
     } else if (natural) {
       hits += 1;
       windows.push({ cell, hover, result: "hit", lock: false });
@@ -306,7 +310,7 @@ export function advanceChase(
   live: ChaseState,
   rolled: { windows: readonly HackWindow[]; next: ChaseState },
 ): ChaseState {
-  const released = rolled.windows.some((w) => w.result === "hit" || w.result === "fs");
+  const released = rolled.windows.some((w) => w.result === "hit" || (w.result === "fs" && !w.cancelled));
   const target = released || !live.target ? rollTarget(rng, rolled.next.fsSym) : live.target;
   return { ...rolled.next, spin: live.spin + 1, target, sticky: released ? [] : stickyCells(board, live, rolled.windows) };
 }

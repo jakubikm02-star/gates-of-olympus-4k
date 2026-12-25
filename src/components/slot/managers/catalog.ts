@@ -80,8 +80,8 @@ export const LOCAL_MANAGERS: readonly ManagerDef[] = [
   { id: "prednosta", name: "Prednosta", role: "bonusy", fallbackArt: "/nocna/bosses/boss-5-prednosta.webp", trait: "Podpíše bonus a pridá k nemu pečiatku.", bonus: (t) => `+${pct(4, 1.5, t)} % k výhre z bonusovej hry · pasívne` },
   { id: "motorka", name: "Motorka smrti", role: "versus", fallbackArt: "/nocna/enemies/elite-motorka-smrti.webp", trait: "Do súboja príde skôr ako súper.", bonus: (t) => `+${pct(4, 1, t)} % HP · +${pct(2, 0.5, t)} % Damage` },
   { id: "anjel", name: "Anjel exekúcie", role: "versus", fallbackArt: "/nocna/bosses/boss-3-anjel-exekucie.webp", trait: "Súperovi zoberie aj to posledné.", bonus: (t) => `+${pct(2, 0.5, t)} % HP · +${pct(5, 1.25, t)} % Damage` },
-  // Separ: časť ZÁSAH. Efekt je šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento nie je určené, preto karta žiadne číslo neuvádza.
-  { id: "separ", name: "Separ", role: "zasah", fallbackArt: "/managers/separ.png", trait: "Šanca zastaviť hit Finančnej správy a anulovať 1 hit.", bonus: () => "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené." },
+  // Separ: časť ZÁSAH. 4 % na KREDITE, +1 za vyšší tier.
+  { id: "separ", name: "Separ", role: "zasah", fallbackArt: "/managers/separ.png", trait: "Šanca zastaviť hit Finančnej správy a anulovať 1 hit.", bonus: (t) => `${pct(4, 1, t)} % šanca zastaviť hit Finančnej správy a anulovať 1 hit` },
 ];
 
 export function managerArtPath(id: string, tier: number): string {

@@ -6,6 +6,7 @@ import {
   proDoubleChance,
   rollTicketExtraStep,
   roleContributions,
+  roleBonus,
   versusHpBonus,
   versusDamageBonus,
   type ManagerRole,
@@ -51,6 +52,11 @@ export function liveVersusHpMultiplier(): number {
 
 export function liveVersusDamageMultiplier(): number {
   return Math.round((1 + versusDamageBonus(loadManagers())) * 10000) / 10000;
+}
+
+/** Šanca aktívneho Separa zastaviť hit Finančnej správy. 0, keď Separ nie je aktívny. */
+export function liveSeparCancelChance(): number {
+  return roleBonus(loadManagers(), "zasah");
 }
 
 export function liveRoleCharacter(role: ManagerRole): string {

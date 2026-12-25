@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useState } from "react";
 
-export type FlashRole = "peniaze" | "kontraband" | "pro_zber" | "tikety" | "bonusy" | "versus";
+export type FlashRole = "peniaze" | "kontraband" | "pro_zber" | "tikety" | "bonusy" | "versus" | "zasah";
 
 export interface FlashBox {
   x: number;
@@ -47,7 +47,7 @@ function byText(sel: string, re: RegExp): HTMLElement[] {
 
 export function normalizeRole(role: string): FlashRole {
   if (role === "pro" || role === "pro_zber") return "pro_zber";
-  if (role === "kontraband" || role === "tikety" || role === "bonusy" || role === "versus") return role;
+  if (role === "kontraband" || role === "tikety" || role === "bonusy" || role === "versus" || role === "zasah") return role;
   return "peniaze";
 }
 
@@ -88,6 +88,11 @@ export function flashTargets(role: FlashRole, character: string): { els: HTMLEle
       const fs = first([".fs-hero"]);
       if (fs.length) return { els: fs, part: "bonus" };
       return { els: first([".pity-bar", ".buy"]), part: "bonus" };
+    }
+    case "zasah": {
+      const pins = first([".chase-pins.is-fs", ".chase-fs"]);
+      if (pins.length) return { els: pins, part: "zasah-fs" };
+      return { els: first([".hack-window.is-fs"]), part: "zasah-fs" };
     }
     case "versus": {
       const focus = versusFocus(character);

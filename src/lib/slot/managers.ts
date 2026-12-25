@@ -97,7 +97,7 @@ export const MANAGER_CHARACTERS: readonly ManagerCharacterDef[] = [
   { id: "motorka", name: "Motorka smrti", role: "versus", sourceArt: "/nocna/enemies/elite-motorka-smrti.webp" },
   { id: "anjel", name: "Anjel exekúcie", role: "versus", sourceArt: "/nocna/bosses/boss-3-anjel-exekucie.webp" },
   // Separ (Martin 25. 12. 2026: chýba, zaradiť do ZÁSAH). Tierové varianty nemá, všetky tiery ukazujú tento PNG.
-  // Efekt (Martin 25. 12. 2026): šanca % zastaviť hit Finančnej správy a anulovať 1 hit. Číslo percenta neurčil, preto Separ nemá záznam v MANAGER_PERCENTS a do živého ZÁSAHU nie je zapojený.
+  // Efekt (Martin 25. 12. 2026): šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento je vyvážené podľa ostatných manažérov: 4 % na KREDITE, +1 za vyšší tier.
   {
     id: "separ",
     name: "Separ",
@@ -663,7 +663,7 @@ export interface ManagerPercentDef {
  * Každá postava má vlastné percento. Hodnoty sú NÁVRH v percentuálnych bodoch:
  * base na KREDITE, step za každý vyšší tier. Pri versus je base/step HP.
  */
-/** Separ tu zámerne chýba: efekt je šanca zastaviť hit Finančnej správy a anulovať 1 hit, ale percento Martin neurčil. */
+/** Separ: 4 % na KREDITE, +1 percentuálny bod za vyšší tier. Priemer ostatných 14 manažérov je 4,0 % a +1,07. */
 export const MANAGER_PERCENTS: Readonly<Partial<Record<ManagerCharacterId, ManagerPercentDef>>> = {
   inkasak: { base: 3, step: 1 },
   neplatic: { base: 2, step: 0.75 },
@@ -679,6 +679,7 @@ export const MANAGER_PERCENTS: Readonly<Partial<Record<ManagerCharacterId, Manag
   prednosta: { base: 4, step: 1.5 },
   motorka: { base: 4, step: 1, damageBase: 2, damageStep: 0.5 },
   anjel: { base: 2, step: 0.5, damageBase: 5, damageStep: 1.25 },
+  separ: { base: 4, step: 1 },
 };
 
 export const MANAGER_BONUS_BASE = 0.02;
@@ -782,7 +783,7 @@ export function managerBonusText(character: ManagerCharacterId, tierIndex: numbe
     case "versus":
       return `+${p} % HP · +${skPct(power.damage ?? 0)} % Damage`;
     case "zasah":
-      return "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.";
+      return `${p} % šanca zastaviť hit Finančnej správy a anulovať 1 hit`;
     default:
       return `+${p} %`;
   }

@@ -1,4 +1,4 @@
-import { flashManager, liveContrabandBonus, liveRoleCharacter, liveMoneyMultiplier, liveBonusWinMultiplier, liveProDoubleChance, liveTicketExtra, liveVersusHpMultiplier, liveVersusDamageMultiplier } from "@/lib/slot/manager-live";
+import { flashManager, liveContrabandBonus, liveRoleCharacter, liveMoneyMultiplier, liveBonusWinMultiplier, liveProDoubleChance, liveTicketExtra, liveSeparCancelChance, liveVersusHpMultiplier, liveVersusDamageMultiplier } from "@/lib/slot/manager-live";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import { tiketBuyEstimate, tiketNeedsBuy, tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
@@ -4305,7 +4305,14 @@ export function useSlotGame() {
       let chaseHitsNow = 0;
       if (chasing && chaseRef.current) {
         const live = chaseRef.current;
-        const rolled = rollWindows(Math.random, board, live, windowCount(live.spin));
+        const separChance = liveSeparCancelChance();
+        const rolled = rollWindows(
+          Math.random,
+          board,
+          live,
+          windowCount(live.spin),
+          separChance > 0 ? () => Math.random() < separChance : undefined,
+        );
         // Settled board: target and FS cells lock as EVIDENCE (no pay) for the windows; the next spin is clean.
         const marked = markEvidence(board, live);
         if (marked.some((row, r) => row.some((cell, c) => cell !== board[r][c]))) {
@@ -4324,7 +4331,8 @@ export function useSlotGame() {
           setActiveWindow(i);
           const reveal = () => {
             if (w.result === "hit") hits += 1;
-            else if (w.result === "fs") strikes += 1;
+            else if (w.result === "fs" && !w.cancelled) strikes += 1;
+            if (w.cancelled) flashManager("zasah", "separ");
             const partial: ChaseState = { ...live, hits, strikes };
             chaseRef.current = partial;
             setChase(partial);
@@ -4344,7 +4352,7 @@ export function useSlotGame() {
           setWindowPhase("land");
           reveal();
           if (w.result === "hit") sfx.playHack();
-          else if (w.result === "fs") sfx.playStrike();
+          else if (w.result === "fs" && !w.cancelled) sfx.playStrike();
           noteStat({ t: "chaseWindow", result: w.result, lock: Boolean(w.lock) });
           // Land holds long enough for the corner snap and the FS seal stamp.
           await wait(dur(260 * slow), abort.current);

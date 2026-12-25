@@ -143,11 +143,12 @@ export function simulateManagerTrigger(
     };
   }
   if (role === "zasah") {
+    const hit = roll < chance;
     return {
-      hit: false,
+      hit,
       character,
-      title: "MANAŽÉR NEZASIAHOL",
-      detail: "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.",
+      title: hit ? "MANAŽÉR ZASIAHOL" : "MANAŽÉR NEZASIAHOL",
+      detail: hit ? "Separ zastavil hit Finančnej správy a anuloval 1 hit." : `Hit Finančnej správy ostal. ${text}.`,
     };
   }
   return {

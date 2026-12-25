@@ -978,7 +978,7 @@ function HackFrame({
       {showResult && w.result === "hit" && w.lock && target ? <img className="hw-sym" src={target.src} alt={target.name} /> : null}
       {/* The cell already wears the FS seal: the strike is a red lock and a shock ring, nothing drops in. */}
       {showResult && w.result === "fs" ? <span className="hw-fs-ring" /> : null}
-      {showResult ? <b className="hw-tag">{w.result === "hit" ? "HACK" : w.result === "fs" ? "FS" : "MIMO"}</b> : null}
+      {showResult ? <b className="hw-tag">{w.result === "hit" ? "HACK" : w.result === "fs" ? (w.cancelled ? "ZRUŠENÉ" : "FS") : "MIMO"}</b> : null}
     </i>
   );
 }
