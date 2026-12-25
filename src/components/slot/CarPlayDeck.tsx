@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowBigUp, ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { ArrowBigUp, ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Users, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
   DROP_RULES,
@@ -84,6 +84,9 @@ import type { DrMaxAction } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
 import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
+import { ManagersPanel } from "./managers/ManagersPanel";
+import { applyDrop } from "@/lib/slot/deck";
+import type { ManagerContrabandOffer } from "@/lib/slot/managers";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
 
 /* ───────── Store (localStorage parkizmus.deck.v1, zdieľaný medzi SlotGame a CarPlayDeck) ───────── */
@@ -100,7 +103,7 @@ export function useMuteUpgradeDots(): boolean {
 
 /* ───────── UI ───────── */
 
-type Tab = "zostava" | "dieliky" | "blueprinty" | "balicky" | "tiery";
+type Tab = "zostava" | "dieliky" | "blueprinty" | "balicky" | "tiery" | "manazeri";
 const ROMAN = ["", "I", "II", "III"] as const;
 
 interface Props {
@@ -369,6 +372,17 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                 <PartsView deck={deck} />
               ) : tab === "blueprinty" ? (
                 <BlueprintView deck={deck} credits={credits} bet={tier.bet} onUnlock={unlock} onProUpgrade={proUpgrade} onDismantle={(id) => setDismantleAsk(id)} onOpen={setSlot} />
+              ) : tab === "manazeri" ? (
+                <div className="cpd-managers">
+                  <ManagersPanel
+                    live
+                    onClose={() => go("zostava")}
+                    onOffer={(offer: ManagerContrabandOffer) => {
+                      const parts = offer.parts as PartBag;
+                      setDeck(applyDrop(getDeck(), { parts, tokens: offer.tokens }));
+                    }}
+                  />
+                </div>
               ) : tab === "balicky" ? (
                 <PharmacyShop deck={deck} tierIndex={tier.index} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
               ) : (
@@ -411,6 +425,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
               <DockTab icon={<Puzzle size={20} />} label="Kontraband" badge={attn.upgrades} on={!slot && tab === "dieliky"} onClick={() => go("dieliky")} />
               <DockTab icon={<ScrollText size={20} />} label="Blueprinty" badge={attn.blueprints} on={!slot && tab === "blueprinty"} onClick={() => go("blueprinty")} />
               <DockTab icon={<Package size={20} />} label="DR. MAX BET" on={!slot && tab === "balicky"} onClick={() => go("balicky")} />
+              <DockTab icon={<Users size={20} />} label="Manažéri" on={!slot && tab === "manazeri"} onClick={() => go("manazeri")} />
             </nav>
             <button type="button" className="cpd-home" onClick={onClose} aria-label="Späť do automatu">
               <House size={20} />

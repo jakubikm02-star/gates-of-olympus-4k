@@ -1917,3 +1917,34 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
 @media (prefers-reduced-motion: reduce) {
   .cpd-upready { animation: none; }
 }
+
+/* ULT-163: MANAŽÉRI ako ďalšie menu v docku palubovky. Živá zbierka vyplní hlavnú plochu. */
+.cpd-managers {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+/* V palubovke je zbierka užšia o dock, preto sa filtre zalomia a VERSUS nezmizne za okrajom. */
+.cpd-managers .mgr-filters {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+/* Na výšku je dock pod obrazovkou: 5 menu + Späť do automatu = 6 stĺpcov namiesto 5. */
+@media (orientation: portrait), (max-width: 620px) {
+  .cpd-dock {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas: "tier tier tier tokens tokens tokens" "a b c d e f";
+  }
+  .cpd-tab small, .cpd-home small {
+    font-size: 8.5px;
+    letter-spacing: -0.01em;
+  }
+  /* Šesť položiek na úzkom mobile: „Späť do automatu“ sa zalomí na dva riadky namiesto „Späť do …“. */
+  .cpd-home small {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
