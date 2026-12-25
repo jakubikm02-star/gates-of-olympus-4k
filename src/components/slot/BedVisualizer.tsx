@@ -33,6 +33,7 @@ import { gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type
 import { releaseImages } from "@/lib/slot/predecode";
 import { GFX_FULL_ART, GFX_MD_ART } from "@/lib/slot/gfx-quality";
 import { onFrame } from "@/lib/slot/frame-loop";
+import { paintSilk, SILK_HIGH, SILK_MEDIUM, SILK_LOW } from "@/lib/slot/aurora-silk";
 
 /**
  * 4KA TV light show, driven by the bed loop ("Podklad 4KA TV").
@@ -546,7 +547,8 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
         for (let i = pass; i < starsN; i += 2) {
           const tw = 0.6 + 0.4 * Math.sin(t / 420 + sph[i]);
           const s = ssz[i] * tw;
-          g2d.rect(cx + sx[i] - s / 2, cy + sy[i] - s / 2, s, s);
+          g2d.moveTo(cx + sx[i] + s * 0.6, cy + sy[i]);
+          g2d.arc(cx + sx[i], cy + sy[i], s * 0.6, 0, Math.PI * 2);
         }
         g2d.fill();
       }
@@ -560,130 +562,53 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
      * (destination-out). All motion runs on the flow clock `ft`, which the bass speeds up.
      * Alpha per layer: base (idle) + a small brightness lift.
      */
+    /**
+     * Remake (hodvábna aurora): jewel silk ribbons flowing around the frame, a dark colour field and a
+     * spectral silk hem, painted by lib/slot/aurora-silk. Everything is source-over (never "lighter"),
+     * so overlaps stay coloured. The feathered frame/edge mask is carved out afterwards
+     * (destination-out): soft edges, nothing over the symbols. All motion runs on the flow clock `ft`,
+     * which the bass speeds up.
+     */
     const drawFog = (
       ft: number,
       lowQ: boolean,
       aBack: number,
-      aFront: number,
-      smokeSurge = 0,
+      _aFront: number,
+      _smokeSurge = 0,
       warmGlow = 0,
+      kickNow = 0,
+      bassNow = 0,
     ) => {
       if (!f2d || !geo) return;
-      const { ox, oy, w, h, pts, n, fs, mask, wisp, small } = geo;
+      const { ox, oy, w, h, fs, mask, small } = geo;
       f2d.setTransform(1, 0, 0, 1, 0, 0);
       f2d.globalCompositeOperation = "source-over";
       f2d.globalAlpha = 1;
       f2d.clearRect(0, 0, fog.width, fog.height);
-      const hasVolumetric = smokeImgs[0] || smokeImgs[1] || smokeImgs[2];
-      if (!sheet && !hasVolumetric) return;
-      // Pale volumetric smoke sits under the rainbow fog. Additive stacking made that haze brighter
-      // and pushed the coloured fog further toward white. source-over keeps it a soft veil, and when
-      // the rainbow sheet is present the veil is thinned so the hues stay visible.
-      // Low quality has no rainbow sheet, so its smoke stays at the original strength.
-      f2d.globalCompositeOperation = "source-over";
-      const cx = ox + w / 2;
-      const cy = oy + h / 2;
-
-      // 1) Blender 4.3.2 volumetric 3D smoke parallax backdrop (far → mid → near), pulsing & expanding on Trap Nation 20–140 Hz hits.
-      const diag = Math.hypot(fog.width / fs, fog.height / fs);
-      const layerSpecs = [
-        { img: smokeImgs[0], span: diag * 1.18, rotSpd: 0.035, driftX: 18, driftY: 12, phase: 0.4, baseA: 0.34, surgeA: 0.24, bloom: 0.55 },
-        { img: lowQ ? null : smokeImgs[1], span: diag * 1.05, rotSpd: -0.055, driftX: -24, driftY: 16, phase: 2.1, baseA: 0.28, surgeA: 0.32, bloom: 0.9 },
-        { img: smokeImgs[2], span: diag * 0.94, rotSpd: 0.085, driftX: 28, driftY: -20, phase: 4.3, baseA: 0.22, surgeA: 0.44, bloom: 1.25 },
-      ];
-      for (let li = 0; li < layerSpecs.length; li++) {
-        if (li === 1 && !QUALITY[level].smokeMid) continue;
-        const L = layerSpecs[li];
-        if (!L.img) continue;
-        const rot = ft * L.rotSpd + L.phase;
-        const sc = 1 + smokeSurge * VIZ.SMOKE_BLOOM_SCALE * L.bloom;
-        const span = L.span * sc;
-        const dx = Math.sin(ft * 0.24 + L.phase) * L.driftX * (1 + smokeSurge * 0.6);
-        const dy = Math.cos(ft * 0.19 + L.phase * 1.3) * L.driftY * (1 + smokeSurge * 0.6);
-        const c = Math.cos(rot) * fs;
-        const s2 = Math.sin(rot) * fs;
-        f2d.setTransform(c, s2, -s2, c, (cx + dx) * fs, (cy + dy) * fs);
-        const aLayer = Math.min(0.95, L.baseA * (aBack / VIZ.FOG_BASE) + L.surgeA * smokeSurge + (li === 1 ? warmGlow * 0.14 : 0));
-        f2d.globalAlpha = sheet ? aLayer * 0.28 : aLayer;
-        f2d.drawImage(L.img, -span / 2, -span / 2, span, span);
-      }
-      f2d.globalCompositeOperation = "lighter";
-
-      if (!sheet) {
-        if (mask) {
-          f2d.globalCompositeOperation = "destination-out";
-          f2d.setTransform(1, 0, 0, 1, 0, 0);
-          f2d.globalAlpha = 1;
-          f2d.drawImage(mask, 0, 0);
-        }
-        return;
-      }
-      const base = small ? Math.max(130, Math.min(190, w * 0.46)) : Math.max(190, Math.min(300, w * 0.42));
-      const ts = ft;
-      // Rainbow blobs were drawn additively ("lighter"). Where several bright hues overlap, the
-      // channels clipped to 255 and the bonus background, especially the top-right above the reels,
-      // became blinding white instead of the coloured fog. source-over keeps the overlap coloured.
-      f2d.globalCompositeOperation = "source-over";
-      // Phones: 12 of the 18 blobs (each a bit bigger), low quality: every other one.
-      for (let b = 0; b < blobs.length; b += lowQ || QUALITY[level].blobs === "half" ? 2 : 1) {
-        if (small && !lowQ && b % 3 === 2) continue;
-        const B = blobs[b];
-        const u = B.u + B.orbit * ts;
-        const pos = ((u % 1) + 1) % 1;
-        const fi = pos * n;
-        const i0 = Math.floor(fi) % n;
-        const i1 = (i0 + 1) % n;
-        const fr = fi - Math.floor(fi);
-        const o0 = i0 * 5;
-        const o1 = i1 * 5;
-        const px = pts[o0] + (pts[o1] - pts[o0]) * fr;
-        const py = pts[o0 + 1] + (pts[o1 + 1] - pts[o0 + 1]) * fr;
-        const dx = pts[o0 + 2] + (pts[o1 + 2] - pts[o0 + 2]) * fr;
-        const dy = pts[o0 + 3] + (pts[o1 + 3] - pts[o0 + 3]) * fr;
-        const room = pts[o0 + 4] + (pts[o1 + 4] - pts[o0 + 4]) * fr;
-        const front = B.layer === 1;
-        // Outward volumetric surge on Trap Nation 20–140 Hz bass hits + liquid wobble riding the flow clock.
-        const d = room * B.off + smokeSurge * VIZ.SMOKE_BLOOM_DRIFT * (front ? 1.15 : 0.7) + Math.sin(ts * B.wob + B.ph) * (front ? 8 : 18);
-        const x = cx + px * scale + dx * d + Math.cos(ts * B.wob * 0.8 + B.ph) * (front ? 7 : 16);
-        const y = cy + py * scale + dy * d;
-        const size = base * B.size * (small ? 1.2 : 1) * (1 + smokeSurge * (front ? 0.14 : 0.08));
-        const rot = B.rot + B.spin * ts;
-        const c = Math.cos(rot) * fs;
-        const s2 = Math.sin(rot) * fs;
-        f2d.setTransform(c, s2, -s2, c, x * fs, y * fs);
-        // Hue runs around the frame like a colour wheel, plus the drift.
-        const [h0, h1, hf] = fogHue(pos + B.hue + hueT);
-        // Phones: the sides behind the frame have no room, so the visible top/bottom fog gets a bit denser.
-        const a = (front ? aFront : aBack) * (small ? 1.3 : 1);
-        const c0 = B.shape * 8 + h0;
-        const c1 = B.shape * 8 + h1;
-        const half = size / 2;
-        if (hf < 0.97) {
-          f2d.globalAlpha = a * (1 - hf);
-          f2d.drawImage(sheet, (c0 % 4) * CELL, (c0 >> 2) * CELL, CELL, CELL, -half, -half, size, size);
-        }
-        if (hf > 0.03) {
-          f2d.globalAlpha = a * hf;
-          f2d.drawImage(sheet, (c1 % 4) * CELL, (c1 >> 2) * CELL, CELL, CELL, -half, -half, size, size);
-        }
-      }
-      f2d.globalCompositeOperation = "destination-out";
-      if (wisp && QUALITY[level].wisps) {
-        // Two wisp layers (different scale, direction and speed) drift through the fog: gaseous, not a solid sheet.
-        const W = fog.width;
-        const H = fog.height;
-        for (let k = 0; k < 2; k++) {
-          const sc = ((small ? 230 : 330) * (k ? 1.6 : 1) * fs) / WISP_PX;
-          const span = WISP_PX * sc;
-          const sx = (((ts * (k ? -9 : 14)) * fs) % span + span) % span;
-          const sy = (((ts * (k ? 6 : -4)) * fs) % span + span) % span;
-          f2d.setTransform(sc, 0, 0, sc, sx - span, sy - span);
-          f2d.globalAlpha = k ? 0.28 : 0.4;
-          f2d.fillStyle = wisp;
-          f2d.fillRect(0, 0, W / sc + 2 * WISP_PX, H / sc + 2 * WISP_PX);
-        }
-      }
+      const quality =
+        level === "low" ? SILK_LOW : level === "medium" || lowQ ? SILK_MEDIUM : SILK_HIGH;
+      paintSilk(f2d, {
+        ft,
+        cx: ox + w / 2,
+        cy: oy + h / 2,
+        w,
+        h,
+        cw: fog.width / fs,
+        ch: fog.height / fs,
+        fs,
+        scale,
+        small,
+        outline: { pts: geo.pts, n: geo.n },
+        alpha: Math.max(0.55, Math.min(1.15, aBack / VIZ.FOG_BASE)),
+        kick: kickNow,
+        bass: bassNow,
+        warm: warmGlow,
+        spectrum: smooth,
+        hue: hueT,
+        quality,
+      });
       f2d.setTransform(1, 0, 0, 1, 0, 0);
+      f2d.globalCompositeOperation = "destination-out";
       f2d.globalAlpha = 1;
       if (mask) f2d.drawImage(mask, 0, 0);
       f2d.globalCompositeOperation = "source-over";
@@ -968,7 +893,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       put("e", emblem, "transform", `translate(-50%, -50%) scale(${es.toFixed(3)})`);
       put("f", bumpEl, "transform", scale > 1.0004 ? `scale(${scale.toFixed(4)})` : "");
       slowShare += ((dt > 22 ? 1 : 0) - slowShare) * ease(dt, 1000);
-      drawFog(flowT, lowQ, aBack, aFront, smokeSurge, trapWarm * effLive);
+      drawFog(flowT, lowQ, aBack, aFront, smokeSurge, trapWarm * effLive, punch * live, trapDrive * effLive);
       drawStars(t, starsN);
       if (trace?.__bedVizTrace && trace.__bedVizTrace.length < 20000)
         trace.__bedVizTrace.push({
