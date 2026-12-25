@@ -8,9 +8,17 @@
  */
 import {
   DECK_PACKS,
+  DECK_PARTS,
   DECK_TIERS,
+  DROP_RULES,
   TIER_COUNT,
+  GAME_TIER_MAX,
+  TOKEN,
+  emptyParts,
   packTierDropTable,
+  rollTicketPart,
+  type PartBag,
+  type PartId,
   type SubTier,
   type TierDropEntry,
 } from "./deck.ts";
@@ -57,9 +65,9 @@ export interface ManagerCharacterDef {
 
 /**
  * NÁHĽADOVÝ PREDPOKLAD: rozdelenie 14 postáv do 6 oblastí Martin ešte nepotvrdil.
- * peniaze: Inkasák, Neplatič, Výberča mýta
+ * peniaze: Inkasák, Neplatič, Kontrolór diaľničnej
  * kontraband: Zlodej paragónov, Ožran z mriežky
- * pro zber: Krovinorez, Generál podateľne
+ * pro zber: KrovinoŠejker, Generál podateľne
  * tikety: Pokutomat, Pekelný kuriér, Úradníčka za prepážkou
  * bonusy: Démon žiariviek, Prednosta
  * versus: Motorka smrti, Anjel exekúcie
@@ -68,10 +76,10 @@ export interface ManagerCharacterDef {
 export const MANAGER_CHARACTERS: readonly ManagerCharacterDef[] = [
   { id: "inkasak", name: "Inkasák", role: "peniaze", sourceArt: "/nocna/enemies/enemy-inkasak.webp" },
   { id: "neplatic", name: "Neplatič", role: "peniaze", sourceArt: "/nocna/enemies/enemy-neplatic.webp" },
-  { id: "myto", name: "Výberča mýta", role: "peniaze", sourceArt: "/nocna/enemies/elite-vyberca-myta.webp" },
+  { id: "myto", name: "Kontrolór diaľničnej", role: "peniaze", sourceArt: "/nocna/enemies/elite-vyberca-myta.webp" },
   { id: "zlodej", name: "Zlodej paragónov", role: "kontraband", sourceArt: "/nocna/enemies/enemy-zlodej-paragonov.webp" },
   { id: "ozran", name: "Ožran z mriežky", role: "kontraband", sourceArt: "/nocna/enemies/enemy-ozran.webp" },
-  { id: "krovinorez", name: "Krovinorez", role: "pro_zber", sourceArt: "/nocna/enemies/elite-krovinorez.webp" },
+  { id: "krovinorez", name: "KrovinoŠejker", role: "pro_zber", sourceArt: "/nocna/enemies/elite-krovinorez.webp" },
   { id: "general", name: "Generál podateľne", role: "pro_zber", sourceArt: "/nocna/bosses/boss-4-general-podatelne.webp" },
   { id: "pokutomat", name: "Pokutomat", role: "tikety", sourceArt: "/nocna/enemies/enemy-pokutomat.webp" },
   { id: "kurier", name: "Pekelný kuriér", role: "tikety", sourceArt: "/nocna/bosses/boss-1-pekelny-kurier.webp" },
@@ -238,18 +246,178 @@ export const MANAGERS_STORAGE_KEY = "parkizmus.managers.v1";
 
 export interface ManagersState {
   v: 1;
-  /** Počet získaných kusov každej verzie (id → počet). Vlastnené = počet ≥ 1, natrvalo. */
+  /**
+   * Počet držaných kusov každej verzie (id → počet). Vlastnené = počet ≥ 1, natrvalo.
+   * Prvý kus je vlastnená verzia, každý ďalší držaný kus je nevyužitý duplikát.
+   * Vylepšenie aj rozobratie duplikát spotrebuje a počet zníži, nikdy pod 1.
+   */
   owned: Record<string, number>;
+  /** Postavy, ktoré hráč zvolil ako aktívne. Naraz najviac MANAGER_ACTIVE_MAX. */
+  active: ManagerCharacterId[];
+  /** Rozbehnutá výmena. Nový manažér nastúpi až po MANAGER_SWAP_MS. */
+  pendingSwap: PendingManagerSwap | null;
+  /** Stupeň vylepšenia verzie 0..4 (BASE, PRO, PRO PLUS, PRO MAX, ULTRA). Chýbajúci = 0. */
+  ranks: Record<string, number>;
+  /** Nevyužité duplikáty verzie. Každý má ponuku kontrabandu vygenerovanú pri jeho získaní. */
+  duplicates: Record<string, ManagerDuplicate[]>;
+}
+
+/** Nevyužitý duplikát jednej verzie. Ponuka je uložená, aby ju hráč videl pred voľbou. */
+export interface ManagerDuplicate {
+  key: string;
+  offer: ManagerContrabandOffer;
+}
+
+export interface ManagerContrabandOffer {
+  parts: PartBag;
+  tokens: number;
+}
+
+export interface PendingManagerSwap {
+  from: ManagerCharacterId;
+  to: ManagerCharacterId;
+  /** Čas požiadania, ms od epochy. */
+  startedAt: number;
 }
 
 export function emptyManagers(): ManagersState {
-  return { v: 1, owned: {} };
+  return { v: 1, owned: {}, active: [], pendingSwap: null, ranks: {}, duplicates: {} };
 }
 
 function cleanCount(n: unknown): number {
   const x = typeof n === "number" ? n : typeof n === "string" ? Number(n) : NaN;
   if (!Number.isFinite(x)) return 0;
   return Math.min(1_000_000, Math.max(0, Math.floor(x)));
+}
+
+
+/* ───────────────────────── Duplikáty: ponuka kontrabandu ───────────────────────── */
+
+/**
+ * NÁVRH ponuky za rozobratie duplikátu manažéra.
+ * Obsah je ako liekový balíček toho istého tieru: 4 + 2 × tierIndex kusov (KREDIT 4 … 4-FTTB 20),
+ * každý kus podľa tiketových váh rollTicketPart (Čip 40, Gastráče 26, PAAS 15, Pokuta 11, Zlatý RJ45 5, Pervitin 3).
+ * Navyše 18 % šanca na 1 Predpis, rovnako ako token pri drope z tiketu.
+ * Porovnanie: rozobratie duplikátu symbolu (duplicateParts) dá 6 × (tier + 1) kusov, teda 6 … 54.
+ * Ponuka manažéra je menšia, aby nerozbila ekonomiku. Čísla sú návrh.
+ */
+export function managerDuplicateOfferSize(tierIndex: number): number {
+  const t = Math.min(TIER_COUNT - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
+  return DECK_PACKS[t]!.parts;
+}
+
+export const MANAGER_DUPLICATE_TOKEN_CHANCE = DROP_RULES.ticket.tokenChance;
+
+export function rollManagerDuplicateOffer(tierIndex: number, rng: () => number): ManagerContrabandOffer {
+  const parts = emptyParts();
+  const n = managerDuplicateOfferSize(tierIndex);
+  for (let i = 0; i < n; i++) parts[rollTicketPart(rng)] += 1;
+  const tokens = rng() < MANAGER_DUPLICATE_TOKEN_CHANCE ? 1 : 0;
+  return { parts, tokens };
+}
+
+export function formatManagerOffer(offer: ManagerContrabandOffer): string {
+  const bits: string[] = [];
+  for (const id of Object.keys(offer.parts) as PartId[]) {
+    const n = offer.parts[id] ?? 0;
+    if (n > 0) bits.push(`${n}× ${DECK_PARTS[id].name}`);
+  }
+  if (offer.tokens > 0) bits.push(`${offer.tokens}× ${TOKEN.name}`);
+  return bits.join(", ") || "prázdna ponuka";
+}
+
+function seededRng(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return () => {
+    h += 0x6d2b79f5;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let dupSerial = 0;
+
+function makeDuplicate(versionId: string, tierIndex: number, rng: () => number, key?: string): ManagerDuplicate {
+  dupSerial += 1;
+  return {
+    key: key ?? `${versionId}#${Date.now().toString(36)}-${dupSerial}-${Math.floor(rng() * 1e9).toString(36)}`,
+    offer: rollManagerDuplicateOffer(tierIndex, rng),
+  };
+}
+
+/** Staré uloženie bez ponúk: duplikáty sa dopočítajú z počtu kusov a ponuka je stabilná pri ďalšom načítaní. */
+function legacyDuplicates(versionId: string, count: number): ManagerDuplicate[] {
+  const def = VERSION_BY_ID.get(versionId);
+  if (!def || count <= 1) return [];
+  const out: ManagerDuplicate[] = [];
+  for (let i = 0; i < count - 1; i++) {
+    const rng = seededRng(`${versionId}:legacy:${i}`);
+    out.push({ key: `${versionId}#legacy-${i}`, offer: rollManagerDuplicateOffer(def.tierIndex, rng) });
+  }
+  return out;
+}
+
+function cleanOffer(raw: unknown): ManagerContrabandOffer | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { parts?: unknown; tokens?: unknown };
+  const parts = emptyParts();
+  const rp = r.parts && typeof r.parts === "object" ? (r.parts as Record<string, unknown>) : {};
+  for (const id of Object.keys(parts) as PartId[]) parts[id] = cleanCount(rp[id]);
+  return { parts, tokens: cleanCount(r.tokens) };
+}
+
+function cleanDuplicates(raw: unknown, owned: Record<string, number>): Record<string, ManagerDuplicate[]> {
+  const out: Record<string, ManagerDuplicate[]> = {};
+  const src = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  for (const [id, count] of Object.entries(owned)) {
+    const room = Math.max(0, count - 1);
+    if (room <= 0) continue;
+    if (!src || !(id in src)) {
+      const legacy = legacyDuplicates(id, count);
+      if (legacy.length) out[id] = legacy;
+      continue;
+    }
+    const list = Array.isArray(src[id]) ? (src[id] as unknown[]) : [];
+    const cleaned: ManagerDuplicate[] = [];
+    const seen = new Set<string>();
+    for (const item of list) {
+      if (cleaned.length >= room) break;
+      if (!item || typeof item !== "object") continue;
+      const rec = item as { key?: unknown; offer?: unknown };
+      const offer = cleanOffer(rec.offer);
+      if (!offer) continue;
+      let key = typeof rec.key === "string" && rec.key ? rec.key : `${id}#${cleaned.length}`;
+      if (seen.has(key)) key = `${key}-${cleaned.length}`;
+      seen.add(key);
+      cleaned.push({ key, offer });
+    }
+    // Ak uložený zoznam chýba kusy, doplň stabilné legacy ponuky, aby počet sedel s owned - 1.
+    while (cleaned.length < room) {
+      const i = cleaned.length;
+      const def = VERSION_BY_ID.get(id)!;
+      const rng = seededRng(`${id}:fill:${i}`);
+      cleaned.push({ key: `${id}#fill-${i}`, offer: rollManagerDuplicateOffer(def.tierIndex, rng) });
+    }
+    if (cleaned.length) out[id] = cleaned;
+  }
+  return out;
+}
+
+function cleanRanks(raw: unknown, owned: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, n] of Object.entries(raw as Record<string, unknown>)) {
+    if (!VERSION_BY_ID.has(id) || (owned[id] ?? 0) < 1) continue;
+    const rank = Math.min(4, Math.max(0, Math.floor(typeof n === "number" ? n : Number(n))));
+    if (rank > 0) out[id] = rank;
+  }
+  return out;
 }
 
 export function sanitizeManagersState(raw: unknown): ManagersState {
@@ -262,7 +430,41 @@ export function sanitizeManagersState(raw: unknown): ManagersState {
     const c = cleanCount(n);
     if (VERSION_BY_ID.has(id) && c > 0) owned[id] = c;
   }
-  return { v: 1, owned };
+  const active = cleanActive((raw as { active?: unknown }).active, owned);
+  const pendingSwap = cleanPending((raw as { pendingSwap?: unknown }).pendingSwap, owned, active);
+  const ranks = cleanRanks((raw as { ranks?: unknown }).ranks, owned);
+  const duplicates = cleanDuplicates((raw as { duplicates?: unknown }).duplicates, owned);
+  return { v: 1, owned, active, pendingSwap, ranks, duplicates };
+}
+
+const CHARACTER_IDS = new Set<string>(MANAGER_CHARACTERS.map((c) => c.id));
+
+function ownsCharacter(owned: Record<string, number>, character: string): boolean {
+  return versionsOfCharacter(character as ManagerCharacterId).some((v) => (owned[v.id] ?? 0) > 0);
+}
+
+function cleanActive(raw: unknown, owned: Record<string, number>): ManagerCharacterId[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ManagerCharacterId[] = [];
+  for (const id of raw) {
+    if (typeof id !== "string" || !CHARACTER_IDS.has(id) || out.includes(id as ManagerCharacterId)) continue;
+    if (!ownsCharacter(owned, id)) continue;
+    out.push(id as ManagerCharacterId);
+    if (out.length >= MANAGER_ACTIVE_MAX) break;
+  }
+  return out;
+}
+
+function cleanPending(raw: unknown, owned: Record<string, number>, active: ManagerCharacterId[]): PendingManagerSwap | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { from?: unknown; to?: unknown; startedAt?: unknown };
+  if (typeof r.from !== "string" || typeof r.to !== "string") return null;
+  if (!CHARACTER_IDS.has(r.from) || !CHARACTER_IDS.has(r.to) || r.from === r.to) return null;
+  if (!active.includes(r.from as ManagerCharacterId)) return null;
+  if (!ownsCharacter(owned, r.to) || active.includes(r.to as ManagerCharacterId)) return null;
+  const startedAt = typeof r.startedAt === "number" && Number.isFinite(r.startedAt) ? r.startedAt : NaN;
+  if (!Number.isFinite(startedAt)) return null;
+  return { from: r.from as ManagerCharacterId, to: r.to as ManagerCharacterId, startedAt };
 }
 
 type KV = { getItem(k: string): string | null; setItem(k: string, v: string): void };
@@ -300,12 +502,30 @@ export function ownedCount(state: ManagersState, id: string): number {
   return state.owned[id] ?? 0;
 }
 
-/** Pridá získanú verziu. Duplikát len zvýši počet, bonus sa nesčítava. Neznáme id nič nemení. */
-export function addManager(state: ManagersState, id: string, count = 1): ManagersState {
-  if (!VERSION_BY_ID.has(id)) return state;
+/**
+ * Pridá získanú verziu. Prvý kus odomkne verziu. Každý ďalší kus je duplikát tej istej verzie
+ * a hneď dostane vlastnú RNG ponuku kontrabandu, ktorá sa uloží k nemu.
+ * Duplikát sám bonus nezvýši, kým ho hráč nepoužije na vylepšenie. Neznáme id nič nemení.
+ */
+export function addManager(state: ManagersState, id: string, count = 1, rng: () => number = Math.random): ManagersState {
+  const def = VERSION_BY_ID.get(id);
+  if (!def) return state;
   const add = cleanCount(count);
   if (add <= 0) return state;
-  return { v: 1, owned: { ...state.owned, [id]: Math.min(1_000_000, ownedCount(state, id) + add) } };
+  const before = ownedCount(state, id);
+  const after = Math.min(1_000_000, before + add);
+  const gained = after - before;
+  const newDupes = before === 0 ? Math.max(0, gained - 1) : gained;
+  const list = [...(state.duplicates?.[id] ?? [])];
+  for (let i = 0; i < newDupes; i++) list.push(makeDuplicate(id, def.tierIndex, rng));
+  const duplicates = { ...(state.duplicates ?? {}) };
+  if (list.length) duplicates[id] = list;
+  return {
+    ...state,
+    ranks: state.ranks ?? {},
+    duplicates,
+    owned: { ...state.owned, [id]: after },
+  };
 }
 
 /**
@@ -319,95 +539,424 @@ export function highestOwnedVersion(state: ManagersState, character: ManagerChar
   return best;
 }
 
-/** Aktívni manažéri: najviac jedna (najvyššia) verzia na postavu. */
-export function activeManagers(state: ManagersState): ManagerVersionDef[] {
+/** Naraz môžu byť aktívni najviac 2 manažéri. */
+export const MANAGER_ACTIVE_MAX = 2;
+/** Výmena aktívneho manažéra trvá 60 minút, keď má hráč viac manažérov, než môže mať aktívnych. */
+export const MANAGER_SWAP_MS = 60 * 60 * 1000;
+
+/** Rôzne vlastnené postavy. Viac tierov tej istej postavy je jeden manažér. */
+export function ownedCharacters(state: ManagersState): ManagerCharacterId[] {
+  return MANAGER_CHARACTERS.filter((c) => highestOwnedVersion(state, c.id)).map((c) => c.id);
+}
+
+function settledActive(state: ManagersState, now: number): ManagerCharacterId[] {
+  const chosen = state.active.filter((id) => highestOwnedVersion(state, id));
+  const pending = state.pendingSwap;
+  if (pending && now >= pending.startedAt + MANAGER_SWAP_MS && chosen.includes(pending.from) && highestOwnedVersion(state, pending.to)) {
+    return chosen.map((id) => (id === pending.from ? pending.to : id)).slice(0, MANAGER_ACTIVE_MAX);
+  }
+  if (chosen.length > 0) return chosen.slice(0, MANAGER_ACTIVE_MAX);
+  // Kým hráč nič nezvolil, aktívni sú prví vlastní podľa katalógu, najviac 2.
+  return ownedCharacters(state).slice(0, MANAGER_ACTIVE_MAX);
+}
+
+/** Dokončí výmenu, ktorej 60 minút už uplynulo. Inak vráti stav bez zmeny. */
+export function settleManagerSwap(state: ManagersState, now: number): ManagersState {
+  const pending = state.pendingSwap;
+  if (!pending || now < pending.startedAt + MANAGER_SWAP_MS) return state;
+  const active = settledActive(state, now);
+  return { ...state, active, pendingSwap: null };
+}
+
+export type ManagerSwapResult =
+  | { ok: true; state: ManagersState; delayed: boolean; readyAt: number | null }
+  | { ok: false; reason: "not-owned" | "already-active" | "swap-pending" | "not-active" | "full" };
+
+/**
+ * Nasadí vlastnenú postavu.
+ * Voľné miesto (menej ako 2 aktívni) sa obsadí hneď.
+ * Výmena už aktívneho manažéra je hneď len vtedy, keď hráč nemá viac manažérov ako 2.
+ * Keď má viac, výmena sa dokončí až o 60 minút a dovtedy ostáva pôvodný manažér.
+ */
+export function requestManagerSwap(
+  state: ManagersState,
+  to: ManagerCharacterId,
+  now: number,
+  from?: ManagerCharacterId,
+): ManagerSwapResult {
+  const base = settleManagerSwap(state, now);
+  if (!highestOwnedVersion(base, to)) return { ok: false, reason: "not-owned" };
+  const active = settledActive(base, now);
+  if (active.includes(to)) return { ok: false, reason: "already-active" };
+  if (base.pendingSwap) return { ok: false, reason: "swap-pending" };
+
+  if (active.length < MANAGER_ACTIVE_MAX) {
+    return { ok: true, state: { ...base, active: [...active, to], pendingSwap: null }, delayed: false, readyAt: null };
+  }
+
+  const leaving = from ?? active[0];
+  if (!leaving || !active.includes(leaving)) return { ok: false, reason: "not-active" };
+
+  const many = ownedCharacters(base).length > MANAGER_ACTIVE_MAX;
+  if (!many) {
+    return {
+      ok: true,
+      state: { ...base, active: active.map((id) => (id === leaving ? to : id)), pendingSwap: null },
+      delayed: false,
+      readyAt: null,
+    };
+  }
+  return {
+    ok: true,
+    state: { ...base, active, pendingSwap: { from: leaving, to, startedAt: now } },
+    delayed: true,
+    readyAt: now + MANAGER_SWAP_MS,
+  };
+}
+
+/** Koľko ms ostáva do dokončenia výmeny. 0 = nič nečaká. */
+export function managerSwapRemainingMs(state: ManagersState, now: number): number {
+  const pending = state.pendingSwap;
+  if (!pending) return 0;
+  return Math.max(0, pending.startedAt + MANAGER_SWAP_MS - now);
+}
+
+/** Aktívni manažéri: najviac 2, a z každej postavy len najvyššia vlastnená verzia. */
+export function activeManagers(state: ManagersState, now = Date.now()): ManagerVersionDef[] {
   const out: ManagerVersionDef[] = [];
-  for (const c of MANAGER_CHARACTERS) {
+  for (const id of settledActive(state, now)) {
+    const v = highestOwnedVersion(state, id);
+    if (v) out.push(v);
+  }
+  return out;
+}
+
+/* ───────────────────────── Percentá postáv (NÁVRH, Martin čísla neschválil) ───────────────────────── */
+
+export interface ManagerPercentDef {
+  base: number;
+  step: number;
+  damageBase?: number;
+  damageStep?: number;
+}
+
+/**
+ * Každá postava má vlastné percento. Hodnoty sú NÁVRH v percentuálnych bodoch:
+ * base na KREDITE, step za každý vyšší tier. Pri versus je base/step HP.
+ */
+export const MANAGER_PERCENTS: Readonly<Record<ManagerCharacterId, ManagerPercentDef>> = {
+  inkasak: { base: 3, step: 1 },
+  neplatic: { base: 2, step: 0.75 },
+  myto: { base: 1.5, step: 0.5 },
+  zlodej: { base: 5, step: 1.5 },
+  ozran: { base: 3, step: 1 },
+  krovinorez: { base: 6, step: 1.5 },
+  general: { base: 4, step: 1 },
+  pokutomat: { base: 8, step: 1.5 },
+  kurier: { base: 6, step: 1.25 },
+  uradnicka: { base: 4.5, step: 1 },
+  demon: { base: 3, step: 1 },
+  prednosta: { base: 4, step: 1.5 },
+  motorka: { base: 4, step: 1, damageBase: 2, damageStep: 0.5 },
+  anjel: { base: 2, step: 0.5, damageBase: 5, damageStep: 1.25 },
+};
+
+export const MANAGER_BONUS_BASE = 0.02;
+export const MANAGER_BONUS_PER_TIER = 0.01;
+export const MANAGER_TIER_MAX = GAME_TIER_MAX;
+
+function round4(x: number): number {
+  return Math.round(x * 10000) / 10000;
+}
+
+function clampTierIndex(tierIndex: number): number {
+  return Math.min(MANAGER_TIER_MAX - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
+}
+
+/**
+ * NÁVRH stupňov manažéra, podobne ako PRO pri symboloch, bez požiadavky na 100 výhier.
+ * Manažér nemá levely. Každý stupeň stojí 1 duplikát tej istej verzie a zvýši percento o 25 % hodnoty tieru.
+ * BASE 100 %, PRO 125 %, PRO PLUS 150 %, PRO MAX 175 %, ULTRA 200 %.
+ */
+export type ManagerRank = 0 | 1 | 2 | 3 | 4;
+export const MANAGER_MAX_RANK: ManagerRank = 4;
+export const MANAGER_RANK_NAMES: Readonly<Record<ManagerRank, string>> = {
+  0: "BASE",
+  1: "PRO",
+  2: "PRO PLUS",
+  3: "PRO MAX",
+  4: "ULTRA",
+};
+export const MANAGER_RANK_BONUS_STEP = 0.25;
+
+export function clampManagerRank(n: unknown): ManagerRank {
+  const x = typeof n === "number" ? n : Number(n);
+  if (!Number.isFinite(x)) return 0;
+  return Math.min(4, Math.max(0, Math.floor(x))) as ManagerRank;
+}
+
+export function managerRankMultiplier(rank: number): number {
+  return round4(1 + MANAGER_RANK_BONUS_STEP * clampManagerRank(rank));
+}
+
+export function managerRankOf(state: ManagersState, versionId: string): ManagerRank {
+  return clampManagerRank(state.ranks?.[versionId] ?? 0);
+}
+
+function pctPoints(base: number, step: number, tierIndex: number, rank: number): number {
+  const raw = base + step * clampTierIndex(tierIndex);
+  return round4((raw / 100) * managerRankMultiplier(rank));
+}
+
+export interface ManagerVersionPower {
+  character: ManagerCharacterId;
+  role: ManagerRole;
+  tierIndex: number;
+  rank: ManagerRank;
+  percent: number;
+  damage?: number;
+}
+
+export function managerVersionPower(character: ManagerCharacterId, tierIndex: number, rank = 0): ManagerVersionPower {
+  const def = managerCharacter(character);
+  const p = MANAGER_PERCENTS[character];
+  const role = def?.role ?? "peniaze";
+  const r = clampManagerRank(rank);
+  const power: ManagerVersionPower = {
+    character,
+    role,
+    tierIndex: clampTierIndex(tierIndex),
+    rank: r,
+    percent: pctPoints(p.base, p.step, tierIndex, r),
+  };
+  if (role === "versus") power.damage = pctPoints(p.damageBase ?? 0, p.damageStep ?? 0, tierIndex, r);
+  return power;
+}
+
+/** Staré volanie bez postavy. Vracia percento Inkasáka. Nové UI ho nepoužíva. */
+export function managerVersionBonus(tierIndex: number): number {
+  return managerVersionPower("inkasak", tierIndex, 0).percent;
+}
+
+function skPct(fraction: number): string {
+  return (Math.round(fraction * 1000) / 10).toLocaleString("sk-SK");
+}
+
+export function managerBonusText(character: ManagerCharacterId, tierIndex: number, rank = 0): string {
+  const def = managerCharacter(character);
+  const power = managerVersionPower(character, tierIndex, rank);
+  const p = skPct(power.percent);
+  switch (def?.role) {
+    case "peniaze":
+      return `+${p} % k peňažným výhram`;
+    case "kontraband":
+      return `+${p} % šanca na drop kontrabandu`;
+    case "pro_zber":
+      return `${p} % šanca, že výhra symbolom sa do postupu na PRO započíta 2×`;
+    case "tikety":
+      return `${p} % šanca, že pridá jeden krok tiketu`;
+    case "bonusy":
+      return character === "prednosta"
+        ? `+${p} % k výhre z bonusovej hry · pasívne`
+        : `+${p} % šanca na bonusovú hru · pasívne`;
+    case "versus":
+      return `+${p} % HP · +${skPct(power.damage ?? 0)} % Damage`;
+    default:
+      return `+${p} %`;
+  }
+}
+
+export interface ManagerContribution {
+  version: ManagerVersionDef;
+  bonus: number;
+  damage?: number;
+  rank: ManagerRank;
+  passive: boolean;
+}
+
+function powerOfOwned(state: ManagersState, version: ManagerVersionDef): ManagerVersionPower {
+  return managerVersionPower(version.character, version.tierIndex, managerRankOf(state, version.id));
+}
+
+/**
+ * PREDPOKLAD: manažéri kategórie Bonusy dávajú svoje % pasívne, keď ich hráč vlastní,
+ * aj keď nie sú medzi 2 aktívnymi. Aktívny výber najviac 2 ostáva pre ostatné kategórie.
+ */
+export function passiveBonusManagers(state: ManagersState): ManagerVersionDef[] {
+  const out: ManagerVersionDef[] = [];
+  for (const c of managersForRole("bonusy")) {
     const v = highestOwnedVersion(state, c.id);
     if (v) out.push(v);
   }
   return out;
 }
 
-/* ───────────────────────── Trvalé modifikátory (náhľadové čísla) ───────────────────────── */
-
-/** Bonus najvyššej verzie: tier KREDIT (index 0) = +2 %. */
-export const MANAGER_BONUS_BASE = 0.02;
-/** Každý vyšší tier +1 percentuálny bod: SLOBODA +3 % … 4-FTTB +10 %. */
-export const MANAGER_BONUS_PER_TIER = 0.01;
-/** Strop bonusu jednej postavy (+10 %, dosiahnutý na 4-FTTB). */
-export const MANAGER_BONUS_PER_MANAGER_CAP = 0.1;
-/** Strop súčtu manažérov jednej oblasti (+25 %). */
-export const MANAGER_ROLE_CAP = 0.25;
-
-function round4(x: number): number {
-  return Math.round(x * 10000) / 10000;
-}
-
-/** Bonus jednej verzie podľa tieru (podiel, 0.02 = +2 %). */
-export function managerVersionBonus(tierIndex: number): number {
-  const t = Math.min(TIER_COUNT - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
-  return round4(Math.min(MANAGER_BONUS_PER_MANAGER_CAP, MANAGER_BONUS_BASE + MANAGER_BONUS_PER_TIER * t));
-}
-
-export interface ManagerContribution {
-  version: ManagerVersionDef;
-  bonus: number;
-}
-
-/** Príspevky aktívnych manažérov danej oblasti (pred stropom oblasti). */
-export function roleContributions(state: ManagersState, role: ManagerRole): ManagerContribution[] {
-  return activeManagers(state)
+export function roleContributions(state: ManagersState, role: ManagerRole, now = Date.now()): ManagerContribution[] {
+  const source = role === "bonusy" ? passiveBonusManagers(state) : activeManagers(state, now).filter((v) => v.role === role);
+  return source
     .filter((v) => v.role === role)
-    .map((version) => ({ version, bonus: managerVersionBonus(version.tierIndex) }));
+    .map((version) => {
+      const power = powerOfOwned(state, version);
+      return { version, bonus: power.percent, damage: power.damage, rank: power.rank, passive: role === "bonusy" };
+    });
 }
 
-/** Súčet bonusov oblasti, orezaný stropom MANAGER_ROLE_CAP (podiel, 0.05 = +5 %). */
-export function roleBonus(state: ManagersState, role: ManagerRole): number {
-  const sum = roleContributions(state, role).reduce((a, c) => a + c.bonus, 0);
-  return round4(Math.min(MANAGER_ROLE_CAP, sum));
+export function roleBonus(state: ManagersState, role: ManagerRole, now = Date.now()): number {
+  return round4(roleContributions(state, role, now).reduce((a, c) => a + c.bonus, 0));
 }
 
-/** Násobič peňazí: 1 + bonus oblasti peniaze (1 = bez zmeny). */
-export function moneyMultiplier(state: ManagersState): number {
-  return round4(1 + roleBonus(state, "peniaze"));
+export function moneyMultiplier(state: ManagersState, now = Date.now()): number {
+  return round4(1 + roleBonus(state, "peniaze", now));
 }
 
-export function contrabandBonus(state: ManagersState): number {
-  return roleBonus(state, "kontraband");
+export function contrabandDropChanceBonus(state: ManagersState, now = Date.now()): number {
+  return Math.min(1, roleBonus(state, "kontraband", now));
 }
 
-export function proCollectBonus(state: ManagersState): number {
-  return roleBonus(state, "pro_zber");
+export function contrabandBonus(state: ManagersState, now = Date.now()): number {
+  return contrabandDropChanceBonus(state, now);
 }
 
-export function ticketBonus(state: ManagersState): number {
-  return roleBonus(state, "tikety");
+export function boostedContrabandDropChance(baseChance: number, state: ManagersState, now = Date.now()): number {
+  const base = Number.isFinite(baseChance) ? Math.max(0, baseChance) : 0;
+  return round4(Math.min(1, base + contrabandDropChanceBonus(state, now)));
 }
 
-export function bonusGameBonus(state: ManagersState): number {
-  return roleBonus(state, "bonusy");
+export function proDoubleChance(state: ManagersState, now = Date.now()): number {
+  return Math.min(1, roleBonus(state, "pro_zber", now));
 }
 
-export function versusBonus(state: ManagersState): number {
-  return roleBonus(state, "versus");
+export function proCollectBonus(state: ManagersState, now = Date.now()): number {
+  return proDoubleChance(state, now);
 }
 
-/** Všetky modifikátory naraz (pre UI náhľad). */
-export function managerModifiers(state: ManagersState): {
+export function proWinCredit(state: ManagersState, rng: () => number, now = Date.now()): 1 | 2 {
+  return rng() < proDoubleChance(state, now) ? 2 : 1;
+}
+
+export function ticketStepChance(state: ManagersState, now = Date.now()): number {
+  return Math.min(1, roleBonus(state, "tikety", now));
+}
+
+export function ticketBonus(state: ManagersState, now = Date.now()): number {
+  return ticketStepChance(state, now);
+}
+
+export function applyTicketExtraStep(have: number, need: number, extra: boolean): number {
+  const h = Number.isFinite(have) ? have : 0;
+  const n = Number.isFinite(need) ? need : 0;
+  if (!extra) return Math.min(n, h);
+  return Math.min(n, h + 1);
+}
+
+export function rollTicketExtraStep(state: ManagersState, rng: () => number, now = Date.now()): boolean {
+  return rng() < ticketStepChance(state, now);
+}
+
+export function bonusGameBonus(state: ManagersState, now = Date.now()): number {
+  return roleBonus(state, "bonusy", now);
+}
+
+export function versusHpBonus(state: ManagersState, now = Date.now()): number {
+  return roleBonus(state, "versus", now);
+}
+
+export function versusDamageBonus(state: ManagersState, now = Date.now()): number {
+  return round4(roleContributions(state, "versus", now).reduce((a, c) => a + (c.damage ?? 0), 0));
+}
+
+export function versusBonus(state: ManagersState, now = Date.now()): number {
+  return versusHpBonus(state, now);
+}
+
+export function managerModifiers(state: ManagersState, now = Date.now()): {
   moneyMultiplier: number;
   contrabandBonus: number;
   proCollectBonus: number;
   ticketBonus: number;
   bonusGameBonus: number;
   versusBonus: number;
+  versusHpBonus: number;
+  versusDamageBonus: number;
 } {
   return {
-    moneyMultiplier: moneyMultiplier(state),
-    contrabandBonus: contrabandBonus(state),
-    proCollectBonus: proCollectBonus(state),
-    ticketBonus: ticketBonus(state),
-    bonusGameBonus: bonusGameBonus(state),
-    versusBonus: versusBonus(state),
+    moneyMultiplier: moneyMultiplier(state, now),
+    contrabandBonus: contrabandBonus(state, now),
+    proCollectBonus: proCollectBonus(state, now),
+    ticketBonus: ticketBonus(state, now),
+    bonusGameBonus: bonusGameBonus(state, now),
+    versusBonus: versusBonus(state, now),
+    versusHpBonus: versusHpBonus(state, now),
+    versusDamageBonus: versusDamageBonus(state, now),
   };
+}
+
+export function pendingDuplicates(state: ManagersState, versionId: string): ManagerDuplicate[] {
+  return [...(state.duplicates?.[versionId] ?? [])];
+}
+
+export interface ManagerUpgradeCheck {
+  ok: boolean;
+  reason?: string;
+  currentRank: ManagerRank;
+  nextRank?: ManagerRank;
+  duplicatesHave: number;
+}
+
+export function canUpgradeManager(state: ManagersState, versionId: string): ManagerUpgradeCheck {
+  const currentRank = managerRankOf(state, versionId);
+  const duplicatesHave = pendingDuplicates(state, versionId).length;
+  if (!VERSION_BY_ID.has(versionId)) return { ok: false, reason: "Neznámy manažér", currentRank, duplicatesHave };
+  if (ownedCount(state, versionId) < 1) return { ok: false, reason: "Túto verziu nevlastníš", currentRank, duplicatesHave };
+  if (currentRank >= MANAGER_MAX_RANK) return { ok: false, reason: "Maximálny stupeň ULTRA", currentRank, duplicatesHave };
+  if (duplicatesHave < 1) return { ok: false, reason: "Na vylepšenie treba duplikát tejto verzie", currentRank, duplicatesHave };
+  return { ok: true, currentRank, nextRank: (currentRank + 1) as ManagerRank, duplicatesHave };
+}
+
+function takeDuplicate(
+  state: ManagersState,
+  versionId: string,
+  key?: string,
+): { dup: ManagerDuplicate; rest: ManagerDuplicate[] } | null {
+  const list = pendingDuplicates(state, versionId);
+  if (!list.length) return null;
+  const idx = key ? list.findIndex((d) => d.key === key) : 0;
+  if (idx < 0) return null;
+  const dup = list[idx]!;
+  return { dup, rest: list.filter((_, i) => i !== idx) };
+}
+
+function withDuplicates(state: ManagersState, versionId: string, rest: ManagerDuplicate[]): ManagersState {
+  const duplicates = { ...(state.duplicates ?? {}) };
+  if (rest.length) duplicates[versionId] = rest;
+  else delete duplicates[versionId];
+  const owned = { ...state.owned, [versionId]: Math.max(1, ownedCount(state, versionId) - 1) };
+  return { ...state, duplicates, owned, ranks: { ...(state.ranks ?? {}) } };
+}
+
+export type ManagerDupResult<X = object> = ({ ok: true; state: ManagersState } & X) | { ok: false; reason: string };
+
+export function applyManagerUpgrade(
+  state: ManagersState,
+  versionId: string,
+  duplicateKey?: string,
+): ManagerDupResult<{ rank: ManagerRank }> {
+  const check = canUpgradeManager(state, versionId);
+  if (!check.ok || check.nextRank === undefined) return { ok: false, reason: check.reason ?? "Nedá sa vylepšiť" };
+  const taken = takeDuplicate(state, versionId, duplicateKey);
+  if (!taken) return { ok: false, reason: "Tento duplikát už nie je k dispozícii" };
+  const next = withDuplicates(state, versionId, taken.rest);
+  return { ok: true, state: { ...next, ranks: { ...next.ranks, [versionId]: check.nextRank } }, rank: check.nextRank };
+}
+
+export function applyManagerDismantle(
+  state: ManagersState,
+  versionId: string,
+  duplicateKey?: string,
+): ManagerDupResult<{ offer: ManagerContrabandOffer }> {
+  if (!VERSION_BY_ID.has(versionId)) return { ok: false, reason: "Neznámy manažér" };
+  if (ownedCount(state, versionId) < 1) return { ok: false, reason: "Túto verziu nevlastníš" };
+  const taken = takeDuplicate(state, versionId, duplicateKey);
+  if (!taken) return { ok: false, reason: "Nemáš duplikát tejto verzie" };
+  return { ok: true, state: withDuplicates(state, versionId, taken.rest), offer: taken.dup.offer };
 }

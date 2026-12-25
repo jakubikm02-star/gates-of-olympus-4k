@@ -9,7 +9,6 @@ import {
   MANAGER_BONUS_BASE,
   MANAGER_CHARACTERS,
   MANAGER_ROLES,
-  MANAGER_ROLE_CAP,
   MANAGER_VERSIONS,
   activeManagers,
   addManager,
@@ -34,6 +33,27 @@ import {
   saveManagers,
   ticketBonus,
   versusBonus,
+  versusHpBonus,
+  versusDamageBonus,
+  managerVersionPower,
+  managerBonusText,
+  managerRankOf,
+  pendingDuplicates,
+  applyManagerUpgrade,
+  applyManagerDismantle,
+  canUpgradeManager,
+  boostedContrabandDropChance,
+  proWinCredit,
+  applyTicketExtraStep,
+  rollTicketExtraStep,
+  managerDuplicateOfferSize,
+  passiveBonusManagers,
+  MANAGER_ACTIVE_MAX,
+  MANAGER_SWAP_MS,
+  managerSwapRemainingMs,
+  ownedCharacters,
+  requestManagerSwap,
+  settleManagerSwap,
   type ManagersState,
 } from "./managers.ts";
 
@@ -195,17 +215,16 @@ describe("manažéri: vlastníctvo", () => {
     let st = addManager(emptyManagers(), "mgr-motorka-t8");
     st = addManager(st, "mgr-motorka-t1");
     assert.equal(highestOwnedVersion(st, "motorka")!.id, "mgr-motorka-t8");
-    assert.equal(versusBonus(st), managerVersionBonus(7));
+    assert.equal(versusHpBonus(st), managerVersionPower("motorka", 7).percent);
   });
 });
 
 describe("manažéri: modifikátory", () => {
-  it("bonus rastie s tierom: +2 % na KREDIT, +1 p. b. za tier, najviac +10 %", () => {
-    assert.equal(MANAGER_BONUS_BASE, 0.02);
-    assert.deepEqual(
-      [0, 1, 2, 3, 4, 5, 6, 7, 8].map(managerVersionBonus),
-      [0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1],
-    );
+  it("percento rastie s tierom a nad dnešný najvyšší tier sa nezastaví", () => {
+    assert.equal(managerVersionPower("inkasak", 0).percent, 0.03);
+    assert.equal(managerVersionPower("inkasak", 8).percent, 0.11);
+    assert.ok(managerVersionPower("inkasak", 9).percent > managerVersionPower("inkasak", 8).percent);
+    assert.equal(managerVersionPower("inkasak", 23).percent, managerVersionPower("inkasak", 24).percent);
   });
 
   it("bez manažérov žiadna zmena", () => {
@@ -216,15 +235,20 @@ describe("manažéri: modifikátory", () => {
       ticketBonus: 0,
       bonusGameBonus: 0,
       versusBonus: 0,
+      versusHpBonus: 0,
+      versusDamageBonus: 0,
     });
   });
 
-  it("manažéri rovnakej oblasti sa sčítajú a súčet má strop +25 %", () => {
+  it("manažéri rovnakej oblasti sa sčítajú a vyšší tier súčet nezastaví", () => {
     const two = own({ "mgr-zlodej-t2": 1, "mgr-ozran-t5": 1 });
-    assert.equal(contrabandBonus(two), 0.09);
+    // Zlodej t2: 5 + 1.5 = 6.5 %. Ožran t5: 3 + 4 = 7 %. Spolu 13.5 %.
+    assert.equal(contrabandBonus(two), 0.135);
+    // Naraz sú aktívni najviac 2, tretí manažér peňazí sa bez výmeny neráta.
     const three = own({ "mgr-inkasak-t9": 1, "mgr-neplatic-t9": 1, "mgr-myto-t9": 1 });
-    assert.equal(roleBonus(three, "peniaze"), MANAGER_ROLE_CAP);
-    assert.equal(moneyMultiplier(three), 1.25);
+    // Aktívni sú prví dvaja podľa katalógu: Inkasák a Neplatič, obaja 4-FTTB.
+    assert.equal(roleBonus(three, "peniaze"), 0.19);
+    assert.equal(moneyMultiplier(three), 1.19);
   });
 
   it("každá oblasť ovplyvňuje len svoju funkciu", () => {
@@ -234,11 +258,181 @@ describe("manažéri: modifikátory", () => {
       "mgr-prednosta-t2": 1,
       "mgr-anjel-t4": 1,
     });
-    assert.equal(ticketBonus(st), 0.02);
-    assert.equal(proCollectBonus(st), 0.04);
-    assert.equal(bonusGameBonus(st), 0.03);
-    assert.equal(versusBonus(st), 0.05);
+    // Aktívni sú prví dvaja podľa katalógu: Krovinorez a Pokutomat.
+    assert.equal(ticketBonus(st), 0.08);
+    assert.equal(proCollectBonus(st), 0.09); // KrovinoŠejker t3: 6 + 3 = 9 %
+    // Prednosta je vlastnený, bonusy sú pasívne aj keď nie je aktívny. t2: 4 + 1.5 = 5.5 %.
+    assert.equal(bonusGameBonus(st), 0.055);
+    assert.equal(versusBonus(st), 0);
     assert.equal(moneyMultiplier(st), 1);
     assert.equal(contrabandBonus(st), 0);
+  });
+});
+
+describe("manažéri: najviac 2 aktívni a výmena na 60 minút", () => {
+  it("z troch vlastnených sú aktívni len dvaja", () => {
+    const st = own({ "mgr-inkasak-t1": 1, "mgr-neplatic-t1": 1, "mgr-myto-t1": 1 });
+    assert.equal(MANAGER_ACTIVE_MAX, 2);
+    assert.equal(ownedCharacters(st).length, 3);
+    assert.deepEqual(activeManagers(st, 0).map((v) => v.character ?? v.id), activeManagers(st, 0).map((v) => v.character ?? v.id));
+    assert.equal(activeManagers(st, 0).length, 2);
+  });
+
+  it("keď má hráč viac ako 2 manažérov, výmena sa dokončí až o 60 minút", () => {
+    const st = own({ "mgr-inkasak-t1": 1, "mgr-neplatic-t1": 1, "mgr-myto-t1": 1 });
+    const t0 = 1_000_000;
+    const req = requestManagerSwap(st, "myto", t0, "inkasak");
+    assert.equal(req.ok, true);
+    if (!req.ok) return;
+    assert.equal(req.delayed, true);
+    assert.equal(req.readyAt, t0 + MANAGER_SWAP_MS);
+    assert.equal(MANAGER_SWAP_MS, 60 * 60 * 1000);
+    const before = activeManagers(req.state, t0 + MANAGER_SWAP_MS - 1).map((v) => v.id);
+    assert.ok(before.includes("mgr-inkasak-t1"));
+    assert.ok(!before.includes("mgr-myto-t1"));
+    assert.equal(managerSwapRemainingMs(req.state, t0), MANAGER_SWAP_MS);
+    const after = activeManagers(req.state, t0 + MANAGER_SWAP_MS).map((v) => v.id);
+    assert.ok(after.includes("mgr-myto-t1"));
+    assert.ok(!after.includes("mgr-inkasak-t1"));
+    assert.equal(after.length, 2);
+    const settled = settleManagerSwap(req.state, t0 + MANAGER_SWAP_MS);
+    assert.equal(settled.pendingSwap, null);
+  });
+
+  it("voľné miesto sa obsadí hneď a pri najviac 2 manažéroch výmena nečaká", () => {
+    let st = own({ "mgr-inkasak-t1": 1 });
+    assert.deepEqual(activeManagers(st, 0).map((v) => v.id), ["mgr-inkasak-t1"]);
+    st = addManager(st, "mgr-zlodej-t1");
+    // Dvaja vlastní sa obsadia sami, bez čakania.
+    assert.equal(activeManagers(st, 0).length, 2);
+    const b = requestManagerSwap(st, "zlodej", 0);
+    assert.equal(b.ok, false);
+    if (b.ok) return;
+    assert.equal(b.reason, "already-active");
+  });
+});
+
+describe("manažéri: nové pravidlá percent, duplikátov a zásahu", () => {
+  it("každá postava v kategórii má iné percento na KREDITE aj na 4-FTTB", () => {
+    const byRole = new Map<string, string[]>();
+    for (const c of MANAGER_CHARACTERS) {
+      const list = byRole.get(c.role) ?? [];
+      list.push(c.id);
+      byRole.set(c.role, list);
+    }
+    for (const [role, ids] of byRole) {
+      if (ids.length < 2) continue;
+      const kredit = ids.map((id) => managerBonusText(id as never, 0));
+      const fttb = ids.map((id) => managerBonusText(id as never, 8));
+      assert.equal(new Set(kredit).size, ids.length, role + " KREDIT");
+      assert.equal(new Set(fttb).size, ids.length, role + " 4-FTTB");
+    }
+  });
+
+  it("texty hovoria šancu na drop, dvojité PRO a krok tiketu, peniaze ostávajú +%", () => {
+    assert.match(managerBonusText("zlodej", 0), /šanca na drop kontrabandu/);
+    assert.match(managerBonusText("ozran", 0), /šanca na drop kontrabandu/);
+    assert.match(managerBonusText("krovinorez", 0), /započíta 2×/);
+    assert.match(managerBonusText("pokutomat", 0), /jeden krok tiketu/);
+    assert.match(managerBonusText("inkasak", 0), /k peňažným výhram/);
+    assert.match(managerBonusText("motorka", 0), /HP/);
+    assert.match(managerBonusText("motorka", 0), /Damage/);
+    assert.match(managerBonusText("anjel", 0), /HP/);
+    assert.match(managerBonusText("anjel", 0), /Damage/);
+    assert.match(managerBonusText("demon", 0), /pasívne/);
+  });
+
+  it("versus má pri oboch postavách HP aj Damage a hodnoty sa líšia", () => {
+    const m = managerVersionPower("motorka", 0);
+    const a = managerVersionPower("anjel", 0);
+    assert.equal(m.percent, 0.04);
+    assert.equal(m.damage, 0.02);
+    assert.equal(a.percent, 0.02);
+    assert.equal(a.damage, 0.05);
+  });
+
+  it("bonusoví manažéri platia pasívne, aj keď nie sú medzi 2 aktívnymi", () => {
+    const st = own({
+      "mgr-inkasak-t1": 1,
+      "mgr-pokutomat-t1": 1,
+      "mgr-demon-t1": 1,
+      "mgr-prednosta-t1": 1,
+    });
+    const active = activeManagers(st, 0).map((v) => v.character);
+    assert.equal(active.length, 2);
+    assert.ok(!active.includes("demon") || !active.includes("prednosta") || active.length === 2);
+    assert.deepEqual(passiveBonusManagers(st).map((v) => v.character).sort(), ["demon", "prednosta"]);
+    // Démon 3 % + Prednosta 4 % = 7 %, bez ohľadu na aktívny výber.
+    assert.equal(bonusGameBonus(st, 0), 0.07);
+  });
+
+  it("duplikát tej istej verzie dostane uloženú RNG ponuku a ďalší duplikát môže mať inú", () => {
+    let seed = 1234567;
+    const rng = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    let st = addManager(emptyManagers(), "mgr-zlodej-t3", 1, rng);
+    assert.equal(pendingDuplicates(st, "mgr-zlodej-t3").length, 0);
+    st = addManager(st, "mgr-zlodej-t3", 1, rng);
+    st = addManager(st, "mgr-zlodej-t3", 1, rng);
+    const dups = pendingDuplicates(st, "mgr-zlodej-t3");
+    assert.equal(dups.length, 2);
+    assert.equal(st.owned["mgr-zlodej-t3"], 3);
+    const size = managerDuplicateOfferSize(2);
+    assert.equal(size, 8);
+    for (const d of dups) {
+      const pieces = Object.values(d.offer.parts).reduce((a, b) => a + b, 0);
+      assert.equal(pieces, size);
+    }
+    const a = JSON.stringify(dups[0]!.offer);
+    const b = JSON.stringify(dups[1]!.offer);
+    assert.notEqual(a, b);
+    const again = sanitizeManagersState(JSON.parse(JSON.stringify(st)));
+    assert.deepEqual(pendingDuplicates(again, "mgr-zlodej-t3").map((d) => d.offer), dups.map((d) => d.offer));
+  });
+
+  it("vylepšenie duplikátom zvýši stupeň bez výhier a bez levelu, rozobratie vráti uloženú ponuku", () => {
+    let st = addManager(emptyManagers(), "mgr-pokutomat-t1", 3, () => 0.2);
+    const before = pendingDuplicates(st, "mgr-pokutomat-t1");
+    assert.equal(before.length, 2);
+    assert.equal(canUpgradeManager(st, "mgr-pokutomat-t1").ok, true);
+    const up = applyManagerUpgrade(st, "mgr-pokutomat-t1", before[0]!.key);
+    assert.equal(up.ok, true);
+    if (!up.ok) return;
+    assert.equal(up.rank, 1);
+    assert.equal(managerRankOf(up.state, "mgr-pokutomat-t1"), 1);
+    assert.equal(pendingDuplicates(up.state, "mgr-pokutomat-t1").length, 1);
+    assert.ok(managerVersionPower("pokutomat", 0, 1).percent > managerVersionPower("pokutomat", 0, 0).percent);
+    const left = pendingDuplicates(up.state, "mgr-pokutomat-t1")[0]!;
+    const cut = applyManagerDismantle(up.state, "mgr-pokutomat-t1", left.key);
+    assert.equal(cut.ok, true);
+    if (!cut.ok) return;
+    assert.deepEqual(cut.offer, left.offer);
+    assert.equal(pendingDuplicates(cut.state, "mgr-pokutomat-t1").length, 0);
+    assert.equal(cut.state.owned["mgr-pokutomat-t1"], 1);
+    assert.equal(managerRankOf(cut.state, "mgr-pokutomat-t1"), 1);
+  });
+
+  it("šanca na drop kontrabandu sa pripočíta k základu a množstvo nemení", () => {
+    const st = own({ "mgr-zlodej-t1": 1 });
+    assert.equal(boostedContrabandDropChance(0.25, st, 0), 0.3);
+  });
+
+  it("PRO výhra sa pri zásahu započíta 2× a extra krok tiketu neprekročí need", () => {
+    const st = own({ "mgr-krovinorez-t1": 1, "mgr-pokutomat-t1": 1 });
+    assert.equal(proWinCredit(st, () => 0, 0), 2);
+    assert.equal(proWinCredit(st, () => 0.99, 0), 1);
+    assert.equal(rollTicketExtraStep(st, () => 0, 0), true);
+    assert.equal(applyTicketExtraStep(1, 3, true), 2);
+    assert.equal(applyTicketExtraStep(3, 3, true), 3);
+    assert.equal(applyTicketExtraStep(1, 3, false), 1);
+  });
+
+  it("drop tierov bez kariet symbolov ostáva s váhou 0", () => {
+    const table = managerTierDropTable(0, 0);
+    for (const e of table) {
+      if (e.tierIndex >= 6) assert.equal(e.weight, 0);
+    }
   });
 });

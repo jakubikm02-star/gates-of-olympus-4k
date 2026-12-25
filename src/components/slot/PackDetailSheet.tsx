@@ -111,7 +111,7 @@ function PackBody({ pack, tierIndex }: { pack: PackDef; tierIndex: number }) {
           <b>
             <ScrollText size={13} /> {fmtPct(info.blueprintPct)}
           </b>
-          <span>šanca na 1 symbol (blueprint)</span>
+          <span>šanca na 1 symbol alebo support</span>
         </div>
       </div>
 

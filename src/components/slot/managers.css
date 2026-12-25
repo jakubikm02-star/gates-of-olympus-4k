@@ -1,0 +1,1483 @@
+/* ═══════════════════ MANAŽÉRI: zbierka (ULT-150) ═══════════════════ */
+
+.mgr-root {
+  --mgr-gold: #e9c46a;
+  --mgr-gold-2: #fff1bf;
+  --mgr-bg: #0a0c11;
+  --mgr-line: rgba(233, 196, 106, 0.28);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: #f3f1ea;
+  font-family: "Outfit", system-ui, sans-serif;
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(233, 196, 106, 0.16), transparent 60%),
+    radial-gradient(80% 60% at 100% 100%, rgba(120, 40, 60, 0.22), transparent 60%),
+    linear-gradient(180deg, #12151d 0%, var(--mgr-bg) 100%);
+  isolation: isolate;
+}
+.mgr-root *,
+.mgr-root *::before,
+.mgr-root *::after {
+  box-sizing: border-box;
+}
+.mgr-root button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mgr-root button:focus-visible {
+  outline: 2px solid var(--mgr-gold-2);
+  outline-offset: 2px;
+}
+
+/* ── Hlavička ── */
+.mgr-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--mgr-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
+}
+.mgr-head-title {
+  min-width: 0;
+}
+.mgr-kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--mgr-gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mgr-head h2 {
+  margin: 0;
+  font-family: "Oswald", "Arial Narrow", sans-serif;
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fff6d6 0%, #f0cf7a 45%, #b8862f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+.mgr-head-stats {
+  margin-left: auto;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  align-items: end;
+}
+.mgr-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+.mgr-stat b {
+  font-family: "Oswald", sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: #fff6d6;
+}
+.mgr-stat b i {
+  font-style: normal;
+  font-size: 14px;
+  color: #9a9178;
+}
+.mgr-stat span {
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a9a28f;
+}
+.mgr-progress {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.mgr-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b8862f, #fff1bf);
+  box-shadow: 0 0 8px rgba(233, 196, 106, 0.6);
+}
+.mgr-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 24px;
+  line-height: 1;
+  border: 1px solid var(--mgr-line) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* ── Filtre ── */
+.mgr-filters {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.mgr-filters::-webkit-scrollbar {
+  display: none;
+}
+.mgr-chip {
+  --chip: var(--mgr-gold);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px !important;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  font-family: "Oswald", sans-serif !important;
+  font-size: 13px !important;
+  letter-spacing: 0.08em;
+  color: #cfc9ba !important;
+  white-space: nowrap;
+  transition: border-color 0.18s, background 0.18s, color 0.18s;
+}
+.mgr-chip em {
+  font-style: normal;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.mgr-chip[data-on="1"] {
+  color: #fff !important;
+  border-color: color-mix(in srgb, var(--chip) 75%, transparent) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--chip) 28%, transparent), color-mix(in srgb, var(--chip) 10%, transparent)) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--chip) 25%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+.mgr-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip, var(--role, var(--mgr-gold)));
+  box-shadow: 0 0 6px var(--chip, var(--role, var(--mgr-gold)));
+}
+
+/* ── Telo ── */
+.mgr-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 12px 12px;
+}
+.mgr-grid {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: 10px;
+  padding: 2px 2px 8px;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233, 196, 106, 0.35) transparent;
+}
+
+/* ── Karta ── */
+.mgr-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--tier) 55%, #2a2a2a) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 30%),
+    linear-gradient(165deg, #1b1f29 0%, #0f1117 70%) !important;
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.mgr-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--tier), transparent);
+  z-index: 3;
+}
+.mgr-card[data-selected="1"] {
+  box-shadow:
+    0 0 0 2px var(--mgr-gold),
+    0 0 22px rgba(233, 196, 106, 0.35),
+    0 10px 22px rgba(0, 0, 0, 0.5);
+}
+.mgr-card-tier {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: "Oswald", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--tier-ink);
+  background: rgba(8, 9, 13, 0.78);
+  border: 1px solid color-mix(in srgb, var(--tier) 70%, transparent);
+  backdrop-filter: blur(4px);
+}
+.mgr-card[data-locked="1"] .mgr-card-tier {
+  color: #b9b3a6;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.mgr-card-art {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1.02;
+  background:
+    radial-gradient(70% 60% at 50% 70%, color-mix(in srgb, var(--role) 26%, transparent), transparent 70%),
+    radial-gradient(90% 70% at 50% 100%, color-mix(in srgb, var(--tier) 22%, transparent), transparent 75%),
+    linear-gradient(180deg, #171a22, #0c0e13);
+}
+.mgr-card-art::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 38%;
+  background: linear-gradient(180deg, transparent, rgba(10, 11, 15, 0.92));
+  pointer-events: none;
+}
+.mgr-card-art img {
+  position: absolute;
+  inset: 8% 6% 0;
+  width: 88%;
+  height: 92%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.65));
+}
+.mgr-card-art img[data-locked="1"],
+.mgr-hero-art img[data-locked="1"],
+.mgr-tier-thumb img[data-locked="1"] {
+  filter: grayscale(0.85) brightness(0.55) contrast(1.05) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.6));
+}
+.mgr-card-info {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: -22px;
+  padding: 0 9px 9px;
+  min-width: 0;
+}
+.mgr-card-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "Oswald", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--role) 80%, white);
+}
+.mgr-card-name {
+  font-family: "Oswald", sans-serif;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  color: #f7f3e8;
+  overflow-wrap: anywhere;
+}
+.mgr-pips {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 4px;
+}
+.mgr-pips i {
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.mgr-pips i[data-on="1"] {
+  background: var(--pip);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--pip) 60%, transparent);
+}
+
+/* ── Detail ── */
+.mgr-detail {
+  display: none;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--tier) 45%, rgba(233, 196, 106, 0.2));
+  background:
+    radial-gradient(90% 50% at 50% 0%, color-mix(in srgb, var(--tier) 14%, transparent), transparent 70%),
+    linear-gradient(180deg, #161922, #0c0e13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 30px rgba(0, 0, 0, 0.4);
+  scrollbar-width: thin;
+}
+.mgr-back {
+  display: none;
+  align-self: flex-start;
+  font-family: "Oswald", sans-serif !important;
+  font-size: 13px !important;
+  letter-spacing: 0.12em;
+  color: var(--mgr-gold) !important;
+  padding: 4px 0 !important;
+}
+.mgr-hero {
+  display: grid;
+  grid-template-columns: 42% minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.mgr-hero-art {
+  position: relative;
+  min-height: 170px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tier) 60%, transparent);
+  background:
+    radial-gradient(70% 55% at 50% 75%, color-mix(in srgb, var(--role) 30%, transparent), transparent 72%),
+    radial-gradient(100% 60% at 50% 110%, color-mix(in srgb, var(--tier) 30%, transparent), transparent 75%),
+    linear-gradient(180deg, #1a1d26, #0b0c10);
+}
+.mgr-hero-art img {
+  position: absolute;
+  inset: 6% 4% 0;
+  width: 92%;
+  height: 94%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.7));
+}
+.mgr-lock {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: "Oswald", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #e6e1d5;
+  background: rgba(6, 7, 10, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  white-space: nowrap;
+}
+.mgr-hero-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mgr-role-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: "Oswald", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: color-mix(in srgb, var(--role) 75%, white);
+  border: 1px solid color-mix(in srgb, var(--role) 55%, transparent);
+  background: color-mix(in srgb, var(--role) 12%, transparent);
+}
+.mgr-hero-text h3 {
+  margin: 0;
+  font-family: "Oswald", sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #fff8e6;
+  overflow-wrap: anywhere;
+}
+.mgr-hero-tier {
+  font-family: "Oswald", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--tier-ink);
+}
+.mgr-trait {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #bdb7a8;
+}
+.mgr-bonus {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(233, 196, 106, 0.35);
+  background:
+    linear-gradient(135deg, rgba(233, 196, 106, 0.12), rgba(233, 196, 106, 0.02)),
+    rgba(0, 0, 0, 0.25);
+}
+.mgr-bonus[data-locked="1"] {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.mgr-bonus-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--mgr-gold);
+}
+.mgr-bonus strong {
+  font-family: "Oswald", sans-serif;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.15;
+  color: #fff6d6;
+}
+.mgr-bonus-state {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #a9a28f;
+}
+
+/* ── Tier verzie ── */
+.mgr-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.mgr-tier {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 5px 4px 6px !important;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tier) 40%, transparent) !important;
+  background: linear-gradient(180deg, #181b23, #0e1015) !important;
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.mgr-tier[data-on="1"] {
+  box-shadow: 0 0 0 2px var(--tier), 0 0 14px color-mix(in srgb, var(--tier) 45%, transparent);
+}
+.mgr-tier-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 0.9;
+  border-radius: 7px;
+  overflow: hidden;
+  background: radial-gradient(70% 60% at 50% 80%, color-mix(in srgb, var(--tier) 25%, transparent), transparent 75%);
+}
+.mgr-tier-thumb img {
+  position: absolute;
+  inset: 3% 3% 0;
+  width: 94%;
+  height: 97%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.mgr-tier-n {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--tier-ink);
+  background: rgba(6, 7, 10, 0.8);
+  border: 1px solid color-mix(in srgb, var(--tier) 60%, transparent);
+}
+.mgr-tier-name {
+  margin-top: 3px;
+  max-width: 100%;
+  font-family: "Oswald", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--tier-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mgr-tier-state {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #8fd6a0;
+}
+.mgr-tier[data-locked="1"] .mgr-tier-state {
+  color: #8d887c;
+}
+
+/* ── Mobil na výšku a úzke displeje: zoznam, detail cez celú plochu ── */
+@media (max-width: 759px) and (orientation: portrait), (max-width: 560px) {
+  .mgr-root[data-detail="1"] .mgr-detail {
+    display: flex;
+  }
+  .mgr-root[data-detail="1"] .mgr-grid {
+    display: none;
+  }
+  .mgr-root[data-detail="1"] .mgr-filters {
+    display: none;
+  }
+  .mgr-detail {
+    padding: 8px 10px 12px;
+  }
+  .mgr-back {
+    display: inline-block;
+  }
+}
+
+/* Predvolene (široké): detail vedľa mriežky */
+@media (min-width: 760px), (orientation: landscape) and (min-width: 561px) {
+  .mgr-detail {
+    display: flex;
+  }
+}
+
+@media (min-width: 760px) and (orientation: portrait) {
+  .mgr-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .mgr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) and (orientation: portrait) {
+  .mgr-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Na šírku: telefón, tablet, PC */
+@media (orientation: landscape) and (min-width: 561px) {
+  .mgr-body {
+    grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.9fr);
+    gap: 10px;
+    padding: 8px 12px 10px;
+  }
+  .mgr-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mgr-head {
+    padding: 8px 16px 6px;
+  }
+  .mgr-head h2 {
+    font-size: 26px;
+  }
+  .mgr-filters {
+    padding: 6px 16px;
+  }
+  .mgr-hero {
+    grid-template-columns: 38% minmax(0, 1fr);
+  }
+  .mgr-hero-art {
+    min-height: 120px;
+  }
+  .mgr-hero-text h3 {
+    font-size: 24px;
+  }
+  .mgr-bonus strong {
+    font-size: 17px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 561px) and (max-height: 480px) {
+  .mgr-kicker {
+    display: none;
+  }
+  .mgr-tiers {
+    gap: 5px;
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: 1 / 0.72;
+  }
+  .mgr-detail {
+    gap: 7px;
+    padding: 8px;
+  }
+  .mgr-trait {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1180px) {
+  .mgr-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mgr-body {
+    grid-template-columns: minmax(0, 1.5fr) minmax(340px, 0.8fr);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 561px) and (max-width: 900px) {
+  .mgr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mgr-body {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+  }
+}
+
+@media (hover: hover) {
+  .mgr-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mgr-root *,
+  .mgr-root *::before,
+  .mgr-root *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  .mgr-card:hover {
+    transform: none;
+  }
+}
+
+/* ── Opravy rozloženia po kontrole snímok ── */
+
+/* Mobil: podnadpis sa nezalamuje do „…“ a filtre sa zmestia do dvoch riadkov namiesto odrezaného pásu. */
+@media (max-width: 480px) {
+  .mgr-kicker {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
+  .mgr-head {
+    gap: 8px;
+    padding: 10px 12px 8px;
+  }
+  .mgr-head-stats {
+    gap: 2px 10px;
+  }
+  .mgr-stat b {
+    font-size: 19px;
+  }
+  .mgr-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 7px 12px;
+    gap: 5px;
+  }
+  .mgr-chip {
+    height: 27px;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* Nízke displeje na šírku (telefón 844×390, PC 1024×576): detail sa musí zmestiť bez posunu,
+   inak klik na tier odsunul portrét a bonus mimo obraz. Tiery idú v jednom rade po 9. */
+@media (orientation: landscape) and (max-height: 620px) and (min-width: 561px) {
+  .mgr-detail {
+    overflow-y: hidden;
+    gap: 6px;
+    padding: 8px;
+  }
+  .mgr-hero {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: 34% minmax(0, 1fr);
+  }
+  .mgr-hero-art {
+    min-height: 0;
+    height: 100%;
+  }
+  .mgr-trait {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  .mgr-bonus {
+    flex: none;
+    padding: 6px 10px;
+  }
+  .mgr-bonus strong {
+    font-size: 16px;
+  }
+  .mgr-tiers {
+    flex: none;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .mgr-tier {
+    padding: 3px 2px 4px !important;
+    border-radius: 8px;
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: 1 / 1.05;
+  }
+  .mgr-tier-n {
+    top: 4px;
+    left: 4px;
+    min-width: 13px;
+    height: 13px;
+    line-height: 13px;
+    font-size: 9px;
+  }
+  .mgr-tier-name {
+    font-size: 8.5px;
+    letter-spacing: 0.01em;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.05;
+    min-height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mgr-tier-state {
+    font-size: 7px;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* 1024×576 má vyšší detail, tiery môžu ostať 3×3, ale menšie, aby sa zmestili celé. */
+@media (orientation: landscape) and (min-width: 901px) and (max-width: 1179px) and (max-height: 620px) {
+  .mgr-tiers {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+}
+
+/* ── Druhá kontrola: 9 tierov v jednom rade bolo nečitateľných, späť 3×3 v kompaktnej podobe ── */
+@media (orientation: landscape) and (max-height: 620px) and (min-width: 561px) {
+  .mgr-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-content: stretch;
+  }
+  .mgr-hero {
+    overflow: hidden;
+    min-height: 84px;
+  }
+  .mgr-hero-text {
+    overflow: hidden;
+    justify-content: center;
+  }
+  .mgr-tiers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    min-height: 0;
+    gap: 5px;
+  }
+  .mgr-tier {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 6px;
+    min-height: 0;
+    padding: 3px 6px 3px 3px !important;
+    text-align: left;
+  }
+  .mgr-tier-thumb {
+    grid-row: 1 / 3;
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 0;
+  }
+  .mgr-tier-n {
+    display: none;
+  }
+  .mgr-tier-name {
+    align-self: end;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    min-height: 0;
+    white-space: nowrap;
+  }
+  .mgr-tier-state {
+    align-self: start;
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+  }
+}
+
+/* Telefón na šírku 844×390: veta o postave sa nezmestí vedľa portrétu, bonus ostáva celý. */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 561px) {
+  .mgr-trait {
+    display: none;
+  }
+  .mgr-hero {
+    min-height: 70px;
+  }
+  .mgr-hero-text h3 {
+    font-size: 21px;
+  }
+}
+
+/* Fold 673×841: detail má ukázať všetkých 9 verzií aj s popisom bez posunu. */
+@media (min-width: 561px) and (max-width: 759px) and (orientation: portrait) {
+  .mgr-root[data-detail="1"] .mgr-detail {
+    overflow-y: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .mgr-tiers {
+    min-height: 0;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  .mgr-tier {
+    min-height: 0;
+  }
+}
+
+/* PC 1280×720: spodný rad tierov bol odrezaný, detail dostane rovnaké kompaktné riadky ako 1024×576. */
+@media (orientation: landscape) and (min-width: 1180px) and (max-height: 760px) {
+  .mgr-detail {
+    overflow-y: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .mgr-hero {
+    min-height: 110px;
+    overflow: hidden;
+  }
+  .mgr-tiers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    min-height: 0;
+    gap: 6px;
+  }
+  .mgr-tier {
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 8px;
+    min-height: 0;
+    padding: 4px 8px 4px 4px !important;
+  }
+  .mgr-tier-thumb {
+    grid-row: 1 / 3;
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 0;
+  }
+  .mgr-tier-n {
+    display: none;
+  }
+  .mgr-tier-name {
+    align-self: end;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 13px;
+    min-height: 0;
+  }
+  .mgr-tier-state {
+    align-self: start;
+    font-size: 9px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1180px) and (max-height: 760px) {
+  .mgr-tier {
+    grid-template-columns: 30% minmax(0, 1fr);
+    column-gap: 5px;
+    padding-right: 4px !important;
+  }
+  .mgr-tier-name {
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Fold 673×841, zoznam: filter VERSUS bol za pravým okrajom v skrytom vodorovnom páse. Filtre sa zalomia. */
+@media (min-width: 481px) and (max-width: 820px) and (orientation: portrait) {
+  .mgr-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+/* Dlhší text bonusu PRO zberu nesmie stlačiť tiery ani odrezať spodný rad. */
+.mgr-bonus strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .mgr-detail {
+    overflow-y: auto;
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: 1 / 0.82;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 561px) {
+  .mgr-bonus {
+    padding: 4px 8px;
+    gap: 1px;
+  }
+  .mgr-bonus strong {
+    font-size: 13px;
+    line-height: 1.15;
+  }
+  .mgr-bonus-label,
+  .mgr-bonus-state {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+}
+
+/* ── Aktívni manažéri: najviac 2, čakajúca výmena ── */
+.mgr-duty {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: linear-gradient(90deg, rgba(233, 196, 106, 0.08), transparent 70%);
+}
+.mgr-duty-label {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+.mgr-duty-label span {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--mgr-gold);
+}
+.mgr-duty-label b {
+  font-family: "Oswald", sans-serif;
+  font-size: 18px;
+  color: #fff6d6;
+}
+.mgr-duty-label i {
+  font-style: normal;
+  font-size: 12px;
+  color: #9a9178;
+}
+.mgr-duty-slots {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.mgr-duty-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(233, 196, 106, 0.35);
+  background: rgba(0, 0, 0, 0.28);
+}
+.mgr-duty-slot[data-empty="1"] {
+  border-style: dashed;
+  padding-left: 10px;
+  color: #9a9178;
+}
+.mgr-duty-slot[data-leaving="1"] {
+  border-color: rgba(255, 176, 72, 0.7);
+}
+.mgr-duty-art {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex: none;
+  background: #151820;
+}
+.mgr-duty-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.mgr-duty-name {
+  font-family: "Oswald", sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+.mgr-duty-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #8fd6a0;
+}
+.mgr-duty-slot[data-leaving="1"] .mgr-duty-tag {
+  color: #ffc978;
+}
+.mgr-duty-wait {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+  text-align: right;
+  font-size: 12px;
+  color: #d9d2c2;
+}
+.mgr-duty-wait b {
+  font-family: "Oswald", sans-serif;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: #ffc978;
+}
+.mgr-duty-wait[data-idle="1"] {
+  font-size: 11px;
+  color: #a9a28f;
+  max-width: 280px;
+}
+.mgr-card-active {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #102016;
+  background: #8fd6a0;
+}
+.mgr-card-active[data-wait="1"] {
+  color: #2a1c06;
+  background: #ffc978;
+}
+.mgr-card {
+  position: relative;
+}
+.mgr-deploy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mgr-deploy-btn,
+.mgr-swap-btn {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 6px 12px !important;
+  border-radius: 999px;
+  border: 1px solid rgba(233, 196, 106, 0.55) !important;
+  background: linear-gradient(180deg, rgba(233, 196, 106, 0.22), rgba(233, 196, 106, 0.06)) !important;
+  font-family: "Oswald", sans-serif !important;
+  font-size: 13px !important;
+  letter-spacing: 0.08em;
+  color: #fff1bf !important;
+}
+.mgr-swap-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mgr-deploy-state,
+.mgr-deploy-note {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #cfc6b2;
+}
+
+@media (max-width: 480px) {
+  .mgr-duty {
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    gap: 6px;
+  }
+  .mgr-duty-wait {
+    width: 100%;
+    margin-left: 0;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .mgr-duty-name {
+    max-width: 92px;
+    font-size: 12px;
+  }
+  .mgr-duty-tag {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 561px) {
+  .mgr-duty {
+    padding: 4px 12px;
+    gap: 8px;
+  }
+  .mgr-duty-slot {
+    height: 30px;
+  }
+  .mgr-duty-art {
+    width: 22px;
+    height: 22px;
+  }
+  .mgr-duty-wait {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .mgr-duty-wait[data-idle="1"] {
+    display: none;
+  }
+}
+
+
+/* Telefón na šírku 844×390: lišta aktívnych manažérov zobrala výšku a názvy tierov sa prekrývali cez riadky. */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 561px) {
+  .mgr-detail {
+    gap: 4px;
+    padding: 6px;
+  }
+  .mgr-hero {
+    min-height: 78px;
+    max-height: none;
+    overflow: hidden;
+  }
+  .mgr-hero-text {
+    justify-content: center;
+    gap: 1px;
+  }
+  .mgr-role-badge {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    font-size: 10px;
+  }
+  .mgr-hero-tier {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+  .mgr-hero-text h3 {
+    font-size: 18px;
+    line-height: 1.05;
+  }
+  .mgr-bonus {
+    padding: 3px 8px;
+    gap: 0;
+  }
+  .mgr-bonus strong {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .mgr-bonus-label,
+  .mgr-bonus-state,
+  .mgr-deploy-state,
+  .mgr-deploy-note {
+    font-size: 9px;
+    line-height: 1.15;
+  }
+  .mgr-tiers {
+    gap: 3px;
+  }
+  .mgr-tier {
+    overflow: hidden;
+    padding: 1px 4px 1px 2px !important;
+  }
+  .mgr-tier-name {
+    font-size: 9px;
+    line-height: 1;
+    letter-spacing: 0.02em;
+  }
+  .mgr-tier-state {
+    font-size: 7px;
+    line-height: 1;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* Mobil 390×844: spodný rad tierov mal odrezané názvy, kým sa detail neposunul. */
+@media (max-width: 480px) {
+  .mgr-hero-art {
+    min-height: 0;
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: 1 / 0.62;
+  }
+  .mgr-tier {
+    padding: 4px 3px 4px !important;
+  }
+  .mgr-detail {
+    gap: 6px;
+  }
+}
+
+
+/* PC 1440×900: spodný rad tierov bol odrezaný pod detailom. */
+@media (orientation: landscape) and (min-width: 1180px) and (min-height: 761px) {
+  .mgr-detail {
+    overflow-y: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .mgr-tiers {
+    min-height: 0;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+  .mgr-tier {
+    min-height: 0;
+  }
+  .mgr-tier-thumb {
+    aspect-ratio: auto;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/* ── Duplikáty a zásah manažéra (náhľad pravidiel 25. 12. 2026) ── */
+.mgr-dups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.22));
+}
+.mgr-dups-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #e9c46a;
+}
+.mgr-dups-head b {
+  font-family: "Oswald", sans-serif;
+  letter-spacing: 0.08em;
+  color: #fff6d6;
+}
+.mgr-dups-lead,
+.mgr-dups-empty,
+.mgr-dup-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #bdb7a8;
+}
+.mgr-dup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mgr-dup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--role) 45%, transparent);
+  background: rgba(0, 0, 0, 0.28);
+}
+.mgr-dup-title {
+  font-family: "Oswald", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+.mgr-dup-offer {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f3e6c4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mgr-dup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mgr-dup-up,
+.mgr-dup-cut,
+.mgr-trigger-btn,
+.mgr-hit-close {
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-family: "Oswald", sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.mgr-dup-up {
+  border: 1px solid #e9c46a;
+  background: linear-gradient(180deg, #f0d48a, #b8862b);
+  color: #1a1204;
+}
+.mgr-dup-up:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mgr-dup-cut {
+  border: 1px solid rgba(255, 122, 61, 0.7);
+  background: rgba(255, 122, 61, 0.12);
+  color: #ffd2bc;
+}
+.mgr-trigger-btn {
+  align-self: flex-start;
+  border: 1px solid rgba(233, 196, 106, 0.55);
+  background: rgba(233, 196, 106, 0.1);
+  color: #fff6d6;
+}
+.mgr-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 5, 8, 0.62);
+}
+.mgr-root {
+  position: relative;
+}
+.mgr-hit-card {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 14px 14px;
+  border-radius: 18px;
+  border: 1px solid #e9c46a;
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(233, 196, 106, 0.28), transparent 70%),
+    linear-gradient(180deg, #1c2030, #0c0e14);
+  box-shadow: 0 0 0 1px rgba(255, 246, 214, 0.15), 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 36px rgba(233, 196, 106, 0.28);
+  text-align: center;
+  animation: mgr-hit-in 420ms ease-out;
+}
+.mgr-hit[data-hit="0"] .mgr-hit-card {
+  border-color: rgba(180, 180, 190, 0.45);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.mgr-hit-art {
+  width: 112px;
+  height: 112px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid #e9c46a;
+  box-shadow: 0 0 18px rgba(233, 196, 106, 0.45);
+}
+.mgr-hit-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mgr-hit-kicker {
+  font-family: "Oswald", sans-serif;
+  letter-spacing: 0.16em;
+  font-size: 13px;
+  color: #e9c46a;
+}
+.mgr-hit[data-hit="0"] .mgr-hit-kicker {
+  color: #b7b3aa;
+}
+.mgr-hit-card strong {
+  font-family: "Oswald", sans-serif;
+  font-size: 26px;
+  color: #fff6d6;
+}
+.mgr-hit-detail {
+  font-size: 14px;
+  line-height: 1.35;
+  color: #f3e6c4;
+}
+.mgr-hit-close {
+  margin-top: 4px;
+  border: 1px solid #e9c46a;
+  background: linear-gradient(180deg, #f0d48a, #b8862b);
+  color: #1a1204;
+}
+@keyframes mgr-hit-in {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mgr-hit-card { animation: none; }
+}
+
+/* Detail s duplikátmi: pevná mriežka 3 riadkov prekrývala voľbu duplikátu. Nech sa detail posúva. */
+@media (min-width: 561px) {
+  .mgr-detail {
+    display: flex !important;
+    flex-direction: column;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+  }
+  .mgr-tiers {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 0;
+  }
+  .mgr-dups {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+}
