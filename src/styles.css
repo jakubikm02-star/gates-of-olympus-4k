@@ -110,19 +110,32 @@
 }
 
 .stage.in-fs .stage-bg {
-  background:
-    radial-gradient(120% 90% at 50% 40%, rgb(12 10 28 / 0.2), rgb(2 3 8 / 0.72) 100%),
-    linear-gradient(180deg, #070814 0%, #05060e 55%, #03040a 100%);
+  background: #05060e;
   filter: none;
 }
 
 
 /* 4KA TV bonus: žiadne diagonálne pruhy. Len mäkké svetlo, aby hodvábna hmla tiekla plynulo. */
+/* Tmavé radiálne prechody sa na tmavom podklade rozsypali do šachovnicového rastra (1 px),
+   preto je žiara počas bonusu vypnutá; farbu nesie hodvábna hmla. */
 .stage.in-fs .stage-glow {
-  background:
-    radial-gradient(ellipse 70% 46% at 72% 16%, rgb(70 190 230 / 0.16), transparent 62%),
-    radial-gradient(ellipse 64% 42% at 22% 78%, rgb(120 70 190 / 0.12), transparent 66%),
-    radial-gradient(ellipse 80% 50% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%);
+  background: none;
+}
+
+/* 4KA TV bonus: jackpotový pás hore (KREDIT+) bez štvorcovej mriežky 12 px. */
+.stage.in-fs .head-end,
+.stage.in-fs .head-end.is-jp-only,
+.stage.shell-mw.in-fs .head-end.is-jp-only,
+.stage.shell-pwa.in-fs .head-end.is-jp-only,
+.stage.shell-pc.in-fs .head-end.is-jp-only,
+.stage.in-fs .head-end:has(.ego-dock),
+.stage.shell-mw.in-fs .head-end:has(.ego-dock),
+.stage.shell-pwa.in-fs .head-end:has(.ego-dock),
+.stage.shell-pc.in-fs .head-end:has(.ego-dock),
+.stage.is-land.in-fs .board-job,
+.stage.is-land.in-fs .board-job.has-job {
+  background: #071018;
+  background-size: auto;
 }
 
 .stage.in-fs .park-lines {
