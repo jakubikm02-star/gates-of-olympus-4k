@@ -28,7 +28,8 @@ export function duelSummary(opts: { bet: number; need: number; ante: boolean; an
   return {
     stakes,
     deposit,
-    total: +(stakes + deposit).toFixed(2),
+    // VERSUS price = the entry only (20 x bet per seat); the stakes are paid spin by spin as before.
+    total: deposit,
     minCredit: duelEntryCost({ bet: opts.bet, need: opts.need, seats: opts.seats }).total,
   };
 }

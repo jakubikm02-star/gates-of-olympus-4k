@@ -25,36 +25,38 @@ import { applyStat, emptyStats } from "./stats.ts";
 const T0 = 1_700_000_000_000;
 
 describe("kaucia: amount and entry", () => {
-  it("is DUEL_DEPOSIT_MULT (10) x bet", () => {
-    assert.equal(DUEL_DEPOSIT_MULT, 10);
-    assert.equal(depositAmount(0.5), 5);
-    assert.equal(depositAmount(2), 20);
-    assert.equal(depositAmount(0.1 + 0.2), 3);
+  it("is DUEL_DEPOSIT_MULT (20) x bet", () => {
+    assert.equal(DUEL_DEPOSIT_MULT, 20);
+    assert.equal(depositAmount(0.5), 10);
+    assert.equal(depositAmount(2), 40);
+    assert.equal(depositAmount(0.1 + 0.2), 6);
   });
 
-  it("entry cost = stakes reserve + deposit, per seat; hot-seat pays two seats", () => {
+  it("entry cost = exactly 20 x bet per seat (no stakes reserve); hot-seat pays two seats", () => {
     const one = duelEntryCost({ bet: 1, need: 10 });
-    assert.deepEqual(one, { stake: 12, deposit: 10, perSeat: 22, total: 22 });
+    assert.deepEqual(one, { stake: 0, deposit: 20, perSeat: 20, total: 20 });
+    // The spin count no longer changes the entry.
+    assert.deepEqual(duelEntryCost({ bet: 1, need: 20 }), one);
     const two = duelEntryCost({ bet: 1, need: 10, seats: 2 });
-    assert.equal(two.total, 44);
+    assert.equal(two.total, 40);
   });
 
-  it("blocks entry when the balance cannot cover deposit + stakes", () => {
-    assert.equal(canAffordDuel(21.99, { bet: 1, need: 10 }), false);
-    assert.equal(canAffordDuel(22, { bet: 1, need: 10 }), true);
-    assert.equal(canAffordDuel(43, { bet: 1, need: 10, seats: 2 }), false);
-    assert.equal(canAffordDuel(44, { bet: 1, need: 10, seats: 2 }), true);
+  it("blocks entry when the balance cannot cover the 20 x bet entry", () => {
+    assert.equal(canAffordDuel(19.99, { bet: 1, need: 10 }), false);
+    assert.equal(canAffordDuel(20, { bet: 1, need: 10 }), true);
+    assert.equal(canAffordDuel(39.99, { bet: 1, need: 10, seats: 2 }), false);
+    assert.equal(canAffordDuel(40, { bet: 1, need: 10, seats: 2 }), true);
   });
 
   it("new deposits: online one seat in the lobby (not started), hot-seat two seats started", () => {
     const on = newDeposit({ kind: "online", room: "AB12", bet: 2, now: T0, id: "x" });
-    assert.deepEqual(on.seats, [20]);
+    assert.deepEqual(on.seats, [40]);
     assert.equal(on.started, false);
-    assert.equal(depositTotal(on), 20);
+    assert.equal(depositTotal(on), 40);
     const hs = newDeposit({ kind: "hotseat", bet: 2, now: T0, id: "y" });
-    assert.deepEqual(hs.seats, [20, 20]);
+    assert.deepEqual(hs.seats, [40, 40]);
     assert.equal(hs.started, true);
-    assert.equal(depositTotal(hs), 40);
+    assert.equal(depositTotal(hs), 80);
     assert.notEqual(newDeposit({ kind: "online", bet: 1, now: T0 }).id, newDeposit({ kind: "online", bet: 1, now: T0 }).id);
   });
 });
@@ -67,16 +69,16 @@ describe("kaucia: refund / burn rules", () => {
 
   it("refund returns everything, burn removes it (never paid to the opponent)", () => {
     const dep = newDeposit({ kind: "online", room: "AB12", bet: 1, now: T0, id: "a" });
-    assert.deepEqual(settleDeposit(dep, "finish"), { id: "a", reason: "finish", refund: 10, burned: 0 });
-    assert.deepEqual(settleDeposit(dep, "peerLeft"), { id: "a", reason: "peerLeft", refund: 10, burned: 0 });
-    assert.deepEqual(settleDeposit(dep, "forfeit"), { id: "a", reason: "forfeit", refund: 0, burned: 10 });
+    assert.deepEqual(settleDeposit(dep, "finish"), { id: "a", reason: "finish", refund: 20, burned: 0 });
+    assert.deepEqual(settleDeposit(dep, "peerLeft"), { id: "a", reason: "peerLeft", refund: 20, burned: 0 });
+    assert.deepEqual(settleDeposit(dep, "forfeit"), { id: "a", reason: "forfeit", refund: 0, burned: 20 });
   });
 
   it("hot-seat fold burns only the folding seat's deposit", () => {
     const dep = newDeposit({ kind: "hotseat", bet: 1, now: T0, id: "h" });
-    assert.deepEqual(settleDeposit(dep, "forfeit", { burnSeat: 1 }), { id: "h", reason: "forfeit", refund: 10, burned: 10 });
-    assert.deepEqual(settleDeposit(dep, "finish", { burnSeat: 1 }), { id: "h", reason: "finish", refund: 20, burned: 0 });
-    assert.deepEqual(settleDeposit(dep, "userReload"), { id: "h", reason: "userReload", refund: 0, burned: 20 });
+    assert.deepEqual(settleDeposit(dep, "forfeit", { burnSeat: 1 }), { id: "h", reason: "forfeit", refund: 20, burned: 20 });
+    assert.deepEqual(settleDeposit(dep, "finish", { burnSeat: 1 }), { id: "h", reason: "finish", refund: 40, burned: 0 });
+    assert.deepEqual(settleDeposit(dep, "userReload"), { id: "h", reason: "userReload", refund: 0, burned: 40 });
   });
 
   it("forfeit reasons: peer out refunds, my fold/idle/timeout burn, my failing network refunds", () => {
@@ -94,7 +96,7 @@ describe("kaucia: exactly once", () => {
     const dep = newDeposit({ kind: "online", room: "AB12", bet: 1, now: T0, id: "once" });
     const first = settleOnce(dep, "finish");
     assert.equal(first.pending, null);
-    assert.equal(first.settlement?.refund, 10);
+    assert.equal(first.settlement?.refund, 20);
     const second = settleOnce(first.pending, "forfeit");
     assert.equal(second.settlement, null);
   });

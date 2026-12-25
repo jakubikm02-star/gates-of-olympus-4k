@@ -76,6 +76,7 @@ import { registerInstallSw } from "@/lib/slot/a2hs-client";
 import "./layouts.css";
 import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
+import { VersusChallenge } from "./VersusMatch";
 import { MachineFrame } from "./MachineFrame";
 import { KontraRail } from "./KontraRail";
 import { KontraIcons } from "./KontraIcons";
@@ -84,7 +85,9 @@ import { SpendSheet } from "./SpendSheet";
 import { TicketFx } from "./TicketFx";
 import { BonusIcon, BonusNote, BonusPill, LegCounters, TicketGoals } from "./TicketBonus";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
-import { DuelSheet, DuelBar, DuelLink, VERSUS_MAINTENANCE } from "./DuelSheet";
+import { DuelSheet, DuelBar, DuelLink, isVersusMaintenance } from "./DuelSheet";
+import { DuelHitOverlay, DuelMetersGrid } from "./DuelHpHud";
+import { isHpDuel } from "@/lib/slot/duel";
 import { Settings } from "./Settings";
 import { SaveNotice } from "./SavePort";
 import { MoveTargetLayer, OldLinkLayer } from "./SaveMove";
@@ -251,6 +254,7 @@ function FsChip({ sym, full }: { sym: FsSymId; full?: boolean }) {
 
 export function SlotGame() {
   const g = useSlotGame();
+  const versusMaint = isVersusMaintenance();
   const deckState = useDeckState();
   // Názvy a art vybavených kariet musia byť v symbols.ts platné už pri tomto renderi (nie až po efekte).
   setDeckPayNames(deckPayNames(deckState));
@@ -672,8 +676,8 @@ export function SlotGame() {
             {/* Desktop: the duel panel lives in the side column, never under the jackpot strip at the top.
                 Phones: a versus strip laid over the KÚPIŤ / ANTE row (both locked during a duel). It never
                 takes height from the board, so the reels stay exactly as big as in normal play. */}
-            {g.duel && g.duel.phase === "play" ? (
-              <DuelBar duel={g.duel} onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel} alone={g.duelAlone} canFold={g.canFold} deposit={depositTotal(g.duelDeposit)} ticketPaused={g.ticketPaused} variant={shell === "pc" ? "card" : "strip"} />
+            {g.duel && g.duel.phase === "play" && (shell === "pc" || !isHpDuel(g.duel)) ? (
+              <DuelBar duel={g.duel} onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel} alone={g.duelAlone} canFold={g.canFold} deposit={depositTotal(g.duelDeposit)} ticketPaused={g.ticketPaused} hpHit={g.hpHit} hpMetersAdded={g.hpMetersAdded} deckEquipped={g.deckEquipped} variant={shell === "pc" ? "card" : "strip"} />
             ) : null}
           </aside>
 
@@ -702,7 +706,31 @@ export function SlotGame() {
                 g.topLine
               ) : null}
             </div>
+            {shell !== "pc" && g.duel && isHpDuel(g.duel) && g.duel.phase === "play" ? (
+              <div className="duel-hp-mobile-stack">
+                <DuelBar
+                  duel={g.duel}
+                  onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel}
+                  alone={g.duelAlone}
+                  canFold={g.canFold}
+                  deposit={depositTotal(g.duelDeposit)}
+                  ticketPaused={g.ticketPaused}
+                  hpHit={g.hpHit}
+                  hpMetersAdded={g.hpMetersAdded}
+                  deckEquipped={g.deckEquipped}
+                  variant="strip"
+                />
+                <DuelMetersGrid
+                  meters={g.duel.seats[g.duel.kind === "online" ? g.duel.you : g.duel.turn]?.meters ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]}
+                  added={g.hpMetersAdded}
+                  hit={g.hpHit}
+                  deckEquipped={g.deckEquipped}
+                  variant="strip"
+                />
+              </div>
+            ) : null}
             <div className="reel-host" ref={reelHostRef}>
+            <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />
             {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} /> : null}
             <SlotGrid
               grid={g.grid}
@@ -972,12 +1000,12 @@ export function SlotGame() {
           {g.started && !g.inFs && !g.duel && !g.duelLink && (
             <button
               type="button"
-              className={`chip-btn${VERSUS_MAINTENANCE ? " is-maintenance" : ""}`}
+              className={`chip-btn${versusMaint ? " is-maintenance" : ""}`}
               onClick={() => g.setDuelOpen(true)}
-              disabled={!VERSUS_MAINTENANCE && g.busy}
-              title={VERSUS_MAINTENANCE ? "VERSUS je momentálne pozastavený (Maintenance)" : undefined}
+              disabled={!versusMaint && g.busy}
+              title={versusMaint ? "VERSUS je momentálne pozastavený (Maintenance)" : undefined}
             >
-              VERSUS{VERSUS_MAINTENANCE ? <span className="vs-maint-pill">MAINTENANCE</span> : null}
+              VERSUS{versusMaint ? <span className="vs-maint-pill">MAINTENANCE</span> : null}
             </button>
           )}
           {g.autoReason && !g.autoOn && !g.duel && <span className="auto-stop">{g.autoReason}</span>}
@@ -1487,10 +1515,15 @@ export function SlotGame() {
         onVote={g.voteDuel}
         votes={g.duelVotes}
         depositNote={g.depositNote}
+        rewards={g.duelRewards}
         nick={g.nick}
         anteMul={g.perk.anteMul}
         ticketReserve={g.ticketReserve}
         ticketPaused={g.ticketPaused}
+        machineHp={g.machineHp}
+        selfId={g.deviceId}
+        tierIndex={deckTier(deckState).tier.index}
+        tierName={deckTier(deckState).tier.name}
       />
       {g.duelLink ? (
         <DuelLink
@@ -1514,6 +1547,17 @@ export function SlotGame() {
         />
       ) : null}
       {g.started ? <LiveHits selfId={g.deviceId} on paused={Boolean(g.duel)} /> : null}
+      {g.started && !versusMaint ? (
+        <VersusChallenge
+          self={{
+            id: g.deviceId || "local-self",
+            nick: g.nick || "HRÁČ",
+            tier: deckTier(deckState).tier.index,
+            tierName: deckTier(deckState).tier.name,
+          }}
+          enabled={!g.duel}
+        />
+      ) : null}
       {g.jpHit && (
         <div className="ticket-banner" onClick={g.dismissJp}>
           <strong>

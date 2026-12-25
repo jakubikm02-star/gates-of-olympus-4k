@@ -1,4 +1,9 @@
-export type DuelMode = "spins" | "live";
+import { cloneSlotMeters, emptySlotMeters, type SlotMeters } from "./duel-hp.ts";
+export type DuelMode = "spins" | "live" | "hp";
+
+export function isHpDuel(d: Pick<Duel, "mode"> | null | undefined): boolean {
+  return d?.mode === "hp";
+}
 export type DuelPhase = "play" | "swap" | "done";
 export type DuelKind = "hotseat" | "online";
 
@@ -26,6 +31,12 @@ export interface DuelSeat {
   have: number;
   /** This seat forfeited (VZDAŤ, idle, declared out): it can no longer win, its stack stays in the bank. */
   out?: boolean;
+  /** HP battle mode: current machine HP. */
+  hp?: number;
+  /** HP battle mode: starting max machine HP. */
+  maxHp?: number;
+  /** HP battle mode: 9 slot damage meters (indexed 0..8 via SLOT_PAY_IDS). */
+  meters?: SlotMeters;
 }
 
 export interface Duel {
@@ -88,7 +99,7 @@ function seat(name: string): DuelSeat {
   return { name: name.trim().slice(0, 16) || "HRÁČ", score: 0, have: 0 };
 }
 
-const copySeats = (d: Duel): DuelSeat[] => d.seats.map((s) => ({ ...s }));
+const copySeats = (d: Duel): DuelSeat[] => d.seats.map((s) => (s.meters ? { ...s, meters: cloneSlotMeters(s.meters) } : { ...s }));
 
 export function startDuel(opts: {
   mode: DuelMode;
@@ -102,9 +113,20 @@ export function startDuel(opts: {
   room?: string;
   need?: number;
   round?: number;
+  /** HP battle mode: starting max HP per seat (defaults to 9 × bet × 10). */
+  seatHp?: readonly number[];
 }): Duel {
   const need = opts.need && opts.need > 0 ? Math.round(opts.need) : opts.mode === "live" ? 1 : 10;
   const list = opts.names && opts.names.length >= 2 ? opts.names.slice(0, MAX_SEATS) : [opts.a ?? "", opts.b ?? ""];
+  const bet = Math.max(0.01, opts.bet);
+  const defaultHp = Math.max(1, Math.round(9 * bet * 10));
+  const seats = list.map((n, i) => {
+    const base = seat(n || `HRÁČ ${i + 1}`);
+    if (opts.mode !== "hp") return base;
+    const rawHp = opts.seatHp?.[i] ?? opts.seatHp?.[0] ?? defaultHp;
+    const maxHp = Math.max(1, Math.round(rawHp * 100) / 100);
+    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters() };
+  });
   return {
     kind: opts.kind ?? "hotseat",
     mode: opts.mode,
@@ -112,9 +134,9 @@ export function startDuel(opts: {
     have: 0,
     turn: 0,
     you: opts.you ?? 0,
-    seats: list.map((n, i) => seat(n || `HRÁČ ${i + 1}`)),
+    seats,
     phase: "play",
-    bet: Math.max(0.01, opts.bet),
+    bet,
     room: opts.room,
     round: opts.round,
     held: 0,
@@ -134,6 +156,133 @@ export function liveSeats(d: Duel): number[] {
 }
 
 /** Every seat has played its spins (an out seat counts as finished), or only one seat is left standing. */
+
+function seatDead(s: DuelSeat): boolean {
+  return Boolean(s.out) || (s.hp ?? 0) <= 0;
+}
+
+/** HP battle end condition: one machine reached 0 HP (or both on the same spin -> tie). */
+export function hpBattleDone(d: Pick<Duel, "mode" | "kind" | "seats">): boolean {
+  if (d.mode !== "hp") return false;
+  const n = d.seats.length;
+  if (n <= 2) {
+    const s0 = d.seats[0];
+    const s1 = d.seats[1];
+    if (!s0 || !s1) return true;
+    const d0 = seatDead(s0);
+    const d1 = seatDead(s1);
+    if (!d0 && !d1) return false;
+    if (d0 && d1) return true;
+    if (d.kind === "hotseat") return true;
+    // Online simultaneous play: if one seat hit 0 HP on spin k, let the other seat finish spin k
+    // so a same-spin double KO is fairly resolved as a tie.
+    if (d0 && !s0.out && s0.have < s1.have) return false;
+    if (d1 && !s1.out && s1.have < s0.have) return false;
+    return true;
+  }
+  const standing = d.seats.filter((s) => !seatDead(s));
+  return standing.length <= 1;
+}
+
+/**
+ * Apply one stopped board's meter update and damage inside a live HP battle spin.
+ * Does not increment the spin count yet — call finishHpSpin when the paid spin ends.
+ */
+export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: number, seatN?: number): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  const who = actor(d, seatN);
+  const seats = copySeats(d);
+  const cur = seats[who];
+  if (!cur) return d;
+  const dmg = Math.max(0, +(damage || 0).toFixed(2));
+  seats[who] = {
+    ...cur,
+    score: +(cur.score + dmg).toFixed(2),
+    meters: cloneSlotMeters(meters),
+  };
+  if (dmg > 0) {
+    for (let i = 0; i < seats.length; i++) {
+      if (i === who || seats[i]!.out) continue;
+      const hp = Math.max(0, +((seats[i]!.hp ?? 0) - dmg).toFixed(2));
+      seats[i] = { ...seats[i]!, hp };
+    }
+  }
+  return { ...d, seats };
+}
+
+/** Complete the active paid spin in an HP battle, checking KO / tie / hot-seat turn switch. */
+export function finishHpSpin(d: Duel, seatN?: number): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  const who = actor(d, seatN);
+  const seats = copySeats(d);
+  const cur = seats[who];
+  if (!cur) return d;
+  seats[who] = { ...cur, have: cur.have + 1 };
+  const done = hpBattleDone({ mode: d.mode, kind: d.kind, seats });
+  if (done) {
+    return { ...d, seats, have: seats[d.kind === "online" ? d.you : who]!.have, held: 0, phase: "done" };
+  }
+  if (d.kind === "online") {
+    return { ...d, seats, have: seats[d.you]!.have, held: 0, phase: "play" };
+  }
+  // Hot-seat HP battle: alternate to the next standing seat smoothly without blocking swap modal.
+  let nextTurn = who;
+  for (let offset = 1; offset <= seats.length; offset++) {
+    const idx = (who + offset) % seats.length;
+    if (!seatDead(seats[idx]!)) {
+      nextTurn = idx;
+      break;
+    }
+  }
+  return { ...d, seats, turn: nextTurn, have: seats[nextTurn]!.have, phase: "play" };
+}
+
+/** Convenience: apply damage + meters and finish the spin in one step. */
+export function tickHpDuel(d: Duel, damage: number, meters?: readonly number[], seatN?: number): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  const who = actor(d, seatN);
+  const m = meters ?? d.seats[who]?.meters ?? emptySlotMeters();
+  return finishHpSpin(applyHpBoardStep(d, m, damage, seatN), seatN);
+}
+
+/**
+ * Resolve a simultaneous spin for all seats in a 2-player HP battle (e.g. both players finish spin k).
+ * If both machines reach 0 HP on the same spin, the battle ends in a tie.
+ */
+export function resolveSimultaneousHpSpin(
+  d: Duel,
+  damages: readonly number[],
+  metersList?: readonly (readonly number[])[],
+): Duel {
+  if (d.mode !== "hp" || d.phase !== "play") return d;
+  const seats = copySeats(d);
+  const n = seats.length;
+  for (let i = 0; i < n; i++) {
+    const s = seats[i]!;
+    if (s.out) continue;
+    const dmg = Math.max(0, +(damages[i] ?? 0).toFixed(2));
+    s.have += 1;
+    s.score = +(s.score + dmg).toFixed(2);
+    if (metersList?.[i]) s.meters = cloneSlotMeters(metersList[i]);
+  }
+  for (let i = 0; i < n; i++) {
+    const dmg = Math.max(0, +(damages[i] ?? 0).toFixed(2));
+    if (dmg <= 0 || seats[i]!.out) continue;
+    for (let j = 0; j < n; j++) {
+      if (j === i || seats[j]!.out) continue;
+      seats[j]!.hp = Math.max(0, +((seats[j]!.hp ?? 0) - dmg).toFixed(2));
+    }
+  }
+  const done = hpBattleDone({ mode: d.mode, kind: d.kind, seats });
+  return {
+    ...d,
+    seats,
+    have: seats[d.kind === "online" ? d.you : d.turn]!.have,
+    held: 0,
+    phase: done ? "done" : "play",
+  };
+}
+
 export function allFinished(d: Pick<Duel, "seats" | "need">): boolean {
   const standing = d.seats.filter((s) => !s.out);
   if (d.seats.length > 2 && standing.length <= 1) return true;
@@ -202,6 +351,14 @@ export function duelLeaders(d: Duel): number[] {
   if (d.phase !== "done") return [];
   const live = liveSeats(d);
   if (live.length === 0) return [];
+  if (d.mode === "hp") {
+    const survivors = live.filter((i) => (d.seats[i]!.hp ?? 0) > 0);
+    if (survivors.length === 1) return survivors;
+    // Both reached 0 HP on the same spin -> tie among all non-forfeited seats.
+    if (survivors.length === 0) return live;
+    const topHp = Math.max(...survivors.map((i) => d.seats[i]!.hp ?? 0));
+    return survivors.filter((i) => (d.seats[i]!.hp ?? 0) === topHp);
+  }
   const top = Math.max(...live.map((i) => d.seats[i]!.score));
   return live.filter((i) => d.seats[i]!.score === top);
 }
@@ -281,6 +438,24 @@ export function forfeitDuel(d: Duel, seatN: number): Duel {
 
 export function canDuelSpin(d: Duel): boolean {
   if (d.phase !== "play") return false;
+  if (d.mode === "hp") {
+    if (d.kind !== "online") {
+      const cur = d.seats[d.turn];
+      return Boolean(cur && !cur.out && (cur.hp ?? 0) > 0);
+    }
+    const me = d.seats[d.you];
+    if (!me || me.out) return false;
+    const other = d.seats[d.you === 0 ? 1 : 0];
+    if ((me.hp ?? 0) <= 0) {
+      // Allow finishing the same spin as the opponent for a simultaneous-KO tie.
+      return Boolean(other && !other.out && (other.hp ?? 0) > 0 && me.have < other.have);
+    }
+    if (other && !other.out && (other.hp ?? 0) <= 0 && other.have < me.have) {
+      // Opponent hit 0 HP and still gets to finish their matching spin.
+      return false;
+    }
+    return true;
+  }
   if (d.kind !== "online") return !d.seats[d.turn]?.out;
   const me = d.seats[d.you];
   return Boolean(me && !me.out && me.have < d.need);
@@ -294,10 +469,12 @@ export function duelView(d: Duel): { k: number; mine: number; peer: number; wait
   const others = d.seats.filter((_, i) => i !== me);
   const peerScore = others.length ? Math.max(...others.map((s) => s.score)) : 0;
   const waiting =
-    d.kind === "online" &&
-    d.phase === "play" &&
-    (d.seats[d.you]?.have ?? 0) >= d.need &&
-    others.some((s) => !s.out && s.have < d.need);
+    d.mode === "hp"
+      ? d.kind === "online" && d.phase === "play" && !canDuelSpin(d)
+      : d.kind === "online" &&
+        d.phase === "play" &&
+        (d.seats[d.you]?.have ?? 0) >= d.need &&
+        others.some((s) => !s.out && s.have < d.need);
   return { k, mine, peer: peerScore, waiting };
 }
 
@@ -349,10 +526,16 @@ export function reconcileDuel(d: Duel, room: DuelRoomView): Duel {
   const peerScore = peer === 0 ? room.hostScore : room.guestScore;
   const seats = copySeats(d);
   seats[peer] = { ...seats[peer]!, have: Math.max(seats[peer]!.have, peerHave), score: peerScore };
+  if (d.mode === "hp") {
+    const myMax = seats[d.you]!.maxHp ?? 1;
+    seats[d.you] = { ...seats[d.you]!, hp: Math.max(0, +(myMax - Math.max(0, peerScore)).toFixed(2)) };
+    const peerMax = seats[peer]!.maxHp ?? 1;
+    seats[peer] = { ...seats[peer]!, hp: Math.max(0, +(peerMax - Math.max(0, seats[d.you]!.score)).toFixed(2)) };
+  }
   const synced: Duel = { ...d, seats };
   if (room.forfeit != null) return forfeitDuel({ ...synced, phase: "play", forfeit: null, seats: seats.map((s) => ({ ...s, out: false })) }, room.forfeit);
   if (d.forfeit != null) return synced;
-  const done = seats[0]!.have >= d.need && seats[1]!.have >= d.need;
+  const done = d.mode === "hp" ? hpBattleDone({ mode: d.mode, kind: d.kind, seats }) : seats[0]!.have >= d.need && seats[1]!.have >= d.need;
   return { ...synced, phase: done ? "done" : d.phase === "done" ? "play" : d.phase, held: 0 };
 }
 

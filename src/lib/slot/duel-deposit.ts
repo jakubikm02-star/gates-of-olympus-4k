@@ -5,9 +5,12 @@
  * Every seat pays DUEL_DEPOSIT_MULT x the duel bet when it enters (lobby for a remote duel, start for
  * hot-seat; hot-seat pays both seats from the one wallet). The deposit is never given to the
  * opponent: it is either returned to the payer or burned (removed from the economy).
+ *
+ * VERSUS price (2026-12-25): the entry is exactly DUEL_DEPOSIT_MULT (20) x the duel bet per seat.
+ * The old stakes reserve (1.2 x bet x spins) is no longer part of the entry or the min. credit.
  */
 
-export const DUEL_DEPOSIT_MULT = 10;
+export const DUEL_DEPOSIT_MULT = 20;
 
 /** localStorage key set right before a reload the app itself starts (new build) or after a crash. */
 export const APP_RELOAD_KEY = "parkizmus-app-reload";
@@ -66,17 +69,21 @@ export function depositAmount(bet: number, mult = DUEL_DEPOSIT_MULT): number {
   return r2(bet * mult);
 }
 
-/** Stakes reserve (as before: 1.2 x bet x spins) plus the deposit, per seat and in total. */
-export function duelEntryCost(opts: { bet: number; need: number; seats?: number }): {
+/**
+ * VERSUS entry: exactly the deposit (20 x bet) per seat, in total for all seats paid from this wallet.
+ * The stake field stays in the shape for callers and is always 0: the spin stakes reserve is not part of the entry.
+ * need is accepted for the same reason and ignored.
+ */
+export function duelEntryCost(opts: { bet: number; need?: number; seats?: number }): {
   stake: number;
   deposit: number;
   perSeat: number;
   total: number;
 } {
   const seats = opts.seats ?? 1;
-  const stake = r2(opts.bet * opts.need * 1.2);
+  const stake = 0;
   const deposit = depositAmount(opts.bet);
-  const perSeat = r2(stake + deposit);
+  const perSeat = deposit;
   return { stake, deposit, perSeat, total: r2(perSeat * seats) };
 }
 

@@ -1639,6 +1639,25 @@ export function openPack(state: DeckState, packId: string, rng: () => number): D
 /** Výdaj na 1 Predpis v DR. MAX BET: hráč predloží 1 Predpis a lekárnik vytiahne RNG liekový balík z regálu. */
 export function openRandomRxPack(state: DeckState, rng: () => number): DeckResult<{ pack: PackDef; loot: PackLoot }> {
   if (state.tokens < RX_RANDOM_PRICE) return { ok: false, reason: "Málo Predpisov" };
+  const rolled = rollRxPackInto(state, rng);
+  return {
+    ok: true,
+    state: { ...rolled.state, tokens: state.tokens - RX_RANDOM_PRICE },
+    creditCost: 0,
+    pack: rolled.pack,
+    loot: rolled.loot,
+  };
+}
+
+/**
+ * Rovnaký RNG liekový balíček ako openRandomRxPack (rxRandomPackTable tieru hráča, rovnaký počet dielikov
+ * a šanca na blueprint), ale zadarmo: Predpisy sa neminú. Odmena víťaza VERSUS.
+ */
+export function rollFreeRxPack(state: DeckState, rng: () => number): { state: DeckState; pack: PackDef; loot: PackLoot } {
+  return rollRxPackInto(state, rng);
+}
+
+function rollRxPackInto(state: DeckState, rng: () => number): { state: DeckState; pack: PackDef; loot: PackLoot } {
   const table = rxRandomPackTable(deckTier(state).tier.index);
   let r = Math.min(Math.max(rng(), 0), 0.999999999);
   let picked = table[0]!.pack;
@@ -1658,9 +1677,7 @@ export function openRandomRxPack(state: DeckState, rng: () => number): DeckResul
   const blueprints = { ...state.blueprints };
   if (blueprint) blueprints[blueprint] = (blueprints[blueprint] ?? 0) + 1;
   return {
-    ok: true,
-    state: { ...state, tokens: state.tokens - RX_RANDOM_PRICE, parts, blueprints },
-    creditCost: 0,
+    state: { ...state, parts, blueprints },
     pack: picked,
     loot: { parts: gained, blueprint },
   };

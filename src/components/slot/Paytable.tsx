@@ -556,8 +556,9 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             rows={[
               ["Dĺžka", "5, 10 alebo 20 točení"],
               ["Skóre", "súčet výhier; víťaz berie celý bank (výhry všetkých). Remíza dvoch hráčov: každý má svoje; remíza na čele pri 3–4 hráčoch: bank sa delí"],
-              ["Kaucia", `${DUEL_DEPOSIT_MULT}× stávka; vráti sa po dohraní aj pri remíze, prepadne pri odchode, VZDAŤ a neaktivite`],
-              ["Chyba hry / odchod súperov", "kaucia sa vráti; pri 3–4 hráčoch kto vzdá, vypadne a jeho výhry ostávajú v banku"],
+              ["Vstup", `${DUEL_DEPOSIT_MULT}× stávka; vráti sa po dohraní aj pri remíze, prepadne pri odchode, VZDAŤ a neaktivite`],
+              ["Odmeny", "po normálnom dohraní víťaz dostane 3 náhodné balíčky od lekárnika zadarmo, každý ďalší hráč náhodný kontraband ako z tiketu; pri remíze bez odmien"],
+              ["Chyba hry / odchod súperov", "vstup (20× stávka) sa vráti; pri 3–4 hráčoch kto vzdá, vypadne a jeho výhry ostávajú v banku"],
             ]}
           />
           <p className="man-p man-off">
