@@ -478,19 +478,46 @@ function DockTab({ icon, label, on, onClick, badge = 0 }: { icon: ReactNode; lab
   );
 }
 
-function SymbolArt({ def, level, proRank = 0, big }: { def: SymbolDef; level: number; proRank?: ProRank; big?: boolean }) {
+/**
+ * Hviezda v dolnom pravom rohu symbolu v palubovke.
+ * gold: symbol už je PRO (PRO, PRO PLUS, PRO MAX, ULTRA).
+ * silver: BASE s duplikátom, ktorý ešte nemá 100 výhier symbolom, takže na PRO čaká a treba odohrať hry.
+ * Keď je duplikát a výhry už stačia, PRO sa dá zlúčiť hneď a strieborná hviezda tam nie je.
+ */
+function proStarOf(deck: DeckState, id: string, proRank: ProRank): "gold" | "silver" | null {
+  if (proRank > 0) return "gold";
+  if (!deck.owned[id]) return null;
+  if ((deck.blueprints[id] ?? 0) < 1) return null;
+  const def = symbolDef(id);
+  if (winsOf(deck, id) < proWinsRequired(def)) return "silver";
+  return null;
+}
+
+function SymbolArt({ def, level, proRank = 0, big, deck }: { def: SymbolDef; level: number; proRank?: ProRank; big?: boolean; deck: DeckState }) {
   const t = tierOf(def.tierIndex);
   const stage = evolutionStageForLevel(level || 1);
+  const star = proStarOf(deck, def.id, proRank);
   return (
     <span
       className={"cpd-art t" + (def.tierIndex + 1) + " st" + stage + " pro-" + proRank + (big ? " is-big" : "")}
       data-pro={proRank}
+      data-pro-star={star ?? undefined}
       style={{ "--acc": t.color, "--pro-bg": 'url("' + PRO_RANK_BG[proRank] + '")' } as CSSProperties}
     >
       <i className="cpd-art-probg" aria-hidden="true" />
       <img src={symbolArt(def, level || 1)} alt="" draggable={false} />
       {proRank > 0 ? <em className={"cpd-art-pro is-p" + proRank}>{PRO_RANK_SHORT[proRank]}</em> : null}
       {def.tierIndex > 0 ? <em className="cpd-art-tier">{t.name}</em> : null}
+      {star ? (
+        <img
+          className={"cpd-art-star is-" + star}
+          src={star === "gold" ? "/deck/pro-star-gold.png" : "/deck/pro-star-silver.png"}
+          alt=""
+          draggable={false}
+          aria-hidden="true"
+          title={star === "gold" ? PRO_RANK_NAMES[proRank] : "Čaká na PRO, treba odohrať hry"}
+        />
+      ) : null}
     </span>
   );
 }
@@ -542,7 +569,7 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
           <button key={s} type="button" className={"cpd-tile" + (pulse === def.id ? " is-pulse" : "")} onClick={() => onOpen(s)} style={{ "--i": i } as CSSProperties}>
             <span className="cpd-tile-ic">
               <span className="cpd-tile-sq" style={{ "--acc": tierOf(def.tierIndex).color } as CSSProperties}>
-                <SymbolArt def={def} level={lvl} proRank={pr} />
+                <SymbolArt def={def} level={lvl} proRank={pr} deck={deck} />
                 <span className="cpd-chip">
                   S{s} · Lv {lvl}
                 </span>
@@ -697,7 +724,7 @@ function SlotDetail({
       <h2 className="cpd-detail-name">{def.name}</h2>
       <div className="cpd-detail-body">
         <div className={"cpd-hero is-pro-" + pr + (pulse === def.id ? " is-pulse" : "")}>
-          <SymbolArt def={def} level={lvl} proRank={pr} big />
+          <SymbolArt def={def} level={lvl} proRank={pr} deck={deck} big />
           <div className="cpd-stages cpd-proranks" aria-label={"PRO stupeň: " + PRO_RANK_NAMES[pr]}>
             {PRO_RANKS.map((r) => (
               <i key={r} className={r <= pr ? "on is-r" + r : ""}>
@@ -853,7 +880,7 @@ function SlotDetail({
             return (
               <div key={d.id} className={"cpd-swapcard" + (on ? " is-on" : "") + (l ? "" : " is-locked") + cardTone} style={{ "--acc": tierOf(d.tierIndex).color } as CSSProperties}>
                 {isStrongerDot || isPotentialDot || isBpDot ? <i className={"cpd-dot" + dotClass} aria-label={dotLabel} title={dotLabel} /> : null}
-                <SymbolArt def={d} level={l || 1} proRank={dpr} />
+                <SymbolArt def={d} level={l || 1} proRank={dpr} deck={deck} />
                 <span className="cpd-swap-meta">
                   <b>{d.name}</b>
                   <small>
@@ -959,7 +986,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
             <div key={d.id} className={"cpd-bp" + (owned ? " is-owned" : bp ? " is-ready" : " is-locked")} style={{ "--acc": t.color, "--i": i } as CSSProperties}>
               {isBpDot || isStrongerOwned || isPotentialOwned ? <i className={"cpd-dot" + bpDotClass} aria-label={bpDotLabel} title={bpDotLabel} /> : null}
               <button type="button" className="cpd-bp-art" onClick={() => onOpen(d.slot)} aria-label={"Slot " + d.slot}>
-                <SymbolArt def={d} level={levelOf(deck, d.id) || 1} proRank={dpr} />
+                <SymbolArt def={d} level={levelOf(deck, d.id) || 1} proRank={dpr} deck={deck} />
               </button>
               <div className="cpd-bp-meta">
                 <b>{d.name}</b>

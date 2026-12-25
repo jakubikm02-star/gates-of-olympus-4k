@@ -1963,3 +1963,36 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
 .cpd-tiers li.cpd-tier-row .cpd-tier-meta small {
   white-space: normal;
 }
+
+/* ULT-179: zlatá hviezda = symbol už je PRO, strieborná = BASE s duplikátom, ešte treba výhry na PRO.
+   Dolný pravý roh samotného symbolu. Textový štítok .cpd-art-pro ostáva. */
+.cpd-art > img.cpd-art-star {
+  position: absolute;
+  inset: auto;
+  right: 3%;
+  bottom: 3%;
+  left: auto;
+  top: auto;
+  width: 28%;
+  height: 28%;
+  object-fit: contain;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.75));
+  border-radius: 0;
+  animation: none;
+}
+.cpd-swapcard .cpd-art > img.cpd-art-star,
+.cpd-bp .cpd-art > img.cpd-art-star {
+  width: 36%;
+  height: 36%;
+  right: 1%;
+  bottom: 1%;
+}
+.cpd-hero .cpd-art > img.cpd-art-star {
+  width: 26%;
+  height: 26%;
+  right: 4%;
+  bottom: 4%;
+}
+
