@@ -76,8 +76,8 @@ const QUALITY: Record<
     blobs: "all" | "half";
   }
 > = {
-  high: { res: 1, maxPx: 420000, dpr: 2, frameMs: 0, wisps: true, smokeMid: true, blobs: "all" },
-  medium: { res: 0.6, maxPx: 160000, dpr: 1, frameMs: 32, wisps: false, smokeMid: false, blobs: "half" },
+  high: { res: 1, maxPx: 720000, dpr: 2, frameMs: 0, wisps: true, smokeMid: true, blobs: "all" },
+  medium: { res: 0.72, maxPx: 240000, dpr: 1, frameMs: 0, wisps: false, smokeMid: false, blobs: "half" },
   low: { res: 0.35, maxPx: 60000, dpr: 1, frameMs: 0, wisps: false, smokeMid: false, blobs: "half" },
 };
 

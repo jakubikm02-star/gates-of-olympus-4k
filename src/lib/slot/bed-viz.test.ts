@@ -243,18 +243,21 @@ describe("bed visualizer rainbow fog", () => {
 });
 
 describe("bed visualizer fog motion (bass drives speed, not size)", () => {
-  it("surges on a kick within two frames and glides back smoothly (no step down)", () => {
+  it("eases into a kick over several frames and glides back smoothly (no step)", () => {
     const d = new FlowDrive();
     const dt = 1000 / 60;
     const v1 = d.step(1, dt);
     const v2 = d.step(1, dt);
-    assert.ok(v1 > 0.55, `frame 1: ${v1}`);
-    assert.ok(v2 > 0.8, `frame 2: ${v2}`);
+    assert.ok(v1 < 0.25, `frame 1 should not jump: ${v1}`);
+    assert.ok(v2 > v1 && v2 < 0.4, `frame 2 still easing: ${v2}`);
+    let v = v2;
+    for (let i = 0; i < 28; i++) v = d.step(1, dt);
+    assert.ok(v > 0.75, `about 500 ms later the surge is in: ${v}`);
     const rel: number[] = [];
-    for (let i = 0; i < 60; i++) rel.push(d.step(0, dt));
+    for (let i = 0; i < 90; i++) rel.push(d.step(0, dt));
     for (let i = 1; i < rel.length; i++) assert.ok(rel[i] < rel[i - 1] && rel[i - 1] - rel[i] < 0.05, `smooth release at ${i}`);
-    assert.ok(rel[12] > 0.3 && rel[12] < 0.6, `200 ms after: ${rel[12]}`);
-    assert.ok(rel[59] < 0.1, `1 s after: ${rel[59]}`);
+    assert.ok(rel[12] > 0.45, `200 ms after: ${rel[12]}`);
+    assert.ok(rel[89] < 0.15, `1.5 s after: ${rel[89]}`);
   });
 
   it("140 BPM kicks pump the speed every beat and it stays within cruising..max", () => {
@@ -263,10 +266,10 @@ describe("bed visualizer fog motion (bass drives speed, not size)", () => {
     const sp = env.map((e) => flowSpeed(d.step(e, 1000 / 60)));
     const lo = Math.min(...sp.slice(120));
     const hi = Math.max(...sp.slice(120));
-    assert.ok(lo >= 1 && hi <= 1 + 5 + 1e-9, `${lo}..${hi}`);
-    assert.ok(hi - lo > 2, `visible surge: ${lo}..${hi}`);
+    assert.ok(lo >= 1 && hi <= 1 + VIZ.FLOW_GAIN + 1e-9, `${lo}..${hi}`);
+    assert.ok(hi - lo > 0.25 && hi - lo < 2.2, `smooth surge, not a lurch: ${lo}..${hi}`);
     assert.equal(flowSpeed(0), 1);
-    assert.equal(flowSpeed(7), 6);
+    assert.equal(flowSpeed(7), 1 + VIZ.FLOW_GAIN);
   });
 
   it("tileNoise is smooth, in 0..1 and tiles with its period", () => {

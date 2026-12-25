@@ -109,10 +109,33 @@
   filter: saturate(1.45) brightness(0.52) hue-rotate(168deg) contrast(1.18);
 }
 
+.stage.in-fs .stage-bg {
+  background:
+    radial-gradient(120% 90% at 50% 40%, rgb(12 10 28 / 0.2), rgb(2 3 8 / 0.72) 100%),
+    linear-gradient(180deg, #070814 0%, #05060e 55%, #03040a 100%);
+  filter: none;
+}
+
+
+/* 4KA TV bonus: žiadne diagonálne pruhy. Len mäkké svetlo, aby hodvábna hmla tiekla plynulo. */
 .stage.in-fs .stage-glow {
   background:
-    radial-gradient(ellipse at 78% 18%, rgb(80 230 255 / 0.32), transparent 44%),
-    repeating-linear-gradient(118deg, transparent 0 16px, rgb(62 198 224 / 0.07) 16px 18px);
+    radial-gradient(ellipse 70% 46% at 72% 16%, rgb(70 190 230 / 0.16), transparent 62%),
+    radial-gradient(ellipse 64% 42% at 22% 78%, rgb(120 70 190 / 0.12), transparent 66%),
+    radial-gradient(ellipse 80% 50% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%);
+}
+
+.stage.in-fs .park-lines {
+  opacity: 0;
+}
+
+/* 4KA TV bonus na šírku: bočné panely bez mriežky, aby pozadie tieklo aj okolo automatu. */
+.stage.is-land.in-fs .table::before,
+.stage.is-land.in-fs .table::after,
+.stage.is-land.in-fs:has(.tier-bg) .table::before,
+.stage.is-land.in-fs:has(.tier-bg) .table::after {
+  background: linear-gradient(180deg, rgb(6 10 18 / 0.16), rgb(4 8 14 / 0.26));
+  background-size: auto;
 }
 
 .stage.in-fs .rank-chip,

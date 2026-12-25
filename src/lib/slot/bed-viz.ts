@@ -82,7 +82,7 @@ export const VIZ = {
   EMBLEM_PULSE: 0.07,
   EMBLEM_MAX: 0.1,
   /** Background shake in px on strong bass (canvas + aura only, never the reels). */
-  SHAKE_PX: 4,
+  SHAKE_PX: 0,
   /** Display latency assumed after rAF (one frame) and the kick window centre + filter delay, in ms, for output-latency compensation. */
   FRAME_MS: 16,
   WINDOW_MS: 8,
@@ -118,19 +118,19 @@ export const VIZ = {
    * release, so the fog surges forward on every kick and glides back to its cruising speed.
    */
   FLOW_BASE: 1,
-  FLOW_GAIN: 5,
+  FLOW_GAIN: 2.1,
   FLOW_IDLE: 0.7,
-  FLOW_ATTACK_MS: 18,
-  FLOW_RELEASE_MS: 260,
+  FLOW_ATTACK_MS: 160,
+  FLOW_RELEASE_MS: 640,
   /** Frame feather (CSS px): fog starts fading FEATHER_OUT outside the frame edge, gone FEATHER_IN inside; noise jitter ±FEATHER_JITTER. */
   FEATHER_OUT: 10,
   FEATHER_IN: 34,
-  FEATHER_JITTER: 16,
+  FEATHER_JITTER: 7,
   /** Hue drift in turns/s: a slow base plus mids/highs (gentle: ≤ ~0.06 turn/s). */
   FOG_HUE_BASE: 0.012,
   FOG_HUE_MIDHI: 0.045,
   /** Fog canvas resolution in CSS px (the fog is blurred, so a coarse canvas looks the same). */
-  FOG_RES: 0.5,
+  FOG_RES: 0.85,
   /** Number of hues in the sprite sheet. */
   FOG_HUES: 8,
 } as const;

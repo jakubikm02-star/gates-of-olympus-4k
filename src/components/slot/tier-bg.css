@@ -66,3 +66,8 @@
     linear-gradient(180deg, rgb(22 52 74 / 0.66) 0%, rgb(12 32 48 / 0.7) 52%, rgb(8 20 30 / 0.76) 100%);
   background-size: 14px 14px, 14px 14px, auto;
 }
+
+/* 4KA TV bonus: scena tieru nesmie presvitat cez hodvabnu hmlu. */
+.stage.in-fs .tier-bg {
+  opacity: 0;
+}
