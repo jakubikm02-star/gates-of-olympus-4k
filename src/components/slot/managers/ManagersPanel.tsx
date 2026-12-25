@@ -1,6 +1,6 @@
 /**
  * MANAŽÉRI: obrazovka zbierky (ULT-150). Samostatný komponent, nikam v hre zatiaľ nie je zapojený.
- * 14 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
+ * 15 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
@@ -67,6 +67,7 @@ function normRole(v: unknown): ManagerRoleId | null {
   if (s.startsWith("tiket")) return "tikety";
   if (s.startsWith("bonus")) return "bonusy";
   if (s.startsWith("versus") || s === "duel") return "versus";
+  if (s.startsWith("zasah")) return "zasah";
   return null;
 }
 
@@ -77,6 +78,7 @@ const ROLE_BONUS_TEXT: Record<ManagerRoleId, string> = {
   tikety: "k tiketom",
   bonusy: "k bonusovým hrám",
   versus: "vo Versus",
+  zasah: "v ZÁSAHU",
 };
 
 function adaptRules(): { list: ManagerDef[]; source: "rules" | "local" } {

@@ -37,6 +37,10 @@ import {
   versusDamageBonus,
   managerVersionPower,
   managerBonusText,
+  managerCharacter,
+  versionsOfCharacter,
+  MANAGER_PERCENTS,
+  MANAGER_ROLE_NAMES,
   managerRankOf,
   pendingDuplicates,
   applyManagerUpgrade,
@@ -71,11 +75,11 @@ function own(ids: Record<string, number>): ManagersState {
 }
 
 describe("manažéri: katalóg", () => {
-  it("14 postáv × 9 tierov = 126 verzií so stabilnými id", () => {
-    assert.equal(MANAGER_CHARACTERS.length, 14);
+  it("15 postáv × 9 tierov = 135 verzií so stabilnými id", () => {
+    assert.equal(MANAGER_CHARACTERS.length, 15);
     assert.equal(DECK_TIERS.length, 9);
-    assert.equal(MANAGER_VERSIONS.length, 126);
-    assert.equal(new Set(MANAGER_VERSIONS.map((v) => v.id)).size, 126);
+    assert.equal(MANAGER_VERSIONS.length, 135);
+    assert.equal(new Set(MANAGER_VERSIONS.map((v) => v.id)).size, 135);
     assert.ok(managerVersion("mgr-inkasak-t1"));
     assert.ok(managerVersion("mgr-anjel-t9"));
     assert.equal(managerVersion("mgr-inkasak-t0"), undefined);
@@ -92,8 +96,13 @@ describe("manažéri: katalóg", () => {
       assert.equal(v.tier, v.tierIndex + 1);
       assert.equal(v.tierName, DECK_TIERS[v.tierIndex]!.name);
       assert.equal(v.id, "mgr-" + v.character + "-t" + v.tier);
-      assert.equal(v.art, "/managers/" + v.character + "-t" + v.tier + ".webp");
-      assert.ok(v.fallbackArt.startsWith("/nocna/"));
+      if (v.character === "separ") {
+        assert.equal(v.art, "/managers/separ.png");
+        assert.equal(v.fallbackArt, "/managers/separ.png");
+      } else {
+        assert.equal(v.art, "/managers/" + v.character + "-t" + v.tier + ".webp");
+        assert.ok(v.fallbackArt.startsWith("/nocna/"));
+      }
       assert.equal(managerArt(v), v.art);
       assert.equal(managerArt(v, false), v.fallbackArt);
     }
@@ -102,11 +111,11 @@ describe("manažéri: katalóg", () => {
   });
 
   it("všetkých 6 oblastí má aspoň jedného manažéra a každá postava má práve jednu oblasť", () => {
-    assert.equal(MANAGER_ROLES.length, 6);
+    assert.equal(MANAGER_ROLES.length, 7);
     for (const role of MANAGER_ROLES) assert.ok(managersForRole(role).length >= 1, role);
     const counts = Object.fromEntries(MANAGER_ROLES.map((r) => [r, managersForRole(r).length]));
-    assert.deepEqual(counts, { peniaze: 3, kontraband: 2, pro_zber: 2, tikety: 3, bonusy: 2, versus: 2 });
-    assert.equal(MANAGER_ROLES.reduce((a, r) => a + managersForRole(r).length, 0), 14);
+    assert.deepEqual(counts, { peniaze: 3, kontraband: 2, pro_zber: 2, tikety: 3, bonusy: 2, versus: 2, zasah: 1 });
+    assert.equal(MANAGER_ROLES.reduce((a, r) => a + managersForRole(r).length, 0), 15);
   });
 });
 
@@ -133,7 +142,7 @@ describe("manažéri: drop", () => {
       for (const e of packTierDropTable(p)) {
         const tierSum = dist.filter((d) => d.tierIndex === e.tierIndex).reduce((a, d) => a + d.weight, 0);
         assert.ok(Math.abs(tierSum - e.weight) < 1e-12);
-        assert.equal(dist.filter((d) => d.tierIndex === e.tierIndex).length, 14);
+        assert.equal(dist.filter((d) => d.tierIndex === e.tierIndex).length, 15);
       }
     }
   });
@@ -327,6 +336,23 @@ describe("manažéri: nové pravidlá percent, duplikátov a zásahu", () => {
       assert.equal(new Set(kredit).size, ids.length, role + " KREDIT");
       assert.equal(new Set(fttb).size, ids.length, role + " 4-FTTB");
     }
+  });
+
+  it("Separ je 15. manažér v časti ZÁSAH, bez vymysleného percenta a bez tierových variantov", () => {
+    const separ = managerCharacter("separ");
+    assert.ok(separ);
+    assert.equal(separ!.name, "Separ");
+    assert.equal(separ!.role, "zasah");
+    assert.equal(MANAGER_ROLE_NAMES.zasah, "Zásah");
+    assert.deepEqual(managersForRole("zasah").map((c) => c.id), ["separ"]);
+    const versions = versionsOfCharacter("separ");
+    assert.equal(versions.length, 9);
+    assert.ok(versions.every((v) => v.art === "/managers/separ.png" && v.role === "zasah"));
+    assert.equal(MANAGER_PERCENTS.separ, undefined);
+    assert.equal(managerVersionPower("separ", 0).percent, 0);
+    assert.equal(managerBonusText("separ", 0), "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.");
+    assert.equal(managerBonusText("separ", 8), "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.");
+    assert.doesNotMatch(managerBonusText("separ", 4), /%/);
   });
 
   it("texty hovoria šancu na drop, dvojité PRO a krok tiketu, peniaze ostávajú +%", () => {

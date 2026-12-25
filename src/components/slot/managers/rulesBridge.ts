@@ -142,6 +142,14 @@ export function simulateManagerTrigger(
       detail: `Pasívny bonus platí: ${text}.`,
     };
   }
+  if (role === "zasah") {
+    return {
+      hit: false,
+      character,
+      title: "MANAŽÉR NEZASIAHOL",
+      detail: "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.",
+    };
+  }
   return {
     hit: true,
     character,

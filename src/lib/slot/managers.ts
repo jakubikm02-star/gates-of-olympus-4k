@@ -1,6 +1,7 @@
 /**
  * PARKIZMUS MANAŽÉRI (ULT-150, náhľad pravidiel): 14 postáv z obsahu Nočnej smeny ako trvalí
- * manažéri / support. Každá postava má verziu v každom z 9 tierov = 126 verzií.
+ * manažéri / support, plus Separ (časť ZÁSAH, Martin 25. 12. 2026). Každá postava má verziu
+ * v každom z 9 tierov = 15 × 9 = 135 verzií.
  *
  * Čistá vrstva pravidiel: nič tu nie je zapojené do živého dropu ani do výplat hry.
  * Vlastníctvo je v samostatnom kľúči localStorage "parkizmus.managers.v1", mimo parkizmus.deck.v1,
@@ -26,9 +27,9 @@ import {
 /* ───────────────────────── Oblasti a postavy ───────────────────────── */
 
 /** Časť automatu, v ktorej má manažér výhodu (Martin 25. 12. 2026). */
-export type ManagerRole = "peniaze" | "kontraband" | "pro_zber" | "tikety" | "bonusy" | "versus";
+export type ManagerRole = "peniaze" | "kontraband" | "pro_zber" | "tikety" | "bonusy" | "versus" | "zasah";
 
-export const MANAGER_ROLES: readonly ManagerRole[] = ["peniaze", "kontraband", "pro_zber", "tikety", "bonusy", "versus"];
+export const MANAGER_ROLES: readonly ManagerRole[] = ["peniaze", "kontraband", "pro_zber", "tikety", "bonusy", "versus", "zasah"];
 
 export const MANAGER_ROLE_NAMES: Readonly<Record<ManagerRole, string>> = {
   peniaze: "Peniaze",
@@ -37,6 +38,7 @@ export const MANAGER_ROLE_NAMES: Readonly<Record<ManagerRole, string>> = {
   tikety: "Tikety",
   bonusy: "Bonusy",
   versus: "Versus",
+  zasah: "Zásah",
 };
 
 export type ManagerCharacterId =
@@ -53,7 +55,8 @@ export type ManagerCharacterId =
   | "prednosta"
   | "krovinorez"
   | "motorka"
-  | "myto";
+  | "myto"
+  | "separ";
 
 export interface ManagerCharacterDef {
   id: ManagerCharacterId;
@@ -61,6 +64,11 @@ export interface ManagerCharacterDef {
   role: ManagerRole;
   /** Pôvodný art z Nočnej smeny (iba odkaz, súbor sa nemení). Záloha, keď tierový art chýba. */
   sourceArt: string;
+  /**
+   * Jeden spoločný obrázok pre všetkých 9 tierov, keď tierové varianty neexistujú.
+   * Nie je to tierový variant: ten istý súbor platí pre každý tier.
+   */
+  sharedArt?: string;
 }
 
 /**
@@ -88,6 +96,15 @@ export const MANAGER_CHARACTERS: readonly ManagerCharacterDef[] = [
   { id: "prednosta", name: "Prednosta", role: "bonusy", sourceArt: "/nocna/bosses/boss-5-prednosta.webp" },
   { id: "motorka", name: "Motorka smrti", role: "versus", sourceArt: "/nocna/enemies/elite-motorka-smrti.webp" },
   { id: "anjel", name: "Anjel exekúcie", role: "versus", sourceArt: "/nocna/bosses/boss-3-anjel-exekucie.webp" },
+  // Separ (Martin 25. 12. 2026: chýba, zaradiť do ZÁSAH). Tierové varianty nemá, všetky tiery ukazujú tento PNG.
+  // Efekt (Martin 25. 12. 2026): šanca % zastaviť hit Finančnej správy a anulovať 1 hit. Číslo percenta neurčil, preto Separ nemá záznam v MANAGER_PERCENTS a do živého ZÁSAHU nie je zapojený.
+  {
+    id: "separ",
+    name: "Separ",
+    role: "zasah",
+    sourceArt: "/managers/separ.png",
+    sharedArt: "/managers/separ.png",
+  },
 ];
 
 export const MANAGER_CHARACTER_COUNT = MANAGER_CHARACTERS.length;
@@ -100,7 +117,7 @@ export function managersForRole(role: ManagerRole): ManagerCharacterDef[] {
   return MANAGER_CHARACTERS.filter((c) => c.role === role);
 }
 
-/* ───────────────────────── Katalóg 14 × 9 ───────────────────────── */
+/* ───────────────────────── Katalóg 15 × 9 ───────────────────────── */
 
 export interface ManagerVersionDef {
   /** Stabilné id "mgr-<postava>-t<tier 1..9>". */
@@ -113,7 +130,7 @@ export interface ManagerVersionDef {
   /** 1..9 = tierIndex + 1, číslo v id aj v názve art súboru. */
   tier: number;
   tierName: string;
-  /** Tierový art manažéra (vytvára art worker). */
+  /** Tierový art manažéra (vytvára art worker). Pri sharedArt je to ten istý obrázok pre každý tier. */
   art: string;
   /** Pôvodný art z Nočnej smeny, použiť keď tierový art chýba. */
   fallbackArt: string;
@@ -124,6 +141,8 @@ export function managerVersionId(character: ManagerCharacterId, tierIndex: numbe
 }
 
 export function managerArtSrc(character: ManagerCharacterId, tierIndex: number): string {
+  const shared = managerCharacter(character)?.sharedArt;
+  if (shared) return shared;
   return "/managers/" + character + "-t" + (tierIndex + 1) + ".webp";
 }
 
@@ -148,7 +167,7 @@ function buildCatalog(): ManagerVersionDef[] {
   return out;
 }
 
-/** 14 postáv × 9 tierov = 126 verzií, zoradené podľa postavy a tieru. */
+/** 15 postáv × 9 tierov = 135 verzií, zoradené podľa postavy a tieru. */
 export const MANAGER_VERSIONS: readonly ManagerVersionDef[] = buildCatalog();
 
 const VERSION_BY_ID: ReadonlyMap<string, ManagerVersionDef> = new Map(MANAGER_VERSIONS.map((v) => [v.id, v]));
@@ -191,7 +210,7 @@ export function managerDropChance(packTierIndex: number): number {
   return DECK_PACKS[idx]!.blueprintChance;
 }
 
-/** Verzie manažérov daného tieru (vždy všetkých 14 postáv). */
+/** Verzie manažérov daného tieru (vždy všetkých 15 postáv). */
 export function managersInTier(tierIndex: number): ManagerVersionDef[] {
   return MANAGER_VERSIONS.filter((v) => v.tierIndex === tierIndex);
 }
@@ -205,7 +224,7 @@ export interface ManagerDropEntry {
 
 /**
  * Rozdelenie verzií pri padnutom manažérovi: váha tieru zo symbolovej tabuľky, v rámci tieru
- * rovnomerne medzi 14 postáv (rovnako ako rollPackBlueprint vyberá rovnomerne kartu z tieru).
+ * rovnomerne medzi 15 postáv (rovnako ako rollPackBlueprint vyberá rovnomerne kartu z tieru).
  */
 export function managerDropDistribution(packTierIndex: number, subTier: SubTier = 0): ManagerDropEntry[] {
   const out: ManagerDropEntry[] = [];
@@ -644,7 +663,8 @@ export interface ManagerPercentDef {
  * Každá postava má vlastné percento. Hodnoty sú NÁVRH v percentuálnych bodoch:
  * base na KREDITE, step za každý vyšší tier. Pri versus je base/step HP.
  */
-export const MANAGER_PERCENTS: Readonly<Record<ManagerCharacterId, ManagerPercentDef>> = {
+/** Separ tu zámerne chýba: efekt je šanca zastaviť hit Finančnej správy a anulovať 1 hit, ale percento Martin neurčil. */
+export const MANAGER_PERCENTS: Readonly<Partial<Record<ManagerCharacterId, ManagerPercentDef>>> = {
   inkasak: { base: 3, step: 1 },
   neplatic: { base: 2, step: 0.75 },
   myto: { base: 1.5, step: 0.5 },
@@ -727,9 +747,9 @@ export function managerVersionPower(character: ManagerCharacterId, tierIndex: nu
     role,
     tierIndex: clampTierIndex(tierIndex),
     rank: r,
-    percent: pctPoints(p.base, p.step, tierIndex, r),
+    percent: p ? pctPoints(p.base, p.step, tierIndex, r) : 0,
   };
-  if (role === "versus") power.damage = pctPoints(p.damageBase ?? 0, p.damageStep ?? 0, tierIndex, r);
+  if (role === "versus") power.damage = pctPoints(p?.damageBase ?? 0, p?.damageStep ?? 0, tierIndex, r);
   return power;
 }
 
@@ -761,6 +781,8 @@ export function managerBonusText(character: ManagerCharacterId, tierIndex: numbe
         : `+${p} % šanca na bonusovú hru · pasívne`;
     case "versus":
       return `+${p} % HP · +${skPct(power.damage ?? 0)} % Damage`;
+    case "zasah":
+      return "Šanca zastaviť hit Finančnej správy a anulovať 1 hit. Percento zatiaľ nie je určené.";
     default:
       return `+${p} %`;
   }
