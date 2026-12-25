@@ -384,7 +384,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
           <aside className="cpd-dock">
             <button type="button" className="cpd-tiercard" onClick={() => go("tiery")} aria-label={"Tier automatu " + tier.name}>
               <span className="cpd-tier-badge">
-                <span className="cpd-dock-emwrap"><img className="cpd-dock-emblem" src={tierEmblemSrc(tier.index)} alt="" draggable={false} />{info.subTier > 0 ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} /> : null}</span>
+                <span className="cpd-dock-emwrap"><img className="cpd-dock-emblem" src={deckEmblem(tier.index, info.subTier).src} alt="" draggable={false} />{deckEmblem(tier.index, info.subTier).overlay ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} /> : null}</span>
                 <span>
                   <em>TIER {tier.index + 1}</em>
                   <b>{info.displayName}</b>
@@ -1014,6 +1014,15 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
   );
 }
 
+
+/** Tiery, ktorých + / ++ už majú vlastný emblém (plaketa je súčasť obrázka). OPTIKA, NEKONEČNO a 4-FTTB ostávajú so starým doplnkom. */
+const BAKED_SUBTIER_EMBLEMS = new Set([0, 1, 2, 3, 5, 6]);
+function deckEmblem(tierIndex: number, subTier: SubTier | 0 | undefined) {
+  const sub = subTier === 1 || subTier === 2 ? subTier : 0;
+  const baked = sub > 0 && BAKED_SUBTIER_EMBLEMS.has(tierIndex);
+  return { src: tierEmblemSrc(tierIndex, baked ? sub : 0), overlay: sub > 0 && !baked };
+}
+
 function TierView({ power, tierIndex, subTier, displayName }: { power: number; tierIndex: number; subTier?: SubTier; displayName?: string }) {
   return (
     <div className="cpd-page">
@@ -1026,7 +1035,7 @@ function TierView({ power, tierIndex, subTier, displayName }: { power: number; t
           const isNow = t.index === tierIndex;
           return (
             <li key={t.id} className={"cpd-tier-row" + (isNow ? " is-on" : t.index < tierIndex ? " is-done" : "")} style={{ "--acc": t.color } as CSSProperties}>
-              <span className="cpd-tier-emwrap"><img className="cpd-tier-emblem" src={tierEmblemSrc(t.index)} alt={t.name} draggable={false} decoding="async" />{isNow && subTier ? <img className="acc-ov" src={tierAccSrc(subTier)} alt="" draggable={false} /> : null}</span>
+              <span className="cpd-tier-emwrap"><img className="cpd-tier-emblem" src={deckEmblem(t.index, isNow ? subTier : 0).src} alt={t.name} draggable={false} decoding="async" />{isNow && deckEmblem(t.index, subTier).overlay ? <img className="acc-ov" src={tierAccSrc(subTier!)} alt="" draggable={false} /> : null}</span>
               <div className="cpd-tier-meta">
                 <b>{isNow ? displayName : t.name}</b>
                 <small>sila {num(t.minPower)}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>

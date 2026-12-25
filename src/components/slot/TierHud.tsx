@@ -130,7 +130,15 @@ function useJtp3Layout(tierBarKey: string) {
       const leftLimit = Math.max(2, Math.min(pr.left, tbr.left) + 1);
       // Martin 24. 12. 2026 21:22: „Symbol too big, zmensi“ + „Logo tieru“ — logo tieru o 25 % menšie, zvisle vycentrované na tier bar.
       const S0 = Math.floor(((bottomLimit - topLimit) / Math.max(0.1, fb - ft)) * 10) / 10;
-      const S = Math.floor(S0 * 0.75 * 10) / 10;
+      let S = Math.floor(S0 * 0.75 * 10) / 10;
+      // 4KA TV je široká a nízka karta: výška obsahu ju zväčší viac než ostatné schválené logá.
+      // Šírku karty zjednotíme so SMART (pomer šírky a výšky obsahu asi 1,33), bez orezu a bez zmeny obsahu.
+      if (/\/tier-4(?:-plus|-plusplus)?\.webp(?:$|[?#])/.test(src)) {
+        const visW = (fr - fl) * S;
+        const visH = (fb - ft) * S;
+        const maxW = visH * 1.33;
+        if (visW > maxW) S = Math.floor(S * (maxW / visW) * 10) / 10;
+      }
       const embLeft = leftLimit - fl * S;
       const barMid = tbr.top + tbr.height / 2;
       const embTop = barMid - ((ft + fb) / 2) * S;
