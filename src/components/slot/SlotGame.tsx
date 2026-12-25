@@ -436,7 +436,7 @@ export function SlotGame() {
                 </div>
               ) : (
                 <div className="meter-split">
-                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 && !g.cbDamage ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
+                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 && !g.cbDamage ? "is-drain" : ""} ${g.cbDamage ? "is-cb-dmg" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
                     {g.goldOn && !g.duel ? <ZlatyBarBadge waiting={g.goldWaiting} onOpen={() => g.setGoldSheet(true)} /> : null}
                     <span className="pity-kicker" title="CASHBACK BONUS: plný bar spustí náhodne KONTROLU, Ž-BOX alebo KOLESO NEŠŤASTIA">CASHBACK BONUS</span>
                     {g.specHud.cashback > 0 && !g.duel ? (

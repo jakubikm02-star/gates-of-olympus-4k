@@ -7068,6 +7068,11 @@ html:-webkit-full-screen {
   pointer-events: none;
 }
 
+/* ČAKAČKA damage: the real Cashback bar stays fully visible while the red trail shows the loss from its actual fill. */
+.stage.is-resolving .pity-bar.is-cb-dmg {
+  opacity: 1;
+}
+
 .stage.is-ticket .cell:not(.is-park) {
   filter: brightness(0.6);
 }
@@ -8686,6 +8691,11 @@ html:-webkit-full-screen {
 .stage.is-resolving .extra-row .chip-btn.gold {
   visibility: hidden;
   pointer-events: none;
+}
+
+.stage.is-resolving .pity-bar.is-cb-dmg .pity-kicker,
+.stage.is-resolving .pity-bar.is-cb-dmg b {
+  visibility: visible;
 }
 
 .atm-desk.atm-modal,
