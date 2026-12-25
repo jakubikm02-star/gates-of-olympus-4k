@@ -1,26 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { challengeText } from "@/lib/slot/versus-match";
 import {
-  CHALLENGE_SHOW_MS,
-  MATCH_CHANNEL,
-  acceptChallenge,
-  challengeKey,
-  challengeText,
-  dismissChallenge,
-  myEntry,
-  onlineCount,
-  partnerOf,
-  pendingChallenge,
-  readState,
-  markOnline,
-  searchingCount,
-  seedPreviewCrowd,
-  simulateChallenge,
-  startSearch,
-  stopSearch,
-  updateState,
-  type PreviewState,
-  type QueueEntry,
-} from "@/lib/slot/versus-match";
+  matchedRole,
+  queueBeat,
+  queueCancel,
+  queuePoll,
+  queueSearch,
+  type QueueChallenge,
+} from "@/lib/slot/versus-queue-api";
 import { formatHp, type MachineHpBreakdown } from "@/lib/slot/duel-hp";
 import { DUEL_DEPOSIT_MULT, duelEntryCost } from "@/lib/slot/duel-deposit";
 import { VERSUS_WINNER_PACKS } from "@/lib/slot/versus-rewards";
@@ -28,34 +15,18 @@ import { formatMoney } from "@/lib/slot/format";
 import "./live-hit.css";
 import "./versus-match.css";
 
-/** Subscribe to the local preview queue (same tab writes + other tabs via BroadcastChannel / storage). */
-function usePreviewState(): [PreviewState, (s: PreviewState) => void] {
-  const [state, setState] = useState<PreviewState>(() => readState());
-  useEffect(() => {
-    const refresh = () => setState(readState());
-    let bc: BroadcastChannel | null = null;
-    try {
-      bc = new BroadcastChannel(MATCH_CHANNEL);
-      bc.onmessage = refresh;
-    } catch {
-      bc = null;
-    }
-    window.addEventListener("storage", refresh);
-    const id = window.setInterval(refresh, 1000);
-    return () => {
-      bc?.close();
-      window.removeEventListener("storage", refresh);
-      window.clearInterval(id);
-    };
-  }, []);
-  return [state, setState];
-}
-
 export interface MatchSelf {
   id: string;
   nick: string;
   tier: number;
   tierName: string;
+}
+
+export interface MatchedRoom {
+  room: string;
+  role: "host" | "guest";
+  partnerId: string;
+  partnerNick: string;
 }
 
 export interface VersusMatchPanelProps {
@@ -65,10 +36,14 @@ export interface VersusMatchPanelProps {
   bet?: number;
   credit?: number;
   ticketReserve?: number;
-  onStartPreviewDuel?: (opponentName: string) => string;
+  onMatched?: (match: MatchedRoom) => string;
 }
 
-/** VERSUS setup without room codes: counters + one HĽADAŤ action. Local preview queue. */
+function validId(id: string): boolean {
+  return /^[A-Za-z0-9-]{8,64}$/.test(id);
+}
+
+/** VERSUS setup without room codes: shared queue, one HĽADAŤ action, same tier only. */
 export function VersusMatchPanel({
   self,
   onClose,
@@ -76,45 +51,98 @@ export function VersusMatchPanel({
   bet = 1,
   credit = 0,
   ticketReserve = 0,
-  onStartPreviewDuel,
+  onMatched,
 }: VersusMatchPanelProps) {
-  const [state, setState] = usePreviewState();
+  const [online, setOnline] = useState(0);
+  const [looking, setLooking] = useState(0);
+  const [lookingTier, setLookingTier] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [partner, setPartner] = useState<{ id: string; nick: string; room: string } | null>(null);
   const [block, setBlock] = useState("");
-
-  useEffect(() => {
-    setState(updateState((s) => seedPreviewCrowd(markOnline(s, self, Date.now()), self.tier, Date.now())));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [self.tier]);
-
-  const me = myEntry(state, self.id);
-  const partner = partnerOf(state, self.id);
-  const searching = Boolean(me?.searching && !me.pairedWith);
-  const online = onlineCount(state);
-  const looking = searchingCount(state);
-  const lookingTier = searchingCount(state, self.tier);
+  const [err, setErr] = useState("");
+  const launched = useRef(false);
+  const searchingRef = useRef(false);
+  searchingRef.current = searching;
 
   const entry = duelEntryCost({ bet, need: 10, seats: 1 }).perSeat;
   const minCredit = +(entry + ticketReserve).toFixed(2);
   const short = credit < minCredit;
 
+  const takePair = (partnerId: string | null, room: string | null, nick: string | null) => {
+    if (!partnerId || !room || launched.current) return;
+    launched.current = true;
+    setSearching(false);
+    setPartner({ id: partnerId, nick: nick || "SÚPER", room });
+    if (!onMatched) return;
+    const role = matchedRole(self.id, partnerId);
+    const msg = onMatched({ room, role, partnerId, partnerNick: nick || "SÚPER" });
+    if (msg) {
+      launched.current = false;
+      setBlock(msg);
+    }
+  };
+
+  useEffect(() => {
+    if (!validId(self.id)) {
+      setErr("Účet sa ešte načítava. Skús o chvíľu.");
+      return;
+    }
+    let stop = false;
+    const beat = async () => {
+      try {
+        const b = await queueBeat(self.id, self.nick, self.tier);
+        if (stop) return;
+        setErr("");
+        setOnline(b.online);
+        setLooking(b.searching);
+        setLookingTier(b.searchingTier);
+        if (b.pairedWith && b.room) takePair(b.pairedWith, b.room, null);
+      } catch (e) {
+        if (!stop) setErr(e instanceof Error ? e.message : "Fronta nie je dostupná.");
+      }
+    };
+    void beat();
+    const id = window.setInterval(() => void beat(), 2000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [self.id, self.nick, self.tier]);
+
   const search = () => {
     setBlock("");
-    setState(updateState((s) => startSearch(s, self, Date.now())));
+    if (short) return;
+    if (!validId(self.id)) {
+      setErr("Účet sa ešte načítava. Skús o chvíľu.");
+      return;
+    }
+    setSearching(true);
+    void queueSearch(self.id, self.nick, self.tier)
+      .then((r) => {
+        if (r.pairedWith && r.room) takePair(r.pairedWith, r.room, r.pairedNick);
+      })
+      .catch((e) => {
+        setSearching(false);
+        setErr(e instanceof Error ? e.message : "Hľadanie zlyhalo.");
+      });
   };
+
   const cancel = () => {
     setBlock("");
-    setState(updateState((s) => stopSearch(s, self.id, Date.now())));
+    setSearching(false);
+    setPartner(null);
+    launched.current = false;
+    if (validId(self.id)) void queueCancel(self.id).catch(() => {});
   };
-  const challenge = () => setState(updateState((s) => simulateChallenge(s, self.tier, Date.now())));
-  const launch = () => {
-    if (!partner || !onStartPreviewDuel) return;
-    const err = onStartPreviewDuel(partner.nick);
-    if (err) setBlock(err);
-    else setState(updateState((s) => stopSearch(s, self.id, Date.now())));
+
+  const close = () => {
+    if (searchingRef.current && validId(self.id) && !launched.current) void queueCancel(self.id).catch(() => {});
+    onClose();
   };
 
   return (
-    <div className="modal-back duel-setup-back" onClick={onClose} role="presentation">
+    <div className="modal-back duel-setup-back" onClick={close} role="presentation">
       <div
         className="modal-card spend-card duel-card duel-setup vm-setup"
         role="dialog"
@@ -127,16 +155,12 @@ export function VersusMatchPanel({
             <h2 id="duel-title">VERSUS</h2>
             <p>Online · bez kódov · súper z rovnakého tieru</p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Zavrieť">
+          <button type="button" className="icon-btn" onClick={close} aria-label="Zavrieť">
             ×
           </button>
         </header>
 
         <div className="duel-setup-body vm-body">
-          <p className="vm-preview" role="note">
-            <b>LOKÁLNY NÁHĽAD</b> Párovanie beží len v tomto prehliadači. Živá fronta medzi telefónmi potrebuje novú tabuľku na serveri, ktorá ešte nie je nasadená.
-          </p>
-
           <div className="vm-counts" aria-live="polite">
             <div className="vm-count is-online">
               <i className="vm-dot" aria-hidden="true" />
@@ -186,7 +210,7 @@ export function VersusMatchPanel({
               <b>
                 {self.nick} <em>VS</em> {partner.nick}
               </b>
-              <span>Obaja ste hľadali v tieri {self.tierName}. Automatické spárovanie bez kódu.</span>
+              <span>Obaja ste hľadali v tieri {self.tierName}. Súboj sa spúšťa bez kódu.</span>
             </div>
           ) : searching ? (
             <div className="vm-waiting" role="status">
@@ -200,35 +224,24 @@ export function VersusMatchPanel({
             </p>
           )}
 
-          {block || short ? (
+          {block || err || short ? (
             <p className="vm-warn" role="alert">
-              {block || `Málo kreditu na vstup · treba ${formatMoney(minCredit)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}`}
+              {block || err || `Málo kreditu na vstup · treba ${formatMoney(minCredit)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}`}
             </p>
           ) : null}
-
-          <button type="button" className="vm-sim" onClick={challenge}>
-            Náhľad: simulovať hráča, ktorý hľadá výzvu
-          </button>
         </div>
 
         <footer className="duel-setup-foot vm-foot">
           {partner ? (
-            <div className="vm-foot-row">
-              {onStartPreviewDuel ? (
-                <button type="button" className="duel-cta" disabled={short} onClick={launch}>
-                  SPUSTIŤ HP SÚBOJ
-                </button>
-              ) : null}
-              <button type="button" className="duel-cta vm-cancel" onClick={cancel}>
-                NOVÉ HĽADANIE
-              </button>
-            </div>
+            <button type="button" className="duel-cta vm-cancel" onClick={cancel}>
+              NOVÉ HĽADANIE
+            </button>
           ) : searching ? (
             <button type="button" className="duel-cta vm-cancel" onClick={cancel}>
               ZRUŠIŤ HĽADANIE
             </button>
           ) : (
-            <button type="button" className="duel-cta" onClick={search}>
+            <button type="button" className="duel-cta" disabled={short} onClick={search}>
               HĽADAŤ
             </button>
           )}
@@ -238,33 +251,68 @@ export function VersusMatchPanel({
   );
 }
 
-/**
- * Challenge popup for other players, styled like the 100× live-hit card.
- * "[meno] hľadá výzvu, prijať?" + PRIJAŤ.
- */
-export function VersusChallenge({ self, enabled }: { self: MatchSelf; enabled: boolean }) {
-  const [state, setState] = usePreviewState();
-  const [shownKey, setShownKey] = useState<string | null>(null);
-  const challenge: QueueEntry | null = enabled ? pendingChallenge(state, self, Date.now()) : null;
-  const key = challenge ? challengeKey(challenge) : null;
+/** Challenge popup: "[meno] hľadá výzvu, prijať?" + PRIJAŤ. */
+export function VersusChallenge({
+  self,
+  enabled,
+  onAccepted,
+}: {
+  self: MatchSelf;
+  enabled: boolean;
+  onAccepted?: (match: MatchedRoom | null) => void;
+}) {
+  const [challenge, setChallenge] = useState<QueueChallenge | null>(null);
+  const dismissed = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!key) return;
-    setShownKey(key);
-    const t = window.setTimeout(() => {
-      const c = readState().entries.find((e) => challengeKey(e) === key);
-      if (c) setState(updateState((s) => dismissChallenge(s, c)));
-    }, CHALLENGE_SHOW_MS);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+    if (!enabled || !validId(self.id)) {
+      setChallenge(null);
+      return;
+    }
+    let stop = false;
+    const tick = async () => {
+      try {
+        const list = await queuePoll(self.id, self.tier);
+        if (stop) return;
+        const next = list.find((c) => !dismissed.current.has(c.playerId + "@" + c.since)) ?? null;
+        setChallenge(next);
+      } catch {
+        if (!stop) setChallenge(null);
+      }
+    };
+    void tick();
+    const id = window.setInterval(() => void tick(), 2500);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [enabled, self.id, self.tier]);
 
   if (!challenge) return null;
-  const accept = () => setState(updateState((s) => acceptChallenge(s, self, challenge, Date.now())));
-  const close = () => setState(updateState((s) => dismissChallenge(s, challenge)));
+  const key = challenge.playerId + "@" + challenge.since;
+  const accept = () => {
+    dismissed.current.add(key);
+    setChallenge(null);
+    void queueSearch(self.id, self.nick, self.tier)
+      .then((r) => {
+        if (r.pairedWith && r.room) {
+          onAccepted?.({
+            room: r.room,
+            role: matchedRole(self.id, r.pairedWith),
+            partnerId: r.pairedWith,
+            partnerNick: r.pairedNick || challenge.nick,
+          });
+        } else onAccepted?.(null);
+      })
+      .catch(() => {});
+  };
+  const close = () => {
+    dismissed.current.add(key);
+    setChallenge(null);
+  };
 
   return (
-    <div className="live-hit is-massive vs-challenge" role="alertdialog" aria-label={challengeText(challenge.nick)} key={shownKey ?? key}>
+    <div className="live-hit is-massive vs-challenge" role="alertdialog" aria-label={challengeText(challenge.nick)}>
       <i className="lh-bar" aria-hidden="true" />
       <span className="lh-kicker">
         <span className="lh-tag">VERSUS · VÝZVA</span>

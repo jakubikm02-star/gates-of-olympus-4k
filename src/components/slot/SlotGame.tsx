@@ -1524,6 +1524,7 @@ export function SlotGame() {
         selfId={g.deviceId}
         tierIndex={deckTier(deckState).tier.index}
         tierName={deckTier(deckState).tier.name}
+        onMatched={(match) => g.enterMatchedDuel(match.role, match.room, g.nick || "HRÁČ", g.bet)}
       />
       {g.duelLink ? (
         <DuelLink
@@ -1555,7 +1556,15 @@ export function SlotGame() {
             tier: deckTier(deckState).tier.index,
             tierName: deckTier(deckState).tier.name,
           }}
-          enabled={!g.duel}
+          enabled={!g.duel && !g.duelLink}
+          onAccepted={(match) => {
+            if (!match) {
+              g.setDuelOpen(true);
+              return;
+            }
+            const err = g.enterMatchedDuel(match.role, match.room, g.nick || "HRÁČ", g.bet);
+            if (err) g.setDuelOpen(true);
+          }}
         />
       ) : null}
       {g.jpHit && (

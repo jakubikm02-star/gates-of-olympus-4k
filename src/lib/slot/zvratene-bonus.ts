@@ -1,3 +1,4 @@
+import { liveContrabandBonus } from "./manager-live.ts";
 /**
  * Pure deterministic engine for "Zvrátené karty: Talent show · Modded Code Breaker" (4th Cashback Minigame).
  *
@@ -991,7 +992,7 @@ export function dealZvrateneShow(
 
   const dropsByHits = rollDropsByHits(rng, gold);
   // ULT-105: negarantovaný náhodný extra kontraband (hodený až po existujúcich RNG volaniach).
-  const extraKontra = rollBonusKontraChance(rng, gold ? ZVRATENE_GOLD_EXTRA_KONTRA_P : ZVRATENE_EXTRA_KONTRA_P) ?? undefined;
+  const extraKontra = rollBonusKontraChance(rng, Math.min(1, (gold ? ZVRATENE_GOLD_EXTRA_KONTRA_P : ZVRATENE_EXTRA_KONTRA_P) + liveContrabandBonus())) ?? undefined;
 
   return {
     gold,

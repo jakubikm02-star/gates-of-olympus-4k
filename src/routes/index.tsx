@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SlotGame } from "@/components/slot/SlotGame";
 import { MovedScreen, useMovedHere } from "@/components/slot/SaveMove";
 import { ManagersPreviewHost } from "@/components/slot/managers/ManagersPreviewHost";
+import { ManagersLiveHost } from "@/components/slot/managers/ManagersLiveHost";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -15,7 +16,7 @@ function Home() {
   if (rig) return <RigHost />;
   // Lokálny náhľad manažérov nad skutočnou hernou obrazovkou. Bez parametra sa nič nemení.
   if (managersPreview) return <ManagersPreviewHost />;
-  return <SlotGame />;
+  return <ManagersLiveHost />;
 }
 
 /** `/?rig=1` pulls the editor chunk. The player bundle does not include it until then. */

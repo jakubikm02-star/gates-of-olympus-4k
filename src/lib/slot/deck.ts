@@ -1845,12 +1845,13 @@ export const DROP_RULES: Readonly<Record<DropSource, { part: PartId | null; extr
   zvratene: { part: null, extraChance: 0.2, tokenChance: 0.12 },
 };
 
-export function rollDrop(source: DropSource, rng: () => number): DeckDrop {
+export function rollDrop(source: DropSource, rng: () => number, extraChanceBonus = 0): DeckDrop {
   const rule = DROP_RULES[source];
   const parts = emptyParts();
   const pick = () => rule.part ?? rollTicketPart(rng);
   parts[pick()] += 1;
-  if (rng() < rule.extraChance) parts[pick()] += 1;
+  const extraChance = Math.min(1, rule.extraChance + Math.max(0, extraChanceBonus));
+  if (rng() < extraChance) parts[pick()] += 1;
   const tokens = rule.tokenChance >= 1 || rng() < rule.tokenChance ? 1 : 0;
   return { source, parts, tokens };
 }

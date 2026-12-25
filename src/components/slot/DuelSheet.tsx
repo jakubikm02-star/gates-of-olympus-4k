@@ -40,7 +40,7 @@ import { getDeck, setDeck } from "@/lib/slot/deck-store";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { VERSUS_WINNER_PACKS, packTotals, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { cleanRoomCode, duelSummary } from "@/lib/slot/duel-setup";
-import { VersusMatchPanel } from "./VersusMatch";
+import { VersusMatchPanel, type MatchedRoom } from "./VersusMatch";
 import { ROOM_NET_FAIL_MS, newRoomSyncState, peerTicksFromSnap, startRoomSync, type RoomSyncState } from "@/lib/slot/duel-sync";
 import artDuel from "@/assets/versus/duel.webp";
 import artTriple from "@/assets/versus/triple.webp";
@@ -51,7 +51,7 @@ const VERSUS_ART: Record<VersusSize, string> = { 2: artDuel, 3: artTriple, 4: ar
 const VERSUS_SUB: Record<VersusSize, string> = { 2: "1 na 1", 3: "traja proti sebe", 4: "každý proti každému" };
 
 /** VERSUS mode is paused for maintenance in production. */
-export const VERSUS_MAINTENANCE = true;
+export const VERSUS_MAINTENANCE = false;
 
 /**
  * Lokálny náhľad Versus pri zapnutej údržbe:
@@ -111,6 +111,8 @@ interface Props {
   /** Deck tier index + name: matchmaking pairs players of the same tier only. */
   tierIndex?: number;
   tierName?: string;
+  /** HĽADAŤ paired this phone with a same-tier opponent. Starts the hidden online HP room. */
+  onMatched?: (match: MatchedRoom) => string;
 }
 
 function modeLabel(need: number): string {
@@ -608,10 +610,16 @@ export function DuelLink({
           </button>
         </header>
         {ticketPaused ? <TicketPausedChip /> : null}
-        <p className="duel-kicker">KÓD MIESTNOSTI · ťukni pre kopírovanie</p>
-        <button type="button" className="duel-code" onClick={copy} aria-label="Skopírovať kód">
-          {link.room}
-        </button>
+        {link.matched ? (
+          <p className="duel-kicker">SPOJENÍ · súboj sa spustí sám</p>
+        ) : (
+          <>
+            <p className="duel-kicker">KÓD MIESTNOSTI · ťukni pre kopírovanie</p>
+            <button type="button" className="duel-code" onClick={copy} aria-label="Skopírovať kód">
+              {link.room}
+            </button>
+          </>
+        )}
         <div className={`duel-seats ${players > 2 ? "is-multi" : ""}`}>
           {shownNames.map((n, i) => (
             <DuelSeatRow
@@ -738,6 +746,7 @@ export function DuelSheet({
   selfId = "",
   tierIndex = 0,
   tierName = "",
+  onMatched,
 }: Props) {
   const [a, setA] = useState(nick || "HRÁČ 1");
   /** Hot-seat names of seats 2-4 (seat 1 = `a`). */
@@ -1044,7 +1053,7 @@ export function DuelSheet({
         bet={bet}
         credit={credit}
         ticketReserve={ticketReserve}
-        onStartPreviewDuel={(opponentName) => onStart("hp", [a, opponentName], bet, 10, false)}
+        onMatched={onMatched}
       />
     );
   }

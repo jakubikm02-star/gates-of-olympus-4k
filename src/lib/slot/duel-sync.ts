@@ -221,6 +221,25 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
     try {
       st.joins += 1;
       if (role === "host") {
+        if (link.matched) {
+          const existing = await api.poll(room).catch(() => null);
+          if (existing) {
+            // Code collision or a room that already has the guest: do not wipe it.
+            if (existing.phase === "wait" && existing.mode === "hp") {
+              st.players = existing.players;
+              ready = true;
+              h.setErr("");
+              h.setStatus("Súper nájdený. Spúšťam súboj…");
+              return;
+            }
+            if (existing.phase !== "wait") {
+              st.players = existing.players;
+              ready = true;
+              return;
+            }
+            throw new Error("Miestnosť sa nepodarilo založiť. Skús HĽADAŤ znova.");
+          }
+        }
         const snap = await api.create({
           code: room,
           name: link.name,
@@ -248,6 +267,12 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
       }
     } catch (e) {
       if (!stop) h.setErr(e instanceof Error ? e.message : "Spojenie zlyhalo");
+      // HĽADAŤ: the guest can arrive before the host has created the hidden room.
+      if (!stop && h.getLink().matched && role !== "host") {
+        window.setTimeout(() => {
+          if (!stop && !ready) void boot();
+        }, 800);
+      }
     }
   };
 

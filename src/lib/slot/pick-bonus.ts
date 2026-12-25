@@ -1,3 +1,4 @@
+import { liveContrabandBonus } from "./manager-live.ts";
 import {
   emptyKontraDrop,
   formatKontraDrop,
@@ -92,7 +93,7 @@ export function dealPickBoard(rng: () => number): PickTile[] {
   for (const t of tiles) {
     if (bonusCount >= KONTROLA_MAX_BONUS_TILES) break;
     if (t.payX <= 0) continue;
-    if (rng() < KONTROLA_TILE_KONTRA_P) {
+    if (rng() < Math.min(1, KONTROLA_TILE_KONTRA_P + liveContrabandBonus())) {
       t.bonusKontra = rollSingleBonusKontra(rng);
       bonusCount += 1;
     }

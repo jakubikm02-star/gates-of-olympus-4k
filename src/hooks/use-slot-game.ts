@@ -1,3 +1,4 @@
+import { flashManager, liveContrabandBonus, liveRoleCharacter, liveMoneyMultiplier, liveBonusWinMultiplier, liveProDoubleChance, liveTicketExtra, liveVersusHpMultiplier, liveVersusDamageMultiplier } from "@/lib/slot/manager-live";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import { tiketBuyEstimate, tiketNeedsBuy, tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
@@ -203,6 +204,7 @@ import {
   type DuelDeposit,
 } from "@/lib/slot/duel-deposit";
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
+import { noteLocalHpSpin, startHpSync, stopHpSync } from "@/lib/slot/versus-hp-sync";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
 import { calcMachineHp, hitSeverity, stepHpMeters, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
 
@@ -610,7 +612,8 @@ export function useSlotGame() {
   }, [parkOnRail, sweepRail]);
   /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + veľká animácia do kufra. */
   const grantDrop = useCallback((source: DropSource) => {
-    const d = rollDrop(source, Math.random);
+    const bonus = liveContrabandBonus();
+    const d = rollDrop(source, Math.random, bonus);
     updateDeck((st) => applyDrop(st, d));
     // ULT-36: tiket splnený počas 4KA TV tiež odloží svoj Kontraband na rám (pripísaný je hneď, ako doteraz).
     if (inFsRef.current) parkOnRail(d);
@@ -2426,8 +2429,15 @@ export function useSlotGame() {
     };
     if (!ticketCounts(gate)) return;
     // Both tickets (Vedúcko can run two) see the same event.
-    const nextA = cur ? tickUnlessPaused(cur, ev, gate) : null;
-    const nextB = cur2 ? tickUnlessPaused(cur2, ev, gate) : null;
+    const boost = (before: JobCard | null, after: JobCard | null): JobCard | null => {
+      if (!before || !after) return after;
+      if (after.have <= before.have) return after;
+      if (!liveTicketExtra()) return after;
+      flashManager("tikety", liveRoleCharacter("tikety"));
+      return { ...after, have: Math.min(after.need, after.have + 1) };
+    };
+    const nextA = boost(cur, cur ? tickUnlessPaused(cur, ev, gate) : null);
+    const nextB = boost(cur2, cur2 ? tickUnlessPaused(cur2, ev, gate) : null);
     const stA = nextA ? jobStatus(nextA) : null;
     const stB = nextB ? jobStatus(nextB) : null;
     let keepA = stA === "run" ? nextA : null;
@@ -2802,7 +2812,7 @@ export function useSlotGame() {
     const curTierIdx = deckTier(getDeck()).tier.index;
     const tierPack = DECK_PACKS[curTierIdx] ?? DECK_PACKS[0]!;
     const tiles = gold ? goldBoard(dealt, pickPerk.peekCap, pickPerk.peekCount, zlataPokutaOf(pickRank), tierPack.name) : dealt;
-    const kDrop = rollDrop("kontrola", createRng());
+    const kDrop = rollDrop("kontrola", createRng(), liveContrabandBonus());
     const kSummary: KontraDropSummary = { parts: kDrop.parts, tokens: kDrop.tokens, label: formatKontraDrop(kDrop) };
     setPickKontra(kSummary);
     pickPickedIdsRef.current = new Set();
@@ -2849,7 +2859,13 @@ export function useSlotGame() {
     const cb = applyCashback(cashRaw, barCashbackRef.current);
     const cash0 = cb.gross;
     const escrow = roundEscrowRef.current;
-    const { net: cash, delta: pickDelta } = applyMod(cash0, pickMod, escrow ? "duel" : "pick");
+    const pickPaid = applyMod(cash0, pickMod, escrow ? "duel" : "pick");
+    let cash = pickPaid.net;
+    const pickDelta = pickPaid.delta;
+    if (cash > 0 && !escrow && liveBonusWinMultiplier() > 1) {
+      cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
+      flashManager("bonusy", "prednosta");
+    }
     spendCashback(cb);
     if (cash > 0) {
       if (Math.abs(pickDelta) >= 0.01) {
@@ -2981,7 +2997,12 @@ export function useSlotGame() {
       const cb = applyCashback(gold ? goldCash(play.totalX, regX, betNow, gold.stake) : +(play.totalX * betNow).toFixed(2), barCashbackRef.current);
       const cash0 = cb.gross;
       if (gold) setGoldRun({ mode: "zbox", bet: betNow, stake: gold.stake });
-      const { net: cash } = applyMod(cash0, pickMod, "pick");
+      const zboxPaid = applyMod(cash0, pickMod, "pick");
+      let cash = zboxPaid.net;
+      if (cash > 0 && liveBonusWinMultiplier() > 1) {
+        cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
+        flashManager("bonusy", "prednosta");
+      }
       const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
       setPhase("pick");
       setTopLine("Ž-BOX · PAKEŤÁK");
@@ -3087,7 +3108,9 @@ export function useSlotGame() {
           barCashbackRef.current,
         );
         const cash0 = cb.gross;
-        const { net: cash } = applyMod(cash0, pickMod, "pick");
+        const paid = applyMod(cash0, pickMod, "pick");
+        let cash = paid.net;
+        if (cash > 0 && liveBonusWinMultiplier() > 1) cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
         const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
         return { outcome, regX, cash0, cash, taxKind, cb };
       };
@@ -3128,7 +3151,10 @@ export function useSlotGame() {
       const picks = await new Promise<number[]>((resolve) => {
         zvrateneWait.current = resolve;
       });
-      const { outcome, regX, cash0, cash, cb } = settle(picks);
+      const settledZ = settle(picks);
+      const { outcome, regX, cash0, cb } = settledZ;
+      let cash = settledZ.cash;
+      if (cash > 0 && liveBonusWinMultiplier() > 1) flashManager("bonusy", "prednosta");
       bonusPendingRef.current = null;
       spendCashback(cb);
       if (cash > 0) {
@@ -3226,7 +3252,9 @@ export function useSlotGame() {
         const regX = gold ? playKoleso(createRng(seed), { vip, picks }).totalX : play.totalX;
         const cb = applyCashback(gold ? goldCash(play.totalX, regX, betNow, gold.stake) : +(play.totalX * betNow).toFixed(2), barCashbackRef.current);
         const cash0 = cb.gross;
-        const { net: cash } = applyMod(cash0, pickMod, "pick");
+        const paid = applyMod(cash0, pickMod, "pick");
+        let cash = paid.net;
+        if (cash > 0 && liveBonusWinMultiplier() > 1) cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
         const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
         return { play, regX, cash0, cash, taxKind, cb };
       };
@@ -3258,7 +3286,10 @@ export function useSlotGame() {
       const picks = await new Promise<(string | null)[]>((resolve) => {
         kolesoWait.current = resolve;
       });
-      const { play, regX, cash0, cash, cb } = settle(picks);
+      const settledK = settle(picks);
+      const { play, regX, cash0, cb } = settledK;
+      let cash = settledK.cash;
+      if (cash > 0 && liveBonusWinMultiplier() > 1) flashManager("bonusy", "prednosta");
       bonusPendingRef.current = null;
       spendCashback(cb);
       if (cash > 0) {
@@ -3683,7 +3714,10 @@ export function useSlotGame() {
           const curHpDuel = duelRef.current;
           const who = hpSpinSeatRef.current;
           const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
-          const hpStep = stepHpMeters(baseMeters, board, ev.wins, currentBet);
+          const hpStepRaw = stepHpMeters(baseMeters, board, ev.wins, currentBet);
+          const dmgMul = liveVersusDamageMultiplier();
+          const hpStep = dmgMul > 1 ? { ...hpStepRaw, damage: +(hpStepRaw.damage * dmgMul).toFixed(2) } : hpStepRaw;
+          if (dmgMul > 1 && hpStep.damage > 0) flashManager("versus", liveRoleCharacter("versus"));
           hpWorkMetersRef.current = hpStep.meters;
           hpSpinStepsRef.current = [...hpSpinStepsRef.current, { meters: hpStep.meters, damage: hpStep.damage }];
           let updatedDuel = curHpDuel;
@@ -4234,7 +4268,16 @@ export function useSlotGame() {
       const mul = legacyFs ? 1 : stepMod(modRef.current, modScope).mul;
       if (isFree) lastTaxDeltaRef.current = taxDelta;
       // SUCHO: credited = after the tax period × the SUCHO multiplier. Heat and tickets read cashTax.
-      const { net: cash, delta: suchoDelta } = suchoCash(cashTax, suchoMul);
+      const suchoPaid = suchoCash(cashTax, suchoMul);
+      let cash = suchoPaid.net;
+      const suchoDelta = suchoPaid.delta;
+      if (cash > 0 && !roundEscrowRef.current) {
+        const mulMgr = isFree || inFsRef.current ? liveBonusWinMultiplier() : liveMoneyMultiplier();
+        if (mulMgr > 1) {
+          cash = +(cash * mulMgr).toFixed(2);
+          flashManager(isFree || inFsRef.current ? "bonusy" : "peniaze", liveRoleCharacter(isFree || inFsRef.current ? "bonusy" : "peniaze"));
+        }
+      }
       if (isFree) lastSuchoDeltaRef.current = suchoDelta;
       const suchoShown = cashTax > 0 && Math.abs(suchoDelta) >= 0.01;
       setTaxFly(null);
@@ -4441,7 +4484,15 @@ export function useSlotGame() {
 
       const missBy = missT.result();
       if (payHits.size > 0 && !duelRef.current && !duelLinkRef.current) {
-        updateDeck((d) => recordSymbolWins(d, payHits));
+        updateDeck((d) => {
+          let next = recordSymbolWins(d, payHits);
+          const dbl = liveProDoubleChance();
+          if (dbl > 0 && Math.random() < dbl) {
+            next = recordSymbolWins(next, payHits);
+            flashManager("pro_zber", liveRoleCharacter("pro_zber"));
+          }
+          return next;
+        });
       }
       const missShown = jobRef.current?.payId ? (missBy[jobRef.current.payId] ?? 0) : 0;
       const boughtFs = Boolean(opts?.free && fsSessionRef.current.bought);
@@ -5173,6 +5224,7 @@ export function useSlotGame() {
         const resumedIn = duelRef.current;
         if (roundEscrowRef.current && resumedIn?.phase === "play") {
           const next = isHpDuel(resumedIn) ? commitHpSpin(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
+          if (isHpDuel(resumedIn) && resumedIn.kind === "online" && resumedIn.room) noteLocalHpSpin(resumedIn.room, { steps: hpSpinStepsRef.current });
           duelRef.current = next;
           setDuel(next);
           duelBlanks.current = 0;
@@ -5312,6 +5364,7 @@ export function useSlotGame() {
       }
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
         const next = isHpDuel(live) ? commitHpSpin(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
+        if (isHpDuel(live) && live.kind === "online" && live.room) noteLocalHpSpin(live.room, { steps: hpSpinStepsRef.current });
         duelRef.current = next;
         setDuel(next);
         duelBlanks.current = 0;
@@ -5796,6 +5849,7 @@ export function useSlotGame() {
       }
       // VERSUS: vynechané točenie tiež nič nestojí.
       const next = isHpDuel(cur) ? commitHpSpin(cur, cur.kind === "online" ? cur.you : 0, { steps: [] }, false) : tickDuel(cur, 0);
+      if (isHpDuel(cur) && cur.kind === "online" && cur.room) noteLocalHpSpin(cur.room, { steps: [] });
       duelRef.current = next;
       setDuel(next);
       setTopLine(`ČAS · SPIN ${next.seats[cur.you].have} = 0`);
@@ -5806,6 +5860,45 @@ export function useSlotGame() {
 
   // Local preview HP battle: the opponent is simulated in this browser and spins on its own clock,
   // so the local player can spin several times in a row. Its spins enter the alternating turn queue.
+  const hpOnlineRoom = duel && duel.mode === "hp" && duel.kind === "online" && duel.room ? duel.room : "";
+  const hpOnlineSeat = duel && duel.kind === "online" ? duel.you : 0;
+  useEffect(() => {
+    if (!hpOnlineRoom) {
+      stopHpSync();
+      return;
+    }
+    const mine = duelRef.current?.seats[hpOnlineSeat];
+    const maxHp = mine?.maxHp ?? mine?.hp ?? 1;
+    startHpSync(hpOnlineRoom, hpOnlineSeat, maxHp, {
+      onSpin: (seat, _n, spin) => {
+        const cur = duelRef.current;
+        if (!cur || cur.mode !== "hp" || cur.kind !== "online" || cur.phase !== "play") return;
+        if (seat === cur.you) return;
+        const next = commitHpSpin(cur, seat, spin, false);
+        duelRef.current = next;
+        setDuel(next);
+        if (next.phase === "done") settleDuel(next);
+      },
+      onMaxHp: (seat, maxHpNext) => {
+        const cur = duelRef.current;
+        if (!cur || cur.mode !== "hp" || cur.kind !== "online") return;
+        const target = cur.seats[seat];
+        if (!target || seat === cur.you) return;
+        const prevMax = target.maxHp ?? target.hp ?? maxHpNext;
+        if (Math.abs(prevMax - maxHpNext) < 0.001) return;
+        const seats = cur.seats.map((s, i) => {
+          if (i !== seat) return s;
+          const hp = Math.max(0, +(((s.hp ?? prevMax) + (maxHpNext - prevMax)).toFixed(2)));
+          return { ...s, maxHp: maxHpNext, hp };
+        });
+        const next = { ...cur, seats };
+        duelRef.current = next;
+        setDuel(next);
+      },
+    });
+    return () => stopHpSync();
+  }, [hpOnlineRoom, hpOnlineSeat, settleDuel]);
+
   const hpBotOn = Boolean(duel && duel.mode === "hp" && duel.kind === "hotseat" && duel.phase === "play");
   useEffect(() => {
     if (!hpBotOn) return;
@@ -5885,7 +5978,7 @@ export function useSlotGame() {
       } else {
         payDeposit(newDeposit({ kind: "hotseat", bet: cur.bet, now: Date.now(), seats: cur.seats.length, started: true }));
       }
-      const hpSnap = calcMachineHp(getDeck()).maxHp;
+      const hpSnap = (calcMachineHp(getDeck()).maxHp * liveVersusHpMultiplier());
       const next = startDuel({
         mode: cur.mode === "live" ? "spins" : cur.mode,
         names: cur.seats.map((s) => s.name),
@@ -6520,6 +6613,48 @@ export function useSlotGame() {
       sfx.playClick();
       return "";
     },
+    enterMatchedDuel: (role: "host" | "guest", roomCode: string, name: string, betAmt?: number) => {
+      if (chaseRef.current || chaseCardRef.current) return "Počas ZÁSAHU zamknuté";
+      if (busyRef.current) return "Počkaj, kým dotočí.";
+      if (autoRef.current) return "Najprv vypni AUTO.";
+      if (jobRef.current?.seal) return "Najprv dokonči tiket (čaká na bonus).";
+      if (duelRef.current) return "Už beží VERSUS.";
+      if (inFsRef.current) {
+        setTopLine("DOTOČ 4KA TV, POTOM VERSUS");
+        return "Dotoč 4KA TV, potom VERSUS.";
+      }
+      const room = roomCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4);
+      if (room.length < 4) return "Spojenie sa nepodarilo.";
+      const stake = betAmt && betAmt > 0 ? betAmt : BETS[betIndexRef.current];
+      const i = BETS.reduce((best, v, idx) => (Math.abs(v - stake) < Math.abs(BETS[best] - stake) ? idx : best), 0);
+      const tj = jobRef.current;
+      const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
+      if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: 10 }))
+        return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na vstup do VERSUS (20× stávka).";
+      setBetIndex(i);
+      betIndexRef.current = i;
+      if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
+      setAnte(false);
+      anteRef.current = false;
+      clearStaleDeposit();
+      payDeposit(newDeposit({ kind: "online", room, bet: BETS[i], now: Date.now() }));
+      setDuelLink({
+        room,
+        role,
+        seat: role === "host" ? 0 : 1,
+        players: 2,
+        name: name.trim().slice(0, 16) || (role === "host" ? "HRÁČ 1" : "HRÁČ 2"),
+        mode: "hp",
+        bet: BETS[i],
+        need: 100000,
+        ante: false,
+        matched: true,
+      });
+      setDuelPeer("");
+      setDuelOpen(true);
+      sfx.playClick();
+      return "";
+    },
     joinDuel: (mode: DuelMode, name: string, code: string, betAmt?: number, need = 10, anteOn = false) => {
       if (chaseRef.current || chaseCardRef.current) return "Počas ZÁSAHU zamknuté";
       if (busyRef.current) return "Počkaj, kým dotočí.";
@@ -6580,7 +6715,7 @@ export function useSlotGame() {
       const nextLink: DuelLink = { ...link, seat: you, players: names.length, round: matchRound };
       duelLinkRef.current = nextLink;
       setDuelLink(nextLink);
-      const hpSnap = calcMachineHp(getDeck()).maxHp;
+      const hpSnap = (calcMachineHp(getDeck()).maxHp * liveVersusHpMultiplier());
       const next = startDuel({
         mode: info.mode === "live" ? "spins" : info.mode,
         names,
@@ -6738,7 +6873,7 @@ export function useSlotGame() {
       if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
       setAnte(anteOn);
       anteRef.current = anteOn;
-      const hpSnap = calcMachineHp(getDeck()).maxHp;
+      const hpSnap = (calcMachineHp(getDeck()).maxHp * liveVersusHpMultiplier());
       const next = startDuel({
         mode,
         names: names.slice(0, seatsN),

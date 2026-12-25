@@ -1,3 +1,4 @@
+import { flashManager, liveContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
 import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
 import { ZBOX_EXTRA_KONTRA_P, ZBOX_GOLD_EXTRA_KONTRA_P, rollBonusKontraChance } from "./bonus-kontra.ts";
 
@@ -259,7 +260,7 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
   }
   // Garantovaný kontraband Ž-BOXu pribalený k balíku (prenesený zo súhrnu Cashback bonusu).
   if (start.length > 0) {
-    const guar = rollDrop("zbox", rng);
+    const guar = rollDrop("zbox", rng, liveContrabandBonus());
     start[0].bundledKontra = { parts: guar.parts, tokens: guar.tokens, label: formatKontraDrop(guar) };
     kontraDrops = mergeKontraDrops(kontraDrops, guar);
   }
@@ -340,7 +341,7 @@ export function playZbox(rng: () => number, opts: ZOpts = {}): ZPlay {
   const grossX = round4(sumX * mult);
   const totalX = Number.isFinite(cap) ? Math.min(cap, grossX) : grossX;
   // ULT-105: negarantovaný náhodný extra bonusový kontraband (hodený až po všetkých kolách, aby neposúval existujúci RNG tok).
-  const extraKontra = rollBonusKontraChance(rng, gold ? ZBOX_GOLD_EXTRA_KONTRA_P : ZBOX_EXTRA_KONTRA_P) ?? undefined;
+  const extraKontra = rollBonusKontraChance(rng, Math.min(1, (gold ? ZBOX_GOLD_EXTRA_KONTRA_P : ZBOX_EXTRA_KONTRA_P) + liveContrabandBonus())) ?? undefined;
   if (extraKontra) {
     kontraDrops = mergeKontraDrops(kontraDrops, extraKontra);
     // Pripni k samostatnému peňažnému balíku (nikdy nie na start[0], ktorý už nesie bundledKontra — zachováva ULT-94 / e9e3db6 bez orezania).

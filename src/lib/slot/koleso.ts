@@ -1,3 +1,4 @@
+import { flashManager, liveContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
 import { emptyKontraDrop, formatKontraDrop, mergeKontraDrops, rollDrop, rollRandomKontra, type KontraDropSummary, type PartBag } from "./deck.ts";
 import { KOLESO_EXTRA_KONTRA_P, KOLESO_GOLD_EXTRA_KONTRA_P, rollBonusKontraChance } from "./bonus-kontra.ts";
 
@@ -572,7 +573,7 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
   }
   // Garantovaný kontraband Kolesa pripojený k dieliku kolesa a jeho efektu (prenesený z konca Cashback bonusu).
   if (steps.length > 0) {
-    const guar = rollDrop("koleso", rng);
+    const guar = rollDrop("koleso", rng, liveContrabandBonus());
     const bk: KontraDropSummary = { parts: guar.parts, tokens: guar.tokens, label: formatKontraDrop(guar) };
     const idx =
       steps.findIndex((st) => st.kind === "courier" || st.kind === "x2" || st.kind === "extra" || st.kind === "kontra") >= 0
@@ -589,7 +590,7 @@ export function playKoleso(rng: () => number, opts: KOpts = {}): KPlay {
   // ULT-105: negarantovaný náhodný extra bonusový kontraband (hodený až na konci, aby neposúval existujúci RNG tok).
   const extraKontra =
     grossX > 0 || totalX > 0
-      ? rollBonusKontraChance(rng, gold ? KOLESO_GOLD_EXTRA_KONTRA_P : KOLESO_EXTRA_KONTRA_P) ?? undefined
+      ? rollBonusKontraChance(rng, Math.min(1, (gold ? KOLESO_GOLD_EXTRA_KONTRA_P : KOLESO_EXTRA_KONTRA_P) + liveContrabandBonus())) ?? undefined
       : undefined;
   if (extraKontra) kontraDrops = mergeKontraDrops(kontraDrops, extraKontra);
   return { phrase: pi, text: ph.text, cat: ph.cat, start, steps, solved, bankX: bank, grossX, capped, vip, totalX, spins: given, cap, gain: g, gold, kontraDrops, ...(extraKontra ? { extraKontra } : {}) };

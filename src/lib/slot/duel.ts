@@ -98,6 +98,8 @@ export interface DuelLink {
   ante: boolean;
   /** Online match number. Odveta keeps the room and bumps this. */
   round?: number;
+  /** Paired by HĽADAŤ: the room code stays hidden and the guest retries until the host creates the room. */
+  matched?: boolean;
 }
 
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

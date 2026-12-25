@@ -172,9 +172,10 @@ function snap(r: Row): DuelSnap {
   const forfeit: 0 | 1 | null = r.phase === "host_out" ? 0 : r.phase === "guest_out" ? 1 : null;
   if (players === 2 && forfeit != null) all[forfeit]!.out = true;
   const standing = all.filter((x) => !x.out);
+  const hpRoom = r.mode === "hp";
   const done =
     players === 2
-      ? forfeit != null || (host.have >= need && guest.have >= need)
+      ? forfeit != null || (!hpRoom && host.have >= need && guest.have >= need)
       : r.phase === "play" && (standing.length <= 1 || all.every((x) => x.out || x.have >= need));
   return {
     code: r.code,
@@ -182,7 +183,7 @@ function snap(r: Row): DuelSnap {
     seats: all.map(({ ante: _a, ribbon, ...x }) => (ribbon ? { ...x, ribbon } : x)),
     hostName: host.name,
     guestName: guest.name,
-    mode: r.mode === "live" ? "live" : "spins",
+    mode: r.mode === "live" ? "live" : r.mode === "hp" ? "hp" : "spins",
     bet: num(r.bet),
     phase: done ? "done" : r.phase === "play" ? "play" : "wait",
     hostScore: host.score,

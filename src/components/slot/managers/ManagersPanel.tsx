@@ -36,11 +36,13 @@ import {
   managerRankOf,
   pendingDuplicates,
   previewManagersState,
+  type ManagerContrabandOffer,
   rulesReady,
   simulateManagerTrigger,
   versionId as rulesVersionId,
   type ManagersState,
 } from "./rulesBridge";
+import { loadManagers, saveManagers, settleManagerSwap } from "@/lib/slot/managers";
 
 /* ── Pravidlá: ak src/lib/slot/managers.ts existuje a exportuje katalóg, použije sa ── */
 const rulesModules = import.meta.glob<Record<string, unknown>>("../../../lib/slot/managers.ts", { eager: true });
@@ -136,6 +138,10 @@ export interface ManagersPanelProps {
   onSimulate?: (ev: ManagerSimulateEvent) => void;
   /** Rozbehnutá výmena pre náhľad. */
   initialPending?: { from: string; to: string; startedAt: number } | null;
+  /** Živá zbierka: číta a ukladá parkizmus.managers.v1, bez ukážkového vlastníctva. */
+  live?: boolean;
+  /** Rozobratie duplikátu v živej hre: ponuka kontrabandu ide do Zostavy. */
+  onOffer?: (offer: ManagerContrabandOffer) => void;
 }
 
 /** Ukážkový stav pre náhľad: rôzne počty vlastnených tierov, aby boli vidieť oba stavy. */
@@ -180,13 +186,8 @@ const tierOf = (n: number): ManagerTier => MANAGER_TIERS[n - 1] ?? MANAGER_TIERS
 /** Ukážka náhľadu: dvaja aktívni a výmena, ktorá čaká. */
 const PREVIEW_ACTIVE = ["inkasak", "pokutomat"];
 
-export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending, onSimulate }: ManagersPanelProps) {
+export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending, onSimulate, live = false, onOffer }: ManagersPanelProps) {
   const { list, source } = useMemo(adaptRules, []);
-  const ownedSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const k of owned ?? PREVIEW_OWNED) set.add(k.startsWith("mgr-") ? k.slice(4) : k);
-    return set;
-  }, [owned]);
   const [filter, setFilter] = useState<ManagerRoleId | "all">("all");
   const [selectedId, setSelectedId] = useState<string>(initialId ?? list[0]!.id);
   const [tierPick, setTierPick] = useState<Record<string, number>>({});
@@ -196,6 +197,11 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const [swapNote, setSwapNote] = useState("");
   const [duty, setDuty] = useState<ActiveState>(() => {
+    if (live) {
+      const st = settleManagerSwap(loadManagers(), Date.now());
+      const keys = Object.keys(st.owned).filter((k) => (st.owned[k] ?? 0) > 0);
+      return stateFromOwnedKeys(keys, st.active, st.pendingSwap);
+    }
     const pending =
       initialPending === undefined
         ? { from: "inkasak", to: "krovinorez", startedAt: Date.now() - 18 * 60 * 1000 }
@@ -203,6 +209,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     return stateFromOwnedKeys(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending);
   });
   const [bag, setBag] = useState<ManagersState | null>(() => {
+    if (live) return settleManagerSwap(loadManagers(), Date.now());
     if (!rulesReady) return null;
     const pending =
       initialPending === undefined
@@ -211,6 +218,13 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     return previewManagersState(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending as ManagersState["pendingSwap"]);
   });
   const [dupNote, setDupNote] = useState("");
+
+  const ownedSet = useMemo(() => {
+    const set = new Set<string>();
+    const keys = live ? Object.keys(bag?.owned ?? {}).filter((k) => (bag?.owned[k] ?? 0) > 0) : [...(owned ?? PREVIEW_OWNED)];
+    for (const k of keys) set.add(k.startsWith("mgr-") ? k.slice(4) : k);
+    return set;
+  }, [owned, live, bag]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -260,6 +274,14 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
       return;
     }
     setDuty(result.state);
+    if (live) {
+      setBag((b) => {
+        if (!b) return b;
+        const next = { ...b, active: result.state.active as ManagersState["active"], pendingSwap: result.state.pendingSwap as ManagersState["pendingSwap"] };
+        saveManagers(next);
+        return next;
+      });
+    }
     setSwapFrom(null);
     setSwapNote(
       result.delayed
@@ -296,6 +318,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
       return;
     }
     setBag(res.state);
+    if (live) saveManagers(res.state);
     setDupNote(`Vylepšené na ${RANK_NAMES[res.rank] ?? res.rank}. Percento tejto verzie stúplo.`);
   };
   const onDismantle = (key: string) => {
@@ -306,6 +329,10 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
       return;
     }
     setBag(res.state);
+    if (live) {
+      saveManagers(res.state);
+      onOffer?.(res.offer);
+    }
     setDupNote(`Duplikát rozobratý. Ponuka: ${formatManagerOffer(res.offer)}. Do živého kontrabandu sa v náhľade nezapisuje.`);
   };
   const onTrigger = () => {
@@ -546,9 +573,11 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
             )}
             {upgradeCheck && !upgradeCheck.ok && dups.length > 0 ? <span className="mgr-dups-empty">{upgradeCheck.reason}</span> : null}
             {dupNote ? <span className="mgr-dup-note">{dupNote}</span> : null}
-            <button type="button" className="mgr-trigger-btn" onClick={onTrigger}>
-              SIMULOVAŤ ZÁSAH MANAŽÉRA
-            </button>
+            {live ? null : (
+              <button type="button" className="mgr-trigger-btn" onClick={onTrigger}>
+                SIMULOVAŤ ZÁSAH MANAŽÉRA
+              </button>
+            )}
           </div>
 
           <div className="mgr-tiers" role="list" aria-label="Verzie podľa tieru">
