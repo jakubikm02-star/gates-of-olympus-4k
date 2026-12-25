@@ -92,3 +92,19 @@ export async function queueCancel(id: string): Promise<void> {
 export function matchedRole(selfId: string, partnerId: string): "host" | "guest" {
   return selfId < partnerId ? "host" : "guest";
 }
+
+const VERSUS_ID_KEY = "parkizmus.versus.player";
+
+/** Stable phone id for the shared queue. Never the shared fallback "local-self". */
+export function versusPlayerId(preferred: string): string {
+  if (/^[A-Za-z0-9-]{8,64}$/.test(preferred) && preferred !== "local-self") return preferred;
+  try {
+    const saved = localStorage.getItem(VERSUS_ID_KEY) || "";
+    if (/^[A-Za-z0-9-]{8,64}$/.test(saved)) return saved;
+    const made = crypto.randomUUID();
+    localStorage.setItem(VERSUS_ID_KEY, made);
+    return made;
+  } catch {
+    return crypto.randomUUID();
+  }
+}

@@ -6,6 +6,7 @@ import {
   queueCancel,
   queuePoll,
   queueSearch,
+  versusPlayerId,
   type QueueChallenge,
 } from "@/lib/slot/versus-queue-api";
 import { formatHp, type MachineHpBreakdown } from "@/lib/slot/duel-hp";
@@ -53,6 +54,8 @@ export function VersusMatchPanel({
   ticketReserve = 0,
   onMatched,
 }: VersusMatchPanelProps) {
+  const selfId = versusPlayerId(self.id);
+  self = { ...self, id: selfId };
   const [online, setOnline] = useState(0);
   const [looking, setLooking] = useState(0);
   const [lookingTier, setLookingTier] = useState(0);
@@ -261,6 +264,7 @@ export function VersusChallenge({
   enabled: boolean;
   onAccepted?: (match: MatchedRoom | null) => void;
 }) {
+  self = { ...self, id: versusPlayerId(self.id) };
   const [challenge, setChallenge] = useState<QueueChallenge | null>(null);
   const dismissed = useRef<Set<string>>(new Set());
 
