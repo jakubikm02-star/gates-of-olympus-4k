@@ -323,7 +323,7 @@ export interface DriveSymbolDef {
 
 const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["rozstrapeny-rj45", 1, 1, "rj45-t2", "Rozjebaný Keystone"],
-  ["sc-patchcord", 1, 3, "rj45-sc-patchcord", "SC/APC patchcord (zelené konektory)"],
+  ["sc-patchcord", 1, 3, "rj45-sc-patchcord", "Zmeškaný hovor"],
   ["sfp-modul", 2, 2, "router-sfp-modul", "SFP+ 10G LR modul"],
   ["hlavny-uzaver-tabula", 3, 1, "hap-t2", "Tabuľa HLAVNÝ UZÁVER PLYNU"],
   ["securoserv", 3, 3, "hap-securoserv", "SecuroServ (oko v pyramíde)"],
@@ -379,7 +379,7 @@ export function driveSymbolSrc(slug: string): string {
 
 const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "rozstrapeny-rj45": "Drží. Na slovnú česť a jednu žilku.",
-  "sc-patchcord": "Zelený, čistý, nikto ho nezlomil. Zatiaľ.",
+  "sc-patchcord": "Volal. Ty si bol na streche.",
   "sfp-modul": "10 gigabitov. Keď ho nevytiahneš za jazýček.",
   "hlavny-uzaver-tabula": "Nezavierať! Ani keď to smrdí.",
   securoserv: "Všetko vidí. Aj tvoju históriu.",
