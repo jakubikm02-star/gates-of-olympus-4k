@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { useBackStep } from "@/lib/slot/back-step";
 import { publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
 import { formatDec, formatMoneyShort } from "@/lib/slot/format";
-import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
+import { deckDisplayPower, deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { readBestDeck, snapArtFor, snapNameFor, snapshotDeck, type DeckSnap } from "@/lib/slot/board-deck";
 import { deskToday } from "@/lib/slot/desk-api";
@@ -397,10 +397,13 @@ function TierChip({ row, mine }: { row: BoardRow; mine: boolean }) {
     );
   }
   const tier = tierForPower(power);
+  // Text sily na škále zobrazenej sily symbolov. Tier sa ďalej určuje z internej sily.
+  // Cudzí riadok pozná len uloženú internú silu (bez zostavy), preto sa prepočíta pomerom vlastnej Zostavy.
+  const shown = mine ? deckDisplayPower(deck) : Math.round((power * deckDisplayPower(deck)) / Math.max(1, deckPower(deck)));
   return (
-    <div className="fb-tier" style={{ "--tb": tier.color, "--tb-ink": tier.ink } as CSSProperties} title={`Tier ${tier.name} · sila Zostavy ${power}`}>
+    <div className="fb-tier" style={{ "--tb": tier.color, "--tb-ink": tier.ink } as CSSProperties} title={`Tier ${tier.name} · sila Zostavy ${shown}`}>
       <b>{tier.name}</b>
-      <em>Sila {power.toLocaleString("sk-SK")}</em>
+      <em>Sila {shown.toLocaleString("sk-SK")}</em>
     </div>
   );
 }

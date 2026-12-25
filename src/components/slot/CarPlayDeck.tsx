@@ -39,6 +39,8 @@ import {
   blueprintAttention,
   deckAttention,
   deckTier,
+  deckDisplayPower,
+  tierPowerOnDisplayScale,
   duplicateParts,
   duplicateUnlockTarget,
   evolutionStageForLevel,
@@ -392,7 +394,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
               ) : tab === "balicky" ? (
                 <PharmacyShop deck={deck} tierIndex={tier.index} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
               ) : (
-                <TierView power={info.power} tierIndex={tier.index} subTier={info.subTier} displayName={info.displayName} />
+                <TierView power={deckDisplayPower(deck)} tierIndex={tier.index} subTier={info.subTier} displayName={info.displayName} deck={deck} />
               )}
             </div>
             {flash ? (
@@ -416,8 +418,8 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   <i style={{ width: info.subFill + "%" }} />
                 </span>
                 <small>
-                  <Zap size={10} /> {num(info.power)}
-                  {info.subNextAt ? " / " + num(info.subNextAt) : " MAX"}
+                  <Zap size={10} /> {num(deckDisplayPower(deck))}
+                  {info.subNextAt ? " / " + num(tierPowerOnDisplayScale(info.subNextAt, deck)) : " MAX"}
                 </small>
               </span>
             </button>
@@ -1045,7 +1047,7 @@ function deckEmblem(tierIndex: number, subTier: SubTier | 0 | undefined) {
   return { src: tierEmblemSrc(tierIndex, baked ? sub : 0), overlay: sub > 0 && !baked };
 }
 
-function TierView({ power, tierIndex, subTier, displayName }: { power: number; tierIndex: number; subTier?: SubTier; displayName?: string }) {
+function TierView({ power, tierIndex, subTier, displayName, deck }: { power: number; tierIndex: number; subTier?: SubTier; displayName?: string; deck: DeckState }) {
   return (
     <div className="cpd-page">
       <h2 className="cpd-h">
@@ -1060,7 +1062,7 @@ function TierView({ power, tierIndex, subTier, displayName }: { power: number; t
               <span className="cpd-tier-emwrap"><TierEmblem className="cpd-tier-emblem" tierIndex={t.index} subTier={isNow ? (subTier ?? 0) : 0} src={deckEmblem(t.index, isNow ? subTier : 0).src} alt={t.name} />{isNow && deckEmblem(t.index, subTier).overlay ? <img className="acc-ov" src={tierAccSrc(subTier!)} alt="" draggable={false} /> : null}</span>
               <div className="cpd-tier-meta">
                 <b>{isNow ? displayName : t.name}</b>
-                <small>sila {num(t.minPower)}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>
+                <small>sila {num(tierPowerOnDisplayScale(t.minPower, deck))}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>
               </div>
               <span className="cpd-tier-bet">max {formatMoney(t.bet)}</span>
               {isNow ? <i className="cpd-tier-you">TY · {num(power)} {subTier === 2 ? "(++)" : subTier === 1 ? "(+)" : ""}</i> : null}

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag } from "@/lib/slot/deck";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmblemSrc, type BankruptcyResult, type DeckTierInfo, type PartBag, deckDisplayPower, tierPowerOnDisplayScale } from "@/lib/slot/deck";
+import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips } from "./DeckParts";
@@ -185,8 +186,11 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
   const t = info.tier;
   const emblemSrc = tierEmblemSrc(t.index, info.subTier);
   useJtp3Layout(t.id + ":" + info.subTier + ":" + info.displayName + ":" + emblemSrc);
-  const nextTarget = info.subNextAt !== null && info.nextLabel ? ", do " + info.nextLabel + " " + num(Math.max(0, info.subNextAt - info.power)) : ", maximum";
-  const label = "Tier " + info.displayName + ", sila zostavy " + num(info.power) + nextTarget;
+  const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  const shownPower = deckDisplayPower(deck);
+  const shownNext = info.subNextAt !== null ? tierPowerOnDisplayScale(info.subNextAt, deck) : null;
+  const nextTarget = shownNext !== null && info.nextLabel ? ", do " + info.nextLabel + " " + num(Math.max(0, shownNext - shownPower)) : ", maximum";
+  const label = "Tier " + info.displayName + ", sila zostavy " + num(shownPower) + nextTarget;
   return (
     <button
       type="button"

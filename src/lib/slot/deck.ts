@@ -663,6 +663,26 @@ export function deckPower(state: DeckState): number {
   return equippedDefs(state).reduce((a, d) => a + symbolPower(d, levelOf(state, d.id) || 1, proRankOf(state, d.id)), 0);
 }
 
+/**
+ * Zobrazená sila Zostavy = súčet zobrazenej sily (symbolDisplayPower) 9 nasadených symbolov.
+ * Len na texty: interná deckPower a výpočet tieru ostávajú nezmenené.
+ */
+export function deckDisplayPower(state: DeckState): number {
+  return equippedDefs(state).reduce((a, d) => a + symbolDisplayPower(d, levelOf(state, d.id) || 1, proRankOf(state, d.id)), 0);
+}
+
+/**
+ * Prepočet interného čísla sily (sila zostavy, prah tieru, ďalší pod-tier) na škálu zobrazenej sily hráča.
+ * Prah sa vynásobí pomerom zobrazená / interná sila aktuálnej Zostavy, takže pomer postupu ostáva rovnaký
+ * a zobrazená sila dosiahne zobrazený cieľ práve vtedy, keď interná sila dosiahne skutočný prah
+ * (kým sa pomer pri zmene zostavy nezmení). Interná sila 0 alebo chýbajúca → číslo ostáva.
+ */
+export function tierPowerOnDisplayScale(internalValue: number, state: DeckState): number {
+  const internal = deckPower(state);
+  if (!(internal > 0) || !Number.isFinite(internalValue)) return Math.round(internalValue) || 0;
+  return Math.round((internalValue * deckDisplayPower(state)) / internal);
+}
+
 /** Pod-tier v rámci tieru: 0 = Tier, 1 = Tier+, 2 = Tier++. */
 export type SubTier = 0 | 1 | 2;
 export const SUB_TIER_SUFFIX: Readonly<Record<SubTier, "" | "+" | "++">> = { 0: "", 1: "+", 2: "++" };
