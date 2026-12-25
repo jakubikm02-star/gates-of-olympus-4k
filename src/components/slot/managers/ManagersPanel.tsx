@@ -3,6 +3,7 @@
  * 15 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import {
   ACTIVE_MAX,
   ACTIVE_RULES_SOURCE,
@@ -244,6 +245,17 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   };
 
   const visible = filter === "all" ? list : list.filter((m) => m.role === filter);
+  // Systémové späť: na mobile je detail samostatná obrazovka nad zoznamom, výber výmeny je krok v detaile.
+  const [stackedDetail, setStackedDetail] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 759px) and (orientation: portrait), (max-width: 560px)");
+    const upd = () => setStackedDetail(mq.matches);
+    upd();
+    mq.addEventListener?.("change", upd);
+    return () => mq.removeEventListener?.("change", upd);
+  }, []);
+  useBackStep(detailOpen && stackedDetail, () => setDetailOpen(false));
+
   const selected = list.find((m) => m.id === selectedId) ?? list[0]!;
   const selBest = bestTier(selected.id);
   const selTier = tierPick[selected.id] ?? (selBest || 1);
@@ -261,6 +273,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   const selectedActive = activeIds.includes(selected.id);
   const selectedPendingTo = pending?.to === selected.id;
   const selectedOwnedAny = bestTier(selected.id) > 0;
+  useBackStep(Boolean(swapFrom) && !pending && !selectedActive, () => setSwapFrom(null));
 
   const deploy = (from?: string) => {
     const result = requestSwap(duty, selected.id, Date.now(), from);

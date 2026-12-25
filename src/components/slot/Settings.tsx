@@ -6,6 +6,7 @@ import { OrientationLockSetting } from "./OrientationLock";
 import { kolesoChoose, kolesoHelpOff, setKolesoChoose, setKolesoHelpOff } from "@/lib/slot/koleso-help";
 import "./volume.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import {
   CUE_LEVEL_MAX,
   VOLUME_MAX,
@@ -732,6 +733,8 @@ export function Settings({
   const [kolesoHelp, setKolesoHelp] = useState(() => !kolesoHelpOff());
   const [kolesoEnv, setKolesoEnv] = useState(() => kolesoChoose());
   const [tab, setTab] = useState<"hra" | "ulozenie" | "zmeny">("hra");
+  useBackStep(open, onClose);
+  useBackStep(open && tab !== "hra", () => setTab("hra"));
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import { BarChart3, Gauge, Info, Settings as SettingsIcon, Siren, Sparkles, Swords, Ticket, Trophy, Volume2 } from "lucide-react";
 import {
   ANTE_COST,
@@ -134,6 +135,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
   const cardRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const [here, setHere] = useState("prehlad");
+  useBackStep(open, onClose);
   useEffect(() => subscribeTicketNames(() => names((v) => v + 1)), []);
   useEffect(() => {
     if (!open) return;

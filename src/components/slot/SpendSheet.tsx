@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import { formatMoney } from "@/lib/slot/format";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { BonusNote } from "./TicketBonus";
@@ -30,6 +31,7 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
   const [otrsAck, setOtrsAck] = useState(false);
   /** ULT-38: klik kartu len označí, tiket sa prijme až tlačidlom POTVRDIŤ VÝBER (na PC klik rovno bral tiket alebo nič). */
   const [pick, setPick] = useState<string | null>(null);
+  useBackStep(open, onClose);
   useEffect(() => {
     if (!open) {
       setOtrsFail(false);

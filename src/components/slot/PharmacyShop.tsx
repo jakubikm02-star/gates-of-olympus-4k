@@ -18,6 +18,7 @@ import {
 } from "@/lib/slot/deck";
 import "./pharmacy-shop.css";
 import { PackDetailSheet, type PackDetailTarget } from "./PackDetailSheet";
+import { useBackStep } from "@/lib/slot/back-step";
 
 export type PharmacistPose = "idle" | "greet" | "reach" | "handover" | "trade" | "smirk";
 
@@ -139,6 +140,8 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
   const [showTrade, setShowTrade] = useState(false);
   const [detail, setDetail] = useState<PackDetailTarget | null>(null);
   const closeDetail = useCallback(() => setDetail(null), []);
+  useBackStep(detail !== null, closeDetail);
+  useBackStep(showTrade, () => setShowTrade(false));
   const timerRef = useRef<number[]>([]);
 
   const clearTimers = useCallback(() => {

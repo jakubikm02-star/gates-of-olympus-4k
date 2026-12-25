@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import { RankFrame } from "./RankFrame";
 import { formatDec, formatMoney } from "@/lib/slot/format";
 import { PAY_SYMBOLS, equippedPayName, equippedPaySrc, type PayId } from "@/lib/slot/symbols";
@@ -136,6 +137,7 @@ export function StatsSheet({
     return TABS.some((x) => x.id === t) ? (t as TabId) : "main";
   });
   const [expand, setExpand] = useState<string | null>(null);
+  useBackStep(open, onClose);
   const [backup, setBackup] = useState(() => isStatsBackupEnabled());
 
   useEffect(() => {

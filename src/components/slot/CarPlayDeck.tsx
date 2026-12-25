@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowBigUp, ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Users, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { useBackStep } from "@/lib/slot/back-step";
 import {
   DECK_PACKS,
   DROP_RULES,
@@ -151,6 +152,11 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
   const [packFx, setPackFx] = useState<PackFx | null>(null);
   const [dismantleAsk, setDismantleAsk] = useState<string | null>(null);
   const [pulse, setPulse] = useState<string | null>(null);
+  useBackStep(open, onClose);
+  useBackStep(open && slot !== null, () => setSlot(null));
+  useBackStep(open && dismantleAsk !== null, () => setDismantleAsk(null));
+  useBackStep(open && packFx !== null, () => setPackFx(null));
+  useBackStep(open && tab === "manazeri" && slot === null, () => go("zostava"));
   const clock = useClock(open);
   const info = useMemo(() => deckTier(deck), [deck]);
   const mute = useMuteUpgradeDots();

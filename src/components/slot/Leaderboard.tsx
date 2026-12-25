@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useBackStep } from "@/lib/slot/back-step";
 import { publicId, putBoardPower, boardPowerSyncMissing, boardNickLabel, isAnonNick, type BoardRow } from "@/lib/slot/board-api";
 import { formatDec, formatMoneyShort } from "@/lib/slot/format";
 import { deckPower, starterDeck, tierForPower } from "@/lib/slot/deck";
@@ -882,6 +883,7 @@ export function Leaderboard({
   onSave: (name: string) => Promise<string | null>;
 }) {
   const [name, setName] = useState(nick);
+  useBackStep(open, onClose);
   const [nickErr, setNickErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [pub, setPub] = useState("");
