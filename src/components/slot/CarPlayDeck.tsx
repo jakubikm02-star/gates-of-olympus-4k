@@ -82,6 +82,7 @@ import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-
 import { tierPotTheme } from "@/lib/slot/tier-pots";
 import type { DrMaxAction } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
+import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
 
@@ -384,7 +385,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
           <aside className="cpd-dock">
             <button type="button" className="cpd-tiercard" onClick={() => go("tiery")} aria-label={"Tier automatu " + tier.name}>
               <span className="cpd-tier-badge">
-                <span className="cpd-dock-emwrap"><img className="cpd-dock-emblem" src={deckEmblem(tier.index, info.subTier).src} alt="" draggable={false} />{deckEmblem(tier.index, info.subTier).overlay ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} /> : null}</span>
+                <span className="cpd-dock-emwrap"><TierEmblem className="cpd-dock-emblem" tierIndex={tier.index} subTier={info.subTier} src={deckEmblem(tier.index, info.subTier).src} />{deckEmblem(tier.index, info.subTier).overlay ? <img className="acc-ov" src={tierAccSrc(info.subTier)} alt="" draggable={false} /> : null}</span>
                 <span>
                   <em>TIER {tier.index + 1}</em>
                   <b>{info.displayName}</b>
@@ -1035,7 +1036,7 @@ function TierView({ power, tierIndex, subTier, displayName }: { power: number; t
           const isNow = t.index === tierIndex;
           return (
             <li key={t.id} className={"cpd-tier-row" + (isNow ? " is-on" : t.index < tierIndex ? " is-done" : "")} style={{ "--acc": t.color } as CSSProperties}>
-              <span className="cpd-tier-emwrap"><img className="cpd-tier-emblem" src={deckEmblem(t.index, isNow ? subTier : 0).src} alt={t.name} draggable={false} decoding="async" />{isNow && deckEmblem(t.index, subTier).overlay ? <img className="acc-ov" src={tierAccSrc(subTier!)} alt="" draggable={false} /> : null}</span>
+              <span className="cpd-tier-emwrap"><TierEmblem className="cpd-tier-emblem" tierIndex={t.index} subTier={isNow ? (subTier ?? 0) : 0} src={deckEmblem(t.index, isNow ? subTier : 0).src} alt={t.name} />{isNow && deckEmblem(t.index, subTier).overlay ? <img className="acc-ov" src={tierAccSrc(subTier!)} alt="" draggable={false} /> : null}</span>
               <div className="cpd-tier-meta">
                 <b>{isNow ? displayName : t.name}</b>
                 <small>sila {num(t.minPower)}+ · {pot.mark} ({pot.labels.ulica}…{pot.labels.stat})</small>

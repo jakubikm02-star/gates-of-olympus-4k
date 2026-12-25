@@ -125,12 +125,12 @@ export function TierUpOverlay({ event, onClose }: { event: TierUpEvent | null; o
 
         <div className="tu-stage">
           <div className={"tu-emblem is-old" + (phase !== "fill" ? " is-out" : "")}>
-            <img src={tierEmblemSrc(fromTier.index)} alt={fromTier.name} draggable={false} />
+            <TierEmblem tierIndex={fromTier.index} subTier={0} alt={fromTier.name} />
             <span>{fromTier.name}</span>
           </div>
           <div className="tu-arrow" aria-hidden="true">→</div>
           <div className={"tu-emblem is-new" + (phase !== "fill" ? " is-in" : "")}>
-            <img src={tierEmblemSrc(toTier.index)} alt={toTier.name} draggable={false} />
+            <TierEmblem tierIndex={toTier.index} subTier={0} alt={toTier.name} />
             <strong>{toTier.name}</strong>
           </div>
         </div>

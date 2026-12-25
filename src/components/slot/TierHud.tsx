@@ -3,6 +3,7 @@ import { DECK_PARTS, DECK_TIERS, PART_IDS, TOKEN, emptyParts, symbolDef, tierEmb
 import { partColor } from "./deck-part-color";
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips } from "./DeckParts";
+import { TierEmblem } from "./TierEmblem";
 import "./tier-hud.css";
 
 /** 3D metalické + (striebro, Tier+) / ++ (zlato, Tier++) v metri Tier baru. Čisté SVG, ostré aj na malom displeji. */
@@ -103,7 +104,7 @@ function useJtp3Layout(tierBarKey: string) {
       if (!tb || !table) return;
       table.classList.add("is-jp-tier", "is-jtp2", "is-jtp3");
       const em = tb.querySelector<HTMLElement>(".tb-em-now");
-      const img = tb.querySelector<HTMLImageElement>(".tb-em-now .tb-emblem");
+      const img = tb.querySelector<HTMLImageElement>(".tb-em-now img.tb-emblem, .tb-em-now .tb-emblem img");
       const name = tb.querySelector<HTMLElement>(".tb-name");
       const meter = tb.querySelector<HTMLElement>(".tb-meter");
       const pots = document.querySelector<HTMLElement>(".jp-stack");
@@ -196,7 +197,7 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
       style={{ "--tb": t.color, "--tb-ink": t.ink, "--tb-fill": (info.next ? info.tierFrac * 100 : ((info.subTier + info.subProgress) / 3) * 100) + "%" } as CSSProperties}
     >
       <span className="tb-em tb-em-now" aria-hidden="true">
-        <img className="tb-emblem" src={emblemSrc} alt="" draggable={false} decoding="async" />
+        <TierEmblem className="tb-emblem" tierIndex={t.index} subTier={info.subTier} src={emblemSrc} />
       </span>
       <span className="tb-mid">
         <b className="tb-name">
@@ -215,7 +216,7 @@ export function TierBar({ info, onOpen }: { info: DeckTierInfo; onOpen: () => vo
         </span>
       </span>
       <span className={"tb-em tb-em-next" + (info.next ? "" : " is-max")} aria-hidden="true">
-        {info.next ? <img className="tb-emblem" src={tierEmblemSrc(info.next.index)} alt="" draggable={false} decoding="async" /> : <img className="tb-emblem" src="/deck/tiers/acc-pip-gold.webp" alt="" draggable={false} />}
+        {info.next ? <TierEmblem className="tb-emblem" tierIndex={info.next.index} subTier={0} animated={false} /> : <img className="tb-emblem" src="/deck/tiers/acc-pip-gold.webp" alt="" draggable={false} />}
       </span>
     </button>
   );
