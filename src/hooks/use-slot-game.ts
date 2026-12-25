@@ -463,6 +463,9 @@ export function useSlotGame() {
     key: number;
   } | null>(null);
   const [pityDelta, setPityDelta] = useState(0);
+  /** ČAKAČKA bad: red MK damage trail on the Cashback bar, from the old fill % to the new one. */
+  const [cbDamage, setCbDamage] = useState<{ from: number; to: number; key: number } | null>(null);
+  const cbDamageKey = useRef(0);
   /** ZLATÝ BONUS (lib/slot/zlaty): saved state, the golden run on screen, its reveal and result. */
   const [zlaty, setZlaty] = useState<ZlatyState>(emptyZlaty);
   const [goldOn] = useState(() => zlatyEnabled());
@@ -4010,6 +4013,17 @@ export function useSlotGame() {
             if (drain > 0 && stored !== before) persistNow();
           }
           pityAdd = add;
+          // Visual only: the stored bar is already the new value. The red trail shows what ČAKAČKA took.
+          if (drain > 0 && stored < before && stored < PITY_GOAL) {
+            const goal = PITY_GOAL > 0 ? PITY_GOAL : 100;
+            const from = Math.min(100, (before / goal) * 100);
+            const to = Math.max(0, Math.min(100, (stored / goal) * 100));
+            if (from > to) {
+              const key = ++cbDamageKey.current;
+              setCbDamage({ from, to, key });
+              window.setTimeout(() => setCbDamage((cur) => (cur && cur.key === key ? null : cur)), 1700);
+            }
+          }
           const actualDelta = stored >= PITY_GOAL ? add : stored - before;
           if (actualDelta !== 0) {
             setPityDelta(actualDelta);
@@ -6129,6 +6143,7 @@ export function useSlotGame() {
     finishZvratene,
     pity,
     pityDelta,
+    cbDamage,
     pityGoal: PITY_GOAL,
     heat,
     windows: hackWindows,

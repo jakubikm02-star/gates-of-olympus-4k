@@ -1154,3 +1154,24 @@ describe("ZRKADLO (VERNOSŤ good): stored mirror pays on the next win, visibly",
     assert.doesNotMatch(pay, /SPÄTNÝ ÚDER[^.]*zlú stranu ďalšej/);
   });
 });
+
+describe("damage trail factors (visual only)", () => {
+  it("SIGNÁL bad reports the tumble cut without changing the −30 % payout", () => {
+    const bad = one(3, "bad", { tumbles: 1 });
+    close(bad.fx.tumbleCut, 0.7);
+    close(bad.fx.paidX, 10 * 5 * 0.7);
+    assert.equal(spectrumMark(bad.fx)?.tumbleCut, bad.fx.tumbleCut);
+    const three = one(3, "bad", { tumbles: 3 });
+    close(three.fx.tumbleCut, 0.7 ** 3);
+    close(three.fx.paidX, 10 * 5 * 0.7 ** 3);
+    const good = one(3, "good", { tumbles: 1 });
+    assert.equal(good.fx.tumbleCut, 1);
+  });
+
+  it("ČAKAČKA bad still drains percentage points of the full cashback bar", () => {
+    assert.equal(drainCashback(0.6, 50).next, 0);
+    const bad = one(4, "bad", { orbs: [{ uid: 7, mult: 50 }], orbSum: 50 });
+    assert.equal(bad.fx.drain, 50);
+    assert.equal(bad.fx.tumbleCut, 1);
+  });
+});

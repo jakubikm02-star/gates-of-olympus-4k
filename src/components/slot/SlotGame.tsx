@@ -418,7 +418,7 @@ export function SlotGame() {
                 </div>
               ) : (
                 <div className="meter-split">
-                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
+                  <div className={`pity-bar ${g.pityDelta > 0 ? "is-feed" : ""} ${g.pityDelta < 0 && !g.cbDamage ? "is-drain" : ""} ${g.pity >= g.pityGoal ? "is-hot" : ""} ${g.pity <= 0 ? "is-quiet" : ""} ${g.goldWaiting && !g.duel ? "is-gold" : ""} ${g.specHud.cashback > 0 && !g.duel ? "has-cb" : ""}`}>
                     {g.goldOn && !g.duel ? <ZlatyBarBadge waiting={g.goldWaiting} onOpen={() => g.setGoldSheet(true)} /> : null}
                     <span className="pity-kicker" title="CASHBACK BONUS: plný bar spustí náhodne KONTROLU, Ž-BOX alebo KOLESO NEŠŤASTIA">CASHBACK BONUS</span>
                     {g.specHud.cashback > 0 && !g.duel ? (
@@ -432,7 +432,7 @@ export function SlotGame() {
                     ) : null}
                     <span className="pity-mini" aria-hidden="true">BONUS</span>
                     <div
-                      className="pity-track"
+                      className={`pity-track${g.cbDamage ? " is-cb-dmg" : ""}`}
                       role="progressbar"
                       aria-valuemin={0}
                       aria-valuemax={g.pityGoal}
@@ -440,6 +440,17 @@ export function SlotGame() {
                       aria-label="Cashback bonus: KONTROLA, Ž-BOX alebo KOLESO"
                     >
                       <i style={{ ["--pity" as string]: `${Math.min(100, (g.pity / g.pityGoal) * 100)}%` }} />
+                      {g.cbDamage ? (
+                        <span
+                          key={g.cbDamage.key}
+                          className={`pity-dmg${g.cbDamage.to <= 0 ? " is-empty" : ""}`}
+                          aria-hidden="true"
+                          style={{
+                            ["--dmg-from" as string]: `${g.cbDamage.from}%`,
+                            ["--dmg-to" as string]: `${g.cbDamage.to}%`,
+                          }}
+                        />
+                      ) : null}
                     </div>
                     <b>
                       {Math.min(g.pityGoal, g.pity)}/{g.pityGoal}

@@ -601,6 +601,8 @@ export interface SpectrumFx {
   lockUsed: number;
   /** ČAKAČKA bad: cashback bar points drained (requested). */
   drain: number;
+  /** SIGNÁL bad TUMBLE −30 %: factor left on the multiplier sum (1 = no cut). Visual only. */
+  tumbleCut: number;
   /** ECHO: the real bad effect of a lingering negative can, carried onto this spin's can at ECHO_FRAC strength. null = none. */
   echo: SpectrumEcho | null;
   /** ZRKADLO + DRŽÁK: orb-sum units of the carried store that this spin used (before the day's weather). */
@@ -681,6 +683,7 @@ function blankFx(paidX: number, state: SpectrumState): SpectrumFx {
     lock: state.lock,
     lockUsed: 0,
     drain: 0,
+    tumbleCut: 1,
     echo: null,
     takeShare: 0,
     mirrorUsed: 0,
@@ -717,6 +720,8 @@ interface Bag {
   /** Plain (uncoloured) cans: chemistry still moves them. */
   plain: { uid: number; val: number }[];
   sumMul: number;
+  /** Product of SIGNÁL bad tumble cuts. Does not change the payout rule. */
+  tumbleCut: number;
   winMul: number;
   take: number;
   pity: number;
@@ -1048,7 +1053,9 @@ function applyFace(color: number, good: boolean, can: SpectrumCan, bag: Bag, a: 
   }
   if (color === 3) {
     const n = Math.max(1, bag.ctx.tumbles);
-    bag.sumMul *= Math.pow(k(0.7, a), n);
+    const cut = Math.pow(k(0.7, a), n);
+    bag.sumMul *= cut;
+    bag.tumbleCut *= cut;
     return n > 1 ? `TUMBLE −30 % ×${n}` : "TUMBLE −30 %";
   }
   if (color === 4) {
@@ -1102,7 +1109,9 @@ function applyEcho(color: number, bag: Bag, a: number, rng: () => number, frac: 
     bag.heat += Math.round(35 * af);
     bag.winMul *= k(0.65, af);
   } else if (color === 3) {
-    bag.sumMul *= Math.pow(k(0.7, af), Math.max(1, bag.ctx.tumbles));
+    const cut = Math.pow(k(0.7, af), Math.max(1, bag.ctx.tumbles));
+    bag.sumMul *= cut;
+    bag.tumbleCut *= cut;
   } else if (color === 4) {
     const lead = leadVal(bag);
     bag.drain = Math.max(bag.drain, Math.round((lead?.val ?? 0) * frac));
@@ -1289,6 +1298,7 @@ export function applySpectrum(
     plain: orbs.filter((_, i) => colors[i] == null).map((o) => ({ uid: o.uid, val: o.mult })),
     storeKeep: 1,
     sumMul: 1,
+    tumbleCut: 1,
     winMul: 1,
     take: 0,
     pity: 0,
@@ -1505,6 +1515,7 @@ export function applySpectrum(
   fx.morph = bag.morph;
   fx.morphRun = chain;
   fx.drain = bag.drain;
+  fx.tumbleCut = bag.tumbleCut;
   fx.echo = echo;
   fx.takeShare = takeShare;
   fx.extraSteps = clean ? bag.steps : 0;
@@ -1596,6 +1607,8 @@ export interface SpectrumMark {
   boost: { r: number; c: number }[];
   morph: { cells: { r: number; c: number }[]; payId: string } | null;
   blockBonus: boolean;
+  /** SIGNÁL bad TUMBLE −30 % factor (1 = none). Banner draws the red damage trail from it. */
+  tumbleCut: number;
   /** Combo one-liner for the banner ("" when there is no combo). */
   explain: string;
 }
@@ -1605,7 +1618,7 @@ export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
   const cans: SpectrumMark["cans"] = {};
   for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
-  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus, explain: fx.explain };
+  const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus, tumbleCut: fx.tumbleCut, explain: fx.explain };
   const c = COLORS[fx.color];
   if (!c) return null;
   return { uid: fx.uid, color: c.id, label: fx.label, hex: c.hex, hue: c.hue, ...base };

@@ -1001,7 +1001,7 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
     }
   }
   const tone = combo ? (combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
-  const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0 || Boolean(mark.explain);
+  const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0 || Boolean(mark.explain) || mark.tumbleCut < 1;
   return (
     <div className={`spec-chem is-${tone}`} aria-hidden={!showBanner}>
       {pts.length > 1 ? (
@@ -1033,6 +1033,19 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
         <div className={`spec-banner${mark.explain ? " has-sub" : ""}`} role="status">
           <b>{mark.label}</b>
           {mark.explain ? <small className="spec-banner-sub">{mark.explain}</small> : null}
+          {mark.tumbleCut < 1 ? (
+            <span
+              className={`mk-mult-dmg${mark.tumbleCut <= 0 ? " is-empty" : ""}`}
+              aria-hidden="true"
+              style={{
+                ["--dmg-from" as string]: "100%",
+                ["--dmg-to" as string]: `${Math.max(0, Math.min(100, mark.tumbleCut * 100))}%`,
+              }}
+            >
+              <i />
+              <span className="mk-mult-dmg-red" />
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>
