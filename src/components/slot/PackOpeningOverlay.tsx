@@ -100,6 +100,10 @@ interface Props {
   /** PRO zlúčenie duplikátu blueprintu. */
   onProUpgrade?: (symbolId: string) => ProRank | null;
   proCheck?: ProUpgradeCheck | null;
+  /** Voliteľný nadpis sekvencie (napr. VERSUS ODMENA · BALÍČEK 1 / 3). */
+  sequenceLabel?: string;
+  /** Voliteľný text tlačidla pre ďalší bezplatný balíček v sekvencii (bez ceny v Predpisoch). */
+  nextPackLabel?: string;
 }
 
 function itemAccent(item: RevealItem, packTier: TierDef): string {
@@ -139,7 +143,7 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
   };
 }
 
-export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother, onProUpgrade, proCheck }: Props) {
+export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother, onProUpgrade, proCheck, sequenceLabel, nextPackLabel }: Props) {
   const reduced = useMemo(prefersReduced, []);
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
@@ -514,7 +518,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
 
       <header className="pk-bar">
         <span className="pk-bar-t">
-          <em>DR. MAX BET · TIER {tier.index + 1} · {tier.name}</em>
+          <em>{sequenceLabel ?? ("DR. MAX BET · TIER " + (tier.index + 1) + " · " + tier.name)}</em>
           <b>{pack.medicine}</b>
         </span>
         {phase !== "summary" ? (
@@ -806,16 +810,29 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                 ) : null}
               </>
             ) : null}
-            {onOpenAnother ? (
-              <button type="button" className="pk-btn" disabled={!canOpenAnother} onClick={onOpenAnother}>
-                <RotateCw size={15} /> Otvoriť ďalší
-                <img className="pk-btn-tok" src={TOKEN.src} alt="" />
-                {pack.price}
-              </button>
-            ) : null}
-            <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={finish}>
-              <Check size={16} /> Zavrieť
-            </button>
+            {onOpenAnother && nextPackLabel ? (
+              <>
+                <button ref={primaryRef} type="button" className="pk-btn is-primary" disabled={!canOpenAnother} onClick={onOpenAnother}>
+                  <Sparkles size={16} /> {nextPackLabel}
+                </button>
+                <button type="button" className="pk-btn" onClick={finish}>
+                  <Check size={16} /> Zavrieť
+                </button>
+              </>
+            ) : (
+              <>
+                {onOpenAnother ? (
+                  <button type="button" className="pk-btn" disabled={!canOpenAnother} onClick={onOpenAnother}>
+                    <RotateCw size={15} /> Otvoriť ďalší
+                    <img className="pk-btn-tok" src={TOKEN.src} alt="" />
+                    {pack.price}
+                  </button>
+                ) : null}
+                <button ref={primaryRef} type="button" className="pk-btn is-primary" onClick={finish}>
+                  <Check size={16} /> Zavrieť
+                </button>
+              </>
+            )}
           </>
         )}
       </footer>

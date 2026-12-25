@@ -9,19 +9,38 @@ import {
   duelCreditDelta,
   duelLeaders,
   duelPot,
-  duelMargin,
   nextSeat,
   versusMode,
   VERSUS_MODES,
   type VersusSize,
   duelView,
+  isHpDuel,
   type Duel,
   type DuelLink,
   type DuelMode,
 } from "@/lib/slot/duel";
+import { formatHp, type MachineHpBreakdown, type SlotMeters } from "@/lib/slot/duel-hp";
+import type { HpHitCue } from "@/hooks/use-slot-game";
+import { DuelHpArena } from "./DuelHpHud";
 import { BETS } from "@/lib/slot/symbols";
 import { DUEL_DEPOSIT_MULT, depositAmount, duelEntryCost, type DepositSettlement } from "@/lib/slot/duel-deposit";
+import {
+  DECK_PARTS,
+  DECK_SYMBOLS,
+  PART_IDS,
+  TOKEN,
+  applyProUpgrade,
+  applyUnlockBlueprint,
+  canProUpgrade,
+  DECK_TIERS,
+  type PartBag,
+  type ProRank,
+} from "@/lib/slot/deck";
+import { getDeck, setDeck } from "@/lib/slot/deck-store";
+import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { VERSUS_WINNER_PACKS, packTotals, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { cleanRoomCode, duelSummary } from "@/lib/slot/duel-setup";
+import { VersusMatchPanel } from "./VersusMatch";
 import { ROOM_NET_FAIL_MS, newRoomSyncState, peerTicksFromSnap, startRoomSync, type RoomSyncState } from "@/lib/slot/duel-sync";
 import artDuel from "@/assets/versus/duel.webp";
 import artTriple from "@/assets/versus/triple.webp";
@@ -31,8 +50,28 @@ import artFour from "@/assets/versus/four.webp";
 const VERSUS_ART: Record<VersusSize, string> = { 2: artDuel, 3: artTriple, 4: artFour };
 const VERSUS_SUB: Record<VersusSize, string> = { 2: "1 na 1", 3: "traja proti sebe", 4: "každý proti každému" };
 
-/** VERSUS mode is paused for maintenance. */
+/** VERSUS mode is paused for maintenance in production. */
 export const VERSUS_MAINTENANCE = true;
+
+/**
+ * Lokálny náhľad Versus pri zapnutej údržbe:
+ * odomkne sa len na localhost / 127.0.0.1 / ::1 s parametrom ?versus_preview=1.
+ * Na produkčnej doméne vždy vráti true (údržba ostáva zapnutá).
+ */
+export function isVersusMaintenance(): boolean {
+  if (!VERSUS_MAINTENANCE) return false;
+  if (typeof window === "undefined") return true;
+  const host = window.location.hostname;
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1";
+  if (!isLocal) return true;
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("versus_preview") === "1") return false;
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
 
 interface Props {
   open: boolean;
@@ -55,6 +94,8 @@ interface Props {
   votes?: SeatVote[];
   /** Last kaucia settlement (shown on the result card). */
   depositNote?: DepositSettlement | null;
+  /** VERSUS rewards granted for the finished duel (shown on the result card). */
+  rewards?: VersusRewards | null;
   /** Saved leaderboard nick: the default name in the setup (empty = none saved). */
   nick?: string;
   /** This player's ante multiplier (rank perk): the stake shown in the summary when ANTE is on. */
@@ -63,23 +104,31 @@ interface Props {
   ticketReserve?: number;
   /** The ticket is paused by the running duel (result card chip). */
   ticketPaused?: boolean;
+  /** Snapshot of player's machine HP for the setup preview. */
+  machineHp?: MachineHpBreakdown;
+  /** This phone (device id) for the online matchmaking preview queue. */
+  selfId?: string;
+  /** Deck tier index + name: matchmaking pairs players of the same tier only. */
+  tierIndex?: number;
+  tierName?: string;
 }
 
 function modeLabel(need: number): string {
   return `${need} TOČENÍ`;
 }
 
-/** Min. credit per seat: stakes reserve (1.2 x bet x spins) + kaucia (DUEL_DEPOSIT_MULT x bet). */
+/** Entry per seat = min. credit per seat: exactly DUEL_DEPOSIT_MULT (20) x the duel bet. */
 function seatCost(need: number, bet: number): number {
   return duelEntryCost({ bet, need }).perSeat;
 }
 
 /** Kaucia rules, one line each: shown behind the (i) button instead of a wall of small print. */
 const DEPOSIT_RULES = [
-  `Kaucia = ${DUEL_DEPOSIT_MULT}× stávka na točenie, platí každý hráč.`,
+  `Vstup = ${DUEL_DEPOSIT_MULT}× stávka na točenie, platí každý hráč.`,
   "Vráti sa po dohraní (aj pri remíze), keď odídu všetci súperi, alebo keď zlyhá hra / spojenie.",
   "Prepadne, keď odídeš, dáš VZDAŤ alebo prestaneš hrať (neaktivita).",
-  "Min. kredit = rezerva na stávky (1,2× stávka × točenia) + kaucia.",
+  `Min. kredit = vstup (${DUEL_DEPOSIT_MULT}× stávka). Za točenia sa počas súboja neplatí.`,
+  `Víťaz normálne dohraného VERSUS dostane ${VERSUS_WINNER_PACKS} náhodné balíčky od lekárnika zadarmo, porazený náhodný kontraband ako z tiketu. Pri remíze bez odmien.`,
   "Vo VERSUS je zamknutá stávka, Ante aj Buy. KONTROLA ani ZÁSAH sa nespúšťajú.",
 ];
 
@@ -93,14 +142,14 @@ function DepositInfo({ id }: { id: string }) {
         className={`duel-info-btn ${open ? "is-open" : ""}`}
         aria-expanded={open}
         aria-controls={id}
-        aria-label="Pravidlá kaucie"
+        aria-label="Pravidlá vstupu"
         onClick={() => setOpen((v) => !v)}
       >
         i
       </button>
       {open ? (
         <span className="duel-info-pop" id={id} role="note" onClick={() => setOpen(false)}>
-          <b>Kaucia</b>
+          <b>Vstup do VERSUS</b>
           {DEPOSIT_RULES.map((r) => (
             <span key={r}>{r}</span>
           ))}
@@ -136,6 +185,7 @@ export function DuelSeatRow({
   live,
   status,
   win,
+  turns,
 }: {
   seat: number;
   name: string;
@@ -148,6 +198,8 @@ export function DuelSeatRow({
   live?: boolean;
   status?: string;
   win?: boolean;
+  /** HP battle: show resolved turns as a count, never as x/limit. */
+  turns?: boolean;
 }) {
   return (
     <div className={`duel-seat ${SEAT_CLASS[seat] ?? "p1"} ${you ? "is-you" : ""} ${win ? "is-win" : ""}`}>
@@ -161,9 +213,9 @@ export function DuelSeatRow({
         {win ? <small className="duel-crown">VÍŤAZ</small> : null}
       </span>
       <span className="duel-seat-track">
-        <DuelPips have={have} need={need} live={live} />
+        {turns ? null : <DuelPips have={have} need={need} live={live} />}
         <span className="duel-seat-count">
-          {Math.min(have, need)}/{need}
+          {turns ? `${have} ${have === 1 ? "ŤAH" : have >= 2 && have <= 4 ? "ŤAHY" : "ŤAHOV"}` : `${Math.min(have, need)}/${need}`}
         </span>
       </span>
       <b className="duel-seat-score">{score == null ? "—" : formatMoney(score)}</b>
@@ -235,35 +287,112 @@ export function TicketPausedChip({ text = "TIKET POZASTAVENÝ · počas VERSUS" 
   );
 }
 
-function depositLine(st: DepositSettlement | null | undefined): string {
-  if (!st) return "";
-  if (st.burned > 0 && st.refund > 0) return `Kaucia: prepadlo ${formatMoney(st.burned)} · vrátené ${formatMoney(st.refund)}`;
-  if (st.burned > 0) return `Kaucia prepadla: ${formatMoney(st.burned)}`;
-  return `Kaucia vrátená: ${formatMoney(st.refund)}`;
+
+function partBits(parts: Partial<Record<(typeof PART_IDS)[number], number>>): { id: (typeof PART_IDS)[number]; n: number }[] {
+  return PART_IDS.filter((id) => (parts[id] ?? 0) > 0).map((id) => ({ id, n: parts[id] ?? 0 }));
 }
 
-/** Clash-style total: one bar of every stack, and by how much the winner is ahead. */
-function ClashBar({ duel }: { duel: Duel }) {
-  const { leader, by, total } = duelMargin(duel);
-  const empty = total <= 0;
-  const line =
-    leader == null
-      ? duel.aborted
-        ? `SPOLU ${formatMoney(total)}`
-        : `REMÍZA · SPOLU ${formatMoney(total)}`
-      : `${duel.seats[leader]!.name} o ${formatMoney(by)} · SPOLU ${formatMoney(total)}`;
+/** Rewards of the finished VERSUS: winner's 3 pharmacist packs, loser's ticket-style contraband. */
+function VersusRewardList({
+  duel,
+  rewards,
+  openedPacks,
+  onOpenPacks,
+}: {
+  duel: Duel;
+  rewards: VersusRewards;
+  openedPacks: number;
+  onOpenPacks?: (startIndex: number) => void;
+}) {
+  const hot = duel.kind !== "online";
   return (
-    <div className="clash-bar">
-      <div className="clash-track" role="img" aria-label={line}>
-        {duel.seats.map((s, i) => {
-          const grow = empty ? 1 : Math.max(0, s.score);
-          if (!empty && grow <= 0) return null;
-          return <i key={i} className={SEAT_CLASS[i] ?? "p1"} style={{ flexGrow: grow }} />;
-        })}
-      </div>
-      <p className="clash-sum">{line}</p>
-    </div>
+    <section className="duel-rewards" aria-label="Odmeny VERSUS">
+      <p className="duel-rewards-head">ODMENY</p>
+      {rewards.seats.map((r) => {
+        const name = duel.seats[r.seat]?.name ?? "";
+        if (r.role === "winner") {
+          const tot = packTotals(r.packs);
+          const remaining = Math.max(0, r.packs.length - openedPacks);
+          return (
+            <div key={r.seat} className="duel-reward is-win">
+              <p className="duel-reward-title">
+                <span>{hot ? name + " · VÍŤAZ" : "VÍŤAZ"}</span>
+                <b>{r.packs.length}× náhodný balíček od lekárnika · zadarmo</b>
+              </p>
+              {onOpenPacks && r.packs.length > 0 ? (
+                <button
+                  type="button"
+                  className="chip-btn gold duel-open-packs-btn"
+                  onClick={() => onOpenPacks(remaining > 0 ? openedPacks : 0)}
+                >
+                  {remaining > 0
+                    ? `OTVORIŤ BALÍČKY (${openedPacks + 1}/${r.packs.length})`
+                    : `OTVORIŤ BALÍČKY ZNOVA (${r.packs.length}×)`}
+                </button>
+              ) : null}
+              <ul className="duel-reward-packs">
+                {r.packs.map((p, k) => (
+                  <li key={k}>
+                    <img src={p.pack.packSrc} alt="" draggable={false} />
+                    <span className="duel-reward-pack-name">{p.pack.name}</span>
+                    <span className="duel-reward-loot">
+                      {partBits(p.loot.parts).map((e) => (
+                        <i key={e.id}>
+                          <img src={DECK_PARTS[e.id].src} alt="" draggable={false} />+{e.n}
+                        </i>
+                      ))}
+                      {p.loot.blueprint ? (
+                        <i className="is-bp">BLUEPRINT · {DECK_SYMBOLS.find((x) => x.id === p.loot.blueprint)?.name ?? p.loot.blueprint}</i>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="duel-reward-total">
+                Spolu{" "}
+                {partBits(tot.parts).map((e) => (
+                  <i key={e.id}>
+                    <img src={DECK_PARTS[e.id].src} alt="" draggable={false} />+{e.n} {DECK_PARTS[e.id].name}
+                  </i>
+                ))}
+                {tot.blueprints.length ? <i className="is-bp">+{tot.blueprints.length} blueprint</i> : null}
+              </p>
+            </div>
+          );
+        }
+        const d = r.drop;
+        return (
+          <div key={r.seat} className="duel-reward is-loss">
+            <p className="duel-reward-title">
+              <span>{hot ? name + " · PORAZENÝ" : "PORAZENÝ"}</span>
+              <b>Náhodný kontraband ako z tiketu</b>
+            </p>
+            <p className="duel-reward-total">
+              {d
+                ? partBits(d.parts).map((e) => (
+                    <i key={e.id}>
+                      <img src={DECK_PARTS[e.id].src} alt="" draggable={false} />+{e.n} {DECK_PARTS[e.id].name}
+                    </i>
+                  ))
+                : null}
+              {d && d.tokens > 0 ? (
+                <i className="is-token">
+                  <img src={TOKEN.src} alt="" draggable={false} />+{d.tokens} {TOKEN.name}
+                </i>
+              ) : null}
+            </p>
+          </div>
+        );
+      })}
+    </section>
   );
+}
+
+function depositLine(st: DepositSettlement | null | undefined): string {
+  if (!st) return "";
+  if (st.burned > 0 && st.refund > 0) return `Vstup (${DUEL_DEPOSIT_MULT}× stávka): prepadlo ${formatMoney(st.burned)} · vrátené ${formatMoney(st.refund)}`;
+  if (st.burned > 0) return `Vstup (${DUEL_DEPOSIT_MULT}× stávka) prepadol: ${formatMoney(st.burned)}`;
+  return `Vstup (${DUEL_DEPOSIT_MULT}× stávka) vrátený: ${formatMoney(st.refund)}`;
 }
 
 export function DuelLink({
@@ -510,7 +639,7 @@ export function DuelLink({
             </dd>
           </div>
           <div className="is-deposit">
-            <dt>Kaucia</dt>
+            <dt>Vstup · {DUEL_DEPOSIT_MULT}× stávka</dt>
             <dd>{formatMoney(depositAmount(stake))}</dd>
           </div>
           <div>
@@ -528,7 +657,7 @@ export function DuelLink({
             </button>
           ) : null}
           <button type="button" className="chip-btn duel-leave" onClick={leave}>
-            ODÍSŤ · kaucia späť
+            ODÍSŤ · vstup späť
           </button>
         </div>
       </div>
@@ -600,10 +729,15 @@ export function DuelSheet({
   credit,
   bet,
   depositNote,
+  rewards = null,
   nick = "",
   anteMul = 1,
   ticketReserve = 0,
   ticketPaused = false,
+  machineHp,
+  selfId = "",
+  tierIndex = 0,
+  tierName = "",
 }: Props) {
   const [a, setA] = useState(nick || "HRÁČ 1");
   /** Hot-seat names of seats 2-4 (seat 1 = `a`). */
@@ -619,6 +753,36 @@ export function DuelSheet({
   const [join, setJoin] = useState<JoinState>({ kind: "idle" });
   const lookupId = useRef(0);
   const [block, setBlock] = useState("");
+  const versusMaint = isVersusMaintenance();
+  // Sekvencia otvárania 3 balíčkov od lekárnika pre víťaza Versus (ako v Dr. Max bet).
+  const winnerPacks = rewards?.seats.find((s) => s.role === "winner" && s.packs.length > 0)?.packs ?? [];
+  const [packSeqIndex, setPackSeqIndex] = useState<number | null>(null);
+  const [openedPacks, setOpenedPacks] = useState(0);
+  const lastRewardsRef = useRef<VersusRewards | null>(null);
+  useEffect(() => {
+    if (rewards === lastRewardsRef.current) return;
+    lastRewardsRef.current = rewards;
+    const wPacks = rewards?.seats.find((s) => s.role === "winner" && s.packs.length > 0)?.packs ?? [];
+    if (duel?.phase === "done" && wPacks.length > 0) {
+      setOpenedPacks(0);
+      setPackSeqIndex(0);
+    } else {
+      setOpenedPacks(0);
+      setPackSeqIndex(null);
+    }
+  }, [rewards, duel?.phase]);
+  const convertPackDup = (id: string): PartBag | null => {
+    const res = applyUnlockBlueprint(getDeck(), id, credit);
+    if (!res.ok || !res.converted) return null;
+    setDeck(res.state);
+    return res.converted;
+  };
+  const proUpgradePack = (id: string): ProRank | null => {
+    const res = applyProUpgrade(getDeck(), id);
+    if (!res.ok) return null;
+    setDeck(res.state);
+    return res.proRank;
+  };
   useEffect(() => {
     if (!open) {
       setJoin({ kind: "idle" });
@@ -694,13 +858,18 @@ export function DuelSheet({
     const w = leaders.length === 1 ? leaders[0]! : null;
     const meOut = duel.kind === "online" && Boolean(duel.seats[duel.you]?.out);
     const vm = versusMode(duel.seats.length);
+    const hpMode = isHpDuel(duel);
     const title = duel.aborted
       ? "ZRUŠENÝ"
       : meOut || (!many && duel.forfeit != null)
         ? "VZDANIE"
         : w === null
-          ? "REMÍZA"
-          : vm.label;
+          ? hpMode
+            ? "REMÍZA · OBOJSTRANNÉ K.O."
+            : "REMÍZA"
+          : hpMode
+            ? "FATALITY · K.O."
+            : vm.label;
     const dep = depositLine(depositNote);
     const verdict = duel.aborted
       ? "Hra zlyhala · každý si necháva svoju výhru"
@@ -709,14 +878,22 @@ export function DuelSheet({
           ? "VZDAL SI SA · tvoj stack ostáva v banku"
           : "PREHRAL SI · bank berie súper"
         : w === null
-          ? many
-            ? `Remíza na čele · bank sa delí (${leaders.map((i) => duel.seats[i]!.name).join(", ")})`
-            : "Remíza · každý si necháva svoju výhru"
-          : duel.kind === "online"
-            ? w === duel.you
-              ? "VYHRAL SI · berieš bank"
-              : `PREHRAL SI · bank berie ${duel.seats[w]!.name}`
-            : `${duel.seats[w]!.name} berie bank`;
+          ? hpMode
+            ? "Oba automaty padli na 0 HP v tom istom ťahu · remíza"
+            : many
+              ? `Remíza na čele · bank sa delí (${leaders.map((i) => duel.seats[i]!.name).join(", ")})`
+              : "Remíza · každý si necháva svoju výhru"
+          : hpMode
+            ? duel.kind === "online"
+              ? w === duel.you
+                ? "VYHRAL SI · súperov automat padol na 0 HP"
+                : `PREHRAL SI · ${duel.seats[w]!.name} zničil tvoj automat`
+              : `${duel.seats[w]!.name} zničil súperov automat`
+            : duel.kind === "online"
+              ? w === duel.you
+                ? "VYHRAL SI · berieš bank"
+                : `PREHRAL SI · bank berie ${duel.seats[w]!.name}`
+              : `${duel.seats[w]!.name} berie bank`;
     // Podium order for 3-4 seats (best first, forfeited seats last); 2 seats keep the seat order.
     const order = duel.seats.map((_, i) => i);
     if (many) order.sort((x, y) => Number(Boolean(duel.seats[x]!.out)) - Number(Boolean(duel.seats[y]!.out)) || duel.seats[y]!.score - duel.seats[x]!.score);
@@ -727,7 +904,26 @@ export function DuelSheet({
             <h2 id="duel-title">{title}</h2>
           </header>
           <p className="duel-verdict">{verdict}</p>
-          <ClashBar duel={duel} />
+          {hpMode ? (
+            <div className="duel-hp-result-bars">
+              {duel.seats.slice(0, 2).map((s, i) => {
+                const max = s.maxHp ?? 1;
+                const cur = s.hp ?? 0;
+                const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+                return (
+                  <div key={i} className={`duel-hp-res-row is-p${i + 1} ${cur <= 0 ? "is-ko" : ""}`}>
+                    <div className="duel-hp-res-meta">
+                      <span>{s.name}</span>
+                      <b>{formatHp(cur)} / {formatHp(max)} HP · DMG {formatHp(s.score)}</b>
+                    </div>
+                    <div className="duel-hp-track">
+                      <div className="duel-hp-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
           <div className={`duel-seats ${many ? "is-multi is-podium" : ""}`}>
             {order.map((i, rank) => (
               <DuelSeatRow
@@ -740,6 +936,7 @@ export function DuelSheet({
                 you={duel.kind === "online" && duel.you === i}
                 win={leaders.includes(i)}
                 status={duel.seats[i]!.out ? "VZDAL" : undefined}
+                turns={hpMode}
               />
             ))}
           </div>
@@ -747,13 +944,21 @@ export function DuelSheet({
           <p className="duel-take">{gain > 0 ? `+${formatMoney(gain)}` : "0,00"}</p>
           {ticketPaused ? <TicketPausedChip text="TIKET POZASTAVENÝ · pokračuje po zatvorení" /> : null}
           {dep ? <p className={`duel-deposit-note ${depositNote && depositNote.burned > 0 ? "is-burn" : ""}`}>{dep}</p> : null}
+          {rewards && rewards.seats.length ? (
+            <VersusRewardList
+              duel={duel}
+              rewards={rewards}
+              openedPacks={openedPacks}
+              onOpenPacks={winnerPacks.length > 0 ? (idx) => setPackSeqIndex(idx) : undefined}
+            />
+          ) : null}
           {!duel.aborted && duel.kind !== "online" && onRematch ? (
             <>
               <button type="button" className="chip-btn gold duel-go" onClick={onRematch}>
                 ODVETA
               </button>
               <p className="duel-rematch-note">
-                Rovnaká stávka {formatMoney(duel.bet)} · {duel.need} točení · kaucia znova
+                Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`} · vstup znova
               </p>
             </>
           ) : null}
@@ -777,8 +982,8 @@ export function DuelSheet({
                   ODVETA
                 </button>
                 <p className="duel-rematch-note">
-                  Rovnaká stávka {formatMoney(duel.bet)} · {duel.need} točení
-                  {duel.room ? ` · kód ${duel.room}` : ""}. Zahlasovať musí každý.
+                  Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`}
+                  . Zahlasovať musí každý.
                 </p>
                 <button type="button" className="chip-btn duel-go" onClick={() => onVote("port")}>
                   PORT
@@ -791,11 +996,58 @@ export function DuelSheet({
             </button>
           )}
         </div>
+        {packSeqIndex !== null && winnerPacks[packSeqIndex] ? (() => {
+          const active = winnerPacks[packSeqIndex]!;
+          const packTier = DECK_TIERS[active.pack.tierIndex] ?? DECK_TIERS[0]!;
+          const hasNext = packSeqIndex + 1 < winnerPacks.length;
+          return (
+            <PackOpeningOverlay
+              key={`vs-pack-${packSeqIndex}-${active.pack.id}`}
+              pack={active.pack}
+              tier={packTier}
+              items={active.items}
+              sequenceLabel={`VERSUS ODMENA · BALÍČEK ${packSeqIndex + 1} / ${winnerPacks.length} · TIER ${packTier.index + 1} · ${packTier.name}`}
+              onConvert={convertPackDup}
+              onProUpgrade={proUpgradePack}
+              proCheck={active.loot.blueprint ? canProUpgrade(getDeck(), active.loot.blueprint) : null}
+              canOpenAnother={hasNext}
+              onOpenAnother={
+                hasNext
+                  ? () => {
+                      setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
+                      setPackSeqIndex(packSeqIndex + 1);
+                    }
+                  : undefined
+              }
+              nextPackLabel={hasNext ? `Ďalší balíček (${packSeqIndex + 2}/${winnerPacks.length})` : undefined}
+              onClose={() => {
+                setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
+                setPackSeqIndex(null);
+              }}
+            />
+          );
+        })() : null}
       </div>
     );
   }
 
   if (link || !open) return null;
+
+  // Online VERSUS without room codes: one HĽADAŤ action, same-tier automatch (local preview queue).
+  // The old create/join-by-code and "Pri stole" setup below is kept only so saved duels still render.
+  if (!duel && !versusMaint) {
+    return (
+      <VersusMatchPanel
+        self={{ id: selfId || "local-self", nick: a, tier: tierIndex, tierName: tierName || "KREDIT" }}
+        onClose={onClose}
+        machineHp={machineHp}
+        bet={bet}
+        credit={credit}
+        ticketReserve={ticketReserve}
+        onStartPreviewDuel={(opponentName) => onStart("hp", [a, opponentName], bet, 10, false)}
+      />
+    );
+  }
 
   const seats = where === "hotseat" ? players : 1;
   const sum = duelSummary({ bet: stake, need, ante: anteOn, anteMul, seats });
@@ -836,11 +1088,11 @@ export function DuelSheet({
   if (tab === "create") {
     cta =
       where === "online"
-        ? { label: "VYTVORIŤ HRU", disabled: createShort, run: () => setBlock(onHost("spins", a, stake, need, anteOn, players)) }
+        ? { label: "VYTVORIŤ HP SÚBOJ", disabled: createShort, run: () => setBlock(onHost("hp", a, stake, need, anteOn, players)) }
         : {
-            label: "ZAČAŤ PRI STOLE",
+            label: "ZAČAŤ HP SÚBOJ",
             disabled: createShort,
-            run: () => setBlock(onStart("spins", [a, ...others.slice(0, players - 1)], stake, need, anteOn)),
+            run: () => setBlock(onStart("hp", [a, ...others.slice(0, players - 1)], stake, need, anteOn)),
           };
   } else if (invite) {
     cta = {
@@ -861,7 +1113,7 @@ export function DuelSheet({
     (tab === "create" && createShort ? `Málo kreditu · treba ${formatMoney(createNeed)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}` : "") ||
     (tab === "join" && joinShort && inviteSum ? `Málo kreditu · treba ${formatMoney(joinNeed)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}` : "");
 
-  if (VERSUS_MAINTENANCE && !duel) {
+  if (versusMaint && !duel) {
     return (
       <div className="modal-back duel-setup-back" onClick={onClose} role="presentation">
         <div
@@ -905,8 +1157,8 @@ export function DuelSheet({
       >
         <header className="duel-setup-head">
           <div>
-            <h2 id="duel-title">VERSUS</h2>
-            <p>Rovnaká stávka aj točenia · víťaz berie výhry všetkých</p>
+            <h2 id="duel-title">VERSUS · HP SÚBOJ</h2>
+            <p>Hrá sa do 0 HP automatu · 9 metrov damage z nevýherných symbolov</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Zavrieť">
             ×
@@ -945,6 +1197,17 @@ export function DuelSheet({
           </button>
         </div>
 
+        {machineHp ? (
+          <div className="duel-hp-preview">
+            <div className="duel-hp-preview-top">
+              <span className="duel-hp-preview-label">TVOJE HP AUTOMATU</span>
+              <strong className="duel-hp-preview-num">{formatHp(machineHp.maxHp)} HP</strong>
+            </div>
+            <p className="duel-hp-preview-sub">
+              ({machineHp.ownedCount} kariet + {machineHp.duplicateCount} dup + {machineHp.contrabandCount} kontraband) × {formatMoney(machineHp.tierBet)} ({machineHp.tierName}) × 10 · nič sa nemíňa
+            </p>
+          </div>
+        ) : null}
         <div className="duel-setup-body">
           {tab === "create" ? (
             <>
@@ -1126,10 +1389,9 @@ export function DuelSheet({
           {tab === "create" || inviteSum ? (
             <div className="duel-sum">
               <span>
-                Spolu <b>{formatMoney((tab === "create" ? sum : inviteSum!).total)}</b>
+                Vstup · {DUEL_DEPOSIT_MULT}× stávka <b>{formatMoney((tab === "create" ? sum : inviteSum!).total)}</b>
                 <small>
-                  stávky {formatMoney((tab === "create" ? sum : inviteSum!).stakes)} + kaucia{" "}
-                  {formatMoney((tab === "create" ? sum : inviteSum!).deposit)}
+                  {DUEL_DEPOSIT_MULT}× {formatMoney(tab === "create" ? stake : invite!.bet)} · vráti sa po dohraní
                   {tab === "create" && seats > 1 ? (seats === 2 ? " · za oboch" : ` · za ${seats}`) : ""}
                 </small>
               </span>
@@ -1158,6 +1420,9 @@ export function DuelBar({
   deposit = 0,
   variant = "bar",
   ticketPaused = false,
+  hpHit = null,
+  hpMetersAdded = null,
+  deckEquipped,
 }: {
   /** A ticket waits for this duel: small chip under the seats. */
   ticketPaused?: boolean;
@@ -1172,7 +1437,25 @@ export function DuelBar({
    *  strip = phones: a 50px versus strip that takes the place of the KÚPIŤ / ANTE row (both locked in a duel),
    *  so the reels keep exactly the size they have in normal play. */
   variant?: "bar" | "card" | "strip";
+  hpHit?: HpHitCue | null;
+  hpMetersAdded?: SlotMeters | null;
+  deckEquipped?: readonly string[];
 }) {
+  if (isHpDuel(duel)) {
+    return (
+      <DuelHpArena
+        duel={duel}
+        hit={hpHit}
+        added={hpMetersAdded}
+        deckEquipped={deckEquipped}
+        onForfeit={onForfeit}
+        alone={alone}
+        canFold={canFold}
+        ticketPaused={ticketPaused}
+        variant={variant}
+      />
+    );
+  }
   const view = duelView(duel);
   const online = duel.kind === "online";
   const n = duel.seats.length;
@@ -1205,9 +1488,9 @@ export function DuelBar({
         className="duel-fold"
         onClick={onForfeit}
         disabled={!canFold}
-        title={alone ? "Súper sa odpojil. Odchod vráti kauciu." : canFold ? (deposit > 0 ? "Vzdaním kaucia prepadne" : undefined) : "VZDAŤ až po dotočení"}
+        title={alone ? "Súper sa odpojil. Odchod vráti vstup." : canFold ? (deposit > 0 ? "Vzdaním vstup prepadne" : undefined) : "VZDAŤ až po dotočení"}
       >
-        {alone ? (variant === "strip" ? "ODÍSŤ" : "SÚPER ODIŠIEL · KAÚCIA SPÄŤ") : `VZDAŤ${variant === "card" && deposit > 0 ? " · kaucia prepadne" : ""}`}
+        {alone ? (variant === "strip" ? "ODÍSŤ" : "SÚPER ODIŠIEL · VSTUP SPÄŤ") : `VZDAŤ${variant === "card" && deposit > 0 ? " · vstup prepadne" : ""}`}
       </button>
     ) : null;
   const sr = (
@@ -1245,7 +1528,7 @@ export function DuelBar({
           <span className="duel-panel-left">ČAKÁ SA</span>
         ) : deposit > 0 ? (
           <span className="duel-strip-dep" title={`Zostáva ${left}/${duel.need}`}>
-            {many ? "K " : "KAUCIA "}
+            {many ? "V " : "VSTUP "}
             {formatMoney(deposit)}
           </span>
         ) : (
@@ -1280,7 +1563,7 @@ export function DuelBar({
       <div className="duel-panel-head">
         <span className="duel-panel-title">{many ? vm.label : "DUEL"}</span>
         <span className="duel-panel-left">{wait ? "HOTOVO · ČAKÁ SA NA SÚPEROV".replace("SÚPEROV", many ? "SÚPEROV" : "SÚPERA") : `ZOSTÁVA ${left}/${duel.need}`}</span>
-        {deposit > 0 ? <span className="duel-panel-deposit">KAUCIA {formatMoney(deposit)}</span> : null}
+        {deposit > 0 ? <span className="duel-panel-deposit">VSTUP {formatMoney(deposit)}</span> : null}
         {variant === "bar" ? fold : null}
       </div>
       <div className="duel-seats">

@@ -217,12 +217,12 @@ describe("versus: room queries + money", () => {
     const dep = newDeposit({ kind: "hotseat", bet: 1, now: 1, seats: 4 });
     assert.equal(dep.seats.length, 4);
     const st = settleDeposit(dep, "forfeit", { burnSeats: [1, 3] });
-    assert.equal(st.burned, 20);
-    assert.equal(st.refund, 20);
+    assert.equal(st.burned, 40);
+    assert.equal(st.refund, 40);
   });
   it("setup summary scales with the seats on this phone", () => {
     const s = duelSummary({ bet: 1, need: 10, ante: false, anteMul: 1.25, seats: 3 });
     assert.equal(s.stakes, 30);
-    assert.equal(s.deposit, 30);
+    assert.equal(s.deposit, 60);
   });
 });

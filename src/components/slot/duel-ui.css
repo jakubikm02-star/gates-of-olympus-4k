@@ -2130,3 +2130,968 @@
   letter-spacing: 0.14em;
   cursor: pointer;
 }
+
+/* —— VERSUS rewards on the result card —— */
+.duel-rewards {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  text-align: left;
+}
+.duel-rewards-head {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  color: #d8c27a;
+}
+.duel-reward {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.05), rgb(0 0 0 / 0.25));
+}
+.duel-reward.is-win {
+  border-color: rgb(240 196 25 / 0.55);
+  box-shadow: inset 0 0 18px rgb(240 196 25 / 0.08);
+}
+.duel-reward.is-loss {
+  border-color: rgb(160 170 200 / 0.3);
+}
+.duel-reward-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.duel-reward-title span {
+  font-family: var(--font-display);
+  color: #f0c419;
+}
+.duel-reward.is-loss .duel-reward-title span {
+  color: #b9c2d6;
+}
+.duel-reward-title b {
+  font-weight: 600;
+  color: #e8e2cf;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+.duel-reward-packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.duel-reward-packs li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.28);
+}
+.duel-reward-packs li > img {
+  width: 30px;
+  height: 34px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+}
+.duel-reward-pack-name {
+  font-size: 0.74rem;
+  color: #f4efe0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.duel-reward-loot,
+.duel-reward-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.68rem;
+  color: #cfd6e4;
+}
+.duel-reward-loot i,
+.duel-reward-total i {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.duel-reward-loot img,
+.duel-reward-total img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.duel-reward-total {
+  margin: 6px 0 0;
+}
+.duel-reward .is-bp {
+  color: #9fd8ff;
+}
+.duel-reward .is-token {
+  color: #f0c419;
+}
+
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VERSUS HP BATTLE · HP BARS, 9 SLOT METERS & MORTAL KOMBAT HIT ANIMATIONS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.duel-hp-preview {
+  margin: 0 18px 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 198, 66, 0.14), rgba(14, 18, 28, 0.88) 65%);
+  border: 1px solid rgba(255, 198, 66, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 160, 0.18);
+}
+.duel-hp-preview-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.duel-hp-preview-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(255, 214, 118, 0.86);
+}
+.duel-hp-preview-num {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fff6d6;
+  text-shadow: 0 0 12px rgba(255, 190, 56, 0.45);
+}
+.duel-hp-preview-sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(226, 232, 244, 0.72);
+}
+
+/* ── HP Arena container (desktop card & mobile strip) ── */
+.duel-hp-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(255, 188, 52, 0.16), transparent 55%),
+    radial-gradient(120% 90% at 85% 0%, rgba(56, 210, 255, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(16, 20, 32, 0.96), rgba(9, 11, 18, 0.98));
+  border: 1px solid rgba(255, 204, 88, 0.32);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 240, 190, 0.14);
+  color: #f4f6fb;
+}
+
+.duel-hp-arena.is-strip {
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+.duel-hp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.duel-hp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #ffd56b;
+  text-transform: uppercase;
+}
+.duel-hp-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff3b4e;
+  box-shadow: 0 0 8px #ff3b4e;
+}
+.duel-hp-turn {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(232, 238, 250, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.duel-hp-fold {
+  font-size: 10px !important;
+  padding: 3px 8px !important;
+  min-height: 22px !important;
+}
+
+/* ── HP Bars ── */
+.duel-hp-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.duel-hp-arena.is-strip .duel-hp-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.duel-hp-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.duel-hp-seat.is-compact {
+  padding: 3px 5px;
+  gap: 2px;
+}
+.duel-hp-seat.is-active.is-p1 {
+  border-color: rgba(255, 198, 66, 0.58);
+  box-shadow: 0 0 14px rgba(255, 198, 66, 0.18);
+}
+.duel-hp-seat.is-active.is-p2 {
+  border-color: rgba(62, 214, 255, 0.58);
+  box-shadow: 0 0 14px rgba(62, 214, 255, 0.18);
+}
+.duel-hp-seat.is-hit {
+  border-color: rgba(255, 59, 78, 0.9);
+  box-shadow: 0 0 18px rgba(255, 59, 78, 0.45);
+  animation: duelHpShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+.duel-hp-seat.is-ko {
+  opacity: 0.65;
+  border-color: rgba(255, 59, 78, 0.55);
+}
+
+.duel-hp-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.1;
+}
+.duel-hp-seat.is-compact .duel-hp-meta {
+  font-size: 10px;
+}
+.duel-hp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f4f7ff;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.duel-hp-seat.is-p1 .duel-hp-name {
+  color: #ffe08a;
+}
+.duel-hp-seat.is-p2 .duel-hp-name {
+  color: #8ee7ff;
+}
+.duel-hp-you {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 210, 82, 0.22);
+  color: #ffd970;
+}
+.duel-hp-ko-tag {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ff2a40;
+  color: #fff;
+  letter-spacing: 0.08em;
+}
+.duel-hp-val {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #ffffff;
+}
+.duel-hp-val strong {
+  font-weight: 900;
+}
+.duel-hp-val small {
+  font-weight: 600;
+  color: rgba(214, 224, 240, 0.56);
+  font-size: 0.86em;
+}
+
+.duel-hp-track {
+  position: relative;
+  height: 11px;
+  border-radius: 6px;
+  background: rgba(4, 6, 12, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.72);
+}
+.duel-hp-seat.is-compact .duel-hp-track {
+  height: 8px;
+}
+.duel-hp-ghost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ff2e4c, #ff8533);
+  transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.duel-hp-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 5px;
+  transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.duel-hp-seat.is-p1 .duel-hp-fill,
+.duel-hp-res-row.is-p1 .duel-hp-fill {
+  background: linear-gradient(90deg, #d98200 0%, #ffbe26 55%, #fff099 100%);
+  box-shadow: 0 0 10px rgba(255, 194, 46, 0.5);
+}
+.duel-hp-seat.is-p2 .duel-hp-fill,
+.duel-hp-res-row.is-p2 .duel-hp-fill {
+  background: linear-gradient(90deg, #0082c8 0%, #24c6f5 55%, #a8f0ff 100%);
+  box-shadow: 0 0 10px rgba(36, 198, 245, 0.5);
+}
+.duel-hp-seat.is-low .duel-hp-fill {
+  background: linear-gradient(90deg, #b80f24 0%, #ff334b 60%, #ff9966 100%) !important;
+  box-shadow: 0 0 12px rgba(255, 51, 75, 0.7) !important;
+}
+.duel-hp-shine {
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent);
+  pointer-events: none;
+}
+
+/* ── 9 Slot Damage Meters ── */
+.duel-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.duel-meters.is-strip {
+  width: 100%;
+  margin: 0 auto 4px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(12, 15, 24, 0.92), rgba(8, 10, 16, 0.96));
+  border: 1px solid rgba(255, 200, 74, 0.26);
+}
+.duel-meters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+}
+.duel-meters-title {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  color: rgba(255, 212, 114, 0.8);
+}
+.duel-meters-owner {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(214, 224, 240, 0.7);
+}
+.duel-meters-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.duel-meters.is-strip .duel-meters-grid {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.duel-meter-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 5px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+.duel-meters.is-strip .duel-meter-cell {
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 2px;
+  border-radius: 7px;
+}
+.duel-meter-cell.is-empty {
+  opacity: 0.56;
+}
+.duel-meter-cell.is-charged {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(255, 196, 56, 0.16), rgba(24, 19, 10, 0.82));
+  border-color: rgba(255, 198, 66, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 160, 0.22);
+}
+.duel-meter-cell.is-hot {
+  background: linear-gradient(180deg, rgba(255, 92, 46, 0.26), rgba(38, 12, 12, 0.88));
+  border-color: rgba(255, 106, 54, 0.78);
+  box-shadow: 0 0 10px rgba(255, 92, 46, 0.28);
+}
+.duel-meter-cell.is-added {
+  animation: duelMeterPop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.duel-meter-cell.is-fired {
+  border-color: #fff2a8;
+  background: linear-gradient(180deg, rgba(255, 214, 72, 0.5), rgba(255, 59, 78, 0.42));
+  box-shadow: 0 0 16px rgba(255, 200, 60, 0.75);
+}
+
+.duel-meter-ico {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+.duel-meters.is-strip .duel-meter-ico {
+  width: 19px;
+  height: 19px;
+}
+.duel-meter-count {
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #e6ecf8;
+}
+.duel-meters.is-strip .duel-meter-count {
+  font-size: 10px;
+  line-height: 1;
+}
+.duel-meter-cell.is-charged .duel-meter-count {
+  color: #ffe285;
+}
+.duel-meter-cell.is-hot .duel-meter-count {
+  color: #ffb085;
+}
+.duel-meter-plus {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: #ffbe26;
+  color: #161005;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: duelPlusFloat 850ms ease-out forwards;
+}
+
+/* ── Result screen HP bars ── */
+.duel-hp-result-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.duel-hp-res-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.duel-hp-res-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8eefb;
+}
+.duel-hp-res-meta b {
+  font-variant-numeric: tabular-nums;
+  color: #ffe08a;
+}
+
+/* ── Mortal Kombat Style Hit Overlay ── */
+.duel-mk-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.duel-mk-slash {
+  position: absolute;
+  width: 155%;
+  height: 16px;
+  background: linear-gradient(90deg, transparent, #ff2a40 25%, #ffe98a 50%, #ff2a40 75%, transparent);
+  box-shadow: 0 0 28px rgba(255, 42, 64, 0.9), 0 0 48px rgba(255, 214, 72, 0.65);
+  transform: rotate(-16deg) scaleX(0);
+  animation: duelMkSlash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.duel-mk-ring {
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 210, 76, 0.85);
+  box-shadow: 0 0 32px rgba(255, 42, 64, 0.75);
+  opacity: 0;
+  animation: duelMkRing 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.duel-mk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 14px 24px;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 62, 62, 0.38), transparent 62%),
+    linear-gradient(180deg, rgba(24, 9, 14, 0.94), rgba(10, 6, 12, 0.96));
+  border: 2px solid rgba(255, 204, 72, 0.85);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.78),
+    0 0 36px rgba(255, 46, 72, 0.52),
+    inset 0 1px 0 rgba(255, 240, 180, 0.35);
+  text-align: center;
+  animation: duelMkSlam 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.duel-mk-overlay.is-brutal .duel-mk-card,
+.duel-mk-overlay.is-finish .duel-mk-card {
+  border-color: #ff3b4e;
+  box-shadow:
+    0 22px 56px rgba(0, 0, 0, 0.86),
+    0 0 54px rgba(255, 36, 60, 0.82),
+    inset 0 0 24px rgba(255, 196, 64, 0.25);
+}
+.duel-mk-callout {
+  font-size: 13px;
+  font-weight: 950;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ff5868;
+  text-shadow: 0 2px 10px rgba(255, 40, 64, 0.75);
+}
+.duel-mk-overlay.is-finish .duel-mk-callout {
+  font-size: 16px;
+  color: #ffe36e;
+  text-shadow: 0 0 18px rgba(255, 40, 64, 0.95);
+}
+.duel-mk-dmg {
+  font-size: clamp(26px, 6vw, 42px);
+  font-weight: 950;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #fffbe6 0%, #ffd54f 52%, #ff5722 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.75));
+}
+.duel-mk-target {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(232, 238, 250, 0.82);
+}
+.duel-mk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.duel-mk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 210, 96, 0.45);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff2c2;
+}
+.duel-mk-chip-ico {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+@keyframes duelHpShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes duelMeterPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes duelPlusFloat {
+  0% { opacity: 0; transform: translateY(4px) scale(0.8); }
+  25% { opacity: 1; transform: translateY(-2px) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.95); }
+}
+
+@keyframes duelMkSlash {
+  0% { transform: rotate(-16deg) scaleX(0); opacity: 0.95; }
+  55% { transform: rotate(-16deg) scaleX(1.05); opacity: 1; }
+  100% { transform: rotate(-16deg) scaleX(1.2); opacity: 0; }
+}
+
+@keyframes duelMkRing {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes duelMkSlam {
+  0% { transform: scale(1.48) skewX(-6deg); opacity: 0; }
+  55% { transform: scale(0.96) skewX(-2deg); opacity: 1; }
+  100% { transform: scale(1) skewX(0deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-hp-seat.is-hit,
+  .duel-meter-cell.is-added,
+  .duel-meter-plus,
+  .duel-mk-slash,
+  .duel-mk-ring,
+  .duel-mk-card {
+    animation: none !important;
+  }
+  .duel-mk-slash,
+  .duel-mk-ring {
+    display: none !important;
+  }
+  .duel-hp-ghost,
+  .duel-hp-fill,
+  .duel-hp-seat,
+  .duel-meter-cell {
+    transition: none !important;
+  }
+}
+
+.duel-hp-mobile-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+  z-index: 6;
+}
+.duel-hp-turn-line {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(255, 224, 138, 0.82);
+  margin-top: -4px;
+}
+
+.duel-open-packs-btn {
+  width: 100%;
+  margin: 6px 0 4px;
+  min-height: 36px;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+}
+
+/* VERSUS responsive polish: 673x841 portrait, 1024x576 short desktop, 844x390 landscape */
+@media (max-width: 820px) and (orientation: portrait) {
+  .duel-hp-arena.is-card {
+    padding: 6px 8px;
+    gap: 5px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .duel-hp-arena.is-card .duel-hp-turn-line {
+    display: none;
+  }
+  .duel-hp-arena.is-card .duel-hp-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .duel-hp-arena.is-card .duel-meters.is-card .duel-meters-grid,
+  .duel-hp-arena.is-card .duel-meters-grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .duel-hp-arena.is-card .duel-meters-head {
+    display: none;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell {
+    flex-direction: column;
+    justify-content: center;
+    padding: 2px 1px;
+    gap: 1px;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell img {
+    width: 16px;
+    height: 16px;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell b {
+    font-size: 9px;
+  }
+}
+
+@media (max-height: 620px) and (min-width: 821px) {
+  .duel-hp-arena.is-card {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+  .duel-hp-arena.is-card .duel-hp-turn-line {
+    font-size: 9px;
+    margin-top: -2px;
+  }
+  .duel-hp-arena.is-card .duel-hp-seat {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .duel-hp-arena.is-card .duel-hp-meters-head {
+    font-size: 9px;
+  }
+  .duel-hp-arena.is-card .duel-meters-grid {
+    gap: 3px;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell {
+    padding: 2px 4px;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell img {
+    width: 15px;
+    height: 15px;
+  }
+  .duel-hp-arena.is-card .duel-meter-cell b {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 440px) and (max-width: 920px) {
+  .duel-hp-arena.is-strip .duel-hp-turn {
+    display: none;
+  }
+  .duel-hp-arena.is-strip .duel-hp-head {
+    gap: 4px;
+  }
+  .duel-hp-arena.is-strip .duel-hp-title {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+}
+
+
+/* HP HUD on phones/tablets lies over the locked KÚPIŤ / ANTE row (or the side column in landscape).
+   It is out of flow, so the reels keep the size they have outside VERSUS. */
+.stage .side-left.has-duel > .duel-hp-mobile-stack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stage .side-left.has-duel > .duel-hp-mobile-stack .duel-fold {
+  pointer-events: auto;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 2px 6px;
+  gap: 1px;
+  border-radius: 8px;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-head {
+  min-height: 0;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters.is-strip,
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  padding: 1px 2px;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell {
+  min-height: 0;
+  padding: 0;
+}
+.stage:not(.is-land) .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell img {
+  width: 12px;
+  height: 12px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack {
+  justify-content: flex-start;
+  overflow: visible;
+}
+
+/* Keep the phone KÚPIŤ / ANTE row at its normal height during an HP battle. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel:has(> .duel-hp-mobile-stack),
+:root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel:has(> .duel-hp-mobile-stack) {
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  flex-basis: 42px !important;
+}
+
+/* Compact portrait PC (e.g. 673x841): the HP card lies over the buy row instead of pushing the reels down. */
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left:has(> .duel-hp-arena) {
+  position: relative;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  max-height: 100%;
+  z-index: 8;
+  overflow: hidden;
+  padding: 2px 6px;
+  gap: 1px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-hp-turn-line,
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meters-head {
+  display: none;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-hp-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meter-cell img {
+  width: 12px;
+  height: 12px;
+}
+
+/* Phone portrait: the HP strip plus the 9 damage meters need more than the 42px buy row.
+   The stack grows up over the bonus meter and down over the idle ticker, stopping above the reels. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack {
+  inset: auto 0 auto 0;
+  top: -27px;
+  height: 99px;
+  overflow: visible;
+  justify-content: flex-start;
+  gap: 2px;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  flex: 0 0 auto;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  flex: 0 0 auto;
+  background: rgba(6, 10, 18, 0.88);
+  border-radius: 8px;
+}
+
+/* Landscape phone: HP and meters move below QUICK / TURBO and the signal carton, so nothing is covered. */
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack {
+  inset: auto 0 auto 0;
+  top: 148px;
+  height: auto;
+  overflow: visible;
+  gap: 2px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 3px 5px;
+  gap: 2px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  padding: 2px;
+}
+
+/* Compact portrait PC (tablet): let the 9 meters show under the HP card, over the idle ticker above the reels. */
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  align-items: start;
+  grid-template-columns: 1fr auto;
+}
+.stage.shell-pc.is-pc-compact:not(.is-land) .side-left > .duel-hp-arena.is-card .duel-meters {
+  grid-column: 1 / -1;
+  background: rgba(6, 10, 18, 0.88);
+  border-radius: 8px;
+}
+
+/* Phone portrait: the bonus meter label sits on top of the HP title; hide the bonus meter during the HP battle. */
+.stage:not(.is-land):is(.shell-mw, .shell-pwa):has(.duel-hp-mobile-stack) .arena > .board-meter {
+  visibility: hidden;
+}
+
+/* Landscape phone: keep the meter row fully above the bottom edge. */
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-arena.is-strip {
+  padding: 2px 5px;
+  gap: 1px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-hp-head {
+  min-height: 0;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meters {
+  margin: 0;
+  padding: 2px 3px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell {
+  padding: 1px 0;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-cell img {
+  width: 13px;
+  height: 13px;
+}
+.stage.is-land .side-left.has-duel > .duel-hp-mobile-stack .duel-meter-count {
+  font-size: 9px;
+}
+.stage .duel-meter-cell.is-empty {
+  opacity: 0.8;
+}

@@ -426,9 +426,9 @@ export function StatsSheet({
           <Row name="Vyhrané / prehrané / remízy" value={`${num(cget(s, "duel.win"))} / ${num(cget(s, "duel.loss"))} / ${num(cget(s, "duel.draw"))}`} />
           <Row name="Vzdania (ja / súperi)" value={`${num(cget(s, "duel.forfeit.me"))} / ${num(cget(s, "duel.forfeit.peer"))}`} />
           <Row name="Bank z VERSUS" value={money(cget(s, "duel.pot"))} />
-          <Row name="Kaucia zaplatená" value={`${money(cget(s, "duel.dep.paid"))} (${num(cget(s, "duel.dep.paid.n"))}×)`} />
-          <Row name="Kaucia vrátená" value={`${money(cget(s, "duel.dep.returned"))} (${num(cget(s, "duel.dep.returned.n"))}×)`} />
-          <Row name="Kaucia prepadnutá" value={`${money(cget(s, "duel.dep.burned"))} (${num(cget(s, "duel.dep.burned.n"))}×)`} />
+          <Row name="Vstup (20×) zaplatený" value={`${money(cget(s, "duel.dep.paid"))} (${num(cget(s, "duel.dep.paid.n"))}×)`} />
+          <Row name="Vstup (20×) vrátený" value={`${money(cget(s, "duel.dep.returned"))} (${num(cget(s, "duel.dep.returned.n"))}×)`} />
+          <Row name="Vstup (20×) prepadnutý" value={`${money(cget(s, "duel.dep.burned"))} (${num(cget(s, "duel.dep.burned.n"))}×)`} />
           <Row name="Prepadnuté ťahy (20 s)" value={num(cget(s, "blank"))} />
         </>
       );
