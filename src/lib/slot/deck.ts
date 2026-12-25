@@ -1195,6 +1195,29 @@ export function potentialAttentionIds(state: DeckState, slot: SlotNo): string[] 
     .map((d) => d.id);
 }
 
+/**
+ * ULT-138: Zbierka symbolov (zoznam „Vymeniť v slote N“ v detaile slotu).
+ * Symbol s vyšším potenciálom (ULT-85 relation "potential": vlastnený, neosadený, aktuálne nasadený je zatiaľ
+ * silnejší alebo rovnaký, ale po vylepšení ho vie predbehnúť), ktorý hráč môže práve teraz vylepšiť o level,
+ * lebo má dostatok kontrabandu na skutočnú cenu ďalšieho levelu (upgradeCost) a dosť kreditu naň.
+ * MAX level, chýbajúci kontraband alebo málo kreditu → žiadna značka. Zlúčenie na PRO nie je vylepšenie za kontraband.
+ */
+export function collectionPotentialUpgradeReady(state: DeckState, slot: SlotNo, symbolId: string, credits: number): boolean {
+  const def = symbolDef(symbolId);
+  if (!def || def.slot !== slot) return false;
+  if (def.id === equippedDef(state, slot).id) return false;
+  if (levelOf(state, def.id) < 1) return false;
+  if (compareSlotSymbol(state, slot, def.id, credits).relation !== "potential") return false;
+  return canUpgradeSymbol(state, def.id, credits);
+}
+
+/** ID symbolov v zbierke slotu, ktoré dostanú značku „dá sa vylepšiť“ (pozri collectionPotentialUpgradeReady). */
+export function collectionPotentialUpgradeIds(state: DeckState, slot: SlotNo, credits: number): string[] {
+  return symbolsForSlot(slot)
+    .filter((d) => collectionPotentialUpgradeReady(state, slot, d.id, credits))
+    .map((d) => d.id);
+}
+
 export interface SlotAttention {
   upgrade: number;
   swap: number;

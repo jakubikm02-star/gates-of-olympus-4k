@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
+import { ArrowBigUp, ArrowRight, ChevronRight, ArrowRightLeft, Bell, BellOff, Check, ChevronLeft, House, LayoutGrid, Lock, Package, Puzzle, ScrollText, Sparkles, Zap } from "lucide-react";
 import {
   DECK_PACKS,
   DROP_RULES,
@@ -50,6 +50,7 @@ import {
   sellMixedContrabandForPredpis,
   formatPayCompact,
   formatPayRange,
+  collectionPotentialUpgradeReady,
   compareSlotSymbol,
   potentialAttentionIds,
   slotAttention,
@@ -806,6 +807,8 @@ function SlotDetail({
             const isStrongerDot = swapDots.has(d.id);
             const isPotentialDot = !isStrongerDot && potentialDots.has(d.id);
             const isBpDot = blueprintAttention(deck, d.id, credits);
+            // ULT-138: vyšší potenciál + dostatok kontrabandu (a kreditu) na ďalší level → vlastná značka popri bodke potenciálu.
+            const canUpgradePotential = !on && collectionPotentialUpgradeReady(deck, slot, d.id, credits);
             const dotClass = isStrongerDot ? " is-stronger" : isPotentialDot ? " is-potential" : "";
             const dotLabel = isStrongerDot
               ? "Silnejší už teraz"
@@ -851,6 +854,16 @@ function SlotDetail({
                   </span>
                 )}
                 {on ? null : <PowerCompareTags cmp={cmp} />}
+                {canUpgradePotential ? (
+                  <span
+                    className="cpd-upready"
+                    role="img"
+                    aria-label="Vyšší potenciál, dá sa vylepšiť: máš dostatok kontrabandu na ďalší level"
+                    title="Vyšší potenciál a máš dostatok kontrabandu na ďalší level"
+                  >
+                    <ArrowBigUp size={11} strokeWidth={3} aria-hidden="true" /> Dá sa vylepšiť
+                  </span>
+                ) : null}
               </div>
             );
           })}
