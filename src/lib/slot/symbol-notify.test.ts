@@ -47,19 +47,19 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
       ...starterDeck(),
       owned: {
         ...starterDeck().owned,
-        rj45: { level: 10, proRank: 1 }, // PRO Lv10: zobrazená sila 1498
+        rj45: { level: 10, proRank: 1 }, // PRO Lv10: zobrazená sila 1831 (celý PRO násobič)
         "rj45-t2": { level: 1 }, // sila 1100, max Lv10 Base = 1235
       },
     };
 
     const cmpNoRes = compareSlotSymbol(s, 1, "rj45-t2", 0);
     expect(cmpNoRes.relation).toBe("potential");
-    expect(cmpNoRes.equippedPower).toBe(1498);
+    expect(cmpNoRes.equippedPower).toBe(1831);
     expect(cmpNoRes.currentPower).toBe(1100);
-    expect(cmpNoRes.currentDelta).toBe(-398);
-    expect(cmpNoRes.potentialPower).toBe(1561);
-    expect(cmpNoRes.equippedPotential).toBe(1498);
-    expect(cmpNoRes.potentialGain).toBe(63);
+    expect(cmpNoRes.currentDelta).toBe(-731);
+    expect(cmpNoRes.potentialPower).toBe(1833);
+    expect(cmpNoRes.equippedPotential).toBe(1831);
+    expect(cmpNoRes.potentialGain).toBe(2);
     expect(cmpNoRes.canSurpassWithCurrentResources).toBe(false);
 
     // Notifikácia svieti aj keď je aktuálny symbol zatiaľ silnejší
@@ -81,16 +81,18 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
     expect(cmpRich.affordablePower).toBe(1235);
 
     // Vyšší tier s dostatočnými zdrojmi vie predbehnúť PRO nasadený symbol už aktuálnym vylepšovaním.
+    // S celým PRO násobičom má rj45 PRO Lv 1 silu 1680, takže 4KA TV Base na Lv 10 (1525) ho už nepredbehne;
+    // predbehne ho až DUO Base na Lv 10 (1815).
     const richHigher: DeckState = {
       ...starterDeck(),
       parts: { ...FULL_PARTS },
-      owned: { ...starterDeck().owned, rj45: { level: 1, proRank: 1 }, "rj45-sc-patchcord": { level: 1 } },
+      owned: { ...starterDeck().owned, rj45: { level: 1, proRank: 1 }, "rj45-skibidi-toilet": { level: 1 } },
     };
-    const cmpHigher = compareSlotSymbol(richHigher, 1, "rj45-sc-patchcord", RICH);
+    const cmpHigher = compareSlotSymbol(richHigher, 1, "rj45-skibidi-toilet", RICH);
     expect(cmpHigher.relation).toBe("potential");
     expect(cmpHigher.canSurpassWithCurrentResources).toBe(true);
     expect(cmpHigher.affordableLevel).toBe(MAX_LEVEL);
-    expect(cmpHigher.affordablePower).toBe(1525);
+    expect(cmpHigher.affordablePower).toBe(1815);
   });
 
   it("aktuálny symbol na Lv 10 PRO vs. nový vyšší tier na Lv 1 Base → potential porovnaný na PRO", () => {
@@ -143,15 +145,15 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
 
     const sPotential: DeckState = {
       ...starterDeck(),
-      owned: { ...starterDeck().owned, rj45: { level: 10, proRank: 1 } }, // PRO Lv10 = 1498
+      owned: { ...starterDeck().owned, rj45: { level: 10, proRank: 1 } }, // PRO Lv10 = 1831
       blueprints: { "rj45-t2": 1 }, // Lv1 = 1100, max = 1235
       parts: { ...FULL_PARTS },
     };
     const cmp = compareSlotSymbol(sPotential, 1, "rj45-t2", RICH);
     expect(cmp.owned).toBe(false);
     expect(cmp.relation).toBe("potential");
-    expect(cmp.currentDelta).toBe(-398);
-    expect(cmp.potentialPower).toBe(1561);
+    expect(cmp.currentDelta).toBe(-731);
+    expect(cmp.potentialPower).toBe(1833);
     expect(cmp.canSurpassWithCurrentResources).toBe(false);
   });
 

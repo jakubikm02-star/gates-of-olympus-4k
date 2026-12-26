@@ -27,7 +27,7 @@ function minusOne(parts: PartBag): PartBag {
   return out;
 }
 
-/** Potenciál podľa výplaty: nasadený rj45 PRO Lv 10 (zobrazená sila 1498), vlastnený rj45-t2 Lv 1 (1100, max Base 1235, s PRO viac). */
+/** Potenciál podľa výplaty: nasadený rj45 PRO Lv 10 (zobrazená sila 1831), vlastnený rj45-t2 Lv 1 (1100, max Base 1235, s PRO viac). */
 function potentialState(parts: PartBag): DeckState {
   const base = starterDeck();
   return {

@@ -254,7 +254,8 @@ export function proWinsRequired(_def?: SymbolDef): number {
  * - PRO PLUS (+5 %), PRO MAX (+10 %), ULTRA (+15 %) nad PRO.
  * - Max ULTRA tieru N ostáva tesne pod Max PRO tieru N+1.
  */
-const PRO_TIER_BASE_MULT: readonly number[] = [1.68, 1.48, 1.42, 1.42, 1.42, 1.48, 1.56, 1.66, 1.78];
+// SLOBODA 1.484 namiesto 1.48: s celým násobičom vo výplate by PRO SLOBODA v slote 1 (rj45-t2) bolo o 0,2 % slabšie než PRO KREDIT (rj45).
+const PRO_TIER_BASE_MULT: readonly number[] = [1.68, 1.484, 1.42, 1.42, 1.42, 1.48, 1.56, 1.66, 1.78];
 export function proPowerMultiplier(tierIndex: number, proRank: ProRank): number {
   if (proRank <= 0) return 1;
   const t = Math.min(PRO_TIER_BASE_MULT.length - 1, Math.max(0, Math.floor(tierIndex)));
@@ -480,7 +481,8 @@ export function symbolPayMult(def: SymbolDef, level: number, proRank: ProRank = 
   const base = def.basePayMult + def.payStep * (clampLevel(level) - 1);
   if (proRank <= 0) return round(base, 3);
   const pm = proPowerMultiplier(def.tierIndex, proRank);
-  return round(base * (1 + (pm - 1) * 0.55), 3);
+  // Celý WWE PRO násobič, rovnaký ako interná sila (bez tlmenia).
+  return round(base * pm, 3);
 }
 /**
  * Zobrazená sila symbolu (palubovka, porovnanie pri výmene, odhalenie balíčka).
@@ -1848,11 +1850,11 @@ export function maxBetIndexFor(bets: readonly number[], tierBet: number): number
   return idx;
 }
 
-/** Násobič výplaty každého symbolu valcov podľa vybavenej karty v jeho slote (tier + level). */
+/** Násobič výplaty každého symbolu valcov podľa vybavenej karty v jeho slote (tier + level + PRO stupeň). */
 export function deckPayBoost(state: DeckState): Record<PayId, number> {
   const out = {} as Record<PayId, number>;
   equippedDefs(state).forEach((def) => {
-    out[def.payId] = symbolPayMult(def, levelOf(state, def.id) || 1);
+    out[def.payId] = symbolPayMult(def, levelOf(state, def.id) || 1, proRankOf(state, def.id));
   });
   return out;
 }

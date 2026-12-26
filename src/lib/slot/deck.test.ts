@@ -636,6 +636,64 @@ describe("TIER REMAKE: výplaty a art valcov zo zostavy", () => {
     assert.ok(Math.abs(boosted - Math.round(base * b.pdf * 10000) / 10000) < 1e-9);
     assert.ok(boosted > base);
   });
+  it("PRO podľa WWE: výplata na valcoch aj zobrazená sila dostanú celý PRO násobič a fortify +5 / +10 / +15 %", () => {
+    const s = T.starterDeck();
+    const id = s.equipped[0]!;
+    const def = T.symbolDef(id)!;
+    s.owned[id] = { ...s.owned[id]!, level: T.MAX_LEVEL };
+    const baseBoost = T.deckPayBoost(s)[def.payId];
+    assert.equal(baseBoost, T.symbolPayMult(def, T.MAX_LEVEL, 0));
+    const grid = Array.from({ length: 5 }, (_, r) => Array.from({ length: 6 }, (_, c) => ({ kind: "pay" as const, payId: (r * 6 + c < 8 ? def.payId : T.SLOT_PAY_IDS.filter((x) => x !== def.payId)[(r * 6 + c) % 8]) as never, uid: r * 6 + c })));
+    const winOf = (b: ReturnType<typeof T.deckPayBoost>) => {
+      setDeckPayBoost(b);
+      const w = evaluate(grid as never).wins.find((x) => x.payId === def.payId)!.payX;
+      setDeckPayBoost(null);
+      return w;
+    };
+    const baseWin = winOf(T.deckPayBoost(s));
+    let prev = baseBoost;
+    for (const pr of [1, 2, 3, 4] as const) {
+      s.owned[id] = { ...s.owned[id]!, level: T.MAX_LEVEL, proRank: pr };
+      const b = T.deckPayBoost(s);
+      const want = T.symbolPayMult(def, T.MAX_LEVEL, pr);
+      assert.equal(b[def.payId], want, "deckPayBoost rank " + pr);
+      assert.ok(b[def.payId] > prev, "rank " + pr + " zvýši výplatu");
+      prev = b[def.payId];
+      const win = winOf(b);
+      assert.ok(Math.abs(win - Math.round(baseWin * (want / baseBoost) * 10000) / 10000) < 2e-4, "evaluate rank " + pr + ": " + win);
+      assert.ok(win > baseWin);
+    }
+    for (const d of T.DECK_SYMBOLS) {
+      const base = d.basePayMult + d.payStep * (T.MAX_LEVEL - 1);
+      for (const pr of [1, 2, 3, 4] as const) {
+        const pm = T.proPowerMultiplier(d.tierIndex, pr);
+        assert.ok(Math.abs(T.symbolPayMult(d, T.MAX_LEVEL, pr) - base * pm) <= 0.0005 + 1e-9, d.id + " rank " + pr + " celý násobič");
+        assert.equal(T.symbolDisplayPower(d, T.MAX_LEVEL, pr), Math.round(T.symbolPayMult(d, T.MAX_LEVEL, pr) * 1000));
+      }
+      const pro = T.symbolPayMult(d, T.MAX_LEVEL, 1);
+      const proDp = T.symbolDisplayPower(d, T.MAX_LEVEL, 1);
+      ([2, 3, 4] as const).forEach((pr, i) => {
+        const want = [0.05, 0.1, 0.15][i]!;
+        assert.ok(Math.abs(T.symbolPayMult(d, T.MAX_LEVEL, pr) / pro - 1 - want) < 0.001, d.id + " fortify výplata " + pr);
+        assert.ok(Math.abs(T.symbolDisplayPower(d, T.MAX_LEVEL, pr) / proDp - 1 - want) < 0.001, d.id + " fortify sila " + pr);
+      });
+    }
+  });
+  it("PRO podľa WWE: max PRO tieru N poráža max BASE tieru N+1 na internej sile, zobrazenej sile aj výplate", () => {
+    let checked = 0;
+    for (const slot of T.SLOTS) {
+      const defs = T.symbolsForSlot(slot);
+      for (const d of defs) {
+        const next = defs.find((x) => x.tierIndex === d.tierIndex + 1);
+        if (!next) continue;
+        checked++;
+        assert.ok(T.symbolPower(d, T.MAX_LEVEL, 1) > T.symbolPower(next, T.MAX_LEVEL, 0), d.id + " interná sila");
+        assert.ok(T.symbolDisplayPower(d, T.MAX_LEVEL, 1) > T.symbolDisplayPower(next, T.MAX_LEVEL, 0), d.id + " zobrazená sila");
+        assert.ok(T.symbolPayMult(d, T.MAX_LEVEL, 1) > T.symbolPayMult(next, T.MAX_LEVEL, 0), d.id + " výplata");
+      }
+    }
+    assert.ok(checked > 0);
+  });
   it("vybavená karta s artom sa ukáže na valcoch, KREDIT ostáva pôvodný", () => {
     const s = T.starterDeck();
     s.owned["dacia-lambo-777"] = { level: 1 };
