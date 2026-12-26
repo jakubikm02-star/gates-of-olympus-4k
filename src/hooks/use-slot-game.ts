@@ -220,6 +220,7 @@ export interface HpHitCue {
   targetMaxHp: number;
 }
 import { duelForfeitIf, duelLeave, duelPoll, duelRematch, duelTick, duelVote, voteOutcome, type DuelSnap, type SeatVote } from "@/lib/slot/duel-api";
+import { clearVersusPairing } from "@/lib/slot/versus-queue-api";
 import {
   canSpend,
   dealVeducko,
@@ -6106,6 +6107,7 @@ export function useSlotGame() {
     const link = duelLinkRef.current;
     if (cur && cur.phase === "play") return;
     if (link && !cur) void duelLeave(link.room, link.seat ?? link.role, link.players ?? 2).catch(() => {});
+    if (link?.matched) clearVersusPairing(deviceId);
     if (!cur) settleDeposit(depositRef.current?.started ? "roomFailure" : "notStarted");
     else if (cur.phase === "done" && !settlingRef.current) settleDeposit(cur.aborted ? "roomFailure" : "finish");
     settleGen.current += 1;
@@ -6898,6 +6900,7 @@ export function useSlotGame() {
       payDuel(next);
       const link = duelLinkRef.current;
       if (link) void duelLeave(link.room, "host").catch(() => {});
+      if (link?.matched) clearVersusPairing(deviceId);
     },
     noteAlone: (alone: boolean) => setDuelAlone(alone),
     duelAlone,

@@ -337,3 +337,59 @@ describe("peerTicksFromSnap (heartbeat safety net)", () => {
     ]);
   });
 });
+
+describe("versus: stale finished pairing", () => {
+  it("does not start a matched fight when the room already ended", async () => {
+    const room = fakeRoom(2, 100000);
+    room.row.mode = "hp";
+    room.row.phase = "host_out";
+    room.row.host_name = `Technikubik|0|0|${Date.now()}`;
+    room.row.guest_name = `Lucka|0|0|${Date.now()}`;
+    const c = clock();
+    const link: DuelLink = {
+      room: "ABCD",
+      role: "host",
+      seat: 0,
+      players: 2,
+      name: "Technikubik",
+      mode: "hp",
+      bet: 40,
+      need: 100000,
+      ante: false,
+      matched: true,
+    };
+    const st = newRoomSyncState(link);
+    let started = 0;
+    let alone = false;
+    const stop = startRoomSync({
+      api: room.api,
+      state: st,
+      setInterval: c.setInterval,
+      clearInterval: c.clearInterval,
+      hooks: {
+        getLink: () => link,
+        getBet: () => 40,
+        onGo: () => {
+          started += 1;
+        },
+        onTick: () => {},
+        onForfeit: () => {},
+        onPeerNet: () => {},
+        onPeerName: () => {},
+        onAlone: (v) => {
+          alone = v;
+        },
+        setErr: () => {},
+        setStatus: () => {},
+        setNames: () => {},
+      },
+    });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    await c.tick(4);
+    stop();
+    assert.equal(started, 0);
+    assert.equal(st.staleFinished, true);
+    assert.equal(alone, true);
+    assert.equal(room.calls.create, 0);
+  });
+});

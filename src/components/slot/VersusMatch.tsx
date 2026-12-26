@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { challengeText } from "@/lib/slot/versus-match";
+import { duelPoll } from "@/lib/slot/duel-api";
 import {
   matchedRole,
   queueBeat,
@@ -73,6 +74,25 @@ export function VersusMatchPanel({
   const takePair = (partnerId: string | null, room: string | null, nick: string | null) => {
     if (!partnerId || !room || launched.current) return;
     launched.current = true;
+    void duelPoll(room)
+      .then((snap) => {
+        if (snap.phase === "done" || snap.forfeit != null) {
+          launched.current = false;
+          setPartner(null);
+          setSearching(false);
+          setBlock("Súper už nie je v hre. HĽADAŤ spojí len hráča, ktorý je práve online.");
+          if (validId(self.id)) void queueCancel(self.id).catch(() => {});
+          return;
+        }
+        finishPair(partnerId, room, nick);
+      })
+      .catch(() => {
+        // Room not created yet: the paired opponent is about to open it.
+        finishPair(partnerId, room, nick);
+      });
+  };
+
+  const finishPair = (partnerId: string, room: string, nick: string | null) => {
     setSearching(false);
     setPartner({ id: partnerId, nick: nick || "SÚPER", room });
     if (!onMatched) return;

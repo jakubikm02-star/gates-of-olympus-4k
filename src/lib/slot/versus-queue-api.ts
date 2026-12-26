@@ -98,7 +98,14 @@ const VERSUS_ID_KEY = "parkizmus.versus.player";
 
 /** Stable phone id for the shared queue. Never the shared fallback "local-self". */
 export function versusPlayerId(preferred: string): string {
-  if (/^[A-Za-z0-9-]{8,64}$/.test(preferred) && preferred !== "local-self") return preferred;
+  if (/^[A-Za-z0-9-]{8,64}$/.test(preferred) && preferred !== "local-self") {
+    try {
+      localStorage.setItem(VERSUS_ID_KEY, preferred);
+    } catch {
+      /* ignore */
+    }
+    return preferred;
+  }
   try {
     const saved = localStorage.getItem(VERSUS_ID_KEY) || "";
     if (/^[A-Za-z0-9-]{8,64}$/.test(saved)) return saved;
@@ -108,4 +115,17 @@ export function versusPlayerId(preferred: string): string {
   } catch {
     return crypto.randomUUID();
   }
+}
+
+/** Drop a stored pairing so opening VERSUS cannot relaunch an old room. */
+export function clearVersusPairing(preferred = ""): void {
+  const ids = new Set<string>();
+  if (/^[A-Za-z0-9-]{8,64}$/.test(preferred) && preferred !== "local-self") ids.add(preferred);
+  try {
+    const saved = localStorage.getItem(VERSUS_ID_KEY) || "";
+    if (/^[A-Za-z0-9-]{8,64}$/.test(saved)) ids.add(saved);
+  } catch {
+    /* ignore */
+  }
+  for (const id of ids) void queueCancel(id).catch(() => {});
 }

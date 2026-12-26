@@ -107,6 +107,8 @@ export interface RoomSyncState {
   round: number;
   /** Last value reported to onAlone, so a quiet peer does not re-render every poll. */
   alone: boolean;
+  /** Matched room was already finished before this seat started a local fight. */
+  staleFinished: boolean;
 }
 
 export function newRoomSyncState(link: Pick<DuelLink, "role" | "seat" | "players">): RoomSyncState {
@@ -125,6 +127,7 @@ export function newRoomSyncState(link: Pick<DuelLink, "role" | "seat" | "players
     joins: 0,
     round: 0,
     alone: false,
+    staleFinished: false,
   };
 }
 
@@ -234,6 +237,8 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
             }
             if (existing.phase !== "wait") {
               st.players = existing.players;
+              // A finished room from an old pairing is not a live opponent.
+              if (existing.phase === "done" || existing.forfeit != null) st.staleFinished = true;
               ready = true;
               return;
             }
@@ -255,6 +260,16 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
         h.setErr("");
         h.setStatus(snap.players > 2 ? `Kód je živý. Pošli ho ${snap.players - 1} kamošom.` : "Kód je živý. Pošli ho kamošovi.");
       } else {
+        if (link.matched) {
+          const existing = await api.poll(room).catch(() => null);
+          if (existing && (existing.phase === "done" || existing.forfeit != null)) {
+            st.staleFinished = true;
+            st.players = existing.players;
+            ready = true;
+            h.setStatus("Súper už nie je v hre. Odíď, vstup sa vráti.");
+            return;
+          }
+        }
         const { snap, seat } = await api.joinSeat(room, link.name);
         if (stop) return;
         st.seat = seat;
@@ -339,6 +354,24 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
         }
       }
       if (st.started && snap.phase === "done") h.onVotes?.(snap.votes);
+      const matched = Boolean(h.getLink().matched);
+      if (matched && (st.staleFinished || ((snap.phase === "done" || snap.forfeit != null) && !st.started))) {
+        st.staleFinished = true;
+        if (!st.started) {
+          // Do not open a fight against a room that already ended.
+          if (!st.alone) {
+            st.alone = true;
+            h.onAlone?.(true);
+          }
+          h.setStatus("Súper už nie je v hre. Odíď, vstup sa vráti.");
+          return;
+        }
+        if (!st.alone) {
+          st.alone = true;
+          h.onAlone?.(true);
+        }
+        return;
+      }
       if (!many && snap.forfeit != null && !st.gaveUp) {
         st.gaveUp = true;
         const other = me === 0 ? 1 : 0;
