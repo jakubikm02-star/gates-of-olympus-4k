@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, MapPin, Search, Ticket, User, Info } from "lucide-react";
 import type { PickTile } from "@/lib/slot/pick-bonus";
 import { KontraIcons } from "./KontraIcons";
@@ -41,6 +41,43 @@ interface Props {
   onDone: () => void;
 }
 
+
+const PAAS_HANDOFF = Array.from({ length: 14 }, (_, i) => `/chars/paas-handoff/f${String(i + 1).padStart(2, "0")}.webp`);
+
+function PaasHandoff({ onOffered }: { onOffered: () => void }) {
+  const [frame, setFrame] = useState(0);
+  const offeredRef = useRef(onOffered);
+  offeredRef.current = onOffered;
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      setFrame(PAAS_HANDOFF.length - 1);
+      offeredRef.current();
+      return;
+    }
+    let i = 0;
+    const id = window.setInterval(() => {
+      i += 1;
+      if (i >= PAAS_HANDOFF.length - 1) {
+        setFrame(PAAS_HANDOFF.length - 1);
+        window.clearInterval(id);
+        offeredRef.current();
+        return;
+      }
+      setFrame(i);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <img
+      className="pk-fine-paas-full"
+      src={PAAS_HANDOFF[frame]}
+      alt="PAAS kontrolór vytiahne pokutu a podá ju z rúk"
+      data-frame={frame + 1}
+    />
+  );
+}
+
 export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, cleared = false, peekIds = [], kontraDrop = null, bonusKontraDrop = null, pickedIds = [], packName = null, onPick, onDone }: Props) {
   const [tab, setTab] = useState<"map" | "tickets">("map");
   const cash = +(totalX * bet).toFixed(2);
@@ -48,10 +85,56 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
   const tickets = tiles.filter((t) => revealed[t.id] && (t.payX > 0 || t.packReward));
   const packFound = tiles.some((t) => revealed[t.id] && t.packReward);
 
+  const [offered, setOffered] = useState(false);
+
   if (ended) {
     return (
       <div className="pk-back pk-fine-back" role="dialog" aria-label="Pokuta">
-        <div className="pk-fine">
+        <div className={`pk-fine ${!cleared ? "has-paas" : ""}`}>
+          {!cleared ? (
+            <div className="pk-fine-paas" aria-label="PAAS kontrolór podáva pokutu">
+              <div className="pk-fine-stage">
+                <PaasHandoff onOffered={() => setOffered(true)} />
+                <div className={`pk-fine-sheet is-held ${offered ? "is-on" : ""}`}>
+                  <div className="pk-fine-stamp" aria-live="assertive">
+                    {cash > 0 ? (
+                      <>
+                        <em>POKUTA</em>
+                        <b>{eur(cash)}</b>
+                        <span>{picks} státí · odťah</span>
+                      </>
+                    ) : (
+                      <>
+                        <em>KONTROLA</em>
+                        <b>tentoraz len varovanie</b>
+                        <span>{picks} státí · odťah</span>
+                      </>
+                    )}
+                    {packFound ? (
+                      <div className="pk-fine-extra is-pack">
+                        <strong>ZLATÝ BALÍK</strong>
+                        <small>{packName ?? "Balík tvojho tieru"}</small>
+                      </div>
+                    ) : null}
+                    {kontraDrop?.label ? (
+                      <div className="pk-fine-extra is-kontra">
+                        <strong>KONTRABAND NA POKUTE</strong>
+                        <KontraIcons drop={kontraDrop} size={46} showNames plusPrefix className="pk-kx" />
+                        <small>{kontraDrop.label}</small>
+                      </div>
+                    ) : null}
+                    {bonusKontraDrop?.label ? (
+                      <div className="pk-fine-extra is-bonus-kontra">
+                        <strong>+ EXTRA KONTRABAND Z POLÍČOK</strong>
+                        <KontraIcons drop={bonusKontraDrop} size={42} showNames plusPrefix className="pk-kx" />
+                        <small>{bonusKontraDrop.label}</small>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="pk-fine-sheet">
             <img src="/art/paas-letak.webp" alt="Zaparkovali ste nesprávne" />
             <div className="pk-fine-stamp" aria-live="assertive">
@@ -96,6 +179,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
               ) : null}
             </div>
           </div>
+          )}
           <button type="button" className="pk-outline pk-done pk-fine-go" onClick={onDone}>
             {cleared ? "HOTOVO" : "PRIJÍMAM POKUTU"}
           </button>

@@ -385,6 +385,9 @@ export function driveSymbolSrc(slug: string): string {
   // Santa Wolt má nové vektorové kolesá. Parameter mení adresu len tohto symbolu,
   // aby telefón so starou cache-first kópiou v parkizmus-assets-v2 nestiahol staré kolesá.
   if (slug === "santa-wolt") return "/deck/symbols/santa-wolt.webp?v=20261225w";
+  // Zmeškaný hovor má nový červený obrázok. Parameter mení adresu len tohto symbolu,
+  // aby telefón so starou cache-first kópiou v parkizmus-assets-v2 nestiahol starý SC/APC.
+  if (slug === "sc-patchcord") return "/deck/symbols/sc-patchcord.webp?v=20261226zh";
   return "/deck/symbols/" + slug + ".webp";
 }
 

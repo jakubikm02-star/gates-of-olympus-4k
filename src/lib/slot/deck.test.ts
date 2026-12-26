@@ -391,7 +391,7 @@ describe("16 symbolov z Google Drive", () => {
       assert.equal(d!.payId, SLOT_PAY_IDS[slot - 1]);
       assert.equal(d!.tierIndex, tier, slug);
       assert.equal(d!.name, DRIVE_SYMBOLS.find((x) => x.slug === slug)!.name);
-      const expectedSrc = slug === "santa-wolt" ? "/deck/symbols/santa-wolt.webp?v=20261225w" : "/deck/symbols/" + slug + ".webp";
+      const expectedSrc = slug === "santa-wolt" ? "/deck/symbols/santa-wolt.webp?v=20261225w" : slug === "sc-patchcord" ? "/deck/symbols/sc-patchcord.webp?v=20261226zh" : "/deck/symbols/" + slug + ".webp";
       assert.equal(d!.src, expectedSrc);
       assert.equal(d!.src, driveSymbolSrc(slug));
       const file = new URL("../../../public" + d!.src.split("?")[0], import.meta.url);
