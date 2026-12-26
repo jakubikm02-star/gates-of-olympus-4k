@@ -1318,6 +1318,7 @@
 .cpd-art {
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
 }
 .cpd-art-probg {
   position: absolute;
@@ -1347,14 +1348,18 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
 }
 .cpd-art-pro {
   position: absolute;
-  top: 26px;
-  left: 6px;
+  /* ULT-183: mimo stredu symbolu. Detail, výmena a blueprinty: ľavý horný roh.
+     Zostava: ľavý dolný roh nad tierovým štítkom, mimo S · Lv hore a hviezdy vpravo dole. */
+  top: 4%;
+  left: 4%;
   z-index: 2;
   font-style: normal;
-  font-size: 9px;
+  font-size: min(9px, 15cqw);
   font-weight: 900;
-  letter-spacing: 0.06em;
-  padding: 2px 5px;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  padding: 1px 4%;
+  white-space: nowrap;
   border-radius: 5px;
   color: #081018;
   background: linear-gradient(135deg, #7cf4ff, #2ad4f5);
@@ -1996,3 +2001,8 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
   bottom: 4%;
 }
 
+/* ULT-183: v Zostave je ľavý horný roh obsadený štítkom S · Lv, preto PRO štítok sedí vľavo dole nad tierom. */
+.cpd-tile-sq .cpd-art-pro {
+  top: auto;
+  bottom: 22%;
+}
