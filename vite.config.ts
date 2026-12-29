@@ -15,6 +15,8 @@ import { isMigrationFile } from "./scripts/migration-plan.mjs";
 import { parkAssetsPlugin } from "./scripts/park-assets-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { orientFallbackPlugin } from "./scripts/orient-fallback-css.mjs";
+// @ts-expect-error JS plugin alongside the TS vite config
+import { deckAllowPlugin } from "./scripts/deck-allow-plugin.mjs";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -178,6 +180,8 @@ export default defineConfig(({ command, isPreview }) => {
     parkAssetsPlugin(),
     tailwindcss(),
     orientFallbackPlugin(),
+    // ULT-205: produkcia musí poznať všetky karty Zostavy z deck.ts.
+    deckAllowPlugin(),
     tanstackStart(),
     ...(command === "build" || isPreview
       ? [
