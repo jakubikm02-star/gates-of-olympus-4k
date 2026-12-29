@@ -1212,7 +1212,7 @@ export function DuelSheet({
               <strong className="duel-hp-preview-num">{formatHp(machineHp.maxHp)} HP</strong>
             </div>
             <p className="duel-hp-preview-sub">
-              ({machineHp.ownedCount} kariet + {machineHp.duplicateCount} dup + {machineHp.contrabandCount} kontraband) × {formatMoney(machineHp.tierBet)} ({machineHp.tierName}) × 10 · nič sa nemíňa
+              {machineHp.ownedCount} kariet + {machineHp.duplicateCount} dup + {machineHp.contrabandCount} kontraband · nezávisí od stávky · nič sa nemíňa
             </p>
           </div>
         ) : null}

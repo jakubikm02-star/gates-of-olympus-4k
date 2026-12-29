@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SLOT_PAY_IDS, symbolArt, symbolDef } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, type PayId } from "@/lib/slot/symbols";
 import { formatHp, hitCallout, type SlotMeters } from "@/lib/slot/duel-hp";
-import { formatMult, slotMultiplier } from "@/lib/slot/versus-combat";
+import { formatMult, formatMultBonus, slotMultiplier } from "@/lib/slot/versus-combat";
 import { hpQueuedCount, type Duel } from "@/lib/slot/duel";
 import type { HpHitCue } from "@/hooks/use-slot-game";
 
@@ -126,7 +126,7 @@ export function DuelMetersGrid({
           const cls = [
             "duel-meter-cell",
             val === 0 ? "is-empty" : "is-charged",
-            val >= 10 ? "is-hot" : "",
+            val >= 30 ? "is-hot" : "",
             inc > 0 ? "is-added" : "",
             fired ? "is-fired" : "",
           ]
@@ -294,7 +294,7 @@ export function DuelHitOverlay({
                 <span key={h.slotIndex} className="duel-mk-chip">
                   <img src={icon.src} alt={icon.name} className="duel-mk-chip-ico" draggable={false} />
                   <span>
-                    sila {Math.round(h.power * 1000)} · {h.meterBefore} ks → {formatMult(h.mult)}
+                    sila {Math.round(h.power * 1000)} · {h.meterBefore} ks → {formatMultBonus(h.mult)}
                   </span>
                 </span>
               );

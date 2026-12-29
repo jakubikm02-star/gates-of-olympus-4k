@@ -6,7 +6,7 @@ import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { formatMoney } from "@/lib/slot/format";
 import { braDay, serverNow } from "@/lib/slot/server-day";
 import { VERSUS_HEAL_ART, VERSUS_TOKEN_ICON, type HealTier } from "@/lib/slot/versus-assets";
-import { HEAL_TABLE, HEAL_TIER_NAME, MAX_SLOT_MULT, healHp, PIECES_PER_MULT, healTier } from "@/lib/slot/versus-combat";
+import { HEAL_TABLE, HEAL_TIER_NAME, healHp, healTier } from "@/lib/slot/versus-combat";
 import { TOKEN_DROPS, TOKEN_SOURCES, VERSUS_ENTRY_STEP, VERSUS_TOKEN_MAX, entryQuote, type EntryQuote } from "@/lib/slot/versus-tokens";
 import { getServerWallet, getWallet, subscribeVersusFx, subscribeWallet, type VersusFx } from "@/lib/slot/versus-wallet";
 import "./versus-economy.css";
@@ -60,7 +60,8 @@ export function VersusEntryCard() {
           {TOKEN_SOURCES.map((s) => <li key={s}><span>{TOKEN_DROPS[s].label}</span><b>{pct(TOKEN_DROPS[s].chance * 100)}</b></li>)}
         </ul>
         <p>Každý ďalší vstup v ten deň stojí o {VERSUS_ENTRY_STEP}× max bet viac, bez stropu. O polnoci sa cena vráti na {VERSUS_ENTRY_STEP}×. Vstup sa po dohraní nevracia.</p>
-        <p>Damage rastie priamo so silou karty a s výplatou symbolu. Každých {PIECES_PER_MULT} nazbieraných kusov pridá +1× (max ×{MAX_SLOT_MULT}) a po zásahu zhoria.</p>
+        <p>HP rastie s veľkosťou zbierky a damage so silou karty. Stávka HP ani damage neovplyvňuje.</p>
+        <p>Každý nazbieraný symbol pridá +0,1× damage bez stropu: 9 kusov = +0,9×, 30 kusov = +3×. Pri zásahu všetky zhoria. Liečivé symboly len dopĺňajú HP a nič nenásobia.</p>
         <div className="ventry-heals">
           {TIERS.map((t) => {
             const rows = HEAL_TABLE.filter((r) => r.tier === t);

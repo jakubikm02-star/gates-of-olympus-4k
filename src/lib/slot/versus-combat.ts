@@ -2,45 +2,42 @@
  * VERSUS súboj: damage v absolútnych HP, násobič z nazbieraných kusov a liečivé symboly.
  * Čistý modul bez Reactu a siete.
  *
- * damage = DAMAGE_SCALE × √(výplata symbolu) × sila karty × násobič × tier stávka cieľa
- * HP cieľa = kusy zbierky × jeho tier stávka × 10 × bonus manažéra. Tier stávka cieľa len zjednotí
- * mierku (1 € až 16 000 €). Veľkosť zbierky ani bonus manažéra damage nemenia.
+ * damage = 100 × √(zobrazená sila karty / 1000) × (1 + 0,1 × nazbierané kusy)
+ * Odmocnina drží súboje medzi tiermi hrateľné (páruje sa každý s každým).
+ * Stávka ani výplata symbolu do damage nevstupujú.
  */
 import type { Cell } from "./symbols.ts";
 import type { HealTier } from "./versus-assets.ts";
 
-/** Základný zásah (výplata 1×, sila 1 000, násobič ×1) v násobkoch tier stávky. */
-export const DAMAGE_SCALE = 10;
-/** Koľko nazbieraných kusov pridá +1× k násobiču. */
-export const PIECES_PER_MULT = 40;
-/** Strop násobiča. */
-export const MAX_SLOT_MULT = 6;
+/** Základný zásah karty so silou 1 000 (v HP). */
+export const DAMAGE_SCALE = 100;
+/** Prírastok násobiča za každý nazbieraný kus. Bez stropu. */
+export const MULT_PER_PIECE = 0.1;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Násobič z nazbieraného počtu: ×1 + počet / 40, najviac ×6. */
+/** Násobič z nazbieraného počtu: ×1 + 0,1 × počet, bez stropu. */
 export function slotMultiplier(collected: number): number {
   const n = Number.isFinite(collected) && collected > 0 ? Math.floor(collected) : 0;
-  return r2(Math.min(MAX_SLOT_MULT, 1 + n / PIECES_PER_MULT));
+  return (10 + n) / 10;
 }
 
 /** Sila útočníka: násobič výplaty každej karty (= zobrazená sila / 1000), index 0..8. */
 export type SlotPower = readonly number[];
 
-/** Zásah v jednotkách tier stávky. Sila karty pôsobí priamo, rozdiel výplat symbolov tlmí odmocnina. */
-export function hitUnits(payX: number, collected: number, power = 1): number {
-  if (!(payX > 0)) return 0;
-  return DAMAGE_SCALE * Math.sqrt(payX) * (power > 0 ? power : 1) * slotMultiplier(collected);
+/** Zásah v HP: sila karty × násobič z nazbieraných kusov. */
+export function hitDamage(collected: number, power = 1): number {
+  return r2(DAMAGE_SCALE * Math.sqrt(power > 0 ? power : 1) * slotMultiplier(collected));
 }
 
-export function unitsToHp(units: number, tierBet: number): number {
-  return r2(units * tierBet);
-}
-
+const dec = (m: number) => (Math.round(m * 10) / 10).toFixed(1).replace(".", ",");
 export function formatMult(m: number): string {
-  return "×" + (Math.round(m * 10) / 10).toFixed(1).replace(".", ",");
+  return "×" + dec(m);
 }
-
+/** Prírastok k damage, napr. "+0,9×". */
+export function formatMultBonus(m: number): string {
+  return "+" + dec(Math.max(0, m - 1)) + "×";
+}
 export interface HealRow {
   pct: number;
   tier: HealTier;
@@ -131,17 +128,13 @@ export function spendHeal(b: SpinBudget, pct: number): number {
 
 /** Voliteľné polia kroku HP súboja. Starý krok bez nich sa správa ako doteraz. */
 export interface CombatStep {
-  /** Damage v jednotkách tier stávky cieľa. */
-  dmgU?: number;
   /** Liečenie útočníka v % jeho max HP. */
   healPct?: number;
 }
 
 export function combatFields(st: CombatStep | null | undefined): CombatStep {
   const out: CombatStep = {};
-  const d = Number(st?.dmgU);
   const h = Number(st?.healPct);
-  if (Number.isFinite(d) && d > 0) out.dmgU = d;
   if (Number.isFinite(h) && h > 0) out.healPct = Math.min(MAX_SPIN_HEAL_PCT, h);
   return out;
 }

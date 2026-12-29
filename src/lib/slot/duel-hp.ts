@@ -4,11 +4,12 @@
  */
 import { deckPayBoost, deckTier, PART_IDS, SLOT_COUNT, SLOT_PAY_IDS, type DeckState } from "./deck.ts";
 import type { LineWin } from "./engine.ts";
-import { payBoostOf, type Cell, type PayId } from "./symbols.ts";
-import { combatFields, hitUnits, slotMultiplier, spendHeal, takeNewHeals, unitsToHp, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
+import type { Cell, PayId } from "./symbols.ts";
+import { combatFields, hitDamage, slotMultiplier, spendHeal, takeNewHeals, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
 
-/** HP multiplier on top of (total pieces × player's tier bet). */
-export const HP_MULTIPLIER = 10;
+/** HP = 800 × √(kusy zbierky). Nezávisí od stávky ani tieru. */
+export const HP_MULTIPLIER = 800;
+export const hpFromPieces = (pieces: number): number => Math.round(HP_MULTIPLIER * Math.sqrt(Math.max(0, pieces)));
 
 /** 9 per-slot collected non-winning symbol counts, indexed 0..8 matching SLOT_PAY_IDS. */
 export type SlotMeters = [number, number, number, number, number, number, number, number, number];
@@ -38,8 +39,7 @@ export interface MachineHpBreakdown {
   totalPieces: number;
   tierIndex: number;
   tierName: string;
-  tierBet: number;
-  /** totalPieces × tierBet × 10. */
+  /** 800 × √totalPieces. */
   maxHp: number;
 }
 
@@ -49,7 +49,7 @@ const posInt = (n: unknown): number =>
 /**
  * Snapshot of the player's machine HP from their deck & hoard.
  * Does NOT consume any owned cards, blueprints, or contraband parts.
- * Formula: (owned symbols + unused duplicate blueprints + contraband pieces in stock) × tier bet × 10.
+ * Formula: 800 × √(owned symbols + unused duplicate blueprints + contraband pieces in stock).
  */
 export function calcMachineHp(deck: DeckState): MachineHpBreakdown {
   const ownedCount = Object.keys(deck.owned).length;
@@ -63,8 +63,7 @@ export function calcMachineHp(deck: DeckState): MachineHpBreakdown {
   }
   const totalPieces = ownedCount + duplicateCount + contrabandCount;
   const { tier } = deckTier(deck);
-  const tierBet = tier.bet;
-  const maxHp = Math.round(totalPieces * tierBet * HP_MULTIPLIER * 100) / 100;
+  const maxHp = hpFromPieces(totalPieces);
   return {
     ownedCount,
     duplicateCount,
@@ -72,7 +71,6 @@ export function calcMachineHp(deck: DeckState): MachineHpBreakdown {
     totalPieces,
     tierIndex: tier.index,
     tierName: tier.name,
-    tierBet,
     maxHp,
   };
 }
@@ -93,7 +91,7 @@ export interface SlotHitEvent {
   winCredits: number;
   /** Meter count collected before this win. */
   meterBefore: number;
-  /** Násobič z nazbieraného počtu (×1 až ×6). */
+  /** Násobič z nazbieraného počtu (×1 + 0,1 za kus, bez stropu). */
   mult: number;
   /** Sila karty (zobrazená sila / 1000). */
   power: number;
@@ -109,8 +107,6 @@ export interface MeterStepResult {
   hits: SlotHitEvent[];
   /** Total damage dealt on this board step. */
   damage: number;
-  /** Total damage in units of the target's tier bet. */
-  units: number;
 }
 
 /**
@@ -126,7 +122,6 @@ export function stepHpMeters(
   wins: readonly LineWin[],
   bet: number,
   power?: SlotPower,
-  targetBet = bet,
 ): MeterStepResult {
   const nextMeters = cloneSlotMeters(meters);
   const added = emptySlotMeters();
@@ -150,7 +145,6 @@ export function stepHpMeters(
   }
 
   let totalDamage = 0;
-  let units = 0;
   for (let i = 0; i < SLOT_COUNT; i++) {
     const payId = SLOT_PAY_IDS[i]!;
     const win = winByPay.get(payId);
@@ -159,9 +153,7 @@ export function stepHpMeters(
       const meterBefore = nextMeters[i]!;
       const winCredits = +(win.payX * bet).toFixed(2);
       const pw = power?.[i] ?? 1;
-      const u = hitUnits(win.payX / payBoostOf(payId), meterBefore, pw);
-      const damage = unitsToHp(u, targetBet);
-      units += u;
+      const damage = hitDamage(meterBefore, pw);
       nextMeters[i] = 0;
       hits.push({
         slotIndex: i,
@@ -180,7 +172,7 @@ export function stepHpMeters(
     }
   }
 
-  return { meters: nextMeters, added, hits, damage: totalDamage, units };
+  return { meters: nextMeters, added, hits, damage: totalDamage };
 }
 
 /**
@@ -194,15 +186,14 @@ export function combatStep(
   wins: readonly LineWin[],
   bet: number,
   power?: SlotPower,
-  targetBet = bet,
+  /** Percentuálny bonus manažéra na damage (×1 = bez bonusu). */
   dmgMul = 1,
 ): MeterStepResult & { heals: number[]; healPct: number; step: { meters: SlotMeters; damage: number } & CombatStep } {
-  const res = stepHpMeters(meters, board, wins, bet, power, targetBet);
-  const units = Math.round(res.units * Math.max(1, dmgMul) * 1000) / 1000;
+  const res = stepHpMeters(meters, board, wins, bet, power);
   const heals = takeNewHeals(board, budget.seen);
   const healPct = spendHeal(budget, heals.reduce((a, b) => a + b, 0));
-  const damage = unitsToHp(units, targetBet);
-  return { ...res, units, damage, heals, healPct, step: { meters: res.meters, damage, ...combatFields({ dmgU: units, healPct }) } };
+  const damage = Math.round(res.damage * Math.max(1, dmgMul) * 100) / 100;
+  return { ...res, damage, heals, healPct, step: { meters: res.meters, damage, ...combatFields({ healPct }) } };
 }
 
 export type HitSeverity = "none" | "hit" | "heavy" | "brutal" | "finish";

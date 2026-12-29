@@ -47,7 +47,7 @@ function makeBoard(entries: { payId?: PayId; kind?: Cell["kind"]; count: number;
 }
 
 describe("VERSUS HP: machine HP formula", () => {
-  it("starter deck (9 owned, 0 blueprints, 0 contraband, KREDIT bet 1) = 90 HP", () => {
+  it("starter deck (9 owned, 0 blueprints, 0 contraband) = 2400 HP", () => {
     const deck = starterDeck();
     const hp = calcMachineHp(deck);
     assert.equal(hp.ownedCount, 9);
@@ -55,8 +55,7 @@ describe("VERSUS HP: machine HP formula", () => {
     assert.equal(hp.contrabandCount, 0);
     assert.equal(hp.totalPieces, 9);
     assert.equal(hp.tierName, "KREDIT");
-    assert.equal(hp.tierBet, 1);
-    assert.equal(hp.maxHp, 90);
+    assert.equal(hp.maxHp, 2400);
   });
 
   it("counts owned cards + duplicate blueprints + all 6 contraband parts without consuming them", () => {
@@ -71,7 +70,7 @@ describe("VERSUS HP: machine HP formula", () => {
     assert.equal(hp.duplicateCount, 8);
     assert.equal(hp.contrabandCount, 10);
     assert.equal(hp.totalPieces, 27);
-    assert.equal(hp.maxHp, 27 * hp.tierBet * 10);
+    assert.equal(hp.maxHp, 4157);
     // Deck was not mutated or consumed
     assert.deepEqual(deck, before);
   });
@@ -96,7 +95,7 @@ describe("VERSUS HP: machine HP formula", () => {
 });
 
 describe("VERSUS HP: 9-slot damage meters", () => {
-  it("slot 5 (arris) gets 4 + 5 + 7 = 16, then wins with a ×1.4 multiplier and burns all 16", () => {
+  it("slot 5 (arris) gets 4 + 5 + 7 = 16, then wins with a ×2.6 multiplier and burns all 16", () => {
     const slot5 = SLOT_PAY_IDS.indexOf("arris");
     assert.equal(slot5, 4);
     let meters = emptySlotMeters();
@@ -127,8 +126,8 @@ describe("VERSUS HP: 9-slot damage meters", () => {
     const b4 = makeBoard([{ payId: "arris", count: 10 }]);
     const customWin: LineWin[] = [{ payId: "arris", count: 10, payX: 3.5, cells: [] }];
     const s4 = stepHpMeters(meters, b4, customWin, 200);
-    assert.equal(s4.hits[0]!.mult, 1.4);
-    assert.equal(s4.damage, Math.round(10 * Math.sqrt(3.5) * 1.4 * 200 * 100) / 100);
+    assert.equal(s4.hits[0]!.mult, 2.6);
+    assert.equal(s4.damage, 260);
     assert.equal(s4.meters[slot5], 0, "meter resets to 0 and winning symbols are NOT added");
     assert.equal(s4.hits.length, 1);
     assert.equal(s4.hits[0]!.meterBefore, 16);

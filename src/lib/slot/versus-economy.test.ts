@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { DECK_TIERS, SLOT_PAY_IDS, starterDeck } from "./deck.ts";
+import { DECK_SYMBOLS, DECK_TIERS, deckTier, SLOT_PAY_IDS, starterDeck } from "./deck.ts";
 import { applyHpBoardStep, commitHpSpin, startDuel } from "./duel.ts";
 import { newEntryFee, sanitizeDeposit, settleDeposit } from "./duel-deposit.ts";
-import { calcMachineHp, combatStep, deckSlotPower, emptySlotMeters } from "./duel-hp.ts";
+import { calcMachineHp, combatStep, deckSlotPower, emptySlotMeters, stepHpMeters } from "./duel-hp.ts";
 import { createRng, listOrbs, type LineWin } from "./engine.ts";
 import { braDay } from "./server-day.ts";
 import type { Cell } from "./symbols.ts";
-import { HEAL_TABLE, MAX_SLOT_MULT, combatFields, healTier, hitUnits, markHealCans, newSpinBudget, rollHeal, shortHp, slotMultiplier } from "./versus-combat.ts";
+import { HEAL_TABLE, combatFields, formatMultBonus, healTier, hitDamage, markHealCans, newSpinBudget, rollHeal, shortHp, slotMultiplier } from "./versus-combat.ts";
 import { TOKEN_DROPS, TOKEN_SOURCES, addTokens, emptyWallet, entryQuote, grantStartTokens, refundToken, rollTokens, sanitizeWallet, spendToken, versusEntryPrice } from "./versus-tokens.ts";
 
 const SQL = readFileSync(new URL("../../../supabase/migrations/20261229_ult191_versus_tokens.sql", import.meta.url), "utf8");
@@ -78,38 +78,55 @@ describe("VERSUS tokeny", () => {
 
 describe("VERSUS damage a liečenie", () => {
   const m = emptySlotMeters();
-  const duel = () => startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 500000], seatBet: [1, 200] });
+  const duel = () => startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 500000] });
 
-  it("násobič rastie s počtom a má strop", () => {
+  it("každý nazbieraný kus pridá +0,1× bez stropu", () => {
     assert.equal(slotMultiplier(0), 1);
-    assert.equal(slotMultiplier(40), 2);
-    assert.equal(slotMultiplier(100000), MAX_SLOT_MULT);
-    assert.equal(hitUnits(1, 40), 2 * hitUnits(1, 0));
+    assert.equal(slotMultiplier(9), 1.9);
+    assert.equal(slotMultiplier(30), 4);
+    assert.equal(slotMultiplier(1000), 101);
+    assert.equal(formatMultBonus(slotMultiplier(9)), "+0,9×");
+    assert.equal(formatMultBonus(slotMultiplier(30)), "+3,0×");
+    assert.equal(hitDamage(9), 190);
+    assert.equal(hitDamage(30), 400);
   });
-  it("sila karty pôsobí priamo, drahší symbol bije silnejšie", () => {
-    assert.equal(hitUnits(1, 0, 2), 2 * hitUnits(1, 0, 1));
-    assert.ok(hitUnits(10, 0) > 5 * hitUnits(0.25, 0));
+  it("zásah spáli všetky nazbierané kusy", () => {
+    const wins: LineWin[] = [{ payId: SLOT_PAY_IDS[0]!, count: 8, payX: 1, cells: [] }];
+    const s = stepHpMeters([30, 5], [], wins, 1);
+    assert.equal(s.damage, 400);
+    assert.deepEqual(s.meters.slice(0, 2), [0, 5]);
+  });
+  it("damage určuje len sila karty, nie stávka ani výplata", () => {
+    assert.equal(hitDamage(0, 4), 2 * hitDamage(0, 1));
+    assert.ok(hitDamage(0, 1.5) > hitDamage(0, 1.2));
+    const hit = (bet: number, payX: number) => stepHpMeters([12], [], [{ payId: SLOT_PAY_IDS[0]!, count: 8, payX, cells: [] }], bet, [2.25]).damage;
+    assert.equal(hit(1, 0.25), 330);
+    assert.equal(hit(16000, 50), 330);
     const d = starterDeck();
     assert.equal(deckSlotPower(d)[0], 1);
     d.owned[SLOT_PAY_IDS[0]!] = { level: 10, proRank: 1 };
     assert.ok(deckSlotPower(d)[0]! > 1.5);
   });
-  it("HP určuje zbierka", () => {
+  it("HP určuje len zbierka, nie tier", () => {
     const d = starterDeck();
-    assert.equal(calcMachineHp(d).maxHp, 90);
-    d.parts.cip = 11;
-    assert.equal(calcMachineHp(d).maxHp, 200);
+    assert.equal(calcMachineHp(d).maxHp, 2400);
+    d.parts.cip = 16;
+    assert.equal(calcMachineHp(d).maxHp, 4000);
+    const hi = starterDeck();
+    hi.equipped = SLOT_PAY_IDS.map((id) => DECK_SYMBOLS.find((x) => x.payId === id && x.tierIndex === 3)!.id);
+    hi.owned = Object.fromEntries(hi.equipped.map((id) => [id, { level: 5 }]));
+    assert.ok(deckTier(hi).tier.bet > 1);
+    assert.equal(calcMachineHp(hi).maxHp, 2400);
+    assert.equal(startDuel({ mode: "hp", bet: 2000 }).seats[0]!.maxHp, 2400);
   });
   it("damage je absolútne číslo nezávislé od HP cieľa", () => {
-    const d = applyHpBoardStep(duel(), m, 1, 0, { dmgU: 10 });
+    const d = applyHpBoardStep(duel(), m, 2000, 0);
     assert.equal(d.seats[1]!.hp, 498000);
     assert.equal(d.seats[0]!.score, 2000);
-    const big = startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 900000], seatBet: [1, 200] });
-    assert.equal(applyHpBoardStep(big, m, 1, 0, { dmgU: 10 }).seats[0]!.score, 2000);
-    assert.equal(applyHpBoardStep(duel(), m, 1, 1, { dmgU: 5000 }).seats[0]!.hp, 0);
+    assert.equal(applyHpBoardStep(duel(), m, 5000, 1).seats[0]!.hp, 0);
   });
   it("liečenie neprekročí max HP a neoživí K.O.", () => {
-    let d = applyHpBoardStep(duel(), m, 0, 1, { dmgU: 300 });
+    let d = applyHpBoardStep(duel(), m, 300, 1);
     d = applyHpBoardStep(d, m, 0, 0, { healPct: 20 });
     assert.equal(d.seats[0]!.hp, 900);
     d = applyHpBoardStep(d, m, 0, 0, { healPct: 50 });
@@ -120,7 +137,7 @@ describe("VERSUS damage a liečenie", () => {
   it("liečenie prežije frontu ťahov", () => {
     let d = duel();
     d = commitHpSpin(d, 1, { steps: [{ meters: m, damage: 0, healPct: 10 }] });
-    d = commitHpSpin(d, 0, { steps: [{ meters: m, damage: 0, dmgU: 625 }] });
+    d = commitHpSpin(d, 0, { steps: [{ meters: m, damage: 125000 }] });
     assert.equal(d.seats[1]!.hp, 425000);
   });
   it("tabuľka liečenia", () => {
@@ -138,18 +155,20 @@ describe("VERSUS damage a liečenie", () => {
     const b = markHealCans(g, [{ r: 0, c: 0 }], () => 0.999, 1000);
     assert.equal(b[0]![0]!.healHp, 500);
     assert.equal(b[0]![0]!.heal, 50);
+    assert.equal(b[0]![0]!.mult, undefined);
     assert.equal(listOrbs(b).length, 0);
+    assert.equal(listOrbs(b.map((row) => row.map((x) => (x.heal ? { ...x, mult: 10 } : x)))).length, 0);
     const budget = newSpinBudget();
     const wins: LineWin[] = [{ payId: SLOT_PAY_IDS[0]!, count: 8, payX: 1, cells: [] }];
-    const s1 = combatStep(budget, m, b, wins, 1, undefined, 200);
+    const s1 = combatStep(budget, m, b, wins, 1);
     assert.equal(s1.step.healPct, 50);
-    assert.equal(s1.step.dmgU, 10);
-    assert.equal(s1.step.damage, 2000);
+    assert.equal(s1.step.damage, 100);
+    assert.deepEqual(s1.meters, m);
     assert.equal(combatStep(budget, m, b, [], 1).step.healPct, undefined);
   });
   it("zahodí nezmyselné hodnoty zo siete", () => {
-    assert.deepEqual(combatFields({ dmgU: 999, healPct: 999 }), { dmgU: 999, healPct: 50 });
-    assert.deepEqual(combatFields({ dmgU: -5 }), {});
+    assert.deepEqual(combatFields({ healPct: 999 }), { healPct: 50 });
+    assert.deepEqual(combatFields({ healPct: -5 }), {});
     assert.equal(shortHp(12500), "12,5k");
   });
 });

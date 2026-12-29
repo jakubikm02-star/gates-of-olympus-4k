@@ -366,7 +366,7 @@ export function listOrbs(grid: Cell[][]): { uid: number; r: number; c: number; m
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const cell = grid[r][c];
-      if (cell.kind === "mult" && cell.mult) out.push({ uid: cell.uid, r, c, mult: cell.mult });
+      if (cell.kind === "mult" && cell.mult && !cell.heal) out.push({ uid: cell.uid, r, c, mult: cell.mult });
     }
   }
   return out;

@@ -211,7 +211,7 @@ export function VersusMatchPanel({
                 <b>{formatHp(machineHp.maxHp)} HP</b>
               </div>
               <small>
-                {machineHp.ownedCount} kariet · {machineHp.duplicateCount} duplikátov · {machineHp.contrabandCount} kontraband · tier stávka {machineHp.tierBet}
+                {machineHp.ownedCount} kariet · {machineHp.duplicateCount} duplikátov · {machineHp.contrabandCount} kontraband
               </small>
             </div>
           ) : null}
