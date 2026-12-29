@@ -1,0 +1,7 @@
+.pa-root button,.pa-root a,.pa-root label{-webkit-user-select:none;user-select:none}
+.pa-main,.pa-side{scrollbar-width:none}
+.pa-main::-webkit-scrollbar,.pa-side::-webkit-scrollbar{display:none}
+.pa-input,.pa-select,.pa-search input,.pa-num input,.pa-in input{font-size:16px}
+/* Otvorená klávesnica: spodná lišta nezaberá miesto. */
+.kb .pa-side{display:none}
+.kb .pa-shell{grid-template-rows:minmax(0,1fr)}

@@ -1447,6 +1447,11 @@ export function fetchBuiltin(url: string, onBytes?: (n: number) => void, signal?
   return p;
 }
 
+/** Android aplikácia: hudobné podklady z pribalených súborov ako blob URL (bez range požiadaviek). */
+export function holdBuiltinMusic(): Promise<unknown> {
+  return Promise.all([...MUSIC_KEYS].map((k) => loadOne(k)));
+}
+
 function loadOne(key: string): Promise<void> {
   if (custom.has(key)) return Promise.resolve();
   if (bufs[key] || localUrl[key]) return Promise.resolve();

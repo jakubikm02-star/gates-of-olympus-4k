@@ -1,0 +1,31 @@
+import { createRoot } from "react-dom/client";
+import "./fonts.css";
+import { AdminApp } from "../../src/admin/AdminApp";
+import { holdBuiltinMusic, stopCuePreview } from "../../src/lib/slot/audio";
+import "./android.css";
+
+const w = window as unknown as { parkBack: () => string; parkPause: () => void };
+
+/** Systémové Späť: zavrie okno, vráti sa o krok, inak nechá aplikáciu odísť. */
+w.parkBack = () => {
+  const modal = document.querySelector<HTMLElement>(".pa-modal");
+  if (modal) { modal.click(); return "handled"; }
+  if (document.querySelector(".pa-shell") && location.hash && location.hash !== "#home") { location.replace("#home"); return "handled"; }
+  return document.querySelector(".pa-save") ? "dirty" : "exit";
+};
+w.parkPause = () => stopCuePreview();
+
+let tallest = innerHeight, width = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth !== width) { width = innerWidth; tallest = innerHeight; }
+  tallest = Math.max(tallest, innerHeight);
+  const el = document.activeElement as HTMLElement | null;
+  const typing = !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["range", "checkbox", "file"].includes((el as HTMLInputElement).type)));
+  const kb = typing && innerWidth <= 860 && innerHeight < tallest - 140;
+  document.documentElement.classList.toggle("kb", kb);
+  if (kb) setTimeout(() => el!.scrollIntoView({ block: "center" }), 60);
+});
+addEventListener("focusout", () => setTimeout(() => { if (document.activeElement === document.body) document.documentElement.classList.remove("kb"); }, 100));
+
+void holdBuiltinMusic();
+createRoot(document.getElementById("root")!).render(<AdminApp />);

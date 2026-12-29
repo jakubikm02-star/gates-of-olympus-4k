@@ -1,6 +1,6 @@
 /**
  * Zápis admin nastavení. Hra sama nič nezapisuje: transport dodá až samostatný admin ovládač
- * (src/admin), ktorý k volaniu pridá reláciu overovanú na serveri (park_admin_* RPC).
+ * (src/admin), ktorý k volaniu pridá kľúč overovaný na serveri (park_admin_* RPC).
  */
 export type AdminRpc = (name: string, body: Record<string, unknown>) => Promise<Response>;
 
@@ -10,7 +10,7 @@ export function setAdminTransport(fn: AdminRpc | null): void {
   transport = fn;
 }
 
-export const ADMIN_DENIED = "Prihlásenie vypršalo. Prihlás sa znova.";
+export const ADMIN_DENIED = "Server odmietol kľúč tejto aplikácie. Treba nové APK alebo chvíľu počkať.";
 
 export async function adminRpc(name: string, body: Record<string, unknown> = {}): Promise<Response> {
   if (!transport) return new Response('{"message":"denied"}', { status: 403 });
