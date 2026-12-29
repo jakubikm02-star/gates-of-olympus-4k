@@ -60,7 +60,12 @@ describe("Daňový Bonus", () => {
   });
   it("tabuľa ukazuje pot a skóre záveru", () => {
     const s = taxBoardState({ kind: "bezDane", left: 3, pot: 12.5, finalWins: 2 }, 15, null)!;
-    assert.deepEqual(s.rows[1], { left: "12,50", arrow: false, right: "2/3" });
+    assert.deepEqual(s.rows[1], { left: "+12,50", arrow: false, right: "2/3" });
+    assert.equal(s.phase, "UZAVIERKA");
+    assert.equal(taxBoardState({ kind: "bezDane", left: 11, pot: 4 }, 15, null)!.phase, "CISTY ZISK");
+    assert.equal(taxBoardState({ kind: "bezDane", left: 5, pot: 4 }, 15, null)!.phase, "UZAVIERKA");
+    assert.equal(taxBoardState({ kind: "danUrad", left: 5 }, 15, null)!.phase, undefined);
+    assert.ok(textWidth("CISTY ZISK") <= LED_COLS && textWidth("UZAVIERKA") <= LED_COLS);
     assert.ok(LED_RIGHT_COL + textWidth("3/3") <= LED_COLS);
     assert.ok(2 + textWidth(taxBoardState({ kind: "bezDane", left: 3, pot: 1234.5 }, 15, null)!.rows[1].left) < LED_RIGHT_COL);
     assert.ok(2 + textWidth("BONUS") < LED_COLS);

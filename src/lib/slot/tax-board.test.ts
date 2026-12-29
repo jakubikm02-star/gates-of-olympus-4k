@@ -8,12 +8,12 @@ describe("ULT-51 DAŇOVÝ ÚRAD tabuľa", () => {
     assert.equal(taxBoardRows({ kind: "bezDane", left: 0 }, 15, null), null);
     assert.equal(taxBoardRows({ kind: "danUrad", left: 0 }, 15, null), null);
     assert.ok(taxBoardRows({ kind: "danUrad", left: 1 }, 15, null));
-    it("BEZ DANE má zelenú tabuľu B.. > .. a text BEZ DANE, po prídavku +suma", () => {
+    it("DAŇOVÝ BONUS má zelenú tabuľu B.. > .. a nazbieraný Top-Up +suma", () => {
     const s = taxBoardState({ kind: "bezDane", left: 12 }, 15, null);
     assert.equal(s?.tone, "green");
     assert.deepEqual(s?.rows, [
       { left: "B04", arrow: true, right: "12" },
-      { left: "BONUS", arrow: false, right: "" },
+      { left: "+0,00", arrow: false, right: "€" },
     ]);
     assert.deepEqual(taxBoardState({ kind: "bezDane", left: 12, pot: 2.3 }, 15, null)?.rows[1], { left: "+2,30", arrow: false, right: "€" });
     assert.equal(taxBoardState({ kind: "danUrad", left: 3 }, 15, null)?.tone, "red");

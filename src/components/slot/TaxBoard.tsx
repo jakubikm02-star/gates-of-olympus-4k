@@ -41,7 +41,17 @@ const LED: Record<TaxBoardTone, { off: string; glow: string; body: string; core:
 
 export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | null | undefined; lastTax: number | null; reduced: boolean; where: TaxBoardWhere }) {
   const state = taxBoardState(mod, ZASAH.MOD_SPINS, lastTax);
-  const rows = state?.rows ?? null;
+  const baseRows = state?.rows ?? null;
+  // DAŇOVÝ BONUS: spodný riadok strieda Top-Up a názov fázy (ČISTÝ ZISK / UZÁVIERKA).
+  const phase = state?.phase;
+  const [showPhase, setShowPhase] = useState(false);
+  useEffect(() => {
+    setShowPhase(false);
+    if (!phase) return;
+    const id = setInterval(() => setShowPhase((v) => !v), 2200);
+    return () => clearInterval(id);
+  }, [phase]);
+  const rows = baseRows && phase && showPhase ? [baseRows[0], { left: "", arrow: false, right: "", full: phase }] : baseRows;
   const tone: TaxBoardTone = state?.tone ?? "red";
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState<number | null>(null);
@@ -96,18 +106,18 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
   const b = TAX_BOARD.bleed;
   const label =
     tone === "green"
-      ? "Daňový Bonus: spin " + Number(rows[0].left.slice(1)) + ", zostáva " + Number(rows[0].right) + " spinov, nazbieraný Top-Up " + (mod?.pot ?? 0).toFixed(2) + " €" + (isTaxFinalPhase(mod) ? ", výhry pred uzávierkou " + (mod?.finalWins ?? 0) + " z " + ZASAH.PREPLATOK_WINS : "")
+      ? "Daňový Bonus, " + (phase === "UZAVIERKA" ? "Posledné dni pred uzávierkou" : "Čistý zisk") + ": spin " + Number(rows[0].left.slice(1)) + ", zostáva " + Number(rows[0].right) + " spinov, nazbieraný Top-Up " + (mod?.pot ?? 0).toFixed(2) + " €" + (isTaxFinalPhase(mod) ? ", výhry pred uzávierkou " + (mod?.finalWins ?? 0) + " z " + ZASAH.PREPLATOK_WINS : "")
       : "Daňová Kobra: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
   if (where === "strip") {
     // ULT-186: vodorovný pás vo voľnom mieste nad metrom HLÁSENIE. Absolútna pozícia, nič neposúva.
     return (
       <div className={"tax-board is-strip" + (tone === "green" ? " is-green" : "")} role="status" aria-label={label}>
         <div className="tax-strip-mod">
-          <span className="tax-strip-cap"><b>DAŇOVÝ ÚRAD</b><i>ZOSTÁVA</i></span>
+          <span className="tax-strip-cap"><b>{tone === "green" ? "DAŇOVÝ BONUS" : "DAŇOVÁ KOBRA"}</b><i>ZOSTÁVA</i></span>
           <div className="tax-strip-led"><LedRow row={rows[0]} lit={blink} tone={tone} strip={44} /></div>
         </div>
         <div className="tax-strip-mod">
-          <span className="tax-strip-cap"><b>{rows[1].right === "€" ? "POSLEDNÁ SUMA" : rows[1].right ? "SADZBA" : "STAV"}</b></span>
+          <span className="tax-strip-cap"><b>{tone === "green" ? (rows[1].full ? "FÁZA" : rows[1].right === "€" ? "TOP-UP +23 %" : "TOP-UP · VÝHRY") : rows[1].right === "€" ? "POSLEDNÁ SUMA" : rows[1].right ? "SADZBA" : "STAV"}</b></span>
           <div className="tax-strip-led"><LedRow row={rows[1]} lit={blink} tone={tone} strip={48} /></div>
         </div>
       </div>
@@ -178,7 +188,11 @@ function LedRow({ row, lit, tone, strip = 0 }: { row: TaxBoardRow; lit: boolean;
       for (const [x, y] of ledDots(text, col)) on.add(x + "," + y);
     };
     if (strip) {
-      for (const part of ledStripCell(row, grid).parts) if (!part.blink || lit) put(part.text, part.col);
+      // DAŇOVÝ BONUS: názov fázy cez celý modul pásu.
+      if (row.full) put(row.full, Math.max(1, Math.round((grid - textWidth(row.full)) / 2)));
+      else for (const part of ledStripCell(row, grid).parts) if (!part.blink || lit) put(part.text, part.col);
+    } else if (row.full) {
+      put(row.full, Math.max(1, Math.round((LED_COLS - textWidth(row.full)) / 2)));
     } else {
       put(row.left, 2);
       if (row.arrow && lit) put(">", 2 + textWidth(row.left) + 3);
@@ -212,7 +226,7 @@ function LedRow({ row, lit, tone, strip = 0 }: { row: TaxBoardRow; lit: boolean;
       ctx.arc(ox + (x + 0.5) * p, oy + (y + 0.5) * p, p * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [size, row.left, row.right, row.arrow, lit, pal, strip]);
+  }, [size, row.left, row.right, row.arrow, row.full, lit, pal, strip]);
 
   return <canvas ref={cv} className="tax-board-canvas" aria-hidden="true" />;
 }

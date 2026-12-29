@@ -3,50 +3,20 @@ import { createPortal } from "react-dom";
 import { isPerfLite } from "@/lib/slot/perf-guard";
 import { formatMoney } from "@/lib/slot/format";
 import { FS_SYMBOL } from "@/lib/slot/symbols";
-import { ZASAH, fsSymName, fsSymSrc, isTaxFinalPhase, taxSpinNo, type ChaseMod, type FsSymId } from "@/lib/slot/zasah";
+import { ZASAH, fsSymName, fsSymSrc, type ChaseMod, type FsSymId } from "@/lib/slot/zasah";
 import "./tax-fx.css";
 
-/** Fáza daňového obdobia na hornej hrane rámu. Absolútna pozícia: rám ani valce sa nehýbu. */
+/** DAŇOVÁ KOBRA: pásik na hornej hrane rámu so symbolom, ktorý vypláca 0 €. Absolútna pozícia: rám ani valce sa nehýbu. */
 export function TaxPhaseStrip({ mod }: { mod: ChaseMod }) {
-  const no = taxSpinNo(mod);
-  const warm = isTaxFinalPhase(mod);
-  useEffect(() => {
-    if (warm) loadNotes();
-  }, [warm]);
-  if (mod.kind === "danUrad") {
-    if (!mod.zeroSym) return null;
-    return (
-      <div className="tfx-strip is-cobra" role="status">
-        <b>DAŇOVÁ KOBRA</b>
-        <span className="tfx-sym">
-          <img src={fsSymSrc(mod.zeroSym)} alt={fsSymName(mod.zeroSym)} draggable={false} />
-          <em>0 €</em>
-        </span>
-        <small>−23 % · {mod.left}</small>
-      </div>
-    );
-  }
-  const final = isTaxFinalPhase(mod);
-  const wins = mod.finalWins ?? 0;
-  const pot = mod.pot ?? 0;
+  if (mod.kind !== "danUrad" || !mod.zeroSym) return null;
   return (
-    <div className={"tfx-strip " + (final ? "is-final" : "is-clean") + (wins >= ZASAH.PREPLATOK_WINS ? " is-met" : "")} role="status">
-      <span className="tfx-title">
-        <small>{final ? "Záverečné zúčtovanie" : "Daňový Bonus"} · {no}/{ZASAH.MOD_SPINS}</small>
-        <b>{final ? "Posledné dni pred uzávierkou" : "Čistý zisk"}</b>
+    <div className="tfx-strip is-cobra" role="status">
+      <b>DAŇOVÁ KOBRA</b>
+      <span className="tfx-sym">
+        <img src={fsSymSrc(mod.zeroSym)} alt={fsSymName(mod.zeroSym)} draggable={false} />
+        <em>0 €</em>
       </span>
-      <span key={pot} className="tfx-pot">
-        <small>Top-Up +23 %</small>
-        <b>{formatMoney(pot)}</b>
-      </span>
-      {final ? (
-        <span className="tfx-pips" aria-label={`Výhry pred uzávierkou ${wins} z ${ZASAH.PREPLATOK_WINS}`}>
-          {Array.from({ length: ZASAH.PREPLATOK_WINS }, (_, i) => (
-            <i key={i} className={i < wins ? "is-on" : ""} />
-          ))}
-          <b>{Math.min(wins, ZASAH.PREPLATOK_WINS)}/{ZASAH.PREPLATOK_WINS}</b>
-        </span>
-      ) : null}
+      <small>−23 % · {mod.left}</small>
     </div>
   );
 }
@@ -81,7 +51,7 @@ export function TaxZeroShine({ fx, reduced }: { fx: TaxZeroFx; reduced: boolean 
 const NOTES = ["kingfisher", "goldfinch", "owl", "hoopoe"].map((n) => "/fx/tax/note-" + n + ".webp");
 let noteImgs: HTMLImageElement[] | null = null;
 /** Bankovky sa načítajú až v záverečnej fáze, nie pri štarte hry. */
-function loadNotes(): HTMLImageElement[] {
+export function loadNotes(): HTMLImageElement[] {
   noteImgs ??= NOTES.map((s) => {
     const im = new Image();
     im.src = s;

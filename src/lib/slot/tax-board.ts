@@ -52,9 +52,16 @@ const FONT: Record<string, readonly string[]> = {
   ">": ["#    ", " #   ", "  #  ", "   # ", "  #  ", " #   ", "#    "],
   "-": ["     ", "     ", "     ", " ### ", "     ", "     ", "     "],
   "%": ["##   ", "##  #", "   # ", "  #  ", " #   ", "#  ##", "   ##"],
+  C: [" ####", "#    ", "#    ", "#    ", "#    ", "#    ", " ####"],
+  I: [" ### ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### "],
+  T: ["#####", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  "],
+  Y: ["#   #", "#   #", " # # ", "  #  ", "  #  ", "  #  ", "  #  "],
+  P: ["#### ", "#   #", "#   #", "#### ", "#    ", "#    ", "#    "],
+  L: ["#    ", "#    ", "#    ", "#    ", "#    ", "#    ", "#####"],
+  R: ["#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #"],
   "€": ["  ###", " #   ", "#### ", " #   ", "#### ", " #   ", "  ###"],
   ",": ["  ", "  ", "  ", "  ", " #", " #", "# "],
-  " ": ["   ", "   ", "   ", "   ", "   ", "   ", "   "],
+  " ": ["  ", "  ", "  ", "  ", "  ", "  ", "  "],
 };
 
 /** Šírka znaku v bodoch (bez medzery za ním). */
@@ -97,6 +104,8 @@ export interface TaxBoardRow {
   arrow: boolean;
   /** pravý stĺpec (zostáva spinov / jednotka) */
   right: string;
+  /** DAŇOVÝ BONUS: celý riadok jedným textom (názov fázy), bez pravého stĺpca. */
+  full?: string;
 }
 
 /**
@@ -111,7 +120,11 @@ export function taxBoardRows(mod: ChaseMod | null | undefined, total: number, la
   return taxBoardState(mod, total, lastTax)?.rows ?? null;
 }
 
-export function taxBoardState(mod: ChaseMod | null | undefined, total: number, last: number | null): { tone: TaxBoardTone; rows: TaxBoardRow[] } | null {
+export function taxBoardState(
+  mod: ChaseMod | null | undefined,
+  total: number,
+  last: number | null,
+): { tone: TaxBoardTone; rows: TaxBoardRow[]; phase?: string } | null {
   if (!mod || !(mod.left > 0)) return null;
   const left = Math.min(99, Math.max(0, Math.round(mod.left)));
   const serial = Math.min(99, Math.max(1, Math.round(total) - left + 1));
@@ -127,17 +140,20 @@ export function taxBoardState(mod: ChaseMod | null | undefined, total: number, l
     };
   }
   if (mod.kind === "bezDane") {
+    // DAŇOVÝ BONUS (29. 12. 2026): horná lišta nad valcami je zrušená, údaje ukazuje daňová tabuľa.
+    // Spodný LED riadok strieda nazbieraný Top-Up "+12,30 €" (v spinoch 11–15 s výhrami "2/3")
+    // a názov fázy: spiny 1–10 "CISTY ZISK", spiny 11–15 "UZAVIERKA" (Posledné dni pred uzávierkou).
     const pot = mod.pot ?? 0;
     const final = left <= ZASAH.FINAL_SPINS;
     const score = Math.min(9, mod.finalWins ?? 0) + "/" + ZASAH.PREPLATOK_WINS;
+    const sum = "+" + ledAmount(pot);
     return {
       tone: "green",
       rows: [
         { left: "B" + pad(serial), arrow: true, right: pad(left) },
-        pot >= 0.01 || final
-          ? { left: (final && textWidth("+" + ledAmount(pot)) + 4 > LED_RIGHT_COL ? "" : "+") + ledAmount(pot), arrow: false, right: final ? score : "€" }
-          : { left: "BONUS", arrow: false, right: "" },
+        { left: sum, arrow: false, right: final ? score : "€" },
       ],
+      phase: final ? "UZAVIERKA" : "CISTY ZISK",
     };
   }
   return null;
