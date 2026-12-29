@@ -212,7 +212,6 @@ import {
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { bindWallet, chargeVersusEntry, dropVersusToken, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
 import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
-import { noteLocalHpSpin, startHpSync, stopHpSync } from "@/lib/slot/versus-hp-sync";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
 import { calcMachineHp, combatStep, deckSlotPower, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
 
@@ -226,6 +225,9 @@ export interface HpHitCue {
   targetHpAfter: number;
   targetMaxHp: number;
 }
+import { adoptResult, beginTurn, cancelSettle, closeVersus, commitTurn, isLiveHp, liveNet, openVersus, settleVersus, sharePacks, watchTurns } from "@/lib/slot/versus-session";
+import { makeHpResult, type HpResult } from "@/lib/slot/versus-live";
+import { resetVersusUi } from "@/lib/slot/versus-store";
 import { duelForfeitIf, duelLeave, duelPoll, duelRematch, duelTick, duelVote, voteOutcome, type DuelSnap, type SeatVote } from "@/lib/slot/duel-api";
 import { clearVersusPairing } from "@/lib/slot/versus-queue-api";
 import {
@@ -883,6 +885,7 @@ export function useSlotGame() {
   /** HP versus: boards of the spin in progress, applied now or queued until they become a turn. */
   const hpSpinStepsRef = useRef<HpQueuedStep[]>([]);
   const hpSpinLiveRef = useRef(false);
+  const hpLiveShownRef = useRef(false);
   const hpSpinSeatRef = useRef(0);
   const hpWorkMetersRef = useRef<SlotMeters | null>(null);
   /** The running round started inside a live duel: its wins are held back (decided once, at round start). */
@@ -3989,7 +3992,7 @@ export function useSlotGame() {
           await wait(dur(700), abort.current);
         }
         missT.note(board, ev.winMask);
-        if (duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play" && !fsNow) {
+        if (duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play" && !duelRef.current.hpPending && !fsNow) {
           const curHpDuel = duelRef.current;
           const who = hpSpinSeatRef.current;
           const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
@@ -4016,7 +4019,8 @@ export function useSlotGame() {
             if (hpAddedTimer.current != null) window.clearTimeout(hpAddedTimer.current);
             hpAddedTimer.current = window.setTimeout(() => setHpMetersAdded(null), 950);
           }
-          if (hpStep.damage > 0) {
+          // Queued spins show their hit only when they become a turn.
+          if (hpStep.damage > 0 && hpSpinLiveRef.current) {
             const target = who === 0 ? 1 : 0;
             const targetSeat = updatedDuel.seats[target];
             const tHp = targetSeat?.hp ?? 0;
@@ -5083,11 +5087,55 @@ export function useSlotGame() {
       setDeck(granted.deck);
       setDuelRewards(granted.rewards);
     } else setDuelRewards(null);
+    if (isLiveHp(d)) {
+      const won = granted.rewards.seats.find((s) => s.seat === d.you && s.role === "winner");
+      if (won) sharePacks(won.packs.map((p) => ({ id: p.pack.id, parts: { ...p.loot.parts }, bp: p.loot.blueprint })));
+    }
     rematchFlushRef.current();
   }, [bumpToday, noteStat, settleDeposit]);
 
+  /** Online HP: show and pay only the result stored in the room. */
+  const finishLiveHp = useCallback((final: Duel) => {
+    cancelSettle();
+    duelSettled.current = true;
+    settlingRef.current = false;
+    foldingRef.current = false;
+    killAuto(null);
+    duelRef.current = final;
+    setDuel(final);
+    setDuelAlone(false);
+    liveNet()?.markEnded();
+    payDuel(final);
+    if (final.aborted) setTopLine("VERSUS ZRUŠENÝ · VSTUP SPÄŤ");
+  }, [payDuel]);
+
+  const proposeLiveHp = useCallback((d: Duel, proposal: HpResult) => {
+    if (duelSettled.current) return;
+    duelSettled.current = true;
+    settlingRef.current = true;
+    killAuto(null);
+    if (proposal.kind === "ko") patchDeposit({ finished: true });
+    const held: Duel = { ...d, phase: "play", hpPending: true };
+    duelRef.current = held;
+    setDuel(held);
+    void settleVersus(d, proposal).then((final) => {
+      if (final) finishLiveHp(final);
+    });
+  }, [finishLiveHp, patchDeposit]);
+
+  const adoptLiveHp = useCallback((snap: DuelSnap) => {
+    const cur = duelRef.current;
+    if (!cur || !isLiveHp(cur) || cur.phase !== "play") return;
+    const final = adoptResult(cur, snap);
+    if (final) finishLiveHp(final);
+  }, [finishLiveHp]);
+
   const settleDuel = useCallback((d: Duel) => {
     if (d.phase !== "done" || duelSettled.current) return;
+    if (isLiveHp(d)) {
+      proposeLiveHp(d, d.forfeit != null ? makeHpResult(d, "forfeit", d.forfeit) : makeHpResult(d, "ko"));
+      return;
+    }
     duelSettled.current = true;
     killAuto(null);
     const link = duelLinkRef.current;
@@ -5122,7 +5170,7 @@ export function useSlotGame() {
       return;
     }
     payDuel(d);
-  }, [payDuel, patchDeposit]);
+  }, [payDuel, patchDeposit, proposeLiveHp]);
 
   /** A round, 4KA TV, KONTROLA or a banner is still running: VZDAŤ waits (a forfeit must not keep a running win). */
   const roundRunning = () =>
@@ -5136,6 +5184,10 @@ export function useSlotGame() {
     if (cur.phase !== "play" || duelSettled.current || foldingRef.current) return;
     forfeitCauseRef.current = cause;
     const who = cur.kind === "online" ? cur.you : cur.turn;
+    if (isLiveHp(cur)) {
+      proposeLiveHp(cur, makeHpResult(cur, "forfeit", who));
+      return;
+    }
     const link = duelLinkRef.current;
     const local = () => {
       const live = duelRef.current;
@@ -5175,7 +5227,7 @@ export function useSlotGame() {
       .finally(() => {
         foldingRef.current = false;
       });
-  }, [settleDuel]);
+  }, [settleDuel, proposeLiveHp]);
 
   const playRound = useCallback(
     async (opts?: { buy?: boolean; resumeFs?: boolean; resumeBonus?: boolean }) => {
@@ -5210,6 +5262,8 @@ export function useSlotGame() {
         hpSpinStepsRef.current = [];
         hpSpinLiveRef.current = hpSpinResolvesNow(roundDuel, seatN);
         hpWorkMetersRef.current = hpSpinBaseMeters(roundDuel, seatN);
+        beginTurn(roundDuel, hpSpinLiveRef.current);
+        hpLiveShownRef.current = hpSpinLiveRef.current;
       }
       if (!opts?.buy && !opts?.resumeFs && !inFsRef.current) setDisplayWin(0);
       setTaxFly(null);
@@ -5559,8 +5613,7 @@ export function useSlotGame() {
         // A 4KA TV resumed inside a duel still counts as that round's duel spin.
         const resumedIn = duelRef.current;
         if (roundEscrowRef.current && resumedIn?.phase === "play") {
-          const next = isHpDuel(resumedIn) ? commitHpSpin(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
-          if (isHpDuel(resumedIn) && resumedIn.kind === "online" && resumedIn.room) noteLocalHpSpin(resumedIn.room, { steps: hpSpinStepsRef.current }, resumedIn.round ?? 1);
+          const next = isHpDuel(resumedIn) ? commitTurn(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
           duelRef.current = next;
           setDuel(next);
           duelBlanks.current = 0;
@@ -5699,8 +5752,7 @@ export function useSlotGame() {
         }
       }
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
-        const next = isHpDuel(live) ? commitHpSpin(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
-        if (isHpDuel(live) && live.kind === "online" && live.room) noteLocalHpSpin(live.room, { steps: hpSpinStepsRef.current }, live.round ?? 1);
+        const next = isHpDuel(live) ? commitTurn(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
         duelRef.current = next;
         setDuel(next);
         duelBlanks.current = 0;
@@ -6195,6 +6247,7 @@ export function useSlotGame() {
     const t = window.setTimeout(() => {
       const cur = duelRef.current;
       if (!cur || cur.phase !== "play" || busyRef.current || inFsRef.current || !canDuelSpin(cur)) return;
+      if (import.meta.env.DEV && (window as unknown as { __versusTest?: unknown }).__versusTest) return;
       const step = blankStep(duelBlanks.current);
       duelBlanks.current = step.blanks;
       duelBlankTotal.current += 1;
@@ -6203,8 +6256,7 @@ export function useSlotGame() {
         return;
       }
       // VERSUS: vynechané točenie tiež nič nestojí.
-      const next = isHpDuel(cur) ? commitHpSpin(cur, cur.kind === "online" ? cur.you : 0, { steps: [] }, false) : tickDuel(cur, 0);
-      if (isHpDuel(cur) && cur.kind === "online" && cur.room) noteLocalHpSpin(cur.room, { steps: [] }, cur.round ?? 1);
+      const next = isHpDuel(cur) ? commitTurn(cur, cur.kind === "online" ? cur.you : 0, { steps: [] }, false) : tickDuel(cur, 0);
       duelRef.current = next;
       setDuel(next);
       setTopLine(`ČAS · SPIN ${next.seats[cur.you].have} = 0`);
@@ -6218,42 +6270,58 @@ export function useSlotGame() {
   const hpOnlineRoom = duel && duel.mode === "hp" && duel.kind === "online" && duel.room ? duel.room : "";
   const hpOnlineSeat = duel && duel.kind === "online" ? duel.you : 0;
   const hpOnlineRound = duel && duel.kind === "online" ? (duel.round ?? 1) : 1;
+  const adoptRef = useRef(adoptLiveHp);
+  adoptRef.current = adoptLiveHp;
+  const settleRef = useRef(settleDuel);
+  settleRef.current = settleDuel;
   useEffect(() => {
-    if (!hpOnlineRoom) {
-      stopHpSync();
+    const cur = duelRef.current;
+    if (!hpOnlineRoom || !cur || !isLiveHp(cur)) {
+      closeVersus();
       return;
     }
-    const mine = duelRef.current?.seats[hpOnlineSeat];
-    const maxHp = mine?.maxHp ?? mine?.hp ?? 1;
-    startHpSync(hpOnlineRoom, hpOnlineSeat, maxHp, {
-      onSpin: (seat, _n, spin) => {
-        const cur = duelRef.current;
-        if (!cur || cur.mode !== "hp" || cur.kind !== "online" || cur.phase !== "play") return;
-        if (seat === cur.you) return;
-        const next = commitHpSpin(cur, seat, spin, false);
-        duelRef.current = next;
-        setDuel(next);
-        if (next.phase === "done") settleDuel(next);
-      },
-      onMaxHp: (seat, maxHpNext) => {
-        const cur = duelRef.current;
-        if (!cur || cur.mode !== "hp" || cur.kind !== "online") return;
-        const target = cur.seats[seat];
-        if (!target || seat === cur.you) return;
-        const prevMax = target.maxHp ?? target.hp ?? maxHpNext;
-        if (Math.abs(prevMax - maxHpNext) < 0.001) return;
-        const seats = cur.seats.map((s, i) => {
-          if (i !== seat) return s;
-          const hp = Math.max(0, +(((s.hp ?? prevMax) + (maxHpNext - prevMax)).toFixed(2)));
-          return { ...s, maxHp: maxHpNext, hp };
-        });
-        const next = { ...cur, seats };
+    openVersus(cur, {
+      get: () => duelRef.current,
+      set: (next) => {
         duelRef.current = next;
         setDuel(next);
       },
-    }, hpOnlineRound);
-    return () => stopHpSync();
-  }, [hpOnlineRoom, hpOnlineSeat, hpOnlineRound, settleDuel]);
+      end: (next) => settleRef.current(next),
+      adopt: (snap) => adoptRef.current(snap),
+    });
+    return () => closeVersus();
+  }, [hpOnlineRoom, hpOnlineSeat, hpOnlineRound]);
+
+  // Hits from resolved turns: damage received, and my queued spins when they land.
+  useEffect(() => {
+    watchTurns((turns, d) => {
+      const me = d.kind === "online" ? d.you : 0;
+      const hurt = turns.filter((t) => t.seat !== me).reduce((s, t) => s + t.dmg, 0);
+      const dealt = turns.filter((t) => t.seat === me).reduce((s, t) => s + t.dmg, 0);
+      const incoming = hurt > 0;
+      const damage = incoming ? hurt : dealt;
+      if (damage <= 0) return;
+      const attacker = incoming ? 1 - me : me;
+      const target = 1 - attacker;
+      const tHp = d.seats[target]?.hp ?? 0;
+      const tMax = d.seats[target]?.maxHp ?? 1;
+      if (!incoming && hpLiveShownRef.current) {
+        hpLiveShownRef.current = false;
+        return;
+      }
+      hpLiveShownRef.current = false;
+      const sev = hitSeverity(damage, tMax, tHp);
+      hpHitSeq.current += 1;
+      setHpHit({ key: hpHitSeq.current, attacker, target, damage, severity: sev, hits: [], targetHpAfter: tHp, targetMaxHp: tMax });
+      if (hpHitTimer.current != null) window.clearTimeout(hpHitTimer.current);
+      hpHitTimer.current = window.setTimeout(() => setHpHit(null), 2000);
+    });
+    return () => watchTurns(null);
+  }, []);
+  const hpLocalOn = Boolean(duel && duel.mode === "hp" && duel.kind !== "online");
+  useEffect(() => {
+    if (hpLocalOn) resetVersusUi();
+  }, [hpLocalOn]);
 
   const hpBotOn = Boolean(duel && duel.mode === "hp" && duel.kind === "hotseat" && duel.phase === "play");
   useEffect(() => {
@@ -6282,7 +6350,7 @@ export function useSlotGame() {
         if (!ev.wins.some((w) => w.payId !== "scatter") || !mask.some((row) => row.some(Boolean))) break;
         board = heal(tumble(board, mask, rng, false));
       }
-      const next = commitHpSpin(cur, opp, { steps }, false);
+      const next = commitTurn(cur, opp, { steps }, false);
       duelRef.current = next;
       setDuel(next);
       if (next.phase === "done") settleDuel(next);
@@ -6442,6 +6510,8 @@ export function useSlotGame() {
     const cur = duelRef.current;
     if (!cur || cur.kind !== "online" || cur.phase !== "done" || cur.aborted) return;
     const outcome = voteOutcome(votes);
+    // Live lobby stays open so the remaining player sees that the other one left.
+    if (outcome === "stop" && isLiveHp(cur)) return;
     if (outcome === "wait") return;
     if (outcome === "go") {
       if (rematchVoteFired.current || rematchLockRef.current) return;
@@ -7151,6 +7221,11 @@ export function useSlotGame() {
       const cur = duelRef.current;
       if (!cur || cur.phase === "done" || duelSettled.current) return;
       if (cur.seats[who]?.out) return;
+      if (isLiveHp(cur)) {
+        // The room already holds this forfeit; read the stored numbers.
+        proposeLiveHp(cur, makeHpResult(cur, "forfeit", who));
+        return;
+      }
       const next = forfeitDuel(cur, who);
       duelRef.current = next;
       setDuel(next);
@@ -7160,6 +7235,7 @@ export function useSlotGame() {
      * DuelLink: the room vanished mid-duel ("gone"), polls/writes kept failing ("net"), or this client
      * came back from a long absence to a peer that is silent too ("both").
      */
+    noteHpEnd: adoptLiveHp,
     noteRoomFail: (kind: "gone" | "net" | "both") => {
       const cur = duelRef.current;
       if (kind === "net") {
@@ -7169,6 +7245,10 @@ export function useSlotGame() {
       if (!cur || cur.kind !== "online" || cur.phase !== "play" || duelSettled.current) return;
       if (kind === "gone" && roundRunning()) return;
       abortReasonRef.current = kind === "both" ? "bothDropped" : "roomFailure";
+      if (kind === "both" && isLiveHp(cur)) {
+        proposeLiveHp(cur, makeHpResult(cur, "abort"));
+        return;
+      }
       // The game failed, not a player: each seat keeps its own stack, the deposit comes back.
       duelSettled.current = true;
       killAuto(null);
@@ -7199,6 +7279,11 @@ export function useSlotGame() {
         return;
       }
       abortReasonRef.current = "roomFailure";
+      if (isLiveHp(cur)) {
+        setDuelAlone(false);
+        proposeLiveHp(cur, makeHpResult(cur, "abort"));
+        return;
+      }
       duelSettled.current = true;
       killAuto(null);
       const next = abortDuel(cur);
@@ -7294,6 +7379,12 @@ export function useSlotGame() {
         if (noEntry) { setJobToast(noEntry); return; }
       }
       const me = cur.you;
+      if (isLiveHp(cur) && vote === "port") {
+        const round = cur.round ?? link.round ?? 1;
+        void duelVote(link.room, me, round, "port").catch(() => duelVote(link.room, me, round, "port")).catch(() => {});
+        closeFinishedDuel();
+        return;
+      }
       setDuelVotes((prev) => {
         const next = Array.from({ length: cur.seats.length }, (_, i) => prev[i] ?? null);
         if (next[me]) return prev;

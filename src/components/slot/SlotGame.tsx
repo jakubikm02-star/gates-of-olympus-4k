@@ -93,6 +93,7 @@ import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { DuelSheet, DuelBar, DuelLink, isVersusMaintenance } from "./DuelSheet";
 import { DuelHitOverlay, DuelMetersGrid } from "./DuelHpHud";
 import { isHpDuel } from "@/lib/slot/duel";
+import { VersusHit, VersusHud, type HudMode } from "./VersusHud";
 import { Settings } from "./Settings";
 import { SaveNotice } from "./SavePort";
 import { MoveTargetLayer, OldLinkLayer } from "./SaveMove";
@@ -391,6 +392,7 @@ export function SlotGame() {
     Boolean(g.jpHit) ||
     g.ticketLock;
   const hideVersusWin = Boolean(g.duel && g.duel.phase === "play");
+  const vhMode: HudMode | null = g.duel && isHpDuel(g.duel) && g.duel.phase === "play" && g.duel.seats.length === 2 ? (layout.land ? "land" : pcDesk ? "pc" : "portrait") : null;
   const showDisplayWin = !hideVersusWin && g.displayWin > 0;
   const showPayHint = !hideVersusWin && Boolean(g.payHint);
   const showSpinWin = !hideVersusWin && g.spinWin > 0;
@@ -495,7 +497,7 @@ export function SlotGame() {
   return (
     <div
       data-gfx={gfxLevel}
-      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${layout.pcCompact ? "is-pc-compact" : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}`}
+      className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${layout.pcCompact ? "is-pc-compact" : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}${vhMode ? ` vh-on vh-${vhMode}` : ""}`}
     >
       {g.stale ? (
         <div className="release-lock" role="alertdialog" aria-label="Nová verzia">
@@ -644,7 +646,7 @@ export function SlotGame() {
           {stackedPortrait ? taxBoard("strip") : null}
           {stackedPortrait ? boardMeterEl : null}
           <aside
-            className={`side-left${g.duel && g.duel.phase === "play" ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
+            className={`side-left${g.duel && g.duel.phase === "play" && !vhMode ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
           >
             {taxBoard("side")}
             {/* ULT-53b: KÚPIŤ 4KA TV (so symbolom bonusu 4KA TV) a ANTE BET v jednom malom spoločnom boxe. */}
@@ -703,7 +705,7 @@ export function SlotGame() {
             {/* Desktop: the duel panel lives in the side column, never under the jackpot strip at the top.
                 Phones: a versus strip laid over the KÚPIŤ / ANTE row (both locked during a duel). It never
                 takes height from the board, so the reels stay exactly as big as in normal play. */}
-            {shell !== "pc" && g.duel && isHpDuel(g.duel) && g.duel.phase === "play" ? (
+            {shell !== "pc" && !vhMode && g.duel && isHpDuel(g.duel) && g.duel.phase === "play" ? (
               <div className="duel-hp-mobile-stack">
                 <DuelBar
                   duel={g.duel}
@@ -726,7 +728,7 @@ export function SlotGame() {
                 />
               </div>
             ) : null}
-            {g.duel && g.duel.phase === "play" && (shell === "pc" || !isHpDuel(g.duel)) ? (
+            {g.duel && g.duel.phase === "play" && !vhMode && (shell === "pc" || !isHpDuel(g.duel)) ? (
               <DuelBar duel={g.duel} onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel} alone={g.duelAlone} canFold={g.canFold} deposit={depositTotal(g.duelDeposit)} ticketPaused={g.ticketPaused} hpHit={g.hpHit} hpMetersAdded={g.hpMetersAdded} deckEquipped={g.deckEquipped} variant={shell === "pc" ? "card" : "strip"} />
             ) : null}
           </aside>
@@ -758,7 +760,7 @@ export function SlotGame() {
             </div>
             <div className="reel-slot" ref={reelFitRef}>
             <div className="reel-host" ref={reelHostRef}>
-            <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />
+            {vhMode ? <VersusHit hit={g.hpHit} duel={g.duel} /> : <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />}
             {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} live={LIVE_SCENES[liveIndex(deckTier(deckState).tier.index)].a} /> : null}
             <SlotGrid
               grid={g.grid}
@@ -1534,6 +1536,19 @@ export function SlotGame() {
       />
       <VeduckoBubble msg={g.veduckoMsg} onClose={g.dismissVeducko} reduced={reducedMotion} nick={g.nick} />
       <TicketFx fx={g.ticketFx} reduced={reducedMotion} onDone={g.clearTicketFx} current={g.job} />
+      {vhMode && g.duel ? (
+        <VersusHud
+          duel={g.duel}
+          mode={vhMode}
+          busy={g.busy}
+          hit={g.hpHit}
+          added={g.hpMetersAdded}
+          deckEquipped={g.deckEquipped}
+          onForfeit={g.duelAlone ? g.leaveAlone : g.foldDuel}
+          alone={g.duelAlone}
+          canFold={g.canFold}
+        />
+      ) : null}
       <DuelSheet
         open={g.duelOpen}
         duel={g.duel}
@@ -1578,6 +1593,7 @@ export function SlotGame() {
           onVotes={g.noteVotes}
           onAlone={g.noteAlone}
           onRoomFail={g.noteRoomFail}
+          onHpEnd={g.noteHpEnd}
           peerName={g.duelPeer}
           ticketPaused={g.ticketPaused}
           inFs={g.inFs || g.busy}

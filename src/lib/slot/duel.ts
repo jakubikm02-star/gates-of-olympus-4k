@@ -83,6 +83,8 @@ export interface Duel {
   hpNext?: number;
   /** HP battle: the KO'd seat still owes its matching turn; later queued spins will not be resolved. */
   hpMatch?: number | null;
+  /** Online HP: the local end waits for the room's authoritative result. */
+  hpPending?: boolean;
 }
 
 export interface DuelLink {
@@ -592,6 +594,7 @@ export function forfeitDuel(d: Duel, seatN: number): Duel {
 export function canDuelSpin(d: Duel): boolean {
   if (d.phase !== "play") return false;
   if (d.mode === "hp") {
+    if (d.hpPending) return false;
     if (d.kind !== "online") {
       // Hot-seat preview: the local player is seat 0 and may spin without waiting for the opponent.
       const cur = d.seats[0];

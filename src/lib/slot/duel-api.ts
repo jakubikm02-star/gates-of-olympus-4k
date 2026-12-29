@@ -1,5 +1,6 @@
 import { noteDuelRibbon } from "./ribbon-peers.ts";
 import { clampPlayers, type DuelMode } from "./duel.ts";
+import { parseHpResult, type HpResult } from "./versus-live.ts";
 
 /** Latest ribbon packed into the seat name. Empty keeps the old 4-field string. */
 let packedRibbon = "";
@@ -55,6 +56,10 @@ export type DuelSnap = {
   hostSeen: number;
   guestSeen: number;
   updatedAt: number;
+  /** HP rooms: the authoritative result written with the end of the match. */
+  hpResult?: HpResult | null;
+  /** HP rooms: the hp_result column exists (migration applied). */
+  hpCol?: boolean;
 };
 
 type Row = {
@@ -88,6 +93,7 @@ type Row = {
   guest_vote?: string | null;
   p3_vote?: string | null;
   p4_vote?: string | null;
+  hp_result?: unknown;
 };
 
 /** Column prefix of a seat: 0 host, 1 guest, 2 p3, 3 p4. */
@@ -175,7 +181,7 @@ function snap(r: Row): DuelSnap {
   const hpRoom = r.mode === "hp";
   const done =
     players === 2
-      ? forfeit != null || (!hpRoom && host.have >= need && guest.have >= need)
+      ? forfeit != null || (hpRoom ? r.phase === "done" : host.have >= need && guest.have >= need)
       : r.phase === "play" && (standing.length <= 1 || all.every((x) => x.out || x.have >= need));
   return {
     code: r.code,
@@ -186,6 +192,12 @@ function snap(r: Row): DuelSnap {
     mode: r.mode === "live" ? "live" : r.mode === "hp" ? "hp" : "spins",
     bet: num(r.bet),
     phase: done ? "done" : r.phase === "play" ? "play" : "wait",
+    ...(hpRoom && players === 2
+      ? {
+          hpCol: "hp_result" in r,
+          hpResult: !done ? null : "hp_result" in r ? parseHpResult(r.hp_result) : (r.p4_name ?? "").startsWith("{") ? parseHpResult(r.p4_name) : null,
+        }
+      : {}),
     hostScore: host.score,
     hostHave: host.have,
     guestScore: guest.score,
@@ -479,6 +491,7 @@ export async function duelRematch(code: string, round: number, players = 2): Pro
     host_vote: null,
     guest_vote: null,
     p3_vote: null,
+    ...(players <= 2 ? { p4_name: "" } : {}),
     p4_vote: null,
     updated_at: new Date().toISOString(),
   };
@@ -501,4 +514,42 @@ export async function duelVote(code: string, seat: number, round: number, vote: 
     method: "PATCH",
     body: JSON.stringify({ [`${p}_vote`]: vote, updated_at: new Date().toISOString() }),
   });
+}
+
+/** RPC on the same project (VERSUS durable spin log). */
+export async function duelRpc<T>(fn: string, body: Record<string, unknown>, timeoutMs = 6000): Promise<T[]> {
+  return (await rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })) as unknown as T[];
+}
+
+export async function duelPollTimed(code: string, timeoutMs = 6000): Promise<DuelSnap> {
+  const rows = await rest(`duel_rooms?code=eq.${encodeURIComponent(code)}&select=*`, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!rows[0]) throw new Error("miestnosť neexistuje");
+  return snap(rows[0]);
+}
+
+/**
+ * End an HP match exactly once. The write lands only while this round is still in play; whoever
+ * comes second gets the stored result back. Returns the room row after the attempt.
+ */
+export async function duelFinishHp(code: string, res: HpResult): Promise<DuelSnap> {
+  const cur = await duelPollTimed(code);
+  if (cur.phase !== "play" || cur.round !== res.round) return cur;
+  const [h, g] = res.seats as [HpResult["seats"][number], HpResult["seats"][number]];
+  const patch: Record<string, unknown> = {
+    phase: res.kind === "forfeit" ? (res.out === 0 ? "host_out" : "guest_out") : "done",
+    host_have: h.have,
+    host_score: h.score,
+    guest_have: g.have,
+    guest_score: g.score,
+    updated_at: new Date().toISOString(),
+  };
+  // Before the migration the unused 4th-seat column of a 2-seat room carries the snapshot.
+  if (cur.hpCol) patch.hp_result = res;
+  else patch.p4_name = JSON.stringify(res);
+  const rows = await rest(`duel_rooms?code=eq.${encodeURIComponent(code)}&phase=eq.play&round=eq.${res.round}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+    signal: AbortSignal.timeout(6000),
+  });
+  return rows[0] ? snap(rows[0]) : duelPollTimed(code);
 }

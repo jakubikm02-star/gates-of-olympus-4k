@@ -23,6 +23,8 @@ import {
 import { formatHp, type MachineHpBreakdown, type SlotMeters } from "@/lib/slot/duel-hp";
 import type { HpHitCue } from "@/hooks/use-slot-game";
 import { DuelHpArena } from "./DuelHpHud";
+import { VersusLobby } from "./VersusLobby";
+import { reportPack } from "@/lib/slot/versus-store";
 import { BETS } from "@/lib/slot/symbols";
 import { DUEL_DEPOSIT_MULT, duelEntryCost, type DepositSettlement } from "@/lib/slot/duel-deposit";
 import {
@@ -190,7 +192,9 @@ export function DuelSeatRow({
   status,
   win,
   turns,
+  noTrack,
 }: {
+  noTrack?: boolean;
   seat: number;
   name: string;
   have: number;
@@ -216,7 +220,7 @@ export function DuelSeatRow({
         {you ? <small className="duel-you">TY</small> : null}
         {win ? <small className="duel-crown">VÍŤAZ</small> : null}
       </span>
-      <span className="duel-seat-track">
+      <span className="duel-seat-track" hidden={noTrack} style={noTrack ? { visibility: "hidden" } : undefined}>
         {turns ? null : <DuelPips have={have} need={need} live={live} />}
         <span className="duel-seat-count">
           {turns ? `${have} ${have === 1 ? "ŤAH" : have >= 2 && have <= 4 ? "ŤAHY" : "ŤAHOV"}` : `${Math.min(have, need)}/${need}`}
@@ -414,6 +418,7 @@ export function DuelLink({
   onVotes,
   onAlone,
   onRoomFail,
+  onHpEnd,
   inFs,
   peerName = "",
   ticketPaused = false,
@@ -441,6 +446,7 @@ export function DuelLink({
   onAlone?: (alone: boolean) => void;
   /** Room vanished mid-duel / polls+writes failing / all seats were away: the game's fault (kaucia back). */
   onRoomFail?: (kind: "gone" | "net" | "both") => void;
+  onHpEnd?: (snap: DuelSnap) => void;
   /** Opponent name as far as known (host name for a guest). */
   peerName?: string;
 }) {
@@ -464,6 +470,8 @@ export function DuelLink({
   const inFsRef = useRef(inFs);
   useEffect(() => watchPeerRibbons(), []);
   const onRoomFailRef = useRef(onRoomFail);
+  const onHpEndRef = useRef(onHpEnd);
+  onHpEndRef.current = onHpEnd;
   const tickOk = useRef(0);
   // Link fields and the bet are read through refs: a link rewrite (beginOnline adds seat + players at the
   // start) must not restart the room sync (it used to re-run the join and kill the guest's poll).
@@ -502,6 +510,7 @@ export function DuelLink({
         onPeerNet: (net, seat) => onPeerNetRef.current(net, seat),
         onPeerName: (name) => onPeerNameRef.current(name),
         onRoomFail: (kind) => onRoomFailRef.current?.(kind),
+        onHpEnd: (snap) => onHpEndRef.current?.(snap),
         onRematch: (info) => onRematchRef.current?.(info),
         onVotes: (votes) => onVotesRef.current?.(votes),
         onAlone: (alone) => onAloneRef.current?.(alone),
@@ -634,13 +643,15 @@ export function DuelLink({
               score={null}
               you={i === me}
               status={i === 0 && link.role !== "host" ? "HOSŤ" : n ? "PRIPRAVENÝ" : "VOĽNÉ"}
+              turns={link.mode === "hp"}
+              noTrack={link.mode === "hp"}
             />
           ))}
         </div>
         <dl className="duel-facts">
           <div>
             <dt>Režim</dt>
-            <dd>{modeLabel(need)}</dd>
+            <dd>{link.mode === "hp" ? "DO 0 HP" : modeLabel(need)}</dd>
           </div>
           <div>
             <dt>Stávka</dt>
@@ -779,6 +790,9 @@ export function DuelSheet({
       setPackSeqIndex(null);
     }
   }, [rewards, duel?.phase]);
+  useEffect(() => {
+    if (packSeqIndex !== null || openedPacks > 0) reportPack(packSeqIndex ?? -1, openedPacks);
+  }, [packSeqIndex, openedPacks]);
   const convertPackDup = (id: string): PartBag | null => {
     const res = applyUnlockBlueprint(getDeck(), id, credit);
     if (!res.ok || !res.converted) return null;
@@ -905,6 +919,55 @@ export function DuelSheet({
     // Podium order for 3-4 seats (best first, forfeited seats last); 2 seats keep the seat order.
     const order = duel.seats.map((_, i) => i);
     if (many) order.sort((x, y) => Number(Boolean(duel.seats[x]!.out)) - Number(Boolean(duel.seats[y]!.out)) || duel.seats[y]!.score - duel.seats[x]!.score);
+    const packOverlay = packSeqIndex !== null && winnerPacks[packSeqIndex] ? (() => {
+          const active = winnerPacks[packSeqIndex]!;
+          const packTier = DECK_TIERS[active.pack.tierIndex] ?? DECK_TIERS[0]!;
+          const hasNext = packSeqIndex + 1 < winnerPacks.length;
+          return (
+            <PackOpeningOverlay
+              key={`vs-pack-${packSeqIndex}-${active.pack.id}`}
+              pack={active.pack}
+              tier={packTier}
+              items={active.items}
+              sequenceLabel={`VERSUS ODMENA · BALÍČEK ${packSeqIndex + 1} / ${winnerPacks.length} · TIER ${packTier.index + 1} · ${packTier.name}`}
+              onConvert={convertPackDup}
+              onProUpgrade={proUpgradePack}
+              proCheck={active.loot.blueprint ? canProUpgrade(getDeck(), active.loot.blueprint) : null}
+              canOpenAnother={hasNext}
+              onOpenAnother={
+                hasNext
+                  ? () => {
+                      setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
+                      setPackSeqIndex(packSeqIndex + 1);
+                    }
+                  : undefined
+              }
+              nextPackLabel={hasNext ? `Ďalší balíček (${packSeqIndex + 2}/${winnerPacks.length})` : undefined}
+              onClose={() => {
+                setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
+                setPackSeqIndex(null);
+              }}
+            />
+          );
+        })() : null;
+    if (hpMode && duel.kind === "online" && !many) {
+      const mineLoss = rewards?.seats.some((r) => r.role === "loser") ? rewards : null;
+      return (
+        <VersusLobby
+          key={`${duel.room}-${duel.round ?? 1}`}
+          duel={duel}
+          votes={votes}
+          onVote={onVote}
+          onEnd={onEnd}
+          onOpenPacks={winnerPacks.length ? () => setPackSeqIndex(openedPacks < winnerPacks.length ? openedPacks : 0) : undefined}
+          gain={gain > 0 ? `+${formatMoney(gain)}` : ""}
+          note={[dep, ticketPaused ? "Tiket pokračuje po odchode z lobby." : ""].filter(Boolean).join(" · ")}
+          overlay={packOverlay}
+        >
+          {mineLoss ? <VersusRewardList duel={duel} rewards={mineLoss} openedPacks={0} /> : null}
+        </VersusLobby>
+      );
+    }
     return (
       <div className="modal-back" role="presentation">
         <div className={`modal-card spend-card duel-card duel-slam is-${vm.id} ${w === null ? "" : `win-${SEAT_CLASS[w]}`}`} role="dialog" aria-labelledby="duel-title">
@@ -1004,37 +1067,7 @@ export function DuelSheet({
             </button>
           )}
         </div>
-        {packSeqIndex !== null && winnerPacks[packSeqIndex] ? (() => {
-          const active = winnerPacks[packSeqIndex]!;
-          const packTier = DECK_TIERS[active.pack.tierIndex] ?? DECK_TIERS[0]!;
-          const hasNext = packSeqIndex + 1 < winnerPacks.length;
-          return (
-            <PackOpeningOverlay
-              key={`vs-pack-${packSeqIndex}-${active.pack.id}`}
-              pack={active.pack}
-              tier={packTier}
-              items={active.items}
-              sequenceLabel={`VERSUS ODMENA · BALÍČEK ${packSeqIndex + 1} / ${winnerPacks.length} · TIER ${packTier.index + 1} · ${packTier.name}`}
-              onConvert={convertPackDup}
-              onProUpgrade={proUpgradePack}
-              proCheck={active.loot.blueprint ? canProUpgrade(getDeck(), active.loot.blueprint) : null}
-              canOpenAnother={hasNext}
-              onOpenAnother={
-                hasNext
-                  ? () => {
-                      setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
-                      setPackSeqIndex(packSeqIndex + 1);
-                    }
-                  : undefined
-              }
-              nextPackLabel={hasNext ? `Ďalší balíček (${packSeqIndex + 2}/${winnerPacks.length})` : undefined}
-              onClose={() => {
-                setOpenedPacks((n) => Math.max(n, packSeqIndex + 1));
-                setPackSeqIndex(null);
-              }}
-            />
-          );
-        })() : null}
+        {packOverlay}
       </div>
     );
   }

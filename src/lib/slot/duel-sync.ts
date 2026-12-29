@@ -77,6 +77,8 @@ export interface RoomSyncHooks {
   onRematch?: (info: GoInfo) => void;
   /** Votes on the finished match. Called on each poll until the next match or the room closes. */
   onVotes?: (votes: SeatVote[]) => void;
+  /** HP rooms: the room holds the final result of this round. */
+  onHpEnd?: (snap: DuelSnap) => void;
   /** Every other seat that still owes spins has gone quiet, or the room was reset under us. */
   onAlone?: (alone: boolean) => void;
   setErr: (msg: string) => void;
@@ -372,6 +374,16 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
         }
         return;
       }
+      if (!many && snap.mode === "hp" && st.started && snap.phase === "done" && h.onHpEnd) {
+        if (round === st.round) {
+          if (st.alone) {
+            st.alone = false;
+            h.onAlone?.(false);
+          }
+          h.onHpEnd(snap);
+        }
+        return;
+      }
       if (!many && snap.forfeit != null && !st.gaveUp) {
         st.gaveUp = true;
         const other = me === 0 ? 1 : 0;
@@ -429,6 +441,8 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
           if (snap.phase === "play" && x.have < need && seenAge > PEER_SILENT_MS) silentPeers.push(i);
           else if (
             snap.phase === "play" &&
+            // HP rooms: resolved turns stall whenever either side waits, so silence is the only signal.
+            snap.mode !== "hp" &&
             peerFrozen({ now: now(), idleSince: st.peerAt[i] ?? 0, peerBusy: x.net, mine, theirs: x.have, need })
           )
             frozenPeers.push(i);
@@ -440,7 +454,7 @@ export function startRoomSync(opts: RoomSyncOptions): () => void {
           // Every seat dropped: nobody claims the bank. The host removes the room so the other clients
           // abort too ("room gone"); each seat keeps its own stack and gets its kaucia back.
           st.gaveUp = true;
-          if (role === "host") void api.leave(room, "host");
+          if (role === "host" && !(snap.mode === "hp" && h.onHpEnd)) void api.leave(room, "host");
           h.onRoomFail?.("both");
           return;
         }
