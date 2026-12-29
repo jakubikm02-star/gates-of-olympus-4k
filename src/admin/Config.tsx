@@ -31,9 +31,9 @@ export function Game({ cfg, edit }: CfgProps) {
           </div>
         ))}
         <div className="pa-line">
-          <div><b>Koniec Vianoc</b><span>Posledný deň udalosti vrátane. Každý deň navyše pridá denný žreb.</span></div>
+          <div><b>Koniec Vianoc</b><span>Posledný deň udalosti vrátane. Vianočné darčeky, žreby a advent končia najneskôr 29. 12. 2026 o polnoci.</span></div>
           <div className="pa-row-a"><Reset show={Boolean(cfg.vianoceTo)} onClick={() => edit((c) => { c.vianoceTo = ""; })} />
-            <input className="pa-input" type="date" min="2026-12-25" max="2027-02-28" aria-label="Koniec Vianoc" value={cfg.vianoceTo || VIANOCE_TO} onChange={(e) => edit((c) => { c.vianoceTo = e.target.value === VIANOCE_TO ? "" : e.target.value; })} /></div>
+            <input className="pa-input" type="date" min="2026-12-25" max="2026-12-29" aria-label="Koniec Vianoc" value={cfg.vianoceTo || VIANOCE_TO} onChange={(e) => edit((c) => { c.vianoceTo = e.target.value === VIANOCE_TO ? "" : e.target.value; })} /></div>
         </div>
       </Card>
       <Card title="Cashback bonus" sub="Ako často sa ktorý režim vylosuje. 0 = vypnutý." action={<Reset show={Object.keys(cfg.modes).length > 0} onClick={() => edit((c) => { c.modes = {}; })} />}>

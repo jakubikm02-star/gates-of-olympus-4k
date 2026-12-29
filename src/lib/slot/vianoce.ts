@@ -4,13 +4,16 @@
  * Všetky odmeny sa riadia tierom hráča v okamihu prevzatia (Martin 24. 12. 2026: „Reward podla tieru“).
  */
 import { plannedTier } from "./tier-plan.ts";
+import { serverNow } from "./server-day.ts";
 import { cfgFlag, gameConfig } from "./game-config.ts";
 import { DECK_TIERS, PART_IDS, emptyParts, type PartBag, type PartId } from "./deck.ts";
 
 export const VIANOCE_KEY = "parkizmus.vianoce.v1";
-/** Sezóna: od Štedrého dňa 24. 12. 2026 do Troch kráľov 6. 1. 2027 (vrátane), dni podľa Europe/Bratislava. */
+/** Sezóna: od Štedrého dňa 24. 12. 2026 do 29. 12. 2026 (vrátane), dni podľa Europe/Bratislava. */
 export const VIANOCE_FROM = "2026-12-24";
-export const VIANOCE_TO = "2027-01-06";
+export const VIANOCE_TO = "2026-12-29";
+/** Martin 29. 12. 2026: darčeky, stieracie žreby aj advent končia 30. 12. 2026 o 00:00 Europe/Bratislava. */
+export const VIANOCE_END_MS = Date.parse("2026-12-29T23:00:00Z");
 
 /**
  * Základ odmeny = maximálna stávka tieru, ale len po SMART vrátane (Martin 24. 12. 2026: „Staci po smart vratane“):
@@ -48,7 +51,7 @@ export function adventAmount(day: number, tierIndex: number): number {
   return r2(adventX(day) * tierBase(tierIndex));
 }
 
-/** Stieracie žreby: 3 v darčeku + 1 každý deň od 25. 12. do 6. 1. (najviac 16 žrebov). */
+/** Stieracie žreby: 3 v darčeku + 1 každý deň od 25. 12. do 29. 12. (najviac 8 žrebov). */
 export const TICKETS_IN_GIFT = 3;
 export const TICKET_FROM = "2026-12-25";
 /** 6 stieracích polí; výhra = súčet súm na poliach, kde sú 3 rovnaké symboly. */
@@ -207,8 +210,22 @@ export function winningSymbols(panels: readonly ScratchPanel[]): Set<string> {
 export function bratislavaDay(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bratislava" }).format(now);
 }
+/** Správca môže udalosť ukončiť skôr, ale nie predĺžiť po pevnom konci. */
+export function vianoceLastDay(): string {
+  const admin = gameConfig().vianoceTo;
+  return admin && admin < VIANOCE_TO ? admin : VIANOCE_TO;
+}
+export function vianoceEnded(now: number = serverNow()): boolean {
+  return now >= VIANOCE_END_MS;
+}
 export function inSeason(day: string): boolean {
-  return cfgFlag("vianoce", true) && day >= VIANOCE_FROM && day <= (gameConfig().vianoceTo || VIANOCE_TO);
+  return cfgFlag("vianoce", true) && day >= VIANOCE_FROM && day <= vianoceLastDay();
+}
+/** Aktuálna dostupnosť podľa času servera (bez spojenia podľa času zariadenia) a nastavení správcu. */
+export function vianoceAvailable(preview = false, now: number = serverNow()): boolean {
+  if (vianoceEnded(now) || !cfgFlag("vianoce", true)) return false;
+  const day = bratislavaDay(new Date(now));
+  return inSeason(day) || (preview && day < VIANOCE_FROM);
 }
 function addDay(day: string): string {
   const d = new Date(day + "T12:00:00Z");
@@ -218,7 +235,7 @@ function addDay(day: string): string {
 /** Dni, za ktoré patrí denný žreb, do dnešného dňa vrátane (od 25. 12.). Zmeškané dni sa nestrácajú. */
 export function dailyTicketDays(today: string): string[] {
   const out: string[] = [];
-  const to = gameConfig().vianoceTo || VIANOCE_TO;
+  const to = vianoceLastDay();
   const end = today < to ? today : to;
   for (let d = TICKET_FROM; d <= end; d = addDay(d)) out.push(d);
   return out;
@@ -312,6 +329,7 @@ export function saveState(s: VianoceState): void {
 
 /** Doplní denné žreby, ktoré hráčovi patria a ešte ich nemá. Žreb sa vygeneruje až pri odkrytí (podľa vtedajšieho tieru). */
 export function ticketIdsFor(today: string): string[] {
+  if (today > vianoceLastDay() || !cfgFlag("vianoce", true)) return [];
   return [...Array.from({ length: TICKETS_IN_GIFT }, (_, i) => "gift-" + (i + 1)), ...dailyTicketDays(today).map((d) => "day-" + d)];
 }
 

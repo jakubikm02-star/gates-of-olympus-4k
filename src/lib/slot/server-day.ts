@@ -88,6 +88,14 @@ export function clockSynced(): boolean {
   return synced;
 }
 
+const clockListeners = new Set<() => void>();
+
+/** Notify when the server clock has been synchronised. */
+export function onServerClock(fn: () => void): () => void {
+  clockListeners.add(fn);
+  return () => { clockListeners.delete(fn); };
+}
+
 /** Tests / dev. */
 export function setServerOffset(ms: number, isSynced = true): void {
   offset = ms;
@@ -115,6 +123,7 @@ export async function syncServerClock(
     offset = Math.round(j.now - (t0 + t1) / 2);
     synced = true;
     lastSync = t1;
+    for (const fn of clockListeners) fn();
     return true;
   } catch {
     return false;

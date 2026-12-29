@@ -1,4 +1,5 @@
 import { onGameConfig } from "@/lib/slot/game-config";
+import { onServerClock, serverNow, syncServerClock } from "@/lib/slot/server-day";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { plannedTier } from "@/lib/slot/tier-plan";
 import { DECK_TIERS } from "@/lib/slot/deck";
@@ -7,6 +8,8 @@ import { playEvent, playClick, playCoin, playCollect, playZboxOpen } from "@/lib
 import {
   ADVENT_DAYS,
   GIFT_X,
+  VIANOCE_END_MS,
+  vianoceAvailable,
   TICKETS_IN_GIFT,
   adventAmount,
   adventUnlocked,
@@ -49,6 +52,11 @@ const dayLabel = (d: string) => {
   return Number(dd) + ". " + Number(m) + ".";
 };
 const ticketLabel = (id: string) => (id.startsWith("gift-") ? "Žreb " + id.slice(5) + " z darčeka" : "Denný žreb " + dayLabel(id.slice(4)));
+
+function currentAvailable(): boolean {
+  const preview = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("vianoce") === "1";
+  return vianoceAvailable(preview);
+}
 
 function useReduced(): boolean {
   const [r, setR] = useState(false);
@@ -260,19 +268,74 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   const [opening, setOpening] = useState(false);
   const reduced = useReduced();
 
-  const [cfgTick, setCfgTick] = useState(() => inSeason(bratislavaDay()));
-  useEffect(() => onGameConfig(() => setCfgTick(inSeason(bratislavaDay()))), []);
+  const hideRef = useRef<() => void>(() => {});
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    // Nasadené pre všetkých hráčov v sezóne 24. 12. 2026 – 6. 1. 2027; ?vianoce=1 ostáva len ako náhľad mimo sezóny.
-    if (q.get("vianoce") !== "1" && !inSeason(bratislavaDay())) { setOn(false); return; }
-    setOn(true);
-    setToday(bratislavaDay());
-    const s = loadState();
-    stRef.current = s;
-    setSt(s);
-    if (!s.openedAt) setOpen(true);
-  }, [cfgTick]);
+    let dead = false;
+    let was: boolean | null = null;
+    let deadline: number | undefined;
+    const hide = () => {
+      was = false;
+      setOn(false);
+      setOpen(false);
+      setPrizePop(null);
+      setTicketId(null);
+      setCleared([]);
+      setOpening(false);
+      setView("offer");
+    };
+    hideRef.current = hide;
+    const check = () => {
+      if (dead) return;
+      const ok = currentAvailable();
+      if (ok) {
+        setToday(bratislavaDay(new Date(serverNow())));
+        if (was !== true) {
+          was = true;
+          const s = loadState();
+          stRef.current = s;
+          setSt(s);
+          setOn(true);
+          if (!s.openedAt) setOpen(true);
+        }
+      } else if (was !== false) {
+        // Uložený stav ostáva nedotknutý; neotvorené odmeny sa po skončení už nezobrazia ani nepripíšu.
+        hide();
+      }
+      if (deadline !== undefined) window.clearTimeout(deadline);
+      deadline = undefined;
+      const left = VIANOCE_END_MS - serverNow();
+      if (left > 0 && left <= 60_000) deadline = window.setTimeout(check, left + 10);
+    };
+    const offConfig = onGameConfig(check);
+    const offClock = onServerClock(check);
+    const resume = () => {
+      if (document.visibilityState === "hidden") return;
+      check();
+      // Po skončení už nie je potrebné kvôli Vianociam zisťovať čas.
+      if (serverNow() < VIANOCE_END_MS) void syncServerClock().then(check);
+    };
+    const interval = window.setInterval(check, 15_000);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      dead = true;
+      offConfig();
+      offClock();
+      window.clearInterval(interval);
+      if (deadline !== undefined) window.clearTimeout(deadline);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
+
+  /** Každý nárok a odložená animácia overí čas tesne pred pripísaním. */
+  const blocked = useCallback(() => {
+    if (currentAvailable()) return false;
+    hideRef.current();
+    return true;
+  }, []);
 
   // Zdroj pravdy je ref, aby sa dva zápisy po sebe (nárok + pripísanie) nikdy navzájom neprepísali.
   const stRef = useRef<VianoceState | null>(null);
@@ -290,6 +353,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
 
   /** Pripíše kontraband do Zostavy (parkizmus.deck.v1) najviac raz; id zdieľa zoznam paid s kreditom. */
   const grantKontra = (id: string, k: KontraGift) => {
+    if (blocked()) return;
     if (kontraCount(k) <= 0) return;
     const cur = stRef.current ?? loadState();
     const key = "kontra-" + id;
@@ -301,13 +365,14 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   /** Pripíše odmenu do kreditu najviac raz (id v paid). */
   const pay = useCallback(
     (id: string, amount: number) => {
+      if (blocked()) return;
       if (!(amount > 0)) return;
       const cur = stRef.current ?? loadState();
       if (cur.paid.includes(id)) return;
       if (!onCredit(amount)) return;
       commit({ ...cur, paid: [...cur.paid, id] });
     },
-    [onCredit, commit],
+    [onCredit, commit, blocked],
   );
 
   useEffect(() => {
@@ -320,7 +385,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, cleared, ticketId, st]);
 
-  if (!on || !st) return null;
+  if (!on || !st || !vianoceAvailable(new URLSearchParams(window.location.search).get("vianoce") === "1")) return null;
 
   const tier = tierIndex;
   const base = tierBase(tier);
@@ -332,11 +397,13 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   const season = inSeason(today);
 
   const openGift = () => {
+    if (blocked()) return;
     if (opening) return;
     playEvent("ev_xmas_open", () => playZboxOpen());
     setOpening(true);
     const finish = () => {
-      update((s) => (s.openedAt ? s : { ...s, openedAt: new Date().toISOString(), openedTier: tier }));
+      if (blocked()) return;
+      update((s) => (s.openedAt ? s : { ...s, openedAt: new Date(serverNow()).toISOString(), openedTier: tier }));
       setOpening(false);
       setView("opened");
     };
@@ -345,6 +412,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   };
 
   const claimGift = () => {
+    if (blocked()) return;
     if (st.gift) return;
     const amount = giftAmount(tier);
     const kontra = giftKontra(tier);
@@ -356,6 +424,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   };
 
   const openDoor = (d: number) => {
+    if (blocked()) return;
     if (!adventUnlocked(d, today) || st.doors[String(d)]) return;
     const amount = adventAmount(d, tier);
     const kontra = doorKontra(d, tier);
@@ -367,6 +436,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   };
 
   const startTicket = (id: string) => {
+    if (blocked()) return;
     let t = st.tickets.find((x) => x.id === id);
     if (!t) {
       t = makeTicket(id, tier, hashSeed(id + "|" + Math.random().toString(36).slice(2)));
@@ -382,6 +452,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   const allCleared = cleared.length === 6 && cleared.every(Boolean);
 
   const finishTicket = () => {
+    if (blocked()) return;
     if (!ticket || ticket.scratched) return;
     const id = ticket.id;
     const prize = ticket.prize;
@@ -546,7 +617,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
                       <KontraIcons drop={claimedKontra(st)} size={28} animate={false} plusPrefix />
                     </div>
                   ) : null}
-                  <p className="vx-note">Darčeky platia do 6. 1. 2027. Zmeškané dvierka a denné žreby sa nestrácajú.</p>
+                  <p className="vx-note">Darčeky platia do 29. 12. 2026 do polnoci. Zmeškané dvierka a denné žreby do toho času neprepadnú.</p>
                 </div>
               ) : view === "advent" ? (
                 <div className="vx-advent">
@@ -635,7 +706,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
                   </div>
                   <div className="vx-adv-side">
                     <p className="vx-rule">
-                      Dvierka 1–23 zo zmeškaného adventu sa dajú otvoriť teraz ako súčasť darčeka. Každé dvierka raz, do 6. 1. 2027.
+                      Dvierka 1–23 zo zmeškaného adventu sa dajú otvoriť teraz ako súčasť darčeka. Každé dvierka raz, do 29. 12. 2026 do polnoci.
                     </p>
                     <ul className="vx-legend">
                       <li>
