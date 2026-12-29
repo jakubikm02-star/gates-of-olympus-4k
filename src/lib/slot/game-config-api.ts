@@ -1,6 +1,7 @@
-/** Načítanie globálnych nastavení z admin ovládača. Jedno malé čítanie, potom 30 minút z pamäte zariadenia. */
+/** Načítanie globálnych nastavení z admin ovládača. Z pamäte zariadenia, kým sa nezmení verzia (live-rev). */
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
-import { sanitizeConfig, setGameConfig, type GameConfig } from "./game-config.ts";
+import { gameConfig, sanitizeConfig, setGameConfig, type GameConfig } from "./game-config.ts";
+import { revPlan } from "./live-rev.ts";
 import { readCache, writeCache } from "./local-cache.ts";
 
 export const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
@@ -13,10 +14,12 @@ export type ConfigLoad = { state: "ok" | "missing" | "down"; rev: number; config
 const hit = typeof window !== "undefined" ? readCache<unknown>(GAME_CONFIG_CACHE, TTL) : null;
 if (hit) setGameConfig(hit.value);
 
-export async function loadGameConfig(force = false): Promise<ConfigLoad> {
+/** `live`: počas hry sa hneď menia len oznamy a hlášky, pravidlá hry až pri ďalšom spustení. */
+export async function loadGameConfig(force = false, live = false): Promise<ConfigLoad> {
   const cached = readCache<unknown>(GAME_CONFIG_CACHE, TTL);
   const keep = sanitizeConfig(cached?.value);
-  if (!force && cached?.fresh) return { state: "ok", rev: 0, config: keep, updatedAt: "" };
+  const plan = await revPlan("cfg", cached, { force });
+  if (plan.skip) return { state: "ok", rev: 0, config: keep, updatedAt: "" };
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/game_config?select=data,rev,updated_at&id=eq.1`, {
       headers: { apikey: SUPA_ANON, Authorization: `Bearer ${SUPA_ANON}` },
@@ -31,7 +34,8 @@ export async function loadGameConfig(force = false): Promise<ConfigLoad> {
     const row = rows[0] ?? {};
     const config = sanitizeConfig(row.data);
     writeCache(GAME_CONFIG_CACHE, config);
-    setGameConfig(config);
+    plan.done();
+    setGameConfig(live ? { ...gameConfig(), news: config.news, quips: config.quips, lines: config.lines } : config);
     return { state: "ok", rev: Number(row.rev) || 0, config, updatedAt: row.updated_at ?? "" };
   } catch {
     return { state: "down", rev: 0, config: keep, updatedAt: "" };

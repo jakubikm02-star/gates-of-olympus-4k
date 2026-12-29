@@ -108,7 +108,7 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
           {page === "lines" ? <Lines {...cp} /> : null}
           {page === "news" ? <News {...cp} /> : null}
           {page === "account" ? <Account me={me} refresh={refresh} notify={notify} cfg={cfg} load={setCfg} /> : null}
-          <p className="pa-foot">Hráči dostanú zmeny pri ďalšom spustení: nastavenia hry do 30 minút, zvuky a názvy do 6 hodín.</p>
+          <p className="pa-foot">Hlasitosť, fade, názvy, hlášky a oznamy dostanú hráči hneď pri spustení alebo do 5 minút počas hry. Pravidlá hry a zvukové súbory platia od ďalšieho spustenia.</p>
         </div>
         {dirty ? <div className="pa-save"><span><i />Neuložené zmeny</span><button type="button" className="pa-btn" disabled={busy} onClick={discard}>Zahodiť</button><button type="button" className="pa-btn gold" disabled={busy || state !== "ok"} onClick={() => void save()}>{busy ? "Ukladám…" : "Uložiť pre všetkých"}</button></div> : null}
       </main>

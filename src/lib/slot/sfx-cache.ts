@@ -82,6 +82,19 @@ async function open(): Promise<CacheLike | null> {
   }
 }
 
+let asked = false;
+/** Požiada prehliadač, aby stiahnuté zvuky pri nedostatku miesta nemazal. */
+function keepStorage(): void {
+  if (asked) return;
+  asked = true;
+  try {
+    const s = typeof navigator !== "undefined" ? navigator.storage : undefined;
+    if (s?.persist && s.persisted && !/firefox/i.test(navigator.userAgent)) void s.persisted().then((p) => (p ? p : s.persist())).catch(() => {});
+  } catch {
+    /* unsupported */
+  }
+}
+
 const origin = () => (typeof location !== "undefined" ? location.origin : "http://local");
 
 export async function readCue(row: CueRow, now = Date.now()): Promise<{ bytes: ArrayBuffer; type: string } | null> {
@@ -105,6 +118,7 @@ export async function writeCue(row: CueRow, bytes: ArrayBuffer, type: string, no
   const c = await open();
   if (!c) return;
   const { ver } = cueVersion(row);
+  keepStorage();
   try {
     await c.put(
       cueCacheUrl(origin(), row.key, ver),

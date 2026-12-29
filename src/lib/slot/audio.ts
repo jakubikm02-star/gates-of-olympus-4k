@@ -29,6 +29,7 @@
 import { VIZ } from "./bed-viz.ts";
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { SOUND_EVENT_IDS } from "./sound-events.ts";
+import { revPlan } from "./live-rev.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
@@ -242,6 +243,8 @@ const FILES: Record<string, string> = {
 /** Event slots (lib/slot/sound-events): empty until the admin uploads a file; until then they layer over the borrowed sound. */
 const EVENT_KEYS = new Set<string>(SOUND_EVENT_IDS);
 for (const id of SOUND_EVENT_IDS) FILES[id] = "";
+/** Kópie na zariadení obsahujú len známe sloty: s novými slotmi sa raz obnovia. */
+const REV_TAG = String(Object.keys(FILES).length);
 
 const CUE_MAX = 50 * 1024 * 1024;
 const MUSIC_KEYS = new Set(["bed", "zasah"]);
@@ -485,6 +488,9 @@ export function listCues(force = false): Promise<CueRow[] | null> {
   }
   if (!listPromise) {
     listPromise = (async () => {
+      const kept = readCache<CueRow[]>(SFX_LIST_CACHE_KEY, 0);
+      const plan = await revPlan("cues", kept && Array.isArray(kept.value) ? kept : null, { force, tag: REV_TAG });
+      if (plan.skip && kept) return applyCueRows(kept.value);
       let res: Response | null = null;
       if (!keys2Off()) {
         res = await sfxRpc("sfx_keys2", {});
@@ -497,11 +503,13 @@ export function listCues(force = false): Promise<CueRow[] | null> {
           res = null;
         } else if (!res.ok) res = null; // a 5xx on the new listing: use the old one this time, try keys2 next visit
       }
+      const versioned = Boolean(res);
       if (!res) res = await sfxRpc("sfx_keys", {});
       if (!res.ok) throw new Error(`sfx_keys ${res.status}`);
       const rows = parseCueRows(await res.json(), (k) => k in FILES);
       sfxNet.listed += 1;
       writeCache(SFX_LIST_CACHE_KEY, rows);
+      if (versioned) plan.done();
       return applyCueRows(rows);
     })().catch(() => {
       listPromise = null;
@@ -595,7 +603,27 @@ const byHash = new Map<string, { bytes: ArrayBuffer; type: string }>();
  * current md5), else sfx_audio (base64). Throws on a network / server failure so the preloader can retry.
  * `signal` aborts a stalled download. A missing object falls through to the RPC instead of failing the slot.
  */
+const pulling = new Map<string, Promise<void>>();
+
+/** Súbežné požiadavky na ten istý súbor (aj pod iným slotom) zdieľajú jedno sťahovanie. */
 export async function pullCue(row: CueRow, onBytes?: (n: number) => void, signal?: AbortSignal): Promise<void> {
+  if (custom.has(row.key) && stored[row.key]) return;
+  const id = row.v || "k:" + row.key;
+  const running = pulling.get(id);
+  if (running) {
+    await running.catch(() => {});
+    if (custom.has(row.key) && stored[row.key]) return;
+  }
+  const p = pullCueOnce(row, onBytes, signal);
+  pulling.set(id, p);
+  try {
+    await p;
+  } finally {
+    if (pulling.get(id) === p) pulling.delete(id);
+  }
+}
+
+async function pullCueOnce(row: CueRow, onBytes?: (n: number) => void, signal?: AbortSignal): Promise<void> {
   const key = row.key;
   if (custom.has(key) && stored[key]) return;
   const twin = row.v ? byHash.get(row.v) : undefined;
@@ -805,8 +833,9 @@ async function loadGlobalVolumes(force = false): Promise<void> {
     savedLevels = cached.value;
     levelsLoaded = true;
     applyLevels(savedLevels);
-    if (cached.fresh && !force) return;
   }
+  const plan = await revPlan("vol", cached?.value ? cached : null, { force, tag: REV_TAG });
+  if (plan.skip) return;
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_volume?select=key,level`, {
       headers: { apikey: SUPA_ANON, Authorization: `Bearer ${SUPA_ANON}` },
@@ -816,6 +845,7 @@ async function loadGlobalVolumes(force = false): Promise<void> {
     freshOk.vol = true;
     levelsLoaded = true;
     writeCache(SFX_VOL_CACHE_KEY, savedLevels);
+    plan.done();
     applyLevels(savedLevels);
   } catch {
     /* cached / defaults stay */
@@ -910,7 +940,11 @@ async function loadGlobalFades(force = false): Promise<void> {
     cueFades = { ...local };
     fadesFrom = synced?.fresh ? "server" : "local";
     emitVolume();
-    if (synced?.fresh && !force) return;
+  }
+  const plan = await revPlan("fade", local ? synced : null, { force, tag: REV_TAG });
+  if (plan.skip) {
+    fadesFrom = "server";
+    return;
   }
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_fade?select=key,max_s,fade_ms`, {
@@ -923,6 +957,7 @@ async function loadGlobalFades(force = false): Promise<void> {
     fadesFrom = "server";
     writeLocalFades(savedFades);
     writeCache(SFX_FADE_SYNC_KEY, true);
+    plan.done();
     emitVolume();
   } catch {
     /* local copy / defaults stay */
@@ -931,6 +966,14 @@ async function loadGlobalFades(force = false): Promise<void> {
 
 /** Settles once the global fades answered (or failed). */
 export const fadesReady: Promise<void> = typeof window !== "undefined" ? loadGlobalFades() : Promise.resolve();
+
+/** Počas hry: zmenená hlasitosť a fade sa prejavia hneď, bez reštartu. */
+export async function refreshLiveAudio(): Promise<void> {
+  await Promise.all([volumesReady, fadesReady]);
+  const vol = await revPlan("vol", readCache(SFX_VOL_CACHE_KEY, SFX_META_TTL_MS), { tag: REV_TAG });
+  const fade = await revPlan("fade", readCache(SFX_FADE_SYNC_KEY, SFX_META_TTL_MS), { tag: REV_TAG });
+  await Promise.all([vol.skip ? null : loadGlobalVolumes(), fade.skip ? null : loadGlobalFades()]);
+}
 
 /** Admin app: skip the 6 h device cache and read the current server state. */
 export async function reloadAdminAudio(): Promise<boolean> {
@@ -1187,7 +1230,8 @@ export function resetCueLevels(): void {
 
 /** Live gain from the per-sound bus through the master volume (for checks): cue × master. */
 export function cueGainNow(key: string): { cue: number; master: number; effective: number } | null {
-  const g = cueBuses.get("fx:" + key) ?? cueBuses.get("el:" + key);
+  let g = cueBuses.get("fx:" + key) ?? cueBuses.get("el:" + key);
+  if (!g && EVENT_KEYS.has(key)) for (const [id, b] of cueBuses) if (id.startsWith("ev:" + key + ">")) { g = b; break; }
   if (!g || !out) return null;
   return { cue: g.gain.value, master: out.gain.value, effective: g.gain.value * out.gain.value };
 }
@@ -2055,7 +2099,9 @@ function playSoon(
   if (!ctx || !sfx) return;
   const owner = scope;
   const asked = performance.now();
-  const run = (fn: () => void) => (owner ? withCue(owner, fn) : fn());
+  const ev = layer;
+  const scoped = (fn: () => void) => (owner ? withCue(owner, fn) : fn());
+  const run = (fn: () => void) => (ev ? withEvent(ev, () => scoped(fn)) : scoped(fn));
   const attempt = (final: boolean, seen?: Promise<void>) => {
     if (custom.has(name) && !bufs[name] && !decoding[name] && !decodeFailed.has(name)) void decodeCustom(name);
     const how = cueRoute({

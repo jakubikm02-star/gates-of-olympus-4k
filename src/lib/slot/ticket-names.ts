@@ -1,6 +1,7 @@
 import type { TicketId } from "./symbols";
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { readCache, writeCache } from "./local-cache.ts";
+import { revPlan } from "./live-rev.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
 const SUPA_ANON =
@@ -66,10 +67,8 @@ export function subscribeTicketNames(fn: () => void): () => void {
 }
 
 export async function loadTicketNames(force = false): Promise<void> {
-  if (!force) {
-    const hit = readCache<Partial<Record<TicketId, string>>>(CACHE_KEY, CACHE_TTL_MS);
-    if (hit?.fresh) return;
-  }
+  const plan = await revPlan("names", readCache<Partial<Record<TicketId, string>>>(CACHE_KEY, CACHE_TTL_MS), { force });
+  if (plan.skip) return;
   try {
     const res = await rpc("ticket_names", {});
     if (!res.ok) return;
@@ -83,6 +82,7 @@ export async function loadTicketNames(force = false): Promise<void> {
     }
     names = next;
     writeCache(CACHE_KEY, next);
+    plan.done();
     emit();
   } catch {
     /* keep cached / defaults */

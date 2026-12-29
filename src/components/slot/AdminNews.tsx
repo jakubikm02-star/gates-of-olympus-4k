@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { activeNews, onGameConfig, type NewsItem } from "@/lib/slot/game-config";
-import "@/lib/slot/game-config-api";
+import { startLiveSync } from "@/lib/slot/live-sync";
 
 const KEY = "parkizmus-news-seen";
 const mark = (n: NewsItem) => `${n.id}:${n.title}:${n.text}`;
@@ -8,6 +8,7 @@ const mark = (n: NewsItem) => `${n.id}:${n.title}:${n.text}`;
 /** Oznamy z admin ovládača. Bez aktívneho oznamu nevykreslí nič. */
 export function AdminNews() {
   const [list, setList] = useState<NewsItem[]>([]);
+  useEffect(() => startLiveSync(), []);
   useEffect(() => {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bratislava" }).format(new Date());
     return onGameConfig((c) => {

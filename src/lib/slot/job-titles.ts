@@ -1,6 +1,7 @@
 import { contractCatalog, setContractTitles } from "./spend";
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
+import { revPlan } from "./live-rev.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
 const SUPA_ANON =
@@ -48,10 +49,9 @@ export function subscribeContracts(fn: () => void): () => void {
 }
 
 export async function loadContractTitles(force = false): Promise<void> {
-  if (!force) {
-    const hit = readCache<{ key?: string; titles?: unknown }[]>(CACHE_KEY, CACHE_TTL_MS);
-    if (hit?.fresh && Array.isArray(hit.value)) return;
-  }
+  const hit = readCache<{ key?: string; titles?: unknown }[]>(CACHE_KEY, CACHE_TTL_MS);
+  const plan = await revPlan("titles", hit && Array.isArray(hit.value) ? hit : null, { force });
+  if (plan.skip) return;
   try {
     const res = await rpc("job_titles", {});
     if (!res.ok) return;
@@ -59,6 +59,7 @@ export async function loadContractTitles(force = false): Promise<void> {
     if (!Array.isArray(rows)) return;
     applyCachedRows(rows);
     writeCache(CACHE_KEY, rows);
+    plan.done();
     emit();
   } catch {
     /* keep cached / defaults */
