@@ -7,11 +7,13 @@ import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
-import { fsSymName, fsSymSrc, type FsSymId } from "@/lib/slot/zasah";
+import { fsSymName, fsSymSrc, shownSticky, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
 import { TargetHud } from "./TargetReticle";
 import { useChaseAim } from "@/hooks/use-chase-aim";
 import { BedVisualizer } from "./BedVisualizer";
+import { TierLiveBg } from "./TierLiveBg";
+import { LIVE_SCENES, liveIndex } from "@/lib/slot/tier-live";
 import { TaxChip } from "./TaxChip";
 import { TaxBoard, useLastDanTax, type TaxBoardWhere } from "./TaxBoard";
 import { PoliceSmog } from "./PoliceSmog";
@@ -514,6 +516,7 @@ export function SlotGame() {
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
+      {g.inFs ? <TierLiveBg tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
       <DesktopPromo active={g.started} />
       <FttbRipLayer rip={g.fttbRip} reduced={reducedMotion} onLand={fttbPot.onLand} potLabel={tierPotLabel(g.tierIndex, "ulica", ticketLabel("ulica"))} />
       <MirrorCallout fx={g.mirrorFx} reduced={reducedMotion} hidden={Boolean(g.pickOpen || g.zbox || g.koleso || g.zvratene || g.modeStrip)} />
@@ -755,7 +758,7 @@ export function SlotGame() {
             <div className="reel-slot" ref={reelFitRef}>
             <div className="reel-host" ref={reelHostRef}>
             <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />
-            {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} /> : null}
+            {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} live={LIVE_SCENES[liveIndex(deckTier(deckState).tier.index)].a} /> : null}
             <SlotGrid
               grid={g.grid}
               holdGrid={g.holdGrid}
@@ -778,7 +781,7 @@ export function SlotGame() {
               spinStrips={g.spinStrips}
               ticketLock={g.ticketLock}
               hackWindows={g.windows}
-              pinned={g.chase?.sticky ?? null}
+              pinned={shownSticky(g.chase, g.inFs)}
               activeWindow={g.chase?.activeWindow}
               windowPhase={g.chase?.phase}
               chaseTarget={g.chase ? aim.id : null}

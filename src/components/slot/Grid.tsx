@@ -871,7 +871,8 @@ export function SlotGrid({
         {pinned && pinned.length > 0 && cascading ? (
           <div className="pin-layer" aria-hidden="true">
             {pinned
-              .filter((k) => k.c >= stoppedCols)
+              // Held until the reel has visually stopped: stoppedCols runs ahead of the braking animation.
+              .filter((k) => !settledCols[k.c])
               .map((k) => {
                 const art = k.evidence ? (PAY_SYMBOLS.some((p) => p.id === k.sym) ? equippedPaySrc(k.sym as PayId) : undefined) : FS_SYMBOL.src;
                 return (

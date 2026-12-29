@@ -303,6 +303,16 @@ export function applySticky(grid: Cell[][], sticky: readonly StickyCell[] | unde
   return g;
 }
 
+/**
+ * Held cells the reels may draw over a spinning board. Only a ZÁSAH spin applies them (applySticky):
+ * a 4KA TV that interrupts the ZÁSAH spins clean boards, so its free spins must not show them.
+ * The cells stay in ChaseState and come back on the next ZÁSAH spin.
+ */
+export function shownSticky(s: ChaseState | null | undefined, inFs: boolean): readonly StickyCell[] | null {
+  if (!s || inFs || !s.sticky?.length) return null;
+  return s.sticky;
+}
+
 /** Next ZÁSAH spin: held cells after an all-miss spin; a HACK or strike releases them and draws a new target. */
 export function advanceChase(
   rng: () => number,

@@ -1,0 +1,111 @@
+/* ULT-187: živé pozadie tieru počas 4KA TV bonusu. Leží nad .stage-bg, pod obsahom. */
+.tier-live {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  background: #05060e;
+  animation: tl-in 0.9s ease-out both;
+}
+.tl-scene,
+.tl-scene > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tl-poster {
+  background: center / cover no-repeat;
+}
+.tl-video {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.8s ease-in-out;
+}
+.tl-video.is-on {
+  opacity: 1;
+}
+/* Stmavenie: scéna je počas bonusu výraznejšia než v základnej hre, stred pod automatom ostáva tmavší. */
+.tl-shade {
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(4 6 10 / 0.5) 0%, rgb(4 6 10 / 0.28) 60%, rgb(4 6 10 / 0.12) 100%),
+    linear-gradient(180deg, rgb(4 6 10 / 0.35) 0%, rgb(4 6 10 / 0.08) 30%, rgb(4 6 10 / 0.1) 70%, rgb(4 6 10 / 0.4) 100%);
+}
+/* Na výšku je pod automatom text výhry: jemné stmavenie, aby ostal čitateľný aj na svetlej scéne. */
+@media (orientation: portrait) {
+  .tl-shade {
+    background:
+      radial-gradient(ellipse 55% 9% at 50% 78%, rgb(4 6 10 / 0.5), rgb(4 6 10 / 0)),
+      radial-gradient(ellipse 70% 40% at 50% 45%, rgb(4 6 10 / 0.45), rgb(4 6 10 / 0.1)),
+      linear-gradient(180deg, rgb(4 6 10 / 0.3) 0%, rgb(4 6 10 / 0.08) 25%, rgb(4 6 10 / 0.15) 70%, rgb(4 6 10 / 0.45) 100%);
+  }
+}
+/* Na šírku je vľavo zoznam výhier a dole ovládanie. */
+@media (orientation: landscape) {
+  .tl-shade {
+    background:
+      linear-gradient(90deg, rgb(4 6 10 / 0.5) 0%, rgb(4 6 10 / 0.25) 16%, rgb(4 6 10 / 0) 28%),
+      radial-gradient(ellipse 30% 10% at 50% 90%, rgb(4 6 10 / 0.5), rgb(4 6 10 / 0)),
+      radial-gradient(ellipse 50% 60% at 50% 50%, rgb(4 6 10 / 0.5), rgb(4 6 10 / 0.2)),
+      linear-gradient(180deg, rgb(4 6 10 / 0.3) 0%, rgb(4 6 10 / 0.1) 30%, rgb(4 6 10 / 0.12) 70%, rgb(4 6 10 / 0.45) 100%);
+  }
+}
+.tl-fx {
+  animation: tl-in 1.4s ease-out both;
+}
+/* Scéna bez videa: pomalý nádych kamery. */
+.tier-live.no-clip:not(.is-still) .tl-scene {
+  animation: tl-drift 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes tl-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tl-drift {
+  from { transform: scale(1.02) translate3d(-0.6%, 0, 0); }
+  to { transform: scale(1.07) translate3d(0.6%, -0.5%, 0); }
+}
+.tier-live.is-still {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tier-live,
+  .tl-scene,
+  .tl-fx {
+    animation: none !important;
+  }
+}
+
+/* Rovnaké uvoľnenie plôch, aké malo pôvodné hodvábne pozadie. */
+.stage:has(> .tier-live) .bottom-hud {
+  background: none;
+}
+.stage.is-land.in-fs:has(> .tier-live) .table {
+  background-color: transparent;
+}
+/* Žiara okolo rámu vo farbe tieru; staré plátna hmly a hviezd sú vypnuté. */
+.bed-viz.is-tier-live .bv-fog,
+.bed-viz.is-tier-live .bv-ring,
+.bed-viz.is-tier-live .bv-aura {
+  display: none;
+}
+.bed-viz.is-tier-live .bv-glow {
+  box-shadow:
+    0 0 0 2px rgb(var(--tl-a, 62 198 224) / 0.7),
+    0 0 22px 4px rgb(var(--tl-a, 62 198 224) / 0.55),
+    0 0 70px 18px rgb(var(--tl-a, 62 198 224) / 0.25);
+}
+
+/* Bezpečný režim (Android tablet, ULT-186): žiadny posun celej vrstvy, menšia žiara rámu. */
+.tier-live.is-safe .tl-scene,
+html.gfx-safe .tier-live .tl-scene {
+  animation: none;
+  will-change: auto;
+}
+html.gfx-safe .bed-viz.is-tier-live .bv-glow {
+  box-shadow:
+    0 0 0 2px rgb(var(--tl-a, 62 198 224) / 0.7),
+    0 0 14px 2px rgb(var(--tl-a, 62 198 224) / 0.45);
+}

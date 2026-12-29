@@ -30,6 +30,7 @@ import {
 } from "@/lib/slot/bed-viz";
 import "./bed-viz.css";
 import { capCanvasScale, gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
+import { liveAudio } from "@/lib/slot/tier-live";
 import { releaseImages } from "@/lib/slot/predecode";
 import { GFX_FULL_ART, GFX_MD_ART } from "@/lib/slot/gfx-quality";
 import { onFrame } from "@/lib/slot/frame-loop";
@@ -53,7 +54,8 @@ import { paintSilk, paintSilkPortrait, SILK_HIGH, SILK_MEDIUM, SILK_LOW } from "
  * One rAF loop, two canvases (stars DPR ≤ 2, fog at FOG_RES), DOM layers get opacity/transform writes only.
  * Display only: reads an AnalyserNode, never touches audio output or game math.
  */
-type Props = { muted: boolean; reduced: boolean };
+/** live: ULT-187, farba "r,g,b". Pozadie vtedy kreslí TierLiveBg; tu ostáva žiara rámu, emblém a analýza hudby. */
+type Props = { muted: boolean; reduced: boolean; live?: string };
 
 /** Spectrum bins (log spaced, RING_HZ): only read for the mids/highs hue drift. */
 const BINS = 48;
@@ -307,7 +309,8 @@ export function BedVisualizer(props: Props) {
   return <BedVisualizerInner key={snap} {...props} level={snap} />;
 }
 
-function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel }) {
+function BedVisualizerInner({ muted, reduced, level, live: liveRgb }: Props & { level: GfxLevel }) {
+  const tierLive = Boolean(liveRgb);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fogRef = useRef<HTMLCanvasElement>(null);
@@ -446,7 +449,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       }
       let mask: HTMLCanvasElement | null = null;
       let wisp: CanvasPattern | null = null;
-      if (typeof document !== "undefined" && f2d) {
+      if (typeof document !== "undefined" && f2d && !tierLive) {
         mask = fogMask(fw, fh, fs, ox, oy, w, h, small ? 44 : 120);
         const tile = wispTile();
         wisp = tile ? f2d.createPattern(tile, "repeat") : null;
@@ -496,10 +499,10 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       sheet = img;
       if (still) paintStatic();
     };
-    if (ART.fog) img.src = ART.fog;
+    if (ART.fog && !tierLive) img.src = ART.fog;
 
     const smokeImgs: (HTMLImageElement | null)[] = [null, null, null];
-    const smokeLoaders = ART.smoke.map((src, i) => {
+    const smokeLoaders = (tierLive ? [] : ART.smoke).map((src, i) => {
       // Medium / low: far + near only (index 0 and 2).
       const idx = ART.smoke.length === 2 && i === 1 ? 2 : i;
       const el = new Image();
@@ -528,7 +531,7 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
     let midHi = 0;
 
     const drawStars = (t: number, starsN: number) => {
-      if (!g2d || !geo) return;
+      if (!g2d || !geo || tierLive) return;
       const { cw, ch, fx, fy, w, h, dpr } = geo;
       g2d.setTransform(dpr, 0, 0, dpr, 0, 0);
       g2d.clearRect(0, 0, cw, ch);
@@ -583,6 +586,14 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       kickNow = 0,
       bassNow = 0,
     ) => {
+      if (tierLive) {
+        liveAudio.bass = bassNow;
+        liveAudio.bright = bright;
+        liveAudio.flow = flow;
+        liveAudio.live = live;
+        liveAudio.at = performance.now();
+        return;
+      }
       if (!f2d || !geo) return;
       const { ox, oy, w, h, fs, mask, small } = geo;
       f2d.setTransform(1, 0, 0, 1, 0, 0);
@@ -998,10 +1009,16 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       bumpEl.classList.remove("has-bed-viz");
       dropPortrait();
     };
-  }, [reduced, level]);
+  }, [reduced, level, tierLive]);
 
   return (
-    <div ref={rootRef} className={`bed-viz${still ? " is-static" : ""}`} data-gfx={level} aria-hidden="true">
+    <div
+      ref={rootRef}
+      className={`bed-viz${still ? " is-static" : ""}${tierLive ? " is-tier-live" : ""}`}
+      style={liveRgb ? ({ "--tl-a": liveRgb } as import("react").CSSProperties) : undefined}
+      data-gfx={level}
+      aria-hidden="true"
+    >
       <div ref={auraRef} className="bv-aura" />
       <canvas ref={fogRef} className="bv-fog" />
       <div ref={glowRef} className="bv-glow" />

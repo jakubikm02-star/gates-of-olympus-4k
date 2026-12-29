@@ -6,6 +6,7 @@ import {
   FS_DRAW,
   advanceChase,
   applySticky,
+  shownSticky,
   markEvidence,
   isFsCell,
   modMul,
@@ -272,6 +273,15 @@ describe("ZÁSAH EVIDENCE", () => {
 });
 
 describe("ZÁSAH sticky EVIDENCE + FS", () => {
+  it("hidden during 4KA TV free spins, kept for the next ZÁSAH spin", () => {
+    const sticky = [{ r: 0, c: 1, sym: "rj45" as const, evidence: true }, { r: 2, c: 3, sym: "router" as const, evidence: false }];
+    const s = { spin: 3, target: "rj45" as const, hits: 0, strikes: 0, fsSym: "router" as const, sticky };
+    assert.equal(shownSticky(s, true), null);
+    assert.equal(shownSticky(s, false), sticky);
+    assert.equal(shownSticky({ ...s, sticky: [] }, false), null);
+    assert.equal(shownSticky(null, false), null);
+  });
+
   const pay = (payId: string): Cell => ({ uid: 1, kind: "pay", payId: payId as never });
   const s: ChaseState = { spin: 2, target: "pdf", hits: 1, strikes: 0, fsSym: "rj45" };
   it("after an all-miss spin every target and FS cell is held (no cap); targets stay EVIDENCE", () => {
