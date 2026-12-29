@@ -7,6 +7,7 @@ import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { readBestDeck, snapArtFor, snapNameFor, snapshotDeck, type DeckSnap } from "@/lib/slot/board-deck";
 import { deskToday } from "@/lib/slot/desk-api";
 import "./tier-hud.css";
+import "./board-unit.css";
 import { FitNick, RibbonTag, RibbonWatch } from "./RibbonBadge";
 import { canSrc, equippedPayName, PAY_SYMBOLS, SCATTER, TICKETS, type PayId } from "@/lib/slot/symbols";
 import { deckTier } from "@/lib/slot/deck";

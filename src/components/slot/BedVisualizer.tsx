@@ -29,7 +29,7 @@ import {
   trapNationBins,
 } from "@/lib/slot/bed-viz";
 import "./bed-viz.css";
-import { gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
+import { capCanvasScale, gfxArt, getGfxChoice, getGfxLevel, reportAutoSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
 import { releaseImages } from "@/lib/slot/predecode";
 import { GFX_FULL_ART, GFX_MD_ART } from "@/lib/slot/gfx-quality";
 import { onFrame } from "@/lib/slot/frame-loop";
@@ -357,9 +357,9 @@ function BedVisualizerInner({ muted, reduced, level }: Props & { level: GfxLevel
       const mx = Math.round(Math.max(8, Math.min(small ? 60 : 150, fl, vw - fl - w)));
       const mt = Math.round(Math.max(8, Math.min(small ? 110 : 100, ft)));
       const mb = Math.round(Math.max(8, Math.min(small ? 130 : 160, vh - ft - h)));
-      const dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2, Q.dpr);
       const cw = w + 2 * mx;
       const ch = h + mt + mb;
+      const dpr = capCanvasScale(cw, ch, Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2, Q.dpr));
       root.style.left = `${f === host ? 0 : f.offsetLeft}px`;
       root.style.top = `${f === host ? 0 : f.offsetTop}px`;
       root.style.width = `${w}px`;

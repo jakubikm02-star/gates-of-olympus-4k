@@ -133,3 +133,29 @@ export function taxBoardState(mod: ChaseMod | null | undefined, total: number, l
   }
   return null;
 }
+
+/** ULT-186: vodorovná tabuľa – oba LED moduly vedľa seba v jednom rade, text tesne za sebou. */
+export interface LedStripCell {
+  /** [text, stĺpec, bliká] */
+  parts: { text: string; col: number; blink: boolean }[];
+  /** počet stĺpcov mriežky vrátane okraja */
+  cols: number;
+}
+
+export function ledStripCell(row: TaxBoardRow, minCols = 0): LedStripCell {
+  const pad = 2;
+  const gap = row.arrow ? 3 : 2;
+  const lw = textWidth(row.left);
+  const rw = row.right ? textWidth(row.right) : 0;
+  const used = lw + (row.arrow ? gap + 5 : 0) + (rw ? gap + rw : 0);
+  const cols = Math.max(minCols, used + 2 * pad);
+  let x = Math.floor((cols - used) / 2);
+  const parts: LedStripCell["parts"] = [{ text: row.left, col: x, blink: false }];
+  x += lw;
+  if (row.arrow) {
+    parts.push({ text: ">", col: x + gap, blink: true });
+    x += gap + 5;
+  }
+  if (rw) parts.push({ text: row.right, col: x + gap, blink: false });
+  return { parts, cols };
+}

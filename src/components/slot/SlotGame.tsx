@@ -1,8 +1,8 @@
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { VianoceHost } from "./VianoceHost";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
-import { isFxStill, isPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
-import { gfxSnapshot, subscribeGfx } from "@/lib/slot/gfx-quality";
+import { isFxStill, isPerfLite, pinPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
+import { getGfxChoice, readDeviceSignals, gfxSnapshot, subscribeGfx, syncGfxClasses } from "@/lib/slot/gfx-quality";
 import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
@@ -110,6 +110,9 @@ import "./koleso.css";
 import "./rp-ui.css";
 import "./compact-bets.css";
 import "./ult68-layout.css";
+import "./reel-fit.css";
+import "./gfx-safe.css";
+import { useReelFit } from "@/hooks/use-reel-fit";
 import { OnlineMeter } from "./OnlineMeter";
 import { DesktopPromo } from "./DesktopApp";
 
@@ -304,7 +307,9 @@ export function SlotGame() {
   // mobil na výšku a kompaktné PC (Fold / portrét tablet) ju majú v .side-left hneď vpravo od KÚPIŤ / ANTE BET (pod Bonus metrom).
   const pcDesk = shell === "pc" && !layout.land && !layout.pcCompact;
   const stackedPortrait = !layout.land && (shell !== "pc" || layout.pcCompact);
-  const taxBoardAt: TaxBoardWhere = pcDesk ? "ramp" : layout.land ? "rank" : "head";
+  // ULT-186: na výšku vodorovný pás vo voľnom mieste nad metrom HLÁSENIE, mimo toku rozloženia.
+  const reelFitRef = useReelFit(stackedPortrait, stackedPortrait && layout.fold !== "inner");
+  const taxBoardAt: TaxBoardWhere = pcDesk ? "ramp" : layout.land ? "rank" : "strip";
   const taxBoard = (where: TaxBoardWhere) =>
     taxBoardOn && taxBoardAt === where ? <TaxBoard mod={g.chaseMod} lastTax={lastDanTax} reduced={reducedMotion} where={where} /> : null;
   const [portOpen, setPortOpen] = useState(false);
@@ -367,6 +372,7 @@ export function SlotGame() {
   // Still under 30 fps in lite during ZÁSAH: the police haze freezes (PoliceSmog).
   const fxStill = useSyncExternalStore(subscribePerfLite, isFxStill, () => false);
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
+  useEffect(() => syncGfxClasses(() => { if (getGfxChoice() === "auto" && readDeviceSignals().tablet) pinPerfLite(); }), []);
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
   const resolving =
     spinning ||
@@ -476,7 +482,7 @@ export function SlotGame() {
                     </b>
                   </div>
                   {/* ULT-73: na výšku (mobil, Fold) je vpravo od Bonusu daňová tabuľa; ZÁSAH ide dole ku KÚPIŤ + ANTE. */}
-                  {stackedPortrait ? taxBoard("head") : zasahMeterEl}
+                  {stackedPortrait ? null : zasahMeterEl}
                 </div>
               )}
             </div>
@@ -583,7 +589,7 @@ export function SlotGame() {
               <span className="logo-main">{g.inFs ? "TV" : "PARKIZMUS"}</span>
             </div>
           </div>
-          <div className={`head-end is-jp-only${taxBoardOn && taxBoardAt === "head" ? " has-tax-board" : ""}`}>
+          <div className="head-end is-jp-only">
             <div
               className={`jp-stack is-strip ${g.jpHit ? "is-hit" : ""} ${g.poolEligible ? "is-live" : "is-feed"}`}
               data-pot-tier={tierPotTheme(g.tierIndex).tierId}
@@ -630,6 +636,7 @@ export function SlotGame() {
           </div>
 
         <div className="arena">
+          {stackedPortrait ? taxBoard("strip") : null}
           {stackedPortrait ? boardMeterEl : null}
           <aside
             className={`side-left${g.duel && g.duel.phase === "play" ? (shell !== "pc" ? " has-duel" : g.duel.seats.length > 2 ? " has-versus" : "") : ""}`}
@@ -744,6 +751,7 @@ export function SlotGame() {
                 g.topLine
               ) : null}
             </div>
+            <div className="reel-slot" ref={reelFitRef}>
             <div className="reel-host" ref={reelHostRef}>
             <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />
             {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} /> : null}
@@ -804,6 +812,7 @@ export function SlotGame() {
               </span>
             ) : null}
               <KontraRail active={g.inFs} drops={g.kontraRail} sweep={g.kontraSweep} onSweepDone={g.endSweep} reduced={reducedMotion} ticketProgress={shelfTicketProgress} />
+            </div>
             </div>
             <div className={`board-job ${liveJob || seal ? "has-job" : ""} ${seal ? `is-seal is-${seal.verdict}` : ""} ${g.ticketPaused ? "is-paused" : ""} ${liveJob && g.job2 ? "is-duo" : ""}`}>
               {(liveJob || seal) && (

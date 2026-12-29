@@ -31,7 +31,7 @@ import { KontraIcons } from "./KontraIcons";
 import { CountUp } from "./CountUp";
 import { KolesoHost, type HostPose } from "./KolesoHost";
 import { KolesoRules } from "./KolesoRules";
-import { getGfxLevel, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
+import { getGfxLevel, isGfxSafe, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
 import "./koleso-studio-pc.css";
 
 /**
@@ -215,7 +215,9 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
   const bankRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ s: 0.44, x: 0, y: 0, portrait: true, studio169: false, fw: 0, fh: 0 });
   const [gfx, setGfx] = useState<GfxLevel>(() => getGfxLevel());
-  useEffect(() => subscribeGfx(() => setGfx(getGfxLevel())), []);
+  const [safe, setSafe] = useState(() => isGfxSafe());
+  useEffect(() => subscribeGfx(() => { setGfx(getGfxLevel()); setSafe(isGfxSafe()); }), []);
+  useEffect(() => startAutoFrameSample(40), []);
   const [phase, setPhase] = useState<"arrive" | "intro" | "game" | "pay">("arrive");
   const [pose, setPose] = useState<HostPose>("welcome");
   const [bank, setBank] = useState(0);
@@ -303,6 +305,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
     let prev = performance.now();
     const W = wheel.current;
     W.lastIdx = Math.floor((W.rot + SLICE / 2) / SLICE);
+    let lastRot = "";
+    let lastPtr = "";
     const step = (t: number) => {
       const dt = Math.min(0.05, (t - prev) / 1000);
       prev = t;
@@ -339,8 +343,11 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       // pointer: damped spring towards 0, can only be pushed one way (tip to the right = negative)
       W.pv += (-520 * W.p - 26 * W.pv) * dt;
       W.p = Math.max(-16, Math.min(3, W.p + W.pv * dt));
-      if (rotorRef.current) rotorRef.current.style.transform = `rotate(${W.rot.toFixed(3)}deg)`;
-      if (ptrRef.current) ptrRef.current.style.transform = `rotate(${W.p.toFixed(2)}deg)`;
+      // ULT-186: do DOM len pri skutočnej zmene, stojace koleso nebudí skladanie vrstiev.
+      const rot = `rotate(${W.rot.toFixed(3)}deg)`;
+      const ptr = `rotate(${W.p.toFixed(2)}deg)`;
+      if (rotorRef.current && rot !== lastRot) rotorRef.current.style.transform = lastRot = rot;
+      if (ptrRef.current && ptr !== lastPtr) ptrRef.current.style.transform = lastPtr = ptr;
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -830,6 +837,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       ref={rootRef}
       className={`kn-root ph-${phase} ${view.portrait ? "is-portrait" : "is-wide"} ${view.studio169 ? "is-studio-169" : ""} ${turbo ? "is-turbo" : ""} ${reduced ? "is-reduced" : ""} ${solvedFx ? "is-solved" : ""} ${spinning ? "is-spinning" : ""}`}
       data-gfx={gfx}
+      data-safe={safe ? "" : undefined}
       role="dialog"
       aria-label="Koleso nešťastia"
       onClick={tap}
@@ -870,7 +878,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           </aside>
         </>
       ) : null}
-      <div className="kn-scene" style={{ width: SC_W, height: SC_H, transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}>
+      <div className="kn-scene" style={{ width: SC_W, height: SC_H, transform: `${safe ? `translate(${view.x}px, ${view.y}px)` : `translate3d(${view.x}px, ${view.y}px, 0)`} scale(${view.s})` }}>
         <div className="kn-disc" style={{ left: CX - DISC_R, top: CY - DISC_R, width: DISC_R * 2, height: DISC_R * 2 }}>
           <div ref={rotorRef} className="kn-rotor">
             <img src="/koleso/disc.webp" alt="" draggable={false} />
@@ -886,7 +894,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             </svg>
           </div>
         </div>
-        <img className="kn-rim" src="/koleso/rim.webp" alt="" draggable={false} />
+        <img className="kn-rim" src={safe ? (view.portrait ? "/koleso/rim-fade-y.webp" : "/koleso/rim-fade-x.webp") : "/koleso/rim.webp"} alt="" draggable={false} />
         <img className="kn-hub" src="/koleso/hub.webp" alt="" draggable={false} style={{ left: CX - HUB_R, top: CY - HUB_R, width: HUB_R * 2, height: HUB_R * 2 }} />
         <img
           ref={ptrRef}

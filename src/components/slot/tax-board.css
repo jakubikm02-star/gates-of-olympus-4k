@@ -88,3 +88,58 @@
   margin: 0;
   z-index: 7;
 }
+
+/* ULT-186: vodorovná daňová tabuľa vo voľnom mieste nad metrom HLÁSENIE (vpravo od kartónu SPEKTRUM).
+   Absolútne v .arena, takže nikdy nemení výšku riadkov ani polohu automatu. */
+.tax-board.is-strip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  width: min(calc(100% - 142px), 420px);
+  height: 46px;
+  aspect-ratio: auto;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 48fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #4a4c51 0%, #2b2c30 38%, #1b1c1f 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.7), 0 0 0 1px #0a0a0c, 0 5px 12px rgb(0 0 0 / 0.55);
+  z-index: 2;
+}
+.stage.shell-pc.is-pc-compact .tax-board.is-strip { height: 46px; bottom: calc(100% + 4px); right: 0; }
+.stage.shell-pc.is-pc-compact.fold-inner .tax-board.is-strip { height: 44px; bottom: calc(100% + 3px); }
+.tax-strip-mod { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tax-strip-cap {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 3px 2px;
+  font: 700 7.5px/1.1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.02em;
+  color: #f1f1f3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-shadow: 0 1px 0 #000;
+}
+.tax-strip-cap i { font-style: normal; }
+.stage.shell-pc.is-pc-compact .tax-strip-cap { font-size: 9px; }
+@media (max-width: 370px) { .tax-strip-cap { font-size: 6.5px; letter-spacing: 0; } }
+.tax-strip-led {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: radial-gradient(120% 160% at 50% 0%, #170c13, #070507 70%);
+  box-shadow: inset 0 0 0 1px #000, inset 0 2px 5px rgb(0 0 0 / 0.9), 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.tax-board.is-green .tax-strip-led { background: radial-gradient(120% 160% at 50% 0%, #0a1a11, #050806 70%); }
+.tax-strip-led::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 22%, rgb(255 255 255 / 0.06) 27%, rgb(255 255 255 / 0.02) 36%, transparent 41%);
+}

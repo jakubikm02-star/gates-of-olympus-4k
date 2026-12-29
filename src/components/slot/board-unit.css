@@ -1,0 +1,30 @@
+/* ULT-186: slová BILANCIA a KREDIT sú mimo segmentového displeja (nad ním), uvoľnené miesto dostanú cifry. */
+.fb-row .fb-price {
+  position: relative;
+  align-items: center;
+  margin-top: 15px;
+  padding: 6px 11px;
+}
+.fb-row .fb-price > .fb-unit {
+  display: block;
+  position: absolute;
+  right: 2px;
+  bottom: calc(100% + 4px);
+  padding: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+  color: #c9a3a0;
+}
+.fb-row .fb-price.fb-bal.is-plus > .fb-unit { color: #8fd6a4; }
+.fb-row .fb-price > .seg-lg { --seg-h: 40px; min-width: 0; }
+@container fblist (min-width: 700px) {
+  .fb-row .fb-price > .seg-lg { --seg-h: 48px; }
+}
+@media (max-width: 420px) {
+  .fb-row .fb-price { padding: 5px 9px; }
+  .fb-row .fb-price > .seg-lg { --seg-h: 32px; }
+}

@@ -126,6 +126,14 @@ if (typeof location !== "undefined") {
   if (m) forceFx(m[1] as "lite" | "full" | "still");
 }
 
+/** ULT-186: zariadenie s bezpečným skladaním vrstiev začína rovno v lite a ostáva v ňom. */
+export function pinPerfLite(): void {
+  if (forced) return;
+  forced = true;
+  state = { lite: true, slow: 0, fast: 0 };
+  for (const fn of subs) fn();
+}
+
 /** Tests only. */
 export function resetPerfGuard(): void {
   state = initialPerfGuard;

@@ -110,7 +110,8 @@ function readLayout(): LayoutFlags {
   // ULT-68: Fold unfolded and tablets run PC fullscreen (land = false), NOT Android landscape.
   // Only compact phone landscape (h <= 560) and flex-h stay in Android landscape mode.
   const land = fold === "flex-h" || (w > h && h <= 560);
-  const pcCompact = !land && w < 960 && (w >= 768 || fold === "inner");
+  // ULT-186: aj široké obrazovky na výšku (napr. 1200×1920) dostanú rozloženie na výšku, nie natiahnutý PC automat.
+  const pcCompact = !land && ((w < 960 && (w >= 768 || fold === "inner")) || (w >= 960 && h > w));
   return { land, fold, pcCompact };
 }
 

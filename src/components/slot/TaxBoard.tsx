@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TaxFly } from "@/hooks/use-slot-game";
 import { ZASAH, type ChaseMod } from "@/lib/slot/zasah";
-import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledDots, taxBoardState, textWidth, type TaxBoardRow, type TaxBoardTone } from "@/lib/slot/tax-board";
+import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledDots, ledStripCell, taxBoardState, textWidth, type TaxBoardRow, type TaxBoardTone } from "@/lib/slot/tax-board";
 import "./tax-board.css";
 
 /**
@@ -14,7 +14,7 @@ import "./tax-board.css";
  * v hlavičke (nad radom KÚPIŤ / ANTE BET); "rank" = mobil na šírku, ľavý stĺpec nad KÚPIŤ / ANTE BET.
  * Na mobile ide cez absolútnu pozíciu do voľného miesta, takže automat ani valce nemenia veľkosť.
  */
-export type TaxBoardWhere = "side" | "head" | "rank" | "ramp";
+export type TaxBoardWhere = "side" | "head" | "rank" | "ramp" | "strip";
 
 /** Posledná skutočná zmena výhry (delta z čipu DAŇOVÝ ÚNIK / BEZ DANE) v bežiacom období; mimo obdobia null. */
 export function useLastDanTax(mod: ChaseMod | null | undefined, taxFly: TaxFly | null | undefined): number | null {
@@ -59,7 +59,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
 
   // Mobil: výška = voľné miesto medzi hlavičkou a radom KÚPIŤ / ANTE BET (nič sa neposúva).
   useLayoutEffect(() => {
-    if (!on || where === "side" || where === "ramp") return;
+    if (!on || where === "side" || where === "ramp" || where === "strip") return;
     const el = ref.current;
     const anchor = el?.parentElement;
     const side = el?.closest(".table")?.querySelector<HTMLElement>(".side-left");
@@ -98,6 +98,21 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
     tone === "green"
       ? "Bez dane: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledný prídavok " + rows[1].left + " €" : "výhry +23 %")
       : "Daňový úrad: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
+  if (where === "strip") {
+    // ULT-186: vodorovný pás vo voľnom mieste nad metrom HLÁSENIE. Absolútna pozícia, nič neposúva.
+    return (
+      <div className={"tax-board is-strip" + (tone === "green" ? " is-green" : "")} role="status" aria-label={label}>
+        <div className="tax-strip-mod">
+          <span className="tax-strip-cap"><b>DAŇOVÝ ÚRAD</b><i>ZOSTÁVA</i></span>
+          <div className="tax-strip-led"><LedRow row={rows[0]} lit={blink} tone={tone} strip={44} /></div>
+        </div>
+        <div className="tax-strip-mod">
+          <span className="tax-strip-cap"><b>{rows[1].right === "€" ? "POSLEDNÁ SUMA" : rows[1].right ? "SADZBA" : "STAV"}</b></span>
+          <div className="tax-strip-led"><LedRow row={rows[1]} lit={blink} tone={tone} strip={48} /></div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={ref}
@@ -124,7 +139,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
 }
 
 /** Jeden LED modul: mriežka bodov, zhasnuté body tlmene, svietiace červeno-purpurové s jadrom a žiarou. */
-function LedRow({ row, lit, tone }: { row: TaxBoardRow; lit: boolean; tone: TaxBoardTone }) {
+function LedRow({ row, lit, tone, strip = 0 }: { row: TaxBoardRow; lit: boolean; tone: TaxBoardTone; strip?: number }) {
   const pal = LED[tone];
   const cv = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
@@ -146,27 +161,33 @@ function LedRow({ row, lit, tone }: { row: TaxBoardRow; lit: boolean; tone: TaxB
     const c = cv.current;
     const [w, h] = size;
     if (!c || w < 4 || h < 4) return;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = Math.round(w * dpr);
     c.height = Math.round(h * dpr);
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const p = Math.min(w / LED_COLS, h / LED_ROWS);
-    const ox = (w - p * LED_COLS) / 2;
+    const cols = strip ? ledStripCell(row, strip).cols : LED_COLS;
+    const p = Math.min(w / cols, h / LED_ROWS);
+    const grid = strip ? Math.max(cols, Math.floor(w / p)) : cols;
+    const ox = (w - p * grid) / 2;
     const oy = (h - p * LED_ROWS) / 2;
     const on = new Set<string>();
     const put = (text: string, col: number) => {
       for (const [x, y] of ledDots(text, col)) on.add(x + "," + y);
     };
-    put(row.left, 2);
-    if (row.arrow && lit) put(">", 2 + textWidth(row.left) + 3);
-    put(row.right, LED_RIGHT_COL);
+    if (strip) {
+      for (const part of ledStripCell(row, grid).parts) if (!part.blink || lit) put(part.text, part.col);
+    } else {
+      put(row.left, 2);
+      if (row.arrow && lit) put(">", 2 + textWidth(row.left) + 3);
+      put(row.right, LED_RIGHT_COL);
+    }
     // zhasnuté LED body za akrylom
     ctx.fillStyle = pal.off;
     for (let y = 0; y < LED_ROWS; y++)
-      for (let x = 0; x < LED_COLS; x++) {
+      for (let x = 0; x < grid; x++) {
         if (on.has(x + "," + y)) continue;
         ctx.beginPath();
         ctx.arc(ox + (x + 0.5) * p, oy + (y + 0.5) * p, p * 0.3, 0, Math.PI * 2);
@@ -191,7 +212,7 @@ function LedRow({ row, lit, tone }: { row: TaxBoardRow; lit: boolean; tone: TaxB
       ctx.arc(ox + (x + 0.5) * p, oy + (y + 0.5) * p, p * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [size, row.left, row.right, row.arrow, lit, pal]);
+  }, [size, row.left, row.right, row.arrow, lit, pal, strip]);
 
   return <canvas ref={cv} className="tax-board-canvas" aria-hidden="true" />;
 }

@@ -1,0 +1,86 @@
+/* ULT-186: stabilnejšia grafika na tabletoch (lib/slot/gfx-quality.ts isGfxSafe). */
+
+/* —— Všade: svetelné kruhy palubovky. Kruhový prechod je súmerný, protibežné otáčanie nič nemení.
+      Vrstva má štvrtinovú stranu (1/16 pixelov) a je zväčšená 4×; mäkký prechod vyzerá rovnako. —— */
+.cpd-live .cpd-orb b {
+  animation: none;
+  transform: translate(-50%, -50%) scale(4);
+  contain: none;
+}
+.cpd-live .cpd-orb.o1 b { width: 37.5vmax; height: 37.5vmax; }
+.cpd-live .cpd-orb.o2 b { width: 32.5vmax; height: 32.5vmax; }
+.cpd-live .cpd-orb.o3 b { width: 27.5vmax; height: 27.5vmax; }
+.cpd-live .cpd-orb.o4 b { width: 20vmax; height: 20vmax; }
+.cpd-overlay[data-gfx="medium"] .cpd-art .cpd-art-probg { animation: none; }
+
+/* —— Bezpečný režim: všeobecne —— */
+html.gfx-safe body *,
+html.gfx-safe body *::before,
+html.gfx-safe body *::after {
+  /* Poradie je dôležité: ak je -webkit- až za bežnou vlastnosťou, minifikátor bežnú zahodí a Chrome rozmazanie nechá. */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.gfx-safe .stage .tier-bg { transform: none; }
+html.gfx-safe .stage .tier-bg-layer { filter: none; }
+html.gfx-safe .stage .mf.is-ai > .mai-fx,
+html.gfx-safe .stage .mf.is-ai > .mai-halo { display: none; }
+html.gfx-safe .stage .mf.is-ai > .mai-img { filter: none; }
+
+/* Hra pod celoplošným kolesom alebo palubovkou sa nekreslí ani neanimuje. */
+html.gfx-safe .stage:has(.kn-root) > .table,
+html.gfx-safe .stage:has(.kn-root) > .stage-bg,
+html.gfx-safe .stage:has(.kn-root) > .tier-bg,
+html.gfx-safe .stage:has(.kn-root) > .park-lines,
+html.gfx-safe .stage:has(.cpd-overlay) > .table,
+html.gfx-safe .stage:has(.cpd-overlay) > .stage-bg,
+html.gfx-safe .stage:has(.cpd-overlay) > .tier-bg,
+html.gfx-safe .stage:has(.cpd-overlay) > .park-lines { visibility: hidden; }
+
+/* —— Palubovka —— */
+html.gfx-safe .cpd-overlay { background: #05070d; animation: none; }
+html.gfx-safe .cpd-bezel { animation: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 0 0 1px #000; }
+html.gfx-safe .cpd-view { animation: none; }
+/* Tie isté štyri svetlá, ale staticky v jednej vrstve. */
+html.gfx-safe .cpd-live {
+  background:
+    radial-gradient(circle 40vmax at calc(50% + -23vmax) calc(50% + 26vmax), rgb(255 176 72 / 0.22), rgb(255 176 72 / 0.06) 55%, rgb(255 176 72 / 0) 100%),
+    radial-gradient(circle 55vmax at calc(50% + 15vmax) calc(50% + 34vmax), rgb(0 196 230 / 0.38), rgb(0 196 230 / 0.12) 50%, rgb(0 196 230 / 0) 100%),
+    radial-gradient(circle 65vmax at calc(50% + 31vmax) calc(50% + 10vmax), rgb(124 58 237 / 0.55), rgb(124 58 237 / 0.18) 50%, rgb(124 58 237 / 0) 100%),
+    radial-gradient(circle 75vmax at calc(50% + -15vmax) calc(50% + -26vmax), rgb(46 92 255 / 0.62), rgb(46 92 255 / 0.22) 45%, rgb(46 92 255 / 0) 100%),
+    radial-gradient(140% 120% at 20% 10%, #141a4a 0%, #0a0c2a 42%, #03040d 85%);
+}
+html.gfx-safe .cpd-live .cpd-orb,
+html.gfx-safe .cpd-glare { display: none; }
+html.gfx-safe .cpd-overlay .cpd-dock { background: rgb(11 16 24 / 0.96); }
+html.gfx-safe .cpd-overlay .cpd-chip { background: rgb(4 8 16 / 0.86); }
+html.gfx-safe .cpd-overlay :is(.cpd-art, .cpd-art *, .cpd-part img, .cpd-pi img, .cpd-stack img, .cpd-dock-emblem, .cpd-tier-emblem, .cpd-upready svg) { filter: none !important; }
+html.gfx-safe .cpd-overlay :is(.cpd-art img, .cpd-art-probg, .cpd-badge, .cpd-power-bar i, .cpd-upready),
+html.gfx-safe .cpd-overlay .cpd-art::before,
+html.gfx-safe .cpd-overlay .cpd-cta::after,
+html.gfx-safe .cpd-overlay .cpd-pack::after { animation: none !important; }
+html.gfx-safe .cpd-overlay .cpd-main [class*="emblem"],
+html.gfx-safe .cpd-overlay .cpd-dock [class*="emblem"] * { animation: none !important; }
+
+/* —— Koleso nešťastia: prechod okrajov je zapečený v obrázku rámu, žiadna maska cez celú scénu. —— */
+.kn-root[data-safe] { animation: none; }
+.kn-root[data-safe] .kn-scene {
+  will-change: auto;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+.kn-root[data-safe] .kn-disc { overflow: visible; border-radius: 0; }
+.kn-root[data-safe] .kn-rotor { will-change: auto; }
+.kn-root[data-safe].is-spinning .kn-rotor { will-change: transform; }
+.kn-root[data-safe] :is(.kn-rotor *, .kn-hub, .kn-ptr, .kn-host, .kn-host .kh-pose) { filter: none !important; }
+.kn-root[data-safe] .kn-ptr,
+.kn-root[data-safe] .kn-ticker-run { will-change: auto; }
+.kn-root[data-safe] .kn-lit { animation: none; }
+.kn-root[data-safe] .kn-flash { mix-blend-mode: normal; }
+.kn-root[data-safe] .kn-blur { filter: none; opacity: 0.5; }
+.kn-root[data-safe] .kn-neon { display: none; }
+.kn-root[data-safe] .kn-studio-beams { display: none; }
+.kn-root[data-safe] .kn-studio-ribs { -webkit-mask-image: none; mask-image: none; }
+.kn-root[data-safe] .kn-host .kh-pose:not(.is-on) { visibility: hidden; }
+.kn-root[data-safe] .kn-host .kh { animation: none; }
+.kn-root[data-safe] :is(.kn-live-dot, .kn-ticker-run) { animation: none; }

@@ -1,0 +1,190 @@
+/* ULT-186: pevný pomer strán automatu (lib/slot/reel-fit.ts, hooks/use-reel-fit.ts).
+   .reel-slot = všetko voľné miesto. .reel-host = najväčší obdĺžnik pevného pomeru v ňom.
+   Mobil (na výšku) 1,26 podľa S24 Ultra, PC (na šírku) a rozložený Fold 3:2. Okolité riadky majú pevnú výšku, takže rám sa počas hry nehýbe. */
+
+.stage .reel-slot {
+  --reel-ratio: 1.5;
+  position: relative;
+  flex: 1 1 0;
+  align-self: stretch;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: visible;
+}
+.stage:not(.is-land):is(.shell-mw, .shell-pwa, .is-pc-compact:not(.fold-inner)) .reel-slot { --reel-ratio: 1.26; }
+
+.stage .reel-slot > .reel-host {
+  position: relative !important;
+  flex: none !important;
+  align-self: center !important;
+  box-sizing: border-box !important;
+  width: var(--reel-w, 100%) !important;
+  height: var(--reel-h, auto) !important;
+  aspect-ratio: var(--reel-ratio);
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  container-type: size;
+  display: block !important;
+}
+.stage .reel-slot > .reel-host > .reel-frame {
+  flex: none !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+}
+/* Rám sa škáluje spolu s automatom, takže aj okno valcov drží rovnaký pomer na každej obrazovke. */
+.stage .reel-slot > .reel-host > .reel-frame:has(> .mf.is-ai) {
+  --mai-t: calc(var(--reel-w, 600px) * 0.03);
+}
+/* Na telefóne ostáva hrúbka rámu ako na S24 Ultra (4,2 % šírky), takže aj okno valcov má rovnaký pomer. */
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .reel-slot > .reel-host > .reel-frame:has(> .mf.is-ai) {
+  --mai-t: calc(var(--reel-w, 404px) * 0.042);
+}
+
+/* —— Mobil na výšku —— */
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .table {
+  padding-left: max(4px, env(safe-area-inset-left, 0px));
+  padding-right: max(4px, env(safe-area-inset-right, 0px));
+}
+/* Hlavička je o 6 px nižšia, aby sa zväčšený automat na S24 Ultra zmestil na celú šírku. */
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .table-head {
+  --slot-head: 106px;
+  height: 106px !important; min-height: 106px !important; max-height: 106px !important;
+  flex: 0 0 106px !important;
+}
+/* Len automat siaha do bočných okrajov, 1 px od kraja displeja. */
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .reel-slot { margin-left: -3px; margin-right: -3px; }
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) :is(.board-wrap, .board-stage, .board-stage-inner) { overflow: visible; }
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .table-head, .stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .board-meter, .stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .side-left, .stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .bottom-hud { box-sizing: border-box; }
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .board-meter,
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .side-left {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .side-left:not(.has-duel) {
+  height: var(--slot-side, 50px) !important;
+  min-height: var(--slot-side, 50px) !important;
+  max-height: var(--slot-side, 50px) !important;
+  flex: 0 0 var(--slot-side, 50px) !important;
+}
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena > .board-meter {
+  height: var(--slot-meter, 26px) !important;
+  min-height: var(--slot-meter, 26px) !important;
+  max-height: var(--slot-meter, 26px) !important;
+  flex: 0 0 var(--slot-meter, 26px) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-wrap { margin: 0 !important; }
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-stage { padding: 0 !important; }
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-stage-inner > .top-ticker {
+  height: 24px !important; min-height: 24px !important; max-height: 24px !important;
+  flex: 0 0 24px !important; margin: 0 auto !important; box-sizing: border-box;
+}
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .board-stage-inner > .board-job {
+  --job-h: 60px !important;
+  height: 60px !important; min-height: 60px !important; max-height: 60px !important;
+  flex: 0 0 60px !important; margin: 12px 0 0 !important;
+}
+
+/* —— Fold a tablety na výšku —— */
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .table { padding: 4px 6px 6px; gap: 3px; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) { --fit-head: 100px; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land).fold-inner { --fit-head: 122px; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .table-head {
+  height: var(--fit-head) !important; min-height: var(--fit-head) !important; max-height: var(--fit-head) !important;
+  flex: 0 0 var(--fit-head) !important;
+}
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .arena { gap: 3px; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .arena > .board-meter {
+  height: 32px !important; min-height: 32px !important; max-height: 32px !important;
+  flex: 0 0 32px !important; margin: 0 !important;
+}
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .arena > .side-left {
+  height: 52px !important; min-height: 52px !important; max-height: 52px !important;
+  flex: 0 0 52px !important;
+}
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-wrap { margin: 0 !important; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage { padding: 0 !important; }
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner {
+  width: 100% !important; height: 100% !important; max-width: 100% !important;
+  justify-content: center !important;
+}
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .top-ticker {
+  height: 24px !important; min-height: 24px !important; max-height: 24px !important;
+  flex: 0 0 24px !important; margin: 0 !important;
+}
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job,
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job.has-job,
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .board-stage-inner > .board-job.has-job:has(> .jc-facts) {
+  --job-h: 48px !important;
+  height: 48px !important; min-height: 48px !important; max-height: 48px !important;
+  flex: 0 0 48px !important; margin: 24px auto 0 !important;
+  width: min(100%, 760px) !important;
+  box-sizing: border-box;
+}
+
+/* Riadok výhry drží rovnakú výšku pri GOOD LUCK aj pri VÝHRE. */
+.stage.stage.shell-pc.is-pc-compact:not(.is-land) .bottom-hud .win-stack {
+  box-sizing: border-box !important;
+  height: 44px !important; min-height: 44px !important; max-height: 44px !important;
+  margin-top: 0 !important; margin-bottom: 0 !important;
+  justify-content: center; overflow: hidden;
+}
+
+/* —— PC a tablety na šírku —— */
+.stage.stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-wrap { margin: 0 !important; }
+.stage.stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage {
+  padding-top: 4px !important;
+  padding-bottom: 26px !important;
+  align-items: stretch !important;
+}
+.stage.stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner {
+  width: 100% !important; height: 100% !important; max-width: 100% !important;
+  align-items: center;
+}
+.stage.stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .board-meter {
+  width: max(var(--reel-w, 100%), min(100%, 460px)) !important;
+  max-width: 100%;
+  height: 32px !important; min-height: 32px !important; max-height: 32px !important;
+  flex: 0 0 32px !important; margin: 0 auto !important;
+  box-sizing: border-box;
+}
+.stage.stage.shell-pc:not(.is-land):not(.is-pc-compact) .board-stage-inner > .top-ticker {
+  height: 24px !important; min-height: 24px !important; max-height: 24px !important;
+  flex: 0 0 24px !important; margin: 2px auto !important;
+  box-sizing: border-box;
+}
+
+/* —— Telefón na šírku —— */
+.stage.stage.is-land .reel-slot {
+  grid-column: 2;
+  grid-row: 2 / 6;
+  z-index: 2;
+  justify-self: stretch;
+  padding: 54px 0 0;
+  margin: 0;
+}
+.stage.stage:not(.is-land):is(.shell-mw, .shell-pwa) .arena, .stage.stage.shell-pc.is-pc-compact:not(.is-land) .arena { position: relative; overflow: visible; }
+
+/* Na výšku drží riadok výhry, automat a tiket pokope v strede voľného miesta. */
+.stage.stage.stage:not(.is-land) .board-stage > .board-stage-inner[data-reel-fit="mobile"] { justify-content: center !important; }
+.stage:not(.is-land) .board-stage-inner[data-reel-fit="mobile"] > .reel-slot {
+  flex: 0 0 var(--reel-h);
+  height: var(--reel-h);
+}
