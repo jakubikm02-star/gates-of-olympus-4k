@@ -2310,7 +2310,7 @@ export function useSlotGame() {
     const m = modRef.current;
     if (!m || m.kind !== "bezDane" || roundEscrowRef.current) return;
     const next = noteTaxBonusWin(m, gross, "pick");
-    if (!next || next === m) return;
+    if (next == null || next === m) return;
     modRef.current = next;
     setChaseMod(next);
     setTaxKey((k) => k + 1);
