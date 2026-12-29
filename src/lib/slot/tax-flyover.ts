@@ -31,8 +31,14 @@ export function flyoverKind(env: { ua: string; touchPoints?: number; vp9: boolea
   return !env.vp9 || isWebKitUa(env.ua, env.touchPoints) ? "stack" : "webm";
 }
 
-export function flyoverAllowed(env: { reduced: boolean; gfxSafe: boolean }): boolean {
-  return !env.reduced && !env.gfxSafe;
+/** Prelet beží aj v gfxsafe (Android tablety, rozložený Fold); vypína ho len obmedzený pohyb. */
+export function flyoverAllowed(env: { reduced: boolean }): boolean {
+  return !env.reduced;
+}
+
+/** V gfxsafe len obyčajné video s alfou, bez WebGL. null = nastúpi záložný ohňostroj. */
+export function flyoverMode(kind: FlyoverKind, gfxSafe: boolean): FlyoverKind | null {
+  return gfxSafe && kind === "stack" ? null : kind;
 }
 
 /**
@@ -70,9 +76,9 @@ export function loadFlyover(src: string): Promise<string> {
   return p;
 }
 
-export function pickFlyover(): { orient: FlyoverOrient; kind: FlyoverKind; src: string } {
+export function pickFlyover(gfxSafe = false): { orient: FlyoverOrient; kind: FlyoverKind; src: string } | null {
   const orient = flyoverOrient(window.innerWidth, window.innerHeight);
   const vp9 = document.createElement("video").canPlayType('video/webm; codecs="vp9"') !== "";
-  const kind = flyoverKind({ ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints, vp9, search: location.search });
-  return { orient, kind, src: flyoverSrc(orient, kind) };
+  const kind = flyoverMode(flyoverKind({ ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints, vp9, search: location.search }), gfxSafe);
+  return kind ? { orient, kind, src: flyoverSrc(orient, kind) } : null;
 }

@@ -4,13 +4,14 @@ import { FLYOVER_WAIT_MS, flyoverAllowed, flyoverRect, loadFlyover, pickFlyover,
 
 const allowed = (reduced: boolean) =>
   typeof window !== "undefined" &&
-  flyoverAllowed({ reduced: reduced || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true, gfxSafe: isGfxSafe() });
+  flyoverAllowed({ reduced: reduced || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true });
 
 /** Lenivé načítanie klipu: až keď beží záverečná fáza Daňového Bonusu. */
 export function FlyoverPreload({ active, reduced }: { active: boolean; reduced: boolean }) {
   useEffect(() => {
     if (!active || !allowed(reduced)) return;
-    loadFlyover(pickFlyover().src).catch(() => {});
+    const pick = pickFlyover(isGfxSafe());
+    if (pick) loadFlyover(pick.src).catch(() => {});
   }, [active, reduced]);
   return null;
 }
@@ -84,7 +85,12 @@ export function TaxFlyover({ reduced, fallback }: { reduced: boolean; fallback: 
   useEffect(() => {
     const el = host.current;
     if (!on || !el) return;
-    const { orient, kind, src } = pickFlyover();
+    const pick = pickFlyover(isGfxSafe());
+    if (!pick) {
+      setFailed(true);
+      return;
+    }
+    const { orient, kind, src } = pick;
     const v = document.createElement("video");
     v.muted = true;
     v.defaultMuted = true;

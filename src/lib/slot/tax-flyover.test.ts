@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync, statSync } from "node:fs";
-import { FLYOVER_MS, FLYOVER_WAIT_MS, flyoverAllowed, flyoverKind, flyoverOrient, flyoverRect, flyoverSrc } from "./tax-flyover.ts";
+import { FLYOVER_MS, FLYOVER_WAIT_MS, flyoverAllowed, flyoverKind, flyoverMode, flyoverOrient, flyoverRect, flyoverSrc } from "./tax-flyover.ts";
 
 const root = new URL("../../../", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), "utf8");
@@ -24,10 +24,14 @@ describe("prelet lietadla pri Preplatku na dani", () => {
     assert.equal(flyoverKind({ ua: CHROME, vp9: false }), "stack");
     assert.equal(flyoverKind({ ua: CHROME, vp9: true, search: "?flyover=stack" }), "stack");
   });
-  it("obmedzený pohyb a gfxsafe prelet vynechajú", () => {
-    assert.equal(flyoverAllowed({ reduced: false, gfxSafe: false }), true);
-    assert.equal(flyoverAllowed({ reduced: true, gfxSafe: false }), false);
-    assert.equal(flyoverAllowed({ reduced: false, gfxSafe: true }), false);
+  it("obmedzený pohyb prelet vynechá", () => {
+    assert.equal(flyoverAllowed({ reduced: false }), true);
+    assert.equal(flyoverAllowed({ reduced: true }), false);
+  });
+  it("v gfxsafe beží WebM, WebGL skladanie nahradí ohňostroj", () => {
+    assert.equal(flyoverMode("webm", true), "webm");
+    assert.equal(flyoverMode("stack", true), null);
+    assert.equal(flyoverMode("stack", false), "stack");
   });
   it("klip pokrýva celé okno od hrany po hranu", () => {
     for (const [w, h] of [[390, 844], [844, 390], [673, 841], [832, 750], [1024, 576], [1280, 720], [1440, 900], [768, 1024], [1920, 1200]]) {
