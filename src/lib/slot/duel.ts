@@ -1,5 +1,5 @@
 import { cloneSlotMeters, emptySlotMeters, type SlotMeters } from "./duel-hp.ts";
-import { combatFields, pctOfHp, type CombatStep } from "./versus-combat.ts";
+import { combatFields, healHp, unitsToHp, type CombatStep } from "./versus-combat.ts";
 export type DuelMode = "spins" | "live" | "hp";
 
 export function isHpDuel(d: Pick<Duel, "mode"> | null | undefined): boolean {
@@ -36,6 +36,8 @@ export interface DuelSeat {
   hp?: number;
   /** HP battle mode: starting max machine HP. */
   maxHp?: number;
+  /** HP battle: tier stávka, z ktorej je maxHp. */
+  tierBet?: number;
   /** HP battle mode: 9 slot damage meters (indexed 0..8 via SLOT_PAY_IDS). */
   meters?: SlotMeters;
   /** HP battle: finished spins that are not yet resolved as turns (waiting for the alternating order). */
@@ -135,6 +137,7 @@ export function startDuel(opts: {
   round?: number;
   /** HP battle mode: starting max HP per seat (defaults to 9 × bet × 10). */
   seatHp?: readonly number[];
+  seatBet?: readonly (number | undefined)[];
 }): Duel {
   const need = opts.need && opts.need > 0 ? Math.round(opts.need) : opts.mode === "live" ? 1 : 10;
   const list = opts.names && opts.names.length >= 2 ? opts.names.slice(0, MAX_SEATS) : [opts.a ?? "", opts.b ?? ""];
@@ -145,7 +148,8 @@ export function startDuel(opts: {
     if (opts.mode !== "hp") return base;
     const rawHp = opts.seatHp?.[i] ?? opts.seatHp?.[0] ?? defaultHp;
     const maxHp = Math.max(1, Math.round(rawHp * 100) / 100);
-    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters() };
+    const tierBet = opts.seatBet?.[i] ?? opts.seatBet?.[0];
+    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters(), ...(tierBet ? { tierBet } : {}) };
   });
   return {
     kind: opts.kind ?? "hotseat",
@@ -215,9 +219,9 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   const seats = copySeats(d);
   const cur = seats[who];
   if (!cur) return d;
-  const { dmgPct, healPct } = combatFields(fx);
+  const { dmgU, healPct } = combatFields(fx);
   const foe = seats.find((s, i) => i !== who && !s.out);
-  const dmg = dmgPct ? pctOfHp(foe?.maxHp ?? 0, dmgPct) : Math.max(0, +(damage || 0).toFixed(2));
+  const dmg = dmgU ? unitsToHp(dmgU, foe?.tierBet ?? d.bet) : Math.max(0, +(damage || 0).toFixed(2));
   seats[who] = {
     ...cur,
     score: +(cur.score + dmg).toFixed(2),
@@ -226,12 +230,12 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   // Liečenie: najviac po max HP, vyradený automat (0 HP) už neožije.
   if (healPct && (cur.hp ?? 0) > 0) {
     const max = cur.maxHp ?? 0;
-    seats[who] = { ...seats[who]!, hp: Math.min(max, +((cur.hp ?? 0) + pctOfHp(max, healPct)).toFixed(2)) };
+    seats[who] = { ...seats[who]!, hp: Math.min(max, +((cur.hp ?? 0) + healHp(max, healPct)).toFixed(2)) };
   }
   if (dmg > 0) {
     for (let i = 0; i < seats.length; i++) {
       if (i === who || seats[i]!.out) continue;
-      const hit = dmgPct ? pctOfHp(seats[i]!.maxHp ?? 0, dmgPct) : dmg;
+      const hit = dmgU ? unitsToHp(dmgU, seats[i]!.tierBet ?? d.bet) : dmg;
       const hp = Math.max(0, +((seats[i]!.hp ?? 0) - hit).toFixed(2));
       seats[i] = { ...seats[i]!, hp };
     }

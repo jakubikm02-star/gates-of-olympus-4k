@@ -2,20 +2,28 @@
 --
 -- NOT APPLIED. Návrh na schválenie. Kým migrácia nebeží, klient používa lokálnu peňaženku.
 --
--- * Najviac 10 tokenov na účet (player_id ako vo versus_queue).
+-- * Najviac 10 tokenov na účet (player_id ako vo versus_queue). Nový účet začína s 5,
+--   existujúca peňaženka sa raz doplní aspoň na 5.
 -- * Drop losuje server. Udalosť (tiket, Zásah, ...) hlási klient, preto je tu strop hodov za hodinu.
--- * n-tý vstup dňa (Europe/Bratislava) = 1 token + n × 10 × max bet tieru. Kredit drží klient,
+-- * n-tý vstup dňa (polnoc Europe/Bratislava ako denný rebríček) = 1 token + n × 10 × max bet tieru, bez stropu. Kredit drží klient,
 --   server počíta cenu a poradie vstupu.
 -- * Trigger na versus_queue nepustí do hľadania hráča bez tokenu. Funkcie fronty sa neprepisujú.
 -- * Vrátenie vstupu: najviac 5× za deň a len do 30 minút od zaplatenia.
 
 create table if not exists public.versus_wallets (
   player_id text primary key check (player_id ~ '^[A-Za-z0-9-]{8,64}$'),
-  tokens int not null default 0 check (tokens between 0 and 10),
+  tokens int not null default 5 check (tokens between 0 and 10),
   day date not null default ((now() at time zone 'Europe/Bratislava')::date),
   entries int not null default 0 check (entries >= 0),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  start_granted boolean not null default true
 );
+
+-- Jednorazové doplnenie starších peňaženiek. Opakované spustenie už nič nedoplní.
+alter table public.versus_wallets add column if not exists start_granted boolean not null default false;
+update public.versus_wallets set tokens = greatest(tokens, 5), start_granted = true, updated_at = now() where not start_granted;
+alter table public.versus_wallets alter column tokens set default 5;
+alter table public.versus_wallets alter column start_granted set default true;
 
 create table if not exists public.versus_entries (
   player_id text not null references public.versus_wallets(player_id) on delete cascade,
@@ -23,7 +31,7 @@ create table if not exists public.versus_entries (
   day date not null,
   n int not null check (n >= 1),
   tier int not null check (tier between 0 and 8),
-  price numeric(14,2) not null check (price > 0),
+  price numeric not null check (price > 0),
   created_at timestamptz not null default now(),
   refunded_at timestamptz,
   primary key (player_id, entry_id)

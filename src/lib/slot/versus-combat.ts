@@ -1,21 +1,20 @@
 /**
- * VERSUS súboj: násobič z nazbieraných kusov a liečivé symboly namiesto násobičových plechoviek.
- * Čistý modul bez Reactu a siete. Damage aj liečenie sú v % maximálneho HP, aby súboj naprieč
- * tiermi (stávka 1 € až 16 000 €) nebol okamžité K.O. ani nekonečný.
+ * VERSUS súboj: damage v absolútnych HP, násobič z nazbieraných kusov a liečivé symboly.
+ * Čistý modul bez Reactu a siete.
+ *
+ * damage = DAMAGE_SCALE × √(výplata symbolu) × sila karty × násobič × tier stávka cieľa
+ * HP cieľa = kusy zbierky × jeho tier stávka × 10 × bonus manažéra. Tier stávka cieľa len zjednotí
+ * mierku (1 € až 16 000 €). Veľkosť zbierky ani bonus manažéra damage nemenia.
  */
 import type { Cell } from "./symbols.ts";
 import type { HealTier } from "./versus-assets.ts";
 
-/** Základný zásah pri výhre 1× stávka a násobiči ×1, v % max HP súpera. */
-export const HIT_BASE_PCT = 8;
+/** Základný zásah (výplata 1×, sila 1 000, násobič ×1) v násobkoch tier stávky. */
+export const DAMAGE_SCALE = 10;
 /** Koľko nazbieraných kusov pridá +1× k násobiču. */
 export const PIECES_PER_MULT = 40;
 /** Strop násobiča. */
 export const MAX_SLOT_MULT = 6;
-/** Strop jedného zásahu (jedna výhra slotu), v % max HP. */
-export const MAX_HIT_PCT = 35;
-/** Strop damage za celý spin vrátane tumble, v % max HP. */
-export const MAX_SPIN_PCT = 50;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -25,14 +24,17 @@ export function slotMultiplier(collected: number): number {
   return r2(Math.min(MAX_SLOT_MULT, 1 + n / PIECES_PER_MULT));
 }
 
-/** Základ zásahu v % max HP. Štvrtá odmocnina stlmí rozdiel medzi symbolmi (0,25× až 50× stávka), aby rozhodoval hlavne násobič. */
-export function hitBasePct(payX: number): number {
-  return payX > 0 ? HIT_BASE_PCT * Math.min(1.8, Math.pow(payX, 0.25)) : 0;
+/** Sila útočníka: násobič výplaty každej karty (= zobrazená sila / 1000), index 0..8. */
+export type SlotPower = readonly number[];
+
+/** Zásah v jednotkách tier stávky. Sila karty pôsobí priamo, rozdiel výplat symbolov tlmí odmocnina. */
+export function hitUnits(payX: number, collected: number, power = 1): number {
+  if (!(payX > 0)) return 0;
+  return DAMAGE_SCALE * Math.sqrt(payX) * (power > 0 ? power : 1) * slotMultiplier(collected);
 }
 
-/** Damage jednej výhry v % max HP súpera. */
-export function hitPct(payX: number, collected: number): number {
-  return r2(Math.min(MAX_HIT_PCT, hitBasePct(payX) * slotMultiplier(collected)));
+export function unitsToHp(units: number, tierBet: number): number {
+  return r2(units * tierBet);
 }
 
 export function formatMult(m: number): string {
@@ -87,14 +89,15 @@ export function averageHealPct(): number {
 }
 
 /** Práve dopadnuté plechovky premení na liečivé symboly. Bez `mult`, takže nič nenásobia. */
-export function markHealCans(grid: Cell[][], drops: readonly { r: number; c: number }[], rng: () => number): Cell[][] {
+export function markHealCans(grid: Cell[][], drops: readonly { r: number; c: number }[], rng: () => number, maxHp = 0): Cell[][] {
   if (!drops.length) return grid;
   const next = grid.map((row) => row.slice());
   for (const d of drops) {
     const cell = next[d.r]?.[d.c];
     if (!cell || cell.kind !== "mult") continue;
     const { mult: _m, ...rest } = cell;
-    next[d.r]![d.c] = { ...rest, heal: rollHeal(rng) };
+    const heal = rollHeal(rng);
+    next[d.r]![d.c] = { ...rest, heal, ...(maxHp > 0 ? { healHp: healHp(maxHp, heal) } : {}) };
   }
   return next;
 }
@@ -113,19 +116,13 @@ export function takeNewHeals(board: readonly (readonly Cell[])[], seen: Set<numb
   return out;
 }
 
-/** Priebežné stropy jedného spinu. */
+/** Priebežný stav jedného spinu. */
 export interface SpinBudget {
-  dmg: number;
   heal: number;
   seen: Set<number>;
 }
-export const newSpinBudget = (): SpinBudget => ({ dmg: 0, heal: 0, seen: new Set() });
+export const newSpinBudget = (): SpinBudget => ({ heal: 0, seen: new Set() });
 
-export function spendDamage(b: SpinBudget, pct: number): number {
-  const v = r2(Math.max(0, Math.min(pct, MAX_SPIN_PCT - b.dmg)));
-  b.dmg = r2(b.dmg + v);
-  return v;
-}
 export function spendHeal(b: SpinBudget, pct: number): number {
   const v = Math.max(0, Math.min(pct, MAX_SPIN_HEAL_PCT - b.heal));
   b.heal += v;
@@ -134,22 +131,30 @@ export function spendHeal(b: SpinBudget, pct: number): number {
 
 /** Voliteľné polia kroku HP súboja. Starý krok bez nich sa správa ako doteraz. */
 export interface CombatStep {
-  /** Damage v % max HP cieľa. */
-  dmgPct?: number;
+  /** Damage v jednotkách tier stávky cieľa. */
+  dmgU?: number;
   /** Liečenie útočníka v % jeho max HP. */
   healPct?: number;
 }
 
 export function combatFields(st: CombatStep | null | undefined): CombatStep {
   const out: CombatStep = {};
-  const d = Number(st?.dmgPct);
+  const d = Number(st?.dmgU);
   const h = Number(st?.healPct);
-  if (Number.isFinite(d) && d > 0) out.dmgPct = Math.min(MAX_SPIN_PCT, d);
+  if (Number.isFinite(d) && d > 0) out.dmgU = d;
   if (Number.isFinite(h) && h > 0) out.healPct = Math.min(MAX_SPIN_HEAL_PCT, h);
   return out;
 }
 
-/** Absolútne HP z percent. */
-export function pctOfHp(maxHp: number, pct: number): number {
+/** Krátky zápis HP na symbol: 950, 12,5k, 1,2M. */
+export function shortHp(hp: number): string {
+  const f = (n: number, s: string) => (n >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10).replace(".", ",")) + s;
+  if (hp >= 1e6) return f(hp / 1e6, "M");
+  if (hp >= 1e4) return f(hp / 1e3, "k");
+  return String(Math.round(hp));
+}
+
+/** Koľko HP dá liečenie. */
+export function healHp(maxHp: number, pct: number): number {
   return r2((Math.max(0, maxHp) * pct) / 100);
 }

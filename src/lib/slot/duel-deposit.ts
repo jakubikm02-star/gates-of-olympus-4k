@@ -253,7 +253,7 @@ export function bootDepositReason(
 
 function money(v: unknown): number {
   const n = typeof v === "number" && Number.isFinite(v) ? v : 0;
-  return Math.min(1_000_000_000, r2(n));
+  return r2(n);
 }
 
 export function sanitizeDeposit(raw: unknown): DuelDeposit | null {

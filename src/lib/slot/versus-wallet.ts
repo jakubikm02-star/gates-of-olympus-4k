@@ -4,7 +4,7 @@
  */
 import { braDay, serverNow } from "./server-day.ts";
 import { versusPlayerId, versusRpc } from "./versus-queue-api.ts";
-import { MAX_ROLLS, VERSUS_TOKEN_MAX, addTokens, emptyWallet, entryQuote, refundToken, rollTokens, sanitizeWallet, spendToken, type EntryQuote, type TokenSource, type TokenWallet } from "./versus-tokens.ts";
+import { MAX_ROLLS, VERSUS_TOKEN_MAX, addTokens, emptyWallet, entryQuote, grantStartTokens, refundToken, rollTokens, sanitizeWallet, spendToken, type EntryQuote, type TokenSource, type TokenWallet } from "./versus-tokens.ts";
 
 export const WALLET_KEY = "parkizmus.versus.wallet.v1";
 
@@ -21,14 +21,14 @@ let onReject: ((entryId: string, msg: string) => void) | null = null;
 
 export type VersusFx =
   | { kind: "token"; got: number; total: number; source: TokenSource }
-  | { kind: "heal"; pct: number; best: number; queued: boolean; full: boolean };
+  | { kind: "heal"; hp: number; pct: number; best: number; queued: boolean; full: boolean };
 const fxSubs = new Set<(fx: VersusFx) => void>();
 export function emitVersusFx(fx: VersusFx): void { fxSubs.forEach((f) => f(fx)); }
 export function subscribeVersusFx(f: (fx: VersusFx) => void): () => void { fxSubs.add(f); return () => { fxSubs.delete(f); }; }
 
 export function getWallet(): TokenWallet {
   if (!cache) {
-    try { cache = sanitizeWallet(JSON.parse(localStorage.getItem(WALLET_KEY) || "null")); } catch { cache = emptyWallet(); }
+    try { cache = grantStartTokens(sanitizeWallet(JSON.parse(localStorage.getItem(WALLET_KEY) || "null"))); } catch { cache = grantStartTokens(emptyWallet()); }
   }
   return cache;
 }
@@ -64,7 +64,7 @@ function call(fn: string, body: Record<string, unknown>, done?: (s: ServerState 
       }
     }
     pending--;
-    if (s && pending === 0) put(sanitizeWallet(s));
+    if (s && pending === 0) put({ ...sanitizeWallet(s), started: true });
     done?.(s);
   });
 }

@@ -4,7 +4,9 @@
  */
 
 export const VERSUS_TOKEN_MAX = 10;
-/** n-tý vstup dňa stojí n × 10 × max bet tieru + 1 token. */
+/** Štartovací stav: nový účet dostane 5, existujúci sa raz doplní aspoň na 5. */
+export const VERSUS_TOKEN_START = 5;
+/** n-tý vstup dňa stojí n × 10 × max bet tieru + 1 token, bez stropu. Deň sa láme o polnoci Europe/Bratislava ako denný rebríček. */
 export const VERSUS_ENTRY_STEP = 10;
 
 export type TokenSource = "ticket" | "katv" | "zasah" | "zvratene";
@@ -25,6 +27,8 @@ export interface TokenWallet {
   day: string;
   /** Počet zaplatených vstupov v ten deň. */
   entries: number;
+  /** Štartovacie tokeny už boli pripísané. */
+  started?: boolean;
 }
 
 export const emptyWallet = (): TokenWallet => ({ tokens: 0, day: "", entries: 0 });
@@ -36,7 +40,12 @@ const int = (v: unknown, max: number) => {
 
 export function sanitizeWallet(raw: unknown): TokenWallet {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return { tokens: int(r.tokens, VERSUS_TOKEN_MAX), day: typeof r.day === "string" ? r.day.slice(0, 10) : "", entries: int(r.entries, 1000) };
+  return { tokens: int(r.tokens, VERSUS_TOKEN_MAX), day: typeof r.day === "string" ? r.day.slice(0, 10) : "", entries: int(r.entries, Number.MAX_SAFE_INTEGER), ...(r.started === true ? { started: true } : {}) };
+}
+
+/** Jednorazové doplnenie na 5. Kto má viac, o nič nepríde. */
+export function grantStartTokens(w: TokenWallet): TokenWallet {
+  return w.started ? w : { ...w, tokens: Math.max(w.tokens, VERSUS_TOKEN_START), started: true };
 }
 
 export function entriesToday(w: TokenWallet, day: string): number {
@@ -73,7 +82,7 @@ export function addTokens(w: TokenWallet, n: number): TokenWallet {
 
 export function spendToken(w: TokenWallet, day: string): TokenWallet | null {
   if (w.tokens < 1) return null;
-  return { tokens: w.tokens - 1, day, entries: entriesToday(w, day) + 1 };
+  return { ...w, tokens: w.tokens - 1, day, entries: entriesToday(w, day) + 1 };
 }
 
 /** Vrátenie vstupu: token späť a ak ide o ten istý deň, aj poradie vstupu. */

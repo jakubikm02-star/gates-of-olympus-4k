@@ -1,19 +1,28 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { deckTier } from "@/lib/slot/deck";
+import { calcMachineHp, formatHp } from "@/lib/slot/duel-hp";
+import { liveVersusHpMultiplier } from "@/lib/slot/manager-live";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { formatMoney } from "@/lib/slot/format";
 import { braDay, serverNow } from "@/lib/slot/server-day";
 import { VERSUS_HEAL_ART, VERSUS_TOKEN_ICON, type HealTier } from "@/lib/slot/versus-assets";
-import { HEAL_TABLE, HEAL_TIER_NAME, MAX_HIT_PCT, MAX_SLOT_MULT, PIECES_PER_MULT, healTier } from "@/lib/slot/versus-combat";
+import { HEAL_TABLE, HEAL_TIER_NAME, MAX_SLOT_MULT, healHp, PIECES_PER_MULT, healTier } from "@/lib/slot/versus-combat";
 import { TOKEN_DROPS, TOKEN_SOURCES, VERSUS_ENTRY_STEP, VERSUS_TOKEN_MAX, entryQuote, type EntryQuote } from "@/lib/slot/versus-tokens";
 import { getServerWallet, getWallet, subscribeVersusFx, subscribeWallet, type VersusFx } from "@/lib/slot/versus-wallet";
 import "./versus-economy.css";
 
-export function useVersusQuote(): EntryQuote & { maxBet: number } {
+export function useVersusQuote(): EntryQuote & { maxBet: number; maxHp: number } {
   const w = useSyncExternalStore(subscribeWallet, getWallet, getServerWallet);
   const deck = useSyncExternalStore(subscribeDeck, getDeck, getServerDeck);
+  // Otvorené lobby prepočíta cenu aj cez polnoc.
+  const [, setDay] = useState(() => braDay(serverNow()));
+  useEffect(() => {
+    const id = window.setInterval(() => setDay(braDay(serverNow())), 15000);
+    return () => window.clearInterval(id);
+  }, []);
   const maxBet = deckTier(deck).tier.bet;
-  return { ...entryQuote(w, maxBet, braDay(serverNow())), maxBet };
+  const maxHp = deck === getServerDeck() ? calcMachineHp(deck).maxHp : calcMachineHp(deck).maxHp * liveVersusHpMultiplier();
+  return { ...entryQuote(w, maxBet, braDay(serverNow())), maxBet, maxHp };
 }
 
 export function VersusTokenIcon({ size = 20 }: { size?: number }) {
@@ -50,8 +59,8 @@ export function VersusEntryCard() {
         <ul>
           {TOKEN_SOURCES.map((s) => <li key={s}><span>{TOKEN_DROPS[s].label}</span><b>{pct(TOKEN_DROPS[s].chance * 100)}</b></li>)}
         </ul>
-        <p>Každý ďalší vstup v ten deň stojí o {VERSUS_ENTRY_STEP}× max bet viac. O polnoci sa cena vráti na {VERSUS_ENTRY_STEP}×. Vstup sa po dohraní nevracia.</p>
-        <p>Damage: každých {PIECES_PER_MULT} nazbieraných kusov pridá +1× (max ×{MAX_SLOT_MULT}). Jeden zásah vezme najviac {MAX_HIT_PCT} % HP a nazbierané kusy slotu zhoria.</p>
+        <p>Každý ďalší vstup v ten deň stojí o {VERSUS_ENTRY_STEP}× max bet viac, bez stropu. O polnoci sa cena vráti na {VERSUS_ENTRY_STEP}×. Vstup sa po dohraní nevracia.</p>
+        <p>Damage rastie priamo so silou karty a s výplatou symbolu. Každých {PIECES_PER_MULT} nazbieraných kusov pridá +1× (max ×{MAX_SLOT_MULT}) a po zásahu zhoria.</p>
         <div className="ventry-heals">
           {TIERS.map((t) => {
             const rows = HEAL_TABLE.filter((r) => r.tier === t);
@@ -59,8 +68,9 @@ export function VersusEntryCard() {
               <div key={t}>
                 <img src={VERSUS_HEAL_ART[t]} alt="" draggable={false} />
                 <b>{HEAL_TIER_NAME[t]}</b>
-                <span>{rows.map((r) => r.pct).join("/")} %</span>
-                <small>{pct(rows.reduce((a, r) => a + r.weight, 0))}</small>
+                <span>+{formatHp(healHp(q.maxHp, rows[0]!.pct))}–{formatHp(healHp(q.maxHp, rows[2]!.pct))} HP</span>
+                <small>{rows.map((r) => r.pct).join("/")} % HP</small>
+                <small>šanca {pct(rows.reduce((a, r) => a + r.weight, 0))}</small>
               </div>
             );
           })}
@@ -101,7 +111,7 @@ export function VersusFxToast() {
   return (
     <div key={fx.key} className={"vfx is-heal heal-" + healTier(fx.best)} role="status">
       <img src={VERSUS_HEAL_ART[healTier(fx.best)]} width={40} height={40} alt="" />
-      <div><b>+{fx.pct} % HP</b><small>{fx.full ? "Máš plné HP" : fx.queued ? "Liečenie čaká na tvoj ťah" : "Liečenie"}</small></div>
+      <div><b>{fx.full ? "+0 HP" : "+" + formatHp(fx.hp) + " HP"}</b><small>{fx.full ? "Máš plné HP" : (fx.queued ? "Liečenie čaká na tvoj ťah" : "Liečenie") + " · " + fx.pct + " %"}</small></div>
     </div>
   );
 }

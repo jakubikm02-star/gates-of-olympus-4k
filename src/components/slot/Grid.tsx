@@ -15,7 +15,7 @@ import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark 
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
 import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
-import { healTier } from "@/lib/slot/versus-combat";
+import { healTier, shortHp } from "@/lib/slot/versus-combat";
 import "./versus-economy.css";
 import { DECK_PARTS } from "@/lib/slot/deck";
 
@@ -218,7 +218,7 @@ const CellView = memo(function CellView({
       {!cell.gone && cell.kind === "park" && ticketCustom && (
         <span className="scatter-label">{activePotLabel}</span>
       )}
-      {!cell.gone && heal ? <span className="vheal-val" aria-label={`Liečenie +${heal} % HP`}>+{heal}%</span> : null}
+      {!cell.gone && heal ? <span className="vheal-val" aria-label={`Liečenie +${Math.round(cell.healHp ?? 0)} HP (${heal} %)`}>+{cell.healHp ? shortHp(cell.healHp) : heal + "%"}</span> : null}
       {!cell.gone && !heal && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
       {!cell.gone && !heal && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
       {!cell.gone && kontra ? (

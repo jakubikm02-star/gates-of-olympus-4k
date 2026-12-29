@@ -16,13 +16,13 @@ type SpinMsg = {
   n: number;
   steps: ({ meters: number[]; damage: number } & CombatStep)[];
 };
-type HpMsg = { kind: "hp"; seat: number; maxHp: number };
+type HpMsg = { kind: "hp"; seat: number; maxHp: number; tierBet?: number };
 type HelloMsg = { kind: "hello"; seat: number };
 type Msg = SpinMsg | HpMsg | HelloMsg;
 
 export interface HpSyncHandlers {
   onSpin: (seat: number, n: number, spin: HpQueuedSpin) => void;
-  onMaxHp: (seat: number, maxHp: number) => void;
+  onMaxHp: (seat: number, maxHp: number, tierBet?: number) => void;
 }
 
 export interface HpOrderTracker {
@@ -79,6 +79,7 @@ interface Session extends HpOrderTracker {
   seat: number;
   spins: HpQueuedSpin[];
   maxHp: number;
+  tierBet?: number;
   ws: WebSocket | null;
   joined: boolean;
   ref: number;
@@ -104,7 +105,7 @@ function broadcast(s: Session, msg: Msg): void {
 }
 
 function publishAll(s: Session): void {
-  broadcast(s, { kind: "hp", seat: s.seat, maxHp: s.maxHp });
+  broadcast(s, { kind: "hp", seat: s.seat, maxHp: s.maxHp, tierBet: s.tierBet });
   s.spins.forEach((spin, i) => {
     broadcast(s, {
       kind: "spin",
@@ -123,7 +124,7 @@ function handle(s: Session, msg: Msg): void {
   }
   if (msg.seat === s.seat) return;
   if (msg.kind === "hp") {
-    if (Number.isFinite(msg.maxHp) && msg.maxHp > 0) s.handlers.onMaxHp(msg.seat, msg.maxHp);
+    if (Number.isFinite(msg.maxHp) && msg.maxHp > 0) s.handlers.onMaxHp(msg.seat, msg.maxHp, Number.isFinite(msg.tierBet) && msg.tierBet! > 0 ? msg.tierBet : undefined);
     return;
   }
   if (msg.kind === "spin") {
@@ -179,7 +180,7 @@ function connect(s: Session): void {
   });
 }
 
-export function startHpSync(room: string, seat: number, maxHp: number, handlers: HpSyncHandlers, round = 1): void {
+export function startHpSync(room: string, seat: number, maxHp: number, handlers: HpSyncHandlers, round = 1, tierBet?: number): void {
   if (session && session.room === room && session.round === round && session.seat === seat && !session.closed) {
     session.handlers = handlers;
     session.maxHp = maxHp;
@@ -193,6 +194,7 @@ export function startHpSync(room: string, seat: number, maxHp: number, handlers:
     seat,
     spins: [],
     maxHp,
+    tierBet,
     ...tracker,
     ws: null,
     joined: false,

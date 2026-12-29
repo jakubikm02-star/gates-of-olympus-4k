@@ -294,7 +294,7 @@ export function DuelHitOverlay({
                 <span key={h.slotIndex} className="duel-mk-chip">
                   <img src={icon.src} alt={icon.name} className="duel-mk-chip-ico" draggable={false} />
                   <span>
-                    {h.meterBefore} ks → {formatMult(h.mult)}
+                    sila {Math.round(h.power * 1000)} · {h.meterBefore} ks → {formatMult(h.mult)}
                   </span>
                 </span>
               );

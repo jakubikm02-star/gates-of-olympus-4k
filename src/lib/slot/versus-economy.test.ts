@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { DECK_TIERS, SLOT_PAY_IDS } from "./deck.ts";
+import { DECK_TIERS, SLOT_PAY_IDS, starterDeck } from "./deck.ts";
 import { applyHpBoardStep, commitHpSpin, startDuel } from "./duel.ts";
 import { newEntryFee, sanitizeDeposit, settleDeposit } from "./duel-deposit.ts";
-import { combatStep, emptySlotMeters } from "./duel-hp.ts";
+import { calcMachineHp, combatStep, deckSlotPower, emptySlotMeters } from "./duel-hp.ts";
 import { createRng, listOrbs, type LineWin } from "./engine.ts";
+import { braDay } from "./server-day.ts";
 import type { Cell } from "./symbols.ts";
-import { HEAL_TABLE, MAX_HIT_PCT, MAX_SLOT_MULT, MAX_SPIN_PCT, combatFields, healTier, hitPct, markHealCans, newSpinBudget, rollHeal, slotMultiplier, spendDamage } from "./versus-combat.ts";
-import { TOKEN_DROPS, TOKEN_SOURCES, addTokens, emptyWallet, entryQuote, refundToken, rollTokens, sanitizeWallet, spendToken, versusEntryPrice } from "./versus-tokens.ts";
+import { HEAL_TABLE, MAX_SLOT_MULT, combatFields, healTier, hitUnits, markHealCans, newSpinBudget, rollHeal, shortHp, slotMultiplier } from "./versus-combat.ts";
+import { TOKEN_DROPS, TOKEN_SOURCES, addTokens, emptyWallet, entryQuote, grantStartTokens, refundToken, rollTokens, sanitizeWallet, spendToken, versusEntryPrice } from "./versus-tokens.ts";
 
 const SQL = readFileSync(new URL("../../../supabase/migrations/20261229_ult191_versus_tokens.sql", import.meta.url), "utf8");
 const D1 = "2026-12-29", D2 = "2026-12-30";
@@ -16,6 +17,21 @@ const D1 = "2026-12-29", D2 = "2026-12-30";
 describe("VERSUS tokeny", () => {
   it("max bet 200: 2000, 4000, 6000", () => {
     assert.deepEqual([1, 2, 3].map((n) => versusEntryPrice(200, n)), [2000, 4000, 6000]);
+  });
+  it("cena nemá strop", () => {
+    assert.equal(versusEntryPrice(200, 20), 40000);
+    const w = sanitizeWallet({ tokens: 1, day: D1, entries: 5000 });
+    assert.equal(entryQuote(w, 16000, D1).price, 5001 * 160000);
+    const dep = sanitizeDeposit(newEntryFee({ kind: "online", price: 2e9, day: D1, now: 5, started: true }))!;
+    assert.equal(dep.seats[0], 2e9);
+  });
+  it("štartovacie tokeny raz doplnia na 5", () => {
+    const w = grantStartTokens(emptyWallet());
+    assert.equal(w.tokens, 5);
+    assert.equal(grantStartTokens({ ...emptyWallet(), tokens: 8 }).tokens, 8);
+    const after = sanitizeWallet(JSON.parse(JSON.stringify(spendToken(w, D1))));
+    assert.equal(grantStartTokens(after).tokens, 4);
+    assert.ok(SQL.includes("tokens int not null default 5"));
   });
   it("drží najviac 10 tokenov", () => {
     assert.equal(addTokens(emptyWallet(), 25).tokens, 10);
@@ -31,6 +47,13 @@ describe("VERSUS tokeny", () => {
     assert.equal(entryQuote(w, 200, D1).price, 6000);
     assert.equal(entryQuote(w, 200, D2).price, 2000);
     assert.deepEqual(refundToken(w, D1), { tokens: 2, day: D1, entries: 1 });
+  });
+  it("počítadlo sa nuluje o polnoci Europe/Bratislava ako denný rebríček", () => {
+    const w = { tokens: 5, day: D1, entries: 19 };
+    assert.equal(entryQuote(w, 200, braDay(Date.parse("2026-12-29T22:59:59Z"))).mult, 200);
+    assert.equal(entryQuote(w, 200, braDay(Date.parse("2026-12-29T23:00:00Z"))).mult, 10);
+    assert.equal(entryQuote({ ...w, day: "2026-07-01" }, 200, braDay(Date.parse("2026-07-01T22:00:00Z"))).mult, 10);
+    assert.ok(SQL.includes("today date := (now() at time zone 'Europe/Bratislava')::date"));
   });
   it("drop podľa šance", () => {
     const rng = createRng(11);
@@ -55,28 +78,38 @@ describe("VERSUS tokeny", () => {
 
 describe("VERSUS damage a liečenie", () => {
   const m = emptySlotMeters();
-  const duel = () => startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 500000] });
+  const duel = () => startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 500000], seatBet: [1, 200] });
 
   it("násobič rastie s počtom a má strop", () => {
     assert.equal(slotMultiplier(0), 1);
     assert.equal(slotMultiplier(40), 2);
     assert.equal(slotMultiplier(100000), MAX_SLOT_MULT);
-    assert.ok(hitPct(1, 40) > hitPct(1, 0));
-    assert.equal(hitPct(50, 100000), MAX_HIT_PCT);
+    assert.equal(hitUnits(1, 40), 2 * hitUnits(1, 0));
   });
-  it("ani najväčší spin nezabije z plného HP", () => {
-    const b = newSpinBudget();
-    const total = [1, 2, 3, 4].reduce((a) => a + spendDamage(b, MAX_HIT_PCT), 0);
-    assert.equal(total, MAX_SPIN_PCT);
-    assert.ok(MAX_SPIN_PCT < 100);
+  it("sila karty pôsobí priamo, drahší symbol bije silnejšie", () => {
+    assert.equal(hitUnits(1, 0, 2), 2 * hitUnits(1, 0, 1));
+    assert.ok(hitUnits(10, 0) > 5 * hitUnits(0.25, 0));
+    const d = starterDeck();
+    assert.equal(deckSlotPower(d)[0], 1);
+    d.owned[SLOT_PAY_IDS[0]!] = { level: 10, proRank: 1 };
+    assert.ok(deckSlotPower(d)[0]! > 1.5);
   });
-  it("damage je % max HP cieľa aj naprieč tiermi", () => {
-    const d = applyHpBoardStep(duel(), m, 1, 0, { dmgPct: 10 });
-    assert.equal(d.seats[1]!.hp, 450000);
-    assert.equal(d.seats[0]!.score, 50000);
+  it("HP určuje zbierka", () => {
+    const d = starterDeck();
+    assert.equal(calcMachineHp(d).maxHp, 90);
+    d.parts.cip = 11;
+    assert.equal(calcMachineHp(d).maxHp, 200);
+  });
+  it("damage je absolútne číslo nezávislé od HP cieľa", () => {
+    const d = applyHpBoardStep(duel(), m, 1, 0, { dmgU: 10 });
+    assert.equal(d.seats[1]!.hp, 498000);
+    assert.equal(d.seats[0]!.score, 2000);
+    const big = startDuel({ mode: "hp", kind: "online", bet: 1, seatHp: [1000, 900000], seatBet: [1, 200] });
+    assert.equal(applyHpBoardStep(big, m, 1, 0, { dmgU: 10 }).seats[0]!.score, 2000);
+    assert.equal(applyHpBoardStep(duel(), m, 1, 1, { dmgU: 5000 }).seats[0]!.hp, 0);
   });
   it("liečenie neprekročí max HP a neoživí K.O.", () => {
-    let d = applyHpBoardStep(duel(), m, 0, 1, { dmgPct: 30 });
+    let d = applyHpBoardStep(duel(), m, 0, 1, { dmgU: 300 });
     d = applyHpBoardStep(d, m, 0, 0, { healPct: 20 });
     assert.equal(d.seats[0]!.hp, 900);
     d = applyHpBoardStep(d, m, 0, 0, { healPct: 50 });
@@ -87,7 +120,7 @@ describe("VERSUS damage a liečenie", () => {
   it("liečenie prežije frontu ťahov", () => {
     let d = duel();
     d = commitHpSpin(d, 1, { steps: [{ meters: m, damage: 0, healPct: 10 }] });
-    d = commitHpSpin(d, 0, { steps: [{ meters: m, damage: 0, dmgPct: 25 }] });
+    d = commitHpSpin(d, 0, { steps: [{ meters: m, damage: 0, dmgU: 625 }] });
     assert.equal(d.seats[1]!.hp, 425000);
   });
   it("tabuľka liečenia", () => {
@@ -102,18 +135,21 @@ describe("VERSUS damage a liečenie", () => {
   it("liečivý symbol nenásobí a započíta sa raz", () => {
     const g: Cell[][] = Array.from({ length: 5 }, (_, r) => Array.from({ length: 6 }, (_, c) => ({ uid: 100 + r * 6 + c, kind: "scatter" as const })));
     g[0]![0] = { uid: 1, kind: "mult", mult: 10 };
-    const b = markHealCans(g, [{ r: 0, c: 0 }], () => 0.999);
+    const b = markHealCans(g, [{ r: 0, c: 0 }], () => 0.999, 1000);
+    assert.equal(b[0]![0]!.healHp, 500);
     assert.equal(b[0]![0]!.heal, 50);
     assert.equal(listOrbs(b).length, 0);
     const budget = newSpinBudget();
     const wins: LineWin[] = [{ payId: SLOT_PAY_IDS[0]!, count: 8, payX: 1, cells: [] }];
-    const s1 = combatStep(budget, m, b, wins, 1, 1000);
+    const s1 = combatStep(budget, m, b, wins, 1, undefined, 200);
     assert.equal(s1.step.healPct, 50);
-    assert.equal(s1.step.dmgPct, s1.pct);
-    assert.equal(combatStep(budget, m, b, [], 1, 1000).step.healPct, undefined);
+    assert.equal(s1.step.dmgU, 10);
+    assert.equal(s1.step.damage, 2000);
+    assert.equal(combatStep(budget, m, b, [], 1).step.healPct, undefined);
   });
-  it("oreže nezmyselné hodnoty zo siete", () => {
-    assert.deepEqual(combatFields({ dmgPct: 999, healPct: 999 }), { dmgPct: MAX_SPIN_PCT, healPct: 50 });
-    assert.deepEqual(combatFields({ dmgPct: -5 }), {});
+  it("zahodí nezmyselné hodnoty zo siete", () => {
+    assert.deepEqual(combatFields({ dmgU: 999, healPct: 999 }), { dmgU: 999, healPct: 50 });
+    assert.deepEqual(combatFields({ dmgU: -5 }), {});
+    assert.equal(shortHp(12500), "12,5k");
   });
 });

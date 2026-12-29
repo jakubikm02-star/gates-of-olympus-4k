@@ -209,10 +209,10 @@ import {
 } from "@/lib/slot/duel-deposit";
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { bindWallet, chargeVersusEntry, dropVersusToken, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
-import { healDropCount, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
+import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
 import { noteLocalHpSpin, startHpSync, stopHpSync } from "@/lib/slot/versus-hp-sync";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
-import { calcMachineHp, combatStep, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
+import { calcMachineHp, combatStep, deckSlotPower, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
 
 export interface HpHitCue {
   key: number;
@@ -661,10 +661,10 @@ export function useSlotGame() {
     if (!import.meta.env.DEV) return;
     const on = (e: Event) => {
       const kind = (e as CustomEvent<string>).detail;
-      if (kind === "token") return emitVersusFx({ kind: "token", got: 1, total: 4, source: "ticket" });
+      if (kind === "token") return emitVersusFx({ kind: "token", got: 1, total: 6, source: "ticket" });
       const at: Record<string, number> = { "1-1": 10, "2-3": 25, "3-4": 50 };
-      setGrid((g) => g.map((row, r) => row.map((c, ci) => (at[r + "-" + ci] ? { uid: c.uid, kind: "mult" as const, heal: at[r + "-" + ci] } : c))));
-      if (kind === "heal") emitVersusFx({ kind: "heal", pct: 25, best: 25, queued: false, full: false });
+      setGrid((g) => g.map((row, r) => row.map((c, ci) => (at[r + "-" + ci] ? { uid: c.uid, kind: "mult" as const, heal: at[r + "-" + ci], healHp: healHp(90, at[r + "-" + ci]!) } : c))));
+      if (kind === "heal") emitVersusFx({ kind: "heal", hp: 23, pct: 25, best: 25, queued: false, full: false });
     };
     window.addEventListener("parkizmus:versus-heal", on);
     return () => window.removeEventListener("parkizmus:versus-heal", on);
@@ -3627,7 +3627,7 @@ export function useSlotGame() {
       // (own Math.random stream, so the spin math and its rng are untouched). Never in VERSUS.
       const kontraMark = (g: Cell[][], drops: { r: number; c: number }[]): Cell[][] => {
         const active = Boolean((isFree || inFsRef.current) && !(duelRef.current && duelRef.current.phase !== "done"));
-        if (roundHpRef.current && !(isFree || inFsRef.current)) return markHealCans(g, drops, Math.random);
+        if (roundHpRef.current && !(isFree || inFsRef.current)) return markHealCans(g, drops, Math.random, duelRef.current?.seats[hpSpinSeatRef.current]?.maxHp ?? 0);
         return markKontraCans(g, drops, Math.random, active, (cell) => (spinPaint ? paintCan(spinPaint, cell.uid) != null : false)).grid;
       };
       const paintedOf = (cells: { r: number; c: number }[], g: Cell[][]): number[] => {
@@ -3786,6 +3786,7 @@ export function useSlotGame() {
       const yellowDrops = Boolean(chasing && spectrumOnRef.current && spectrumRef.current.yellowChase === 1);
       const healMode = roundHpRef.current && !(isFree || inFsRef.current);
       const hpBudget = newSpinBudget();
+      const hpPower = healMode ? deckSlotPower(getDeck()) : undefined;
       const landDrop = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, false);
       const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
       const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
@@ -3828,8 +3829,8 @@ export function useSlotGame() {
           const who = hpSpinSeatRef.current;
           const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
           const dmgMul = liveVersusDamageMultiplier();
-          const foeMax = curHpDuel.seats.find((s, k) => k !== who && !s.out)?.maxHp ?? 1;
-          const hpStep = combatStep(hpBudget, baseMeters, board, ev.wins, currentBet, foeMax, dmgMul);
+          const foeBet = curHpDuel.seats.find((s, k) => k !== who && !s.out)?.tierBet ?? curHpDuel.bet;
+          const hpStep = combatStep(hpBudget, baseMeters, board, ev.wins, currentBet, hpPower, foeBet, dmgMul);
           if (dmgMul > 1 && hpStep.damage > 0) flashManager("versus", liveRoleCharacter("versus"));
           hpWorkMetersRef.current = hpStep.meters;
           hpSpinStepsRef.current = [...hpSpinStepsRef.current, hpStep.step];
@@ -3841,7 +3842,9 @@ export function useSlotGame() {
           }
           if (hpStep.healPct > 0) {
             const me = curHpDuel.seats[who];
-            emitVersusFx({ kind: "heal", pct: hpStep.healPct, best: Math.max(...hpStep.heals), queued: !hpSpinLiveRef.current, full: hpSpinLiveRef.current && (me?.hp ?? 0) >= (me?.maxHp ?? 0) });
+            const gain = healHp(me?.maxHp ?? 0, hpStep.healPct);
+            const got = hpSpinLiveRef.current ? (updatedDuel.seats[who]?.hp ?? 0) - (me?.hp ?? 0) : gain;
+            emitVersusFx({ kind: "heal", hp: got > 0 ? got : gain, pct: hpStep.healPct, best: Math.max(...hpStep.heals), queued: !hpSpinLiveRef.current, full: hpSpinLiveRef.current && (me?.hp ?? 0) >= (me?.maxHp ?? 0) });
             sfx.playWin("spark");
           }
           if (hpStep.added.some((n) => n > 0)) {
@@ -6050,23 +6053,23 @@ export function useSlotGame() {
         setDuel(next);
         if (next.phase === "done") settleDuel(next);
       },
-      onMaxHp: (seat, maxHpNext) => {
+      onMaxHp: (seat, maxHpNext, tierBet) => {
         const cur = duelRef.current;
         if (!cur || cur.mode !== "hp" || cur.kind !== "online") return;
         const target = cur.seats[seat];
         if (!target || seat === cur.you) return;
         const prevMax = target.maxHp ?? target.hp ?? maxHpNext;
-        if (Math.abs(prevMax - maxHpNext) < 0.001) return;
+        if (Math.abs(prevMax - maxHpNext) < 0.001 && (!tierBet || tierBet === target.tierBet)) return;
         const seats = cur.seats.map((s, i) => {
           if (i !== seat) return s;
           const hp = Math.max(0, +(((s.hp ?? prevMax) + (maxHpNext - prevMax)).toFixed(2)));
-          return { ...s, maxHp: maxHpNext, hp };
+          return { ...s, maxHp: maxHpNext, hp, ...(tierBet ? { tierBet } : {}) };
         });
         const next = { ...cur, seats };
         duelRef.current = next;
         setDuel(next);
       },
-    }, hpOnlineRound);
+    }, hpOnlineRound, mine?.tierBet);
     return () => stopHpSync();
   }, [hpOnlineRoom, hpOnlineSeat, hpOnlineRound, settleDuel]);
 
@@ -6084,12 +6087,13 @@ export function useSlotGame() {
       const rng = Math.random;
       const heal = (g: Cell[][]) => { const d = zeusDrop(g, rng, healDropCount(rng)); return markHealCans(d.grid, d.drops, rng); };
       const budget = newSpinBudget();
+      const power = deckSlotPower(getDeck());
       let board = heal(generateGrid(rng, false));
       let meters = hpSpinBaseMeters(cur, opp);
       const steps: HpQueuedStep[] = [];
       for (let guard = 0; guard < 24; guard++) {
         const ev = evaluate(board);
-        const step = combatStep(budget, meters, board, ev.wins, bet, cur.seats[0]?.maxHp ?? 1);
+        const step = combatStep(budget, meters, board, ev.wins, bet, power, cur.seats[0]?.tierBet ?? bet);
         meters = step.meters;
         steps.push(step.step);
         const mask = ev.winMask.map((row, r) => row.map((v, c) => (board[r]![c]!.kind === "scatter" || board[r]![c]!.kind === "park" ? false : v)));
@@ -6162,6 +6166,7 @@ export function useSlotGame() {
         need: cur.need,
         round: cur.kind === "online" ? round : undefined,
         seatHp: cur.mode === "hp" ? cur.seats.map((s) => s.maxHp ?? hpSnap) : undefined,
+        seatBet: cur.seats.map((s) => s.tierBet),
       });
       duelRef.current = next;
       setDuel(next);
@@ -6900,6 +6905,7 @@ export function useSlotGame() {
         need: spins,
         round: matchRound,
         seatHp: info.mode === "hp" ? names.map(() => hpSnap) : undefined,
+        seatBet: [deckTier(getDeck()).tier.bet],
       });
       duelSettled.current = false;
       duelBlanks.current = 0;
@@ -7055,6 +7061,7 @@ export function useSlotGame() {
         bet: BETS[i],
         need: spins,
         seatHp: mode === "hp" ? Array.from({ length: seatsN }, () => hpSnap) : undefined,
+        seatBet: [deckTier(getDeck()).tier.bet],
       });
       clearStaleDeposit();
       payEntry("hotseat", "");

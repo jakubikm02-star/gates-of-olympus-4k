@@ -32,7 +32,7 @@
 .ventry-heals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; text-align: center; }
 .ventry-heals > div { display: grid; justify-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); font-size: 11px; }
 .ventry-heals img { width: 44px; height: 44px; object-fit: contain; }
-.ventry-heals span { color: #7dffa8; }
+.ventry-heals span { color: #7dffa8; font-weight: 700; }
 .vchal-price { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #ffd978; }
 
 .heal-small { --vh: #6dffa0; }
