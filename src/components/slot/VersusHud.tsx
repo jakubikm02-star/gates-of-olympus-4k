@@ -143,11 +143,14 @@ function Bar({ d, seat, side }: { d: Duel; seat: number; side: "l" | "r" }) {
       <div className="vh-track" role="progressbar" aria-label={"HP " + s.name} aria-valuemin={0} aria-valuemax={Math.round(max)} aria-valuenow={Math.round(hp)}>
         <i className="vh-ghost" style={{ width: pct + "%" }} />
         <i className="vh-fill" style={{ width: pct + "%" }} />
-        <span className="vh-name">{s.name}</span>
-        <span className="vh-hp">{hp <= 0 ? "K.O." : formatHp(hp)}</span>
       </div>
       <div className="vh-sub">
-        <span className="vh-who">{mine ? "TY" : "SÚPER"} · {Math.ceil(pct)} %</span>
+        <span className="vh-name">{s.name}</span>
+        <span className="vh-hp" aria-label={`HP ${s.name}`}>
+          {hp <= 0 ? "K.O." : formatHp(hp)}
+          <small> / {formatHp(max)}</small>
+        </span>
+        <span className="vh-who">{mine ? "TY" : "SÚPER"}</span>
         <span className={"vh-total " + (mine ? "is-dealt" : "is-taken")}>
           {mine ? "DAL SI " : "DOSTAL SI "}
           <b>{formatHp(s.score)}</b>

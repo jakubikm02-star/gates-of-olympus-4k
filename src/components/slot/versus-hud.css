@@ -26,12 +26,14 @@ body:has(.vh-layer) .vx-fab, body:has(.vl-card) .vx-fab { visibility: hidden; }
 .vh-fill { background: linear-gradient(180deg, #c8ff7a 0, #6fd12a 38%, #3c8f12 62%, #5cb81f 100%); box-shadow: inset -2px 0 0 #f2ffd0; transition: width .18s ease-out; }
 .vh-bar.is-r .vh-fill { box-shadow: inset 2px 0 0 #f2ffd0; }
 .vh-bar.is-low .vh-fill { background: linear-gradient(180deg, #ffd27a, #f08a1c 40%, #a84a08 65%, #e07a18); animation: vh-pulse 1s ease-in-out infinite; }
-.vh-name, .vh-hp { position: relative; font-weight: 700; text-transform: uppercase; color: #fff; line-height: 1; white-space: nowrap;
+.vh-name, .vh-hp { font-weight: 700; text-transform: uppercase; color: #fff; line-height: 1; white-space: nowrap;
   text-shadow: 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 2px 4px #000; }
-.vh-name { font-size: clamp(15px, calc(var(--vh-h) * .3), 26px); letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-style: italic; padding-right: 2px; }
-.vh-hp { font-size: clamp(11px, calc(var(--vh-h) * .2), 17px); font-variant-numeric: tabular-nums; }
+.vh-name { font-size: clamp(13px, calc(var(--vh-h) * .24), 22px); letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-style: italic; padding-right: 2px; color: #fff; text-shadow: 0 1px 2px #000; }
+.vh-bar.is-l .vh-name { color: #ffd98a; } .vh-bar.is-r .vh-name { color: #9fe2ff; }
+.vh-hp { flex: none; font-size: clamp(13px, calc(var(--vh-h) * .25), 22px); font-variant-numeric: tabular-nums; color: #fff; letter-spacing: .01em; text-shadow: 0 0 2px #000, 0 1px 3px #000; }
+.vh-hp small { font-size: .78em; font-weight: 600; color: #cdbfa8; }
 .vh-bar.is-ko .vh-hp { color: #ff5a4f; }
-.vh-sub { display: flex; justify-content: space-between; gap: 6px; font-size: clamp(10px, calc(var(--vh-h) * .16), 14px); line-height: 1.1; letter-spacing: .05em; white-space: nowrap; padding: 0 4px; }
+.vh-sub { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: clamp(10px, calc(var(--vh-h) * .16), 14px); line-height: 1.1; letter-spacing: .05em; white-space: nowrap; padding: 0 4px; }
 .vh-bar.is-r .vh-sub { flex-direction: row-reverse; }
 .vh-bar.is-l .vh-who { color: var(--me); } .vh-bar.is-r .vh-who { color: var(--foe); }
 .vh-total { color: #cbbfae; } .vh-total b { font-size: 1.15em; }
@@ -84,8 +86,11 @@ body:has(.vh-layer) .vx-fab, body:has(.vl-card) .vx-fab { visibility: hidden; }
 .vh-layer.is-land .vh-bars { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 6px; padding: 8px 6px; }
 .vh-layer.is-land .vh-emblem { display: none; }
 .vh-layer.is-land .vh-bar { --vh-h: 66px; }
-.vh-layer.is-land .vh-sub { font-size: 9.5px; letter-spacing: 0; padding: 0; }
-.vh-layer.is-land .vh-name { font-size: 16px; }
+.vh-layer.is-land .vh-sub { flex-wrap: wrap; gap: 0 4px; font-size: 9px; letter-spacing: 0; padding: 0; }
+.vh-layer.is-land .vh-name { flex: 1 1 100%; font-size: 14px; }
+.vh-layer.is-land .vh-hp { font-size: 14px; }
+.vh-layer.is-land .vh-total { margin-left: auto; }
+.vh-layer.is-land .vh-bar.is-r .vh-total { margin-left: 0; margin-right: auto; }
 
 /* ---- pc ---- */
 .vh-layer.is-pc .vh-bars { padding: 6px 12px; }
@@ -191,3 +196,28 @@ body:has(.vh-layer) .vx-fab, body:has(.vl-card) .vx-fab { visibility: hidden; }
   .vh-layer *, .vh-hit, .vh-hit *, .vl-card *, .vl-card *::before { animation: none !important; transition: none !important; }
   .vh-pop { transform: translateX(-50%); }
 }
+
+
+/* HP čísla mimo baru: pod výplňou, pri mene. */
+.vh-bar { justify-content: center; }
+.vh-track { height: clamp(14px, calc(var(--vh-h) * .34), 30px); flex: none; }
+.vh-sub { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name hp" "who total"; align-items: baseline; column-gap: 6px; row-gap: 2px; }
+.vh-bar.is-r .vh-sub { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "hp name" "total who"; flex-direction: row; }
+.vh-name { grid-area: name; }
+.vh-hp { grid-area: hp; }
+.vh-who { grid-area: who; font-size: .95em; }
+.vh-total { grid-area: total; justify-self: end; }
+.vh-bar.is-r .vh-total { justify-self: start; }
+.vh-bar.is-r .vh-name { text-align: right; }
+.vh-layer.is-land .vh-sub { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "hp hp" "who total"; }
+.vh-layer.is-land .vh-bar.is-r .vh-sub { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "name name" "hp hp" "total who"; }
+.vh-layer.is-land .vh-track { height: 16px; }
+.vh-layer.is-land .vh-name { flex: none; }
+.vh-layer.is-portrait .vh-sub { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "hp total"; row-gap: 3px; }
+.vh-layer.is-portrait .vh-bar.is-r .vh-sub { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "name name" "total hp"; }
+.vh-layer.is-portrait .vh-who { display: none; }
+.vh-layer.is-portrait .vh-name { font-size: 13px; }
+.vh-layer.is-portrait .vh-hp { font-size: 15px; }
+.vh-layer.is-portrait .vh-track { height: 16px; }
+.vh-layer.is-pc .vh-hp { font-size: clamp(15px, calc(var(--vh-h) * .34), 22px); }
+.vh-layer.is-pc .vh-name { font-size: min(22px, calc(var(--vh-h) * .34), calc(var(--vh-w, 900px) * .04)); }
