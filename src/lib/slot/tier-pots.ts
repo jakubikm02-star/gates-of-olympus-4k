@@ -1,4 +1,5 @@
 import type { TicketId } from "./symbols.ts";
+import { clampPlannedTierIndex, plannedTierBet } from "./tier-plan.ts";
 import { BET_LADDER, DECK_TIERS } from "./deck.ts";
 
 export interface TierPotTheme {
@@ -139,8 +140,10 @@ export function allTierPotThemesMatchDeck(): boolean {
  * Tier škáluje druhou odmocninou stropu stávky tieru: sqrt(strop tieru / 1). KREDIT 1×, 4-FTTB ~126,49×.
  */
 export function tierPotScale(tierIndex: number): number {
-  const i = Math.min(DECK_TIERS.length - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
-  return Math.sqrt(BET_LADDER[i]! / BET_LADDER[0]!);
+  // ULT-185: tiery 10–24 pokračujú stávkou z plánu (zdvojnásobenie za tier), tiery 1–9 nezmenené.
+  const i = clampPlannedTierIndex(tierIndex);
+  const bet = i < DECK_TIERS.length ? BET_LADDER[i]! : plannedTierBet(i);
+  return Math.sqrt(bet / BET_LADDER[0]!);
 }
 
 /** Spoločná hodnota potu (jednotky KREDITU) prevedená na sumu tieru, na centy. */

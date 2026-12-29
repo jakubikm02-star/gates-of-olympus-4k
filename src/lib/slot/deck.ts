@@ -4,6 +4,7 @@
  * neskôr 1:1 použiť na serverovú validáciu. Klasická matematika automatu (symbols.ts, engine.ts) sa tu nemení:
  * payMult je v Fáze 1 len náhľad, do výplat sa zapojí až vo Fáze 2.
  */
+import { clampPlannedTierIndex, clampVisibleTierIndex, plannedProTierMult } from "./tier-plan.ts";
 import { CLASSIC_MAX_BET, PAY_SYMBOLS, payForCount, resolveSymbolText, type PayId } from "./symbols.ts";
 
 /* ───────────────────────── Sloty ───────────────────────── */
@@ -225,7 +226,8 @@ export const PRO_RANK_BG: Readonly<Record<ProRank, string>> = {
   4: "/deck/pro-bg/ultra.webp",
 };
 export function tierEmblemSrc(tierIndex: number, subTier: SubTier = 0): string {
-  const n = Math.min(TIER_COUNT, Math.max(1, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0) + 1));
+  // ULT-185: emblémy existujú pre tiery 1–9; tier 10–24 zatiaľ použije emblém 4-FTTB (bez chýbajúceho obrázka).
+  const n = clampVisibleTierIndex(tierIndex) + 1;
   // Query mení adresu, aby telefón so starou cache-first kópiou nestiahol znova staré logo tieru.
   const v = "?v=20261225p";
   if (subTier === 1) return "/deck/tiers/tier-" + n + "-plus.webp" + v;
@@ -258,8 +260,9 @@ export function proWinsRequired(_def?: SymbolDef): number {
 const PRO_TIER_BASE_MULT: readonly number[] = [1.68, 1.484, 1.42, 1.42, 1.42, 1.48, 1.56, 1.66, 1.78];
 export function proPowerMultiplier(tierIndex: number, proRank: ProRank): number {
   if (proRank <= 0) return 1;
-  const t = Math.min(PRO_TIER_BASE_MULT.length - 1, Math.max(0, Math.floor(tierIndex)));
-  const basePro = PRO_TIER_BASE_MULT[t] ?? 1.38;
+  // ULT-185: tiery 10–24 pokračujú vzorcom plánu (tier-plan.ts); tiery 1–9 sú nezmenené.
+  const t = clampPlannedTierIndex(tierIndex);
+  const basePro = t < PRO_TIER_BASE_MULT.length ? PRO_TIER_BASE_MULT[t]! : plannedProTierMult(t, PRO_TIER_BASE_MULT);
   return round(basePro * (1 + PRO_RANK_FORTIFY_BONUS[proRank]), 4);
 }
 
@@ -1645,7 +1648,7 @@ export function grantFreePack(
   tierIndex: number,
   rng: () => number,
 ): { state: DeckState; pack: PackDef; loot: PackLoot } {
-  const idx = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(tierIndex)));
+  const idx = Math.min(DECK_PACKS.length - 1, clampPlannedTierIndex(tierIndex));
   const pack = DECK_PACKS[idx]!;
   const gained = emptyParts();
   for (let i = 0; i < pack.parts; i++) gained[rollTicketPart(rng)] += 1;
@@ -1749,26 +1752,30 @@ export interface RxPackOdds {
 /**
  * ULT-185: posun šancí balíčkov s tierom hráča.
  * Váha balíčka i (0 = Paralen) je exp(k × i), kde sklon k plynule rastie s postupom hráča
- * p = tier + pod-tier/3 (0 … 8): k = RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP − RX_PACK_TILT_BASE) × p / 8.
+ * p = tier + pod-tier/3: k = RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP − RX_PACK_TILT_BASE) × p / 8.
  * Na KREDITE je k = ln 0,38, teda pôvodná krivka 0,38^i (nízke balíčky najčastejšie).
- * Na najvyššom tieri je k kladné, takže najvyššie balíčky sú najčastejšie a Paralen vzácny.
+ * Strop tierov je pripravený na 24 tierov: krivka sa nezastaví na 4-FTTB ani 4-FTTB++, pokračuje
+ * rovnakým sklonom a svoj strop dosiahne až na tier 24++ (p = 23 + 2/3). Tiery 1–9 (okrem 4-FTTB+ a ++)
+ * majú presne schválené hodnoty; 4-FTTB+ a ++ sa už nezastavia na hodnote 4-FTTB.
  */
 export const RX_PACK_TILT_BASE = Math.log(0.38);
 export const RX_PACK_TILT_TOP = 0.45;
+/** Postup, pri ktorom krivka dosiahne strop: tier 24++ = index 23 + 2/3. */
+export const RX_PACK_TILT_CAP_PROGRESS = GAME_TIER_MAX - 1 + 2 / 3;
 
 export function rxPackTilt(maxTierIndex: number, subTier: SubTier = 0): number {
-  const max = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(maxTierIndex) ? maxTierIndex : 0)));
+  const max = clampPlannedTierIndex(maxTierIndex);
   const st = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
-  const top = DECK_PACKS.length - 1;
-  const p = Math.min(top, max + st / 3);
-  return RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP - RX_PACK_TILT_BASE) * (p / top);
+  const p = Math.min(RX_PACK_TILT_CAP_PROGRESS, max + st / 3);
+  return RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP - RX_PACK_TILT_BASE) * (p / 8);
 }
 
 /** Šanca na konkrétny balíček pri RNG výdaji na 1 Predpis (balíčky Tier 1..maxTier+1, posun podľa tieru a pod-tieru hráča). */
 export function rxRandomPackTable(maxTierIndex: number, subTier: SubTier = 0): RxPackOdds[] {
-  const max = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(maxTierIndex) ? maxTierIndex : 0)));
+  // Hráč nad 4-FTTB (tier 10–24) má odomknuté všetky dnešné balíčky; sklon sa ďalej posúva.
+  const max = Math.min(DECK_PACKS.length - 1, clampPlannedTierIndex(maxTierIndex));
   const unlocked = DECK_PACKS.slice(0, max + 1);
-  const k = rxPackTilt(max, subTier);
+  const k = rxPackTilt(maxTierIndex, subTier);
   const raw = unlocked.map((_, i) => Math.exp(k * i));
   const total = raw.reduce((a, b) => a + b, 0) || 1;
   return unlocked.map((pack, i) => ({ pack, weight: raw[i]! / total, pct: round((raw[i]! / total) * 100, 1) }));

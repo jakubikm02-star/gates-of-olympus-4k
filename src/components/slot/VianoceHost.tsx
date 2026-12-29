@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { plannedTier } from "@/lib/slot/tier-plan";
 import { DECK_TIERS } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
 import { playClick, playCoin, playCollect, playZboxOpen } from "@/lib/slot/audio";
@@ -397,7 +398,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     setPrizePop(null);
   };
 
-  const tierStyle = { "--vx-tier": DECK_TIERS[Math.min(8, Math.max(0, tier))]!.color } as CSSProperties;
+  const tierStyle = { "--vx-tier": plannedTier(tier).color } as CSSProperties;
 
   return (
     <div className="vx-root" style={tierStyle} data-reduced={reduced ? "1" : "0"}>

@@ -49,9 +49,14 @@ export function cleanNick(nick: string): string {
   return nick.trim().slice(0, 16) || "HRÁČ";
 }
 
+/** Najvyšší tier, ktorý dnes prijíma serverová fronta VERSUS (DB CHECK 0–8). */
+export const VERSUS_QUEUE_TIER_MAX = 8;
+
 export function clampTier(tier: unknown): number {
   const n = Math.round(Number(tier));
-  return Number.isFinite(n) ? Math.min(8, Math.max(0, n)) : 0;
+  // ULT-185: klient je pripravený na 24 tierov. Serverová fronta má dnes CHECK tier 0–8,
+  // preto sa posiela najviac 8, kým sa nepridajú ďalšie tiery (inak by zápis zlyhal).
+  return Number.isFinite(n) ? Math.min(VERSUS_QUEUE_TIER_MAX, Math.max(0, n)) : 0;
 }
 
 /** Drop entries whose heartbeat is older than the TTL (paired entries stay a bit longer). */

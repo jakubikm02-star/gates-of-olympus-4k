@@ -61,7 +61,7 @@ export const MANAGER_TIERS: readonly ManagerTier[] = [
 ];
 
 const pct = (base: number, step: number, tier: number) => {
-  const v = base + step * (Math.min(9, Math.max(1, tier)) - 1);
+  const v = base + step * (Math.min(24, Math.max(1, tier)) - 1);
   return (Math.round(v * 10) / 10).toLocaleString("sk-SK");
 };
 

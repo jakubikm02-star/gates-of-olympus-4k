@@ -22,6 +22,7 @@ import {
   type SubTier,
   type TierDropEntry,
 } from "./deck.ts";
+import { clampPlannedTierIndex, plannedTierBet, PLANNED_TIER_MAX_INDEX } from "./tier-plan.ts";
 
 /* ───────────────────────── Oblasti a postavy ───────────────────────── */
 
@@ -195,14 +196,23 @@ export function managerArt(def: ManagerVersionDef, tierArtExists = true): string
  */
 export function managerTierDropTable(packTierIndex: number, subTier: SubTier = 0): TierDropEntry[] {
   const st: SubTier = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
-  const own = Math.max(0, Math.min(TIER_COUNT - 1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 0)));
+  // ULT-185: tier balíčka až po tier 24; manažéri dnes existujú v tieroch 1–9, vyšší vylosovaný tier
+  // sa pri výbere postavy zníži na najbližší tier s manažérmi (rollManagerDrop).
+  const own = clampPlannedTierIndex(packTierIndex);
   const weights = new Map<number, number>();
   weights.set(own, [1, 1.08, 1.16][st]!);
   const n = own;
   for (let ti = 0; ti < own; ti++) weights.set(ti, 1.25 + 0.1 * (own - ti) + 0.02 * n);
-  if (own + 1 < TIER_COUNT) weights.set(own + 1, [0.3, 0.4, 0.5][st]!);
-  const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
-  return Array.from(weights.entries())
+  if (own + 1 <= PLANNED_TIER_MAX_INDEX) weights.set(own + 1, [0.3, 0.4, 0.5][st]!);
+  // Tiery nad 9 zatiaľ nemajú verzie manažérov: ich váha prejde na najvyšší tier, ktorý manažérov má.
+  const folded = new Map<number, number>();
+  for (const [ti, w] of weights) {
+    let t = ti;
+    while (t > 0 && !managersInTier(t).length) t--;
+    folded.set(t, (folded.get(t) ?? 0) + w);
+  }
+  const total = Array.from(folded.values()).reduce((a, b) => a + b, 0) || 1;
+  return Array.from(folded.entries())
     .sort((a, b) => b[0] - a[0])
     .map(([tierIndex, w]) => ({ tierIndex, weight: w / total, pct: Math.round((w / total) * 1000) / 10 }));
 }
@@ -212,8 +222,10 @@ export function managerTierDropTable(packTierIndex: number, subTier: SubTier = 0
  * (blueprintChance = round(0.2 + 0.04 × tier, 2), teda 20 % … 52 %). Nezávislý hod.
  */
 export function managerDropChance(packTierIndex: number): number {
-  const idx = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 0)));
-  return DECK_PACKS[idx]!.blueprintChance;
+  const idx = clampPlannedTierIndex(packTierIndex);
+  // Tiery 1–9: šanca balíčka na blueprint (20 % … 52 %). Tiery 10–24 pokračujú +4 p. b. za tier, najviac 100 %.
+  if (idx < DECK_PACKS.length) return DECK_PACKS[idx]!.blueprintChance;
+  return Math.min(1, Math.round((0.2 + 0.04 * idx) * 100) / 100);
 }
 
 /** Verzie manažérov daného tieru (vždy všetkých 15 postáv). */
@@ -261,7 +273,9 @@ export function rollManagerDrop(packTierIndex: number, rng: () => number, subTie
       break;
     }
   }
-  const pool = managersInTier(chosenTier);
+  let pool = managersInTier(chosenTier);
+  // Tier 10–24 zatiaľ nemá verzie manažérov: vezmi najbližší nižší tier, ktorý ich má.
+  for (let t = chosenTier - 1; !pool.length && t >= 0; t--) pool = managersInTier(t);
   if (!pool.length) return null;
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
 }
@@ -352,7 +366,9 @@ function cleanCount(n: unknown): number {
  * Ponuka manažéra je menšia, aby nerozbila ekonomiku. Čísla sú návrh.
  */
 export function managerDuplicateOfferSize(tierIndex: number): number {
-  const t = Math.min(TIER_COUNT - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
+  const t = clampPlannedTierIndex(tierIndex);
+  // Tiery 10–24: pokračovanie 4 + 2 × tier (dnešný vzorec počtu dielikov balíčka).
+  if (t >= DECK_PACKS.length) return 4 + 2 * t;
   return DECK_PACKS[t]!.parts;
 }
 

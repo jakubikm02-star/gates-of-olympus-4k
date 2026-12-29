@@ -3,6 +3,7 @@
  * Čistá logika bez siete a bez DB: nároky sa ukladajú len do localStorage hráča (parkizmus.vianoce.v1).
  * Všetky odmeny sa riadia tierom hráča v okamihu prevzatia (Martin 24. 12. 2026: „Reward podla tieru“).
  */
+import { plannedTier } from "./tier-plan.ts";
 import { DECK_TIERS, PART_IDS, emptyParts, type PartBag, type PartId } from "./deck.ts";
 
 export const VIANOCE_KEY = "parkizmus.vianoce.v1";
@@ -23,8 +24,8 @@ export function tierBase(tierIndex: number): number {
   return DECK_TIERS[rewardTier(tierIndex)]!.bet;
 }
 export function tierName(tierIndex: number): string {
-  const i = Math.min(DECK_TIERS.length - 1, Math.max(0, Math.floor(Number.isFinite(tierIndex) ? tierIndex : 0)));
-  return DECK_TIERS[i]!.name;
+  // ULT-185: tiery 1–9 majú dnešné názvy, tiery 10–24 zatiaľ zástupný názov „TIER n“.
+  return plannedTier(tierIndex).name;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

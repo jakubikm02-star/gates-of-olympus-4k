@@ -3,7 +3,7 @@
  * Obrázky sú zmenšené kópie / odvodené varianty artu zamknutej Nočnej smeny (scripts/gen-tier-bg.py).
  * Samotná Nočná smena ostáva zamknutá, tu sa používa len jej výtvarný materiál.
  */
-import { TIER_COUNT } from "./deck.ts";
+import { clampVisibleTierIndex } from "./tier-plan.ts";
 
 export type TierBgOrient = "land" | "port" | "fold-land" | "fold-port";
 
@@ -27,6 +27,7 @@ export function tierBgOrient(wide: boolean, fold: string): TierBgOrient {
 }
 
 export function tierBgSrc(tierIndex: number, orient: TierBgOrient): string {
-  const n = Math.min(TIER_COUNT, Math.max(0, Math.floor(tierIndex))) + 1;
+  // ULT-185: pozadia existujú pre tiery 1–9; tier 10–24 zatiaľ použije pozadie 4-FTTB.
+  const n = clampVisibleTierIndex(tierIndex) + 1;
   return "/tier-bg/tier-" + n + "-" + orient + ".webp";
 }
