@@ -1,7 +1,7 @@
 /** Glue between the game hook and one online HP match. */
-import { duelFinishHp, duelPollTimed, type DuelSnap } from "./duel-api.ts";
+import { duelFinishHp, duelPollTimed, duelSaveLobbyPacks, type DuelSnap } from "./duel-api.ts";
 import { commitHpSpin, type Duel, type HpQueuedSpin } from "./duel.ts";
-import { applyHpResult, commitLogged, resultFromRoom, seatTierBet, type HpResult, type LobbyPack, type TurnRec } from "./versus-live.ts";
+import { applyHpResult, commitLogged, parseLive, resultFromRoom, seatTierBet, type HpResult, type LobbyPack, type SeatLive, type TurnRec } from "./versus-live.ts";
 import { VersusNet } from "./versus-net.ts";
 import { bindPackSink, getVersusUi, resetVersusUi, setVersusUi } from "./versus-store.ts";
 
@@ -43,10 +43,7 @@ export function openVersus(d: Duel, cb: { get: () => Duel | null; set: (d: Duel)
       cb.set(next);
       if (next.phase === "done") cb.end(next);
     },
-    onChange: () => {
-      const v = n.view();
-      setVersusUi({ mine: v.mine, peer: v.peer, peerAgo: v.peerAgo == null ? null : Math.round(v.peerAgo / 2000) * 2000, offline: v.offline });
-    },
+    onChange: () => publish(n),
     onEnded: () => {
       if (checking) return;
       checking = true;
@@ -73,13 +70,17 @@ export function openVersus(d: Duel, cb: { get: () => Duel | null; set: (d: Duel)
     };
   }
   setVersusUi({ mine: n.mine });
-  bindPackSink((opening, opened) => n.setLive({ opening, opened: Math.max(n.mine.opened, opened) }));
+  bindPackSink((opening, opened) => {
+    n.setLive({ opening, opened: Math.max(n.mine.opened, opened) });
+    mirrorPacks(n);
+  });
 }
 
 export function closeVersus() {
   settleToken++;
   net?.close();
   net = null;
+  roomLobby = null;
   base = null;
   bindPackSink(null);
   resetVersusUi();
@@ -111,6 +112,36 @@ export function commitTurn(d: Duel, seat: number, spin: HpQueuedSpin, live: bool
 
 export function sharePacks(packs: LobbyPack[]) {
   net?.setLive({ packs, spinning: false });
+  if (net) mirrorPacks(net);
+}
+
+/** No migration: mirror the winner's lobby packs into the room row so they survive the winner leaving. */
+let mirror: ReturnType<typeof setTimeout> | null = null;
+function mirrorPacks(n: VersusNet) {
+  if (n.durable) return;
+  if (mirror) clearTimeout(mirror);
+  mirror = setTimeout(() => {
+    mirror = null;
+    if (net !== n || n.durable || !n.mine.packs.length) return;
+    void duelSaveLobbyPacks(n.room, n.round, { packs: n.mine.packs, opening: n.mine.opening, opened: n.mine.opened }).catch(() => {});
+  }, 250);
+}
+
+/** Lobby fallback: packs stored in the room when the peer's live state never reached us. */
+let roomLobby: { round: number; live: SeatLive } | null = null;
+export function noteRoomLobby(snap: DuelSnap) {
+  const n = net;
+  if (!n || n.durable || !snap.hpLobby || snap.code !== n.room || snap.round !== n.round) return;
+  const live = parseLive({ ...snap.hpLobby, rev: 1 });
+  if (!live || !live.packs.length) return;
+  roomLobby = { round: n.round, live };
+  publish(n);
+}
+function publish(n: VersusNet) {
+  const v = n.view();
+  let peer = v.peer;
+  if (roomLobby && roomLobby.round === n.round && !peer.packs.length) peer = { ...roomLobby.live, rev: peer.rev };
+  setVersusUi({ mine: v.mine, peer, peerAgo: v.peerAgo == null ? null : Math.round(v.peerAgo / 2000) * 2000, offline: v.offline });
 }
 
 export function adoptResult(d: Duel, snap: DuelSnap): Duel | null {

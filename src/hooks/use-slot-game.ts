@@ -225,7 +225,7 @@ export interface HpHitCue {
   targetHpAfter: number;
   targetMaxHp: number;
 }
-import { adoptResult, beginTurn, cancelSettle, closeVersus, commitTurn, isLiveHp, liveNet, openVersus, settleVersus, sharePacks, watchTurns } from "@/lib/slot/versus-session";
+import { adoptResult, beginTurn, cancelSettle, closeVersus, commitTurn, isLiveHp, liveNet, openVersus, settleVersus, sharePacks, watchTurns, noteRoomLobby } from "@/lib/slot/versus-session";
 import { makeHpResult, type HpResult } from "@/lib/slot/versus-live";
 import { resetVersusUi } from "@/lib/slot/versus-store";
 import { duelForfeitIf, duelLeave, duelPoll, duelRematch, duelTick, duelVote, voteOutcome, type DuelSnap, type SeatVote } from "@/lib/slot/duel-api";
@@ -5124,6 +5124,7 @@ export function useSlotGame() {
   }, [finishLiveHp, patchDeposit]);
 
   const adoptLiveHp = useCallback((snap: DuelSnap) => {
+    noteRoomLobby(snap);
     const cur = duelRef.current;
     if (!cur || !isLiveHp(cur) || cur.phase !== "play") return;
     const final = adoptResult(cur, snap);

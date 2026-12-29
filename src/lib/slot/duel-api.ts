@@ -60,6 +60,8 @@ export type DuelSnap = {
   hpResult?: HpResult | null;
   /** HP rooms: the hp_result column exists (migration applied). */
   hpCol?: boolean;
+  /** HP rooms without the migration: the winner's lobby packs kept next to the snapshot in p4_name. */
+  hpLobby?: { packs: unknown[]; opening: number; opened: number } | null;
 };
 
 type Row = {
@@ -195,6 +197,7 @@ function snap(r: Row): DuelSnap {
     ...(hpRoom && players === 2
       ? {
           hpCol: "hp_result" in r,
+          hpLobby: "hp_result" in r ? null : lobbyFromP4(r.p4_name),
           hpResult: !done ? null : "hp_result" in r ? parseHpResult(r.hp_result) : (r.p4_name ?? "").startsWith("{") ? parseHpResult(r.p4_name) : null,
         }
       : {}),
@@ -513,6 +516,42 @@ export async function duelVote(code: string, seat: number, round: number, vote: 
   await rest(rematchQuery(code, round), {
     method: "PATCH",
     body: JSON.stringify({ [`${p}_vote`]: vote, updated_at: new Date().toISOString() }),
+  });
+}
+
+function lobbyFromP4(raw: string | null | undefined): DuelSnap["hpLobby"] {
+  if (!raw || !raw.startsWith("{")) return null;
+  try {
+    const o = JSON.parse(raw) as { lobby?: { packs?: unknown; opening?: unknown; opened?: unknown } };
+    const l = o?.lobby;
+    if (!l || !Array.isArray(l.packs)) return null;
+    return { packs: l.packs, opening: Number.isFinite(Number(l.opening)) ? Number(l.opening) : -1, opened: Math.max(0, Number(l.opened) || 0) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Before the migration there is no durable seat state, so the winner's packs ride in the same
+ * p4_name snapshot as the result. Only the winner writes, and only while this round is finished.
+ */
+export async function duelSaveLobbyPacks(code: string, round: number, lobby: { packs: unknown[]; opening: number; opened: number }): Promise<void> {
+  const rows = await rest(`duel_rooms?code=eq.${encodeURIComponent(code)}&select=*`, { signal: AbortSignal.timeout(6000) });
+  const r = rows[0];
+  if (!r || "hp_result" in r || Number(r.round) !== round || r.phase === "play" || r.phase === "wait") return;
+  let base: Record<string, unknown> = {};
+  if ((r.p4_name ?? "").startsWith("{")) {
+    try {
+      base = JSON.parse(r.p4_name!) as Record<string, unknown>;
+    } catch {
+      base = {};
+    }
+  }
+  if (base.v !== 1) return;
+  await rest(`duel_rooms?code=eq.${encodeURIComponent(code)}&round=eq.${round}&phase=neq.play&phase=neq.wait`, {
+    method: "PATCH",
+    body: JSON.stringify({ p4_name: JSON.stringify({ ...base, lobby }) }),
+    signal: AbortSignal.timeout(6000),
   });
 }
 
