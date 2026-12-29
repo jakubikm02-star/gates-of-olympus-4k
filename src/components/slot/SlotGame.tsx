@@ -20,6 +20,7 @@ import { formatDec, formatMoney, formatMoneyShort } from "@/lib/slot/format";
 import { isTierHot, TIER_BY_ID } from "@/lib/slot/jackpot";
 import { jobClock, jobMeter, jobProgress, jobShownGoal, sayCluster, signedMoney, spinWord, type JobCard } from "@/lib/slot/spend";
 import { GoalFace, Hazard } from "./TicketFace";
+import { TaskStats, isTask } from "./DrMaxTask";
 import { betMeter } from "@/lib/slot/bet-ticket";
 import { TICKET_ROT_MS, ticketRotIndex, ticketRotItems } from "@/lib/slot/ticket-rot";
 import { VeduckoBubble } from "./VeduckoBubble";
@@ -309,7 +310,7 @@ export function SlotGame() {
   const [portOpen, setPortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
-  const [deckTab, setDeckTab] = useState<"zostava" | "tiery">("zostava");
+  const [deckTab, setDeckTab] = useState<"zostava" | "tiery" | "balicky">("zostava");
   const [manFocus, setManFocus] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [walkOpen, setWalkOpen] = useState(false);
@@ -1236,6 +1237,11 @@ export function SlotGame() {
             void g.buyBonus();
           }}
           onAnte={() => g.setAnte(true)}
+          onPharmacy={g.chase || g.ticketPaused ? undefined : () => {
+            setJobOpen(false);
+            setDeckTab("balicky");
+            setDeckOpen(true);
+          }}
         />
       ) : null}
       {g.fsReveal ? <FsReveal key={g.fsReveal.key} sym={g.fsReveal.sym} onClose={g.dismissFsReveal} /> : null}
@@ -1398,7 +1404,7 @@ export function SlotGame() {
       <RibbonToast turbo={g.turbo} />
       <RibbonGalleryHost />
       <ProMilestoneSlider deck={deckState} />
-      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} onDrMaxAction={g.noteDrMaxAction} />
+      <CarPlayDeck open={deckOpen} startTab={deckTab} onClose={() => setDeckOpen(false)} credits={g.balance} spendCredit={g.spendCredit} userName={g.nick} onDrMaxAction={g.noteDrMaxAction} task={g.ticketPaused ? null : ([g.job, g.job2].find((j) => isTask(j)) ?? null)} onSellOrder={g.sellToOrder} />
       <TierUpOverlay event={g.tierUpEvent} onClose={g.dismissTierUp} />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} playerId={g.deviceId} portBusy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} />
       <OldLinkLayer started={g.started} busy={g.busy || Boolean(g.duel) || Boolean(g.duelLink)} playerId={g.deviceId} />
@@ -1656,7 +1662,8 @@ function JobCardCompact({
   // ULT-56b: „ešte xx točení“ → kompaktné „xx ↻“ (číslo + ikona točenia); iné stavy hodín ostávajú textom.
   const spinsLeft = /^(ešte \d+ |\d+ točen|↻ \d+$)/.test(clockText) || clockText === "posledné točenie" ? Math.max(0, left) : null;
   const rotClock = spinsLeft != null ? `${spinsLeft} ↻` : clockText;
-  const rotItems = ticketRotItems({ profit: rotProfit, name: rotName, clock: flag && bonus.split ? null : rotClock });
+  // DR. MAX BET: točenia sú čas úlohy, preto ostávajú stále viditeľné.
+  const rotItems = flag && isTask(job) ? ticketRotItems({ clock: rotClock }) : ticketRotItems({ profit: rotProfit, name: rotName, clock: flag && bonus.split ? null : rotClock });
   // ULT-66: zlúčený, re-entrancy chránený layout efekt s pevným zoznamom závislostí.
   // Zabraňuje nekonečnej ResizeObserver slučke a 30× reflow na snímku pri dlhých feature tiketoch (napr. Cashback 2×).
   const meterText = jobMeter(job);
@@ -1921,7 +1928,9 @@ function JobSheet({
   canAnte,
   onBuy,
   onAnte,
+  onPharmacy,
 }: {
+  onPharmacy?: () => void;
   job: JobCard;
   seal: "ok" | "fail" | null;
   inFs: boolean;
@@ -1955,10 +1964,16 @@ function JobSheet({
         </span>
         {two ? null : jobGoalLines(job).map((line, i) => <small className="job-sheet-line" key={i}>{line}</small>)}
         {job.veducko ? <small className="job-sheet-line is-ved">{job.veducko === "gift" ? "Od Vedúcka · zadarmo, neúspech nič nestojí" : "Od Vedúcka · vymenený za rovnaký vklad"}</small> : null}
+        {!seal && isTask(job) ? <TaskStats job={job} /> : null}
         {!seal && bonus.need ? (
           <BonusNote info={bonus} buyCost={buyCost} rows={!two}>
             {inFs ? null : (
               <span className="tb-actions">
+                {isTask(job) && job.template !== "drmaxZber" && onPharmacy ? (
+                  <button type="button" className="tb-btn is-drmax" onClick={onPharmacy}>
+                    <BonusIcon need="drmax" size={15} /> OTVORIŤ LEKÁREŇ
+                  </button>
+                ) : null}
                 {bonus.cta === "buy" ? (
                   <button type="button" className="tb-btn is-buy" onClick={onBuy} disabled={!canBuy}>
                     <BonusIcon need="buy" size={15} /> KÚPIŤ 4KA TV · {formatBuyPrice(buyCost)}
@@ -1976,10 +1991,14 @@ function JobSheet({
         {/* ULT-143: bez progress baru v detaile (priebeh ukazuje polička pod automatom); dvojcieľový tiket si nechá zoznam cieľov s textom x/y. */}
         {two && !job.bet ? <TicketGoals info={bonus} say={sayGoal} /> : null}
         <dl>
-          <dt>Stav</dt>
-          <dd>{two ? `hotové ${bonus.legs.filter((l) => l.done).length} z ${bonus.legs.length}` : jobMeter(job)}</dd>
-          <dt>Čas</dt>
-          <dd>{jobClock(job, inFs)}</dd>
+          {!seal && isTask(job) ? null : (
+            <>
+              <dt>Stav</dt>
+              <dd>{two ? `hotové ${bonus.legs.filter((l) => l.done).length} z ${bonus.legs.length}` : jobMeter(job)}</dd>
+              <dt>Čas</dt>
+              <dd>{jobClock(job, inFs)}</dd>
+            </>
+          )}
           <dt>Vklad → výplata</dt>
           <dd>
             {formatMoney(job.stake)} → {formatMoney(job.payout)}

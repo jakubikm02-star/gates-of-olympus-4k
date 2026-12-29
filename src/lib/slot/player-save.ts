@@ -241,14 +241,14 @@ function jobSave(raw: unknown): JobCard | null {
   if (!floor || !kind) return null;
   const cash = kind === "cash";
   const need = cash
-    ? Math.min(500_000, Math.max(0.1, Math.round(num(r.need, 1) * 100) / 100))
+    ? Math.min(1e13, Math.max(0.1, Math.round(num(r.need, 1) * 100) / 100))
     : Math.min(500, Math.max(1, Math.floor(num(r.need, 1))));
   const kindB = KINDS.includes(r.kindB as JobCard["kind"]) ? (r.kindB as JobCard["kind"]) : undefined;
   const needB =
     r.needB == null
       ? undefined
       : kindB === "cash"
-        ? Math.min(500_000, Math.max(0.1, Math.round(num(r.needB, 1) * 100) / 100))
+        ? Math.min(1e13, Math.max(0.1, Math.round(num(r.needB, 1) * 100) / 100))
         : Math.min(500, Math.max(1, Math.floor(num(r.needB, 1))));
   return {
     id: typeof r.id === "string" ? r.id.slice(0, 64) : "job",
@@ -257,8 +257,9 @@ function jobSave(raw: unknown): JobCard | null {
     title: typeof r.title === "string" ? r.title.slice(0, 32) : "TIKET",
     detail: typeof r.detail === "string" ? r.detail.slice(0, 240) : "",
     goal: typeof r.goal === "string" ? r.goal.slice(0, 220) : undefined,
-    stake: num(r.stake, 1000, 1, 200000),
-    payout: num(r.payout, 1800, 1, 400000),
+    // Stropy s rezervou pre 24 tierov (predtým 200 000 / 400 000 a stávka 1 000 orezávali vysoké tiery).
+    stake: num(r.stake, 1000, 1, 1e12),
+    payout: num(r.payout, 1800, 1, 1e13),
     need,
     have: cash
       ? Math.min(need, Math.max(0, Math.round(num(r.have, 0) * 100) / 100))
@@ -277,7 +278,7 @@ function jobSave(raw: unknown): JobCard | null {
     scope: SCOPES.includes(r.scope as JobCard["scope"]) ? (r.scope as JobCard["scope"]) : kind === "buy" ? "live" : "base",
     scopeB: SCOPES.includes(r.scopeB as JobCard["scope"]) ? (r.scopeB as JobCard["scope"]) : undefined,
     templateB: typeof r.templateB === "string" ? r.templateB.slice(0, 24) : undefined,
-    lockBet: num(r.lockBet, 0, 0, 1000),
+    lockBet: num(r.lockBet, 0, 0, 1e10),
     mystery: Boolean(r.mystery),
     payId: (["rj45", "router", "hap", "roof", "arris", "case", "meter", "pdf", "dacia"] as PayId[]).includes(
       r.payId as PayId,
@@ -297,6 +298,12 @@ function jobSave(raw: unknown): JobCard | null {
           ? Math.min(needB, Math.max(0, Math.round(num(r.haveB, 0) * 100) / 100))
           : Math.min(needB, Math.max(0, Math.floor(num(r.haveB, 0)))),
     seal: r.seal === true ? true : undefined,
+    // Tikety podľa tieru a úlohy DR. MAX BET (29. 12. 2026).
+    ...(r.tier != null ? { tier: Math.min(71, Math.max(0, Math.floor(num(r.tier, 0)))) } : {}),
+    ...(r.tierK != null ? { tierK: num(r.tierK, 1, 1, 100) } : {}),
+    ...((["cip", "gastrace", "paas", "pokuta", "zlaty_rj45", "pervitin"] as const).includes(r.partId as never) ? { partId: r.partId as JobCard["partId"] } : {}),
+    ...((["cip", "gastrace", "paas", "pokuta", "zlaty_rj45", "pervitin"] as const).includes(r.partB as never) && r.partB !== r.partId && (r.combo === "or" || r.combo === "and") ? { partB: r.partB as JobCard["partB"], combo: r.combo as JobCard["combo"] } : {}),
+    ...(r.odds != null ? { odds: num(r.odds, 0.5, 0, 1) } : {}),
     // Split dual budget (newer saves). Missing on older saves: the ticket keeps its shared spin clock.
     ...(() => {
       if (!kindB || r.tries == null) return {};
@@ -313,15 +320,15 @@ function jobSave(raw: unknown): JobCard | null {
       if (!b || typeof b !== "object") return {};
       const mode = b.mode === "tutovka" || b.mode === "poistka" || b.mode === "urok" ? b.mode : null;
       if (!mode) return {};
-      const net = num(b.net, 0, -1_000_000_000, 1_000_000_000);
+      const net = num(b.net, 0, -1e13, 1e13);
       return {
         bet: {
           mode,
-          goal: num(b.goal, 1, -1_000_000_000, 1_000_000_000),
-          goalX: num(b.goalX, 1, -1000, 1000),
+          goal: num(b.goal, 1, -1e13, 1e13),
+          goalX: num(b.goalX, 1, -100000, 100000),
           net,
-          low: Math.min(net, num(b.low, 0, -1_000_000_000, 0)),
-          prev: num(b.prev, net, -1_000_000_000, 1_000_000_000),
+          low: Math.min(net, num(b.low, 0, -1e13, 0)),
+          prev: num(b.prev, net, -1e13, 1e13),
           p: num(b.p, 0.5, 0, 1),
         },
       };

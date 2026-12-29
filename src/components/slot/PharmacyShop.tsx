@@ -1,3 +1,5 @@
+import type { JobCard } from "@/lib/slot/spend";
+import { TaskPanel } from "./DrMaxTask";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowRightLeft, Info, Lock, Pill, Repeat, ScrollText, ShieldAlert, Sparkles } from "lucide-react";
 import {
@@ -130,9 +132,12 @@ interface Props {
   onBuyRandomRx: () => PackDef | null;
   onSellPart: (partId: PartId) => boolean;
   onSellMixed: () => boolean;
+  /** Bežiaca úloha tiketu DR. MAX BET. */
+  task?: JobCard | null;
+  onSellOrder?: (id: string) => boolean;
 }
 
-export function PharmacyShop({ deck, tierIndex, subTier = 0, userName, onBuyPack, onBuyRandomRx, onSellPart, onSellMixed }: Props) {
+export function PharmacyShop({ deck, tierIndex, subTier = 0, userName, onBuyPack, onBuyRandomRx, onSellPart, onSellMixed, task, onSellOrder }: Props) {
   const cleanName = (userName ?? "").trim() || "pacient";
   const [pose, setPose] = useState<PharmacistPose>("greet");
   const [cursor, setCursor] = useState(() => Math.floor(Math.random() * 8));
@@ -264,6 +269,9 @@ export function PharmacyShop({ deck, tierIndex, subTier = 0, userName, onBuyPack
 
   return (
     <div className="cpd-page dmb-page">
+      {task && onSellOrder ? (
+        <TaskPanel job={task} deck={deck} onSell={(id) => { if (onSellOrder(id)) speak("trade", "trade", 2400); }} />
+      ) : null}
       {/* ─── DR. MAX BET PULT + LEKÁRNIK + HLÁŠKA ─── */}
       <section className="dmb-counter-stage" aria-label="Lekáreň DR. MAX BET — Výdaj na predpis">
         <img

@@ -2,20 +2,27 @@ import { PAY_SYMBOLS, defaultPayName, payName, resolveSymbolText, type PayId } f
 import { formatMoney } from "./format.ts";
 import type { TierId } from "./jackpot";
 import { betVerdict, FLOOR_RATE, BET_SPIN_DIST, planBet, urokRate, type BetMode } from "./bet-ticket.ts";
-import { unlockedShelfPacks } from "./deck.ts";
+import { DECK_PACKS, unlockedShelfPacks, bagPunishValue, type PartBag, type PartId } from "./deck.ts";
+import { econStake, goalOffered, scaleBet, scaleGoal, spinsPerZasah, type TierPlan } from "./ticket-tier.ts";
+import { DRMAX_TASKS, drawTask, isDrMaxTask, taskGoal, type Combo, type DrMaxTask, type TaskPlan } from "./drmax-tasks.ts";
 
 /** Tvrdý strop spinov pre všetky DR. MAX BET tikety (nikdy viac ako 100 spinov). */
 export const DRMAX_MAX_SPINS = 100;
 
 /** Akcia vykonaná hráčom v lekárni DR. MAX BET, ktorá sa premieta do DR. MAX BET tiketov. */
 export type DrMaxAction =
-  | { type: "sell" }
+  /** sold = predané kusy; order = predaj cez objednávku tiketu; credit = body pripísané objednávke. */
+  | { type: "sell"; sold?: PartBag; mixed?: boolean; order?: boolean; credit?: number }
+  /** Kontraband získaný z hrania. */
+  | { type: "gain"; parts: PartBag }
   | { type: "rx" }
   | { type: "buy"; packId: string };
 
 /** Kontext hráča pri rozdávaní tiketov (tier pre odomknuté voľnopredajné lieky v DR. MAX BET). */
 export interface DealContext {
   tierIndex?: number;
+  /** Tier vrátane + / ++ a sila zostavy. Bez neho ostáva pôvodné rozdávanie (staré testy a simulácie). */
+  plan?: TierPlan;
 }
 
 /** Reference credit for sizing a ticket; tickets open at any credit (below it the stake follows the real credit). */
@@ -92,6 +99,16 @@ export interface JobCard {
   packId?: string;
   /** DR. MAX BET: názov konkrétneho lieku zobrazený v texte tiketu. */
   packName?: string;
+  /** Stupeň tieru (3 × tier + podstupeň) a násobič výplaty, pre ktoré bol tiket rozdaný. */
+  tier?: number;
+  tierK?: number;
+  /** DR. MAX BET: konkrétny kontraband objednávky. */
+  partId?: PartId;
+  /** DR. MAX BET: druhý tovar kombinácie a jej druh. */
+  partB?: PartId;
+  combo?: Combo;
+  /** DR. MAX BET: odhad šance nazbierať všetko od nuly. */
+  odds?: number;
 }
 
 export interface BetState {
@@ -228,14 +245,22 @@ const FEATURE_TEMPLATES: Template[] = [
 
 export const DRMAX_TEMPLATE_IDS = ["drmaxPredaj", "drmaxPredpis", "drmaxLiek", "drmaxPrepad"] as const;
 
+/** Nové úlohy DR. MAX BET, rozdávané len s kontextom tieru (DealContext.plan). */
+const TASK_TEMPLATES: Template[] = [
+  { id: "drmaxKus", titles: ["OBJEDNÁVKA DOKTORA", "PRESNE TENTO TOVAR", "KUS NA OBJEDNÁVKU"], kind: "drmax", scope: "base", need: [1, 3], until: [100, 100], line: "predať konkrétny kontraband v DR. MAX BET", feat: "drmax" },
+  { id: "drmaxMix", titles: ["ZMIEŠANÝ VÝKUP", "VŠETKO DO VRECA", "MIEŠANÝ TOVAR"], kind: "drmax", scope: "base", need: [3, 50], until: [100, 100], line: "zmiešaný výkup kontrabandu v DR. MAX BET", feat: "drmax" },
+  { id: "drmaxZber", titles: ["ZÁSOBY PRE DOKTORA", "ZBER TOVARU", "NAPLŇ VRECKÁ"], kind: "drmax", scope: "base", need: [1, 10], until: [100, 100], line: "získať kontraband z hrania", feat: "drmax" },
+];
+
 const ALL_TEMPLATES: Template[] = [...TEMPLATES, ...FEATURE_TEMPLATES];
 
 export const JOB_TEMPLATE_IDS: readonly string[] = ALL_TEMPLATES.map((t) => t.id);
+export const TASK_TEMPLATE_IDS: readonly string[] = TASK_TEMPLATES.map((t) => t.id);
 export const FEATURE_TEMPLATE_IDS: readonly string[] = FEATURE_TEMPLATES.map((t) => t.id);
 
 /** Feature of a ticket template, null for the classic tickets. */
 export function featureOf(template: string | undefined): FeatureId | null {
-  return FEATURE_TEMPLATES.find((t) => t.id === template)?.feat ?? null;
+  return (FEATURE_TEMPLATES.find((t) => t.id === template) ?? TASK_TEMPLATES.find((t) => t.id === template))?.feat ?? null;
 }
 
 export function isFeatureKind(kind: JobCard["kind"] | undefined): boolean {
@@ -300,7 +325,7 @@ export function featureGoal(template: string, need: number, packName?: string): 
 const titleOver = new Map<string, string[]>();
 
 export function contractCatalog(): { id: string; line: string; titles: string[]; defaults: string[] }[] {
-  return ALL_TEMPLATES.map((t) => ({
+  return [...ALL_TEMPLATES, ...TASK_TEMPLATES].map((t) => ({
     id: t.id,
     line: t.line,
     defaults: [...t.titles],
@@ -309,7 +334,7 @@ export function contractCatalog(): { id: string; line: string; titles: string[];
 }
 
 export function setContractTitles(id: string, titles: string[] | null): void {
-  if (!JOB_TEMPLATE_IDS.includes(id)) return;
+  if (!JOB_TEMPLATE_IDS.includes(id) && !TASK_TEMPLATE_IDS.includes(id)) return;
   if (!titles || !titles.length) titleOver.delete(id);
   else titleOver.set(id, titles.map((s) => s.trim()).filter(Boolean).slice(0, 6));
 }
@@ -481,6 +506,8 @@ export function jobMeter(job: JobCard): string {
     return `${a} + ${b}`;
   }
   if (job.kind === "collect") return `${job.have}/${job.need} ks`;
+  if (job.template === "drmaxKus" || job.template === "drmaxZber") return `${job.have}/${job.need} ks`;
+  if (job.template === "drmaxMix") return `${job.have}/${job.need} b.`;
   if (job.kind === "cash") return `${formatMoney(job.have)} / ${formatMoney(job.need)} €`;
   if (job.template === "lup" || job.template === "pokuta" || job.template === "uradvyhra" || job.template === "bezCenzury") return `${job.have}×/${job.need}×`;
   if (job.template === "priplatok") return job.have > 0 ? `×${job.have}/×${job.need}` : `–/×${job.need}`;
@@ -801,8 +828,10 @@ function makeJob(
 ): JobCard {
   const b = Math.max(0.01, bet);
   const f = FLOOR_PCT[floor];
-  const stake = mixJobStake(credit, b, floor, rng);
-  const payMul = rngRange(rng, f.payX[0], f.payX[1]) * extraPay;
+  const plan = ctx?.plan;
+  const econ = plan ? econStake(plan.step, floor, b, credit, rngRange(rng, 0.92, 1.08), mystery) : null;
+  const stake = econ ? roundStake(econ.stake) : mixJobStake(credit, b, floor, rng);
+  const payMul = (econ ? econ.payX * rngRange(rng, 0.97, 1.03) : rngRange(rng, f.payX[0], f.payX[1])) * extraPay;
   const range = JOB_RANGES[t.id]?.[floor] ?? { need: t.need, window: t.until };
   const hards: number[] = [];
   const needD = drawInt(rng, range.need);
@@ -855,12 +884,13 @@ function makeJob(
     haveB = 0;
     hards.push(hard.hard);
   } else if (t.kind === "bet") {
-    const plan = planBet(t.id as BetMode, floor, rng);
-    limit = plan.n;
+    const raw = planBet(t.id as BetMode, floor, rng);
+    const bp = plan ? scaleBet(raw, floor, plan.factor) : raw;
+    limit = bp.n;
     needNow = 1;
-    betPlan = plan;
-    payScale = plan.payScale;
-    hards.push(plan.hard);
+    betPlan = bp;
+    payScale = bp.payScale;
+    hards.push(bp.hard);
   } else if (t.id === "mrtve") {
     const plan = deadPlan(floor, winD.v);
     needNow = plan.need;
@@ -869,7 +899,7 @@ function makeJob(
   } else if (t.kind === "cash") {
     const rate = drawReal(rng, JOB_KNOBS.odpis.rate[floor]);
     limit = winD.v;
-    needNow = Math.max(roundStake(b * 3), roundStake(b * limit * rate.v));
+    needNow = Math.max(roundStake(b * 3), roundStake(b * limit * rate.v * (plan?.factor ?? 1)));
     hards.push(rate.hard);
   } else if (t.kind === "drmax") {
     limit = Math.min(DRMAX_MAX_SPINS, snapFive(winD.v));
@@ -886,9 +916,15 @@ function makeJob(
   } else {
     if (range.need[0] !== range.need[1]) hards.push(needD.hard);
     if (range.window[0] !== range.window[1] && t.kind !== "deads") hards.push(winD.hard);
+    if (plan) {
+      const sc = scaleGoal(t.id, floor, needNow, limit, plan, rng);
+      needNow = sc.need;
+      limit = sc.limit;
+    }
   }
   // ULT-32: drahá POHOTOVOSŤ paid back 0.84 per € of stake; with the buy and its return the ticket lost ~2–5 %.
-  if (t.id === "noc" && floor === "draha") payScale *= NOC_DRAHA_PAY;
+  // Nová ekonomika už drahé pásmo platí nad 1 € návratnosti, prirážka ostáva len pre staré rozdávanie.
+  if (t.id === "noc" && floor === "draha" && !plan) payScale *= NOC_DRAHA_PAY;
   const payout = Math.max(roundStake(stake * payMul * payTilt(hards, floor) * payScale), roundStake(stake * 1.4 * extraPay));
   const plainPay = Math.max(stake * payMul * payScale, stake * 1.4 * extraPay);
   const line =
@@ -944,6 +980,7 @@ function makeJob(
     haveB,
     ...(betState ? { bet: betState } : {}),
     ...(packId ? { packId, packName } : {}),
+    ...(plan ? { tier: plan.step, tierK: plan.factor } : {}),
     diff: difficultyOf(floor, hards, mystery),
   };
   legMeta.set(card, { hards, plainPay });
@@ -983,7 +1020,7 @@ function comboSpinLimit(a: JobCard, b: JobCard, floor: JobFloor, rng: () => numb
   return { limit: snapFive(longer + Math.round(shorter * mix.v)), hard };
 }
 
-function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
+function makeOtrs(rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];
   const floor = floors[Math.floor(rng() * floors.length)] ?? "stred";
   const pool = withoutPot(TEMPLATES.filter((t) => !OTRS_SKIP.has(t.id)), bet);
@@ -992,8 +1029,8 @@ function makeOtrs(rng: () => number, credit: number, bet: number): JobCard {
     pool.filter((t) => t.id !== firstT.id),
     rng,
   );
-  let first = makeJob(firstT, floor, credit, bet, rng, drawReal(rng, PAY_RANGES.otrs).v, true);
-  let second = makeJob(secondT, floor, credit, bet, rng, drawReal(rng, PAY_RANGES.otrs).v, true);
+  let first = makeJob(firstT, floor, credit, bet, rng, drawReal(rng, PAY_RANGES.otrs).v, true, ctx);
+  let second = makeJob(secondT, floor, credit, bet, rng, drawReal(rng, PAY_RANGES.otrs).v, true, ctx);
   if (second.kind === "cash" && first.kind !== "cash") {
     const swap = first;
     first = second;
@@ -1091,8 +1128,120 @@ export function dualBudget(
 }
 
 /** Test/sim hook: deal one OTRS card the same way dealJobs does. */
-export function dealOtrs(rng: () => number, credit: number, bet: number): JobCard {
-  return makeOtrs(rng, credit, bet);
+export function dealOtrs(rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard {
+  return makeOtrs(rng, credit, bet, ctx);
+}
+
+/**
+ * Jeden tiket DR. MAX BET s jednou úlohou. Zásobu hráča nepozná. Pásmo určí vylosovaná požiadavka.
+ * floor obmedzí výber na dané pásmo (miesto v ponuke je pevné); bez neho sa losuje voľne.
+ * Zisk a cieľová návratnosť sú podľa pásma, násobok výplaty sa doladí podľa šance požiadavky (ako pri TUTOVKE).
+ */
+export function dealDrMax(floor: JobFloor | null, rng: () => number, credit: number, bet: number, ctx: DealContext, only?: DrMaxTask, ready?: TaskPlan): JobCard {
+  const plan = ctx.plan!;
+  const per = spinsPerZasah(plan.factor);
+  const free = floor ? [floor] : undefined;
+  const order = shuffle([...DRMAX_TASKS], rng);
+  let tp = ready ?? (only ? drawTask(only, per, rng, free) : null);
+  for (const t of order) { if (tp) break; tp = drawTask(t, per, rng, free); }
+  for (const t of order) { if (tp) break; tp = drawTask(t, per, rng); }
+  if (!tp) return makeJob(pickOne(classicPool(TEMPLATES, bet, ctx), rng), floor ?? "stred", credit, bet, rng, 1, false, ctx);
+  const band = tp.floor;
+  const t = [...TASK_TEMPLATES, ...FEATURE_TEMPLATES].find((x) => x.id === tp.task)!;
+  const b = Math.max(0.01, bet);
+  const econ = econStake(plan.step, band, b, credit, rngRange(rng, 0.92, 1.08), false, tp.p);
+  const stake = roundStake(econ.stake);
+  const x = econ.payX * rngRange(rng, 0.97, 1.03);
+  const limit = Math.min(DRMAX_MAX_SPINS, tp.limit);
+  const goal = taskGoal(tp.task, tp.need, tp.partId, tp.partB, tp.combo);
+  return {
+    id: `${t.id}-${band}-pick-${Math.floor(rng() * 1e6)}`,
+    floor: band,
+    template: t.id,
+    title: pickOne(titleOver.get(t.id) ?? t.titles, rng),
+    detail: `${goal} · ${limit} ${spinWord(limit)} · ${FEATURE_TAG.drmax}`,
+    goal,
+    stake,
+    payout: Math.max(roundStake(stake * x), +(stake + 0.1).toFixed(1)),
+    need: tp.need,
+    have: 0,
+    limit,
+    spun: 0,
+    kind: "drmax",
+    scope: "base",
+    lockBet: b,
+    mystery: false,
+    ...(tp.partId ? { partId: tp.partId } : {}),
+    ...(tp.partB && tp.combo ? { partB: tp.partB, combo: tp.combo } : {}),
+    tier: plan.step,
+    tierK: plan.factor,
+    odds: tp.p,
+    diff: difficultyOf(band, [Math.max(0, Math.min(1, 0.5 + (FLOOR_RATE[band] - tp.p) * 4))]),
+  };
+}
+
+/** Spoločný balík dennej ponuky: každá úloha DR. MAX BET má rovnakú váhu ako bežný tiket. */
+export function dailyPool(bet: number, ctx?: DealContext): Template[] {
+  const pool = classicPool(TEMPLATES, bet, ctx);
+  if (!ctx?.plan) return pool;
+  return [...pool, ...[...TASK_TEMPLATES, ...FEATURE_TEMPLATES].filter((t) => isDrMaxTask(t.id))];
+}
+const templateOf = (id: string) => [...ALL_TEMPLATES, ...TASK_TEMPLATES].find((t) => t.id === id)!;
+
+/** Náhrada na pevnom mieste ponuky: úloha DR. MAX BET len vtedy, keď jej požiadavka patrí do tohto pásma. */
+function dealFrom(t: Template, floor: JobFloor, credit: number, bet: number, rng: () => number, ctx: DealContext | undefined, used: Set<string>): JobCard {
+  if (!ctx?.plan || !isDrMaxTask(t.id)) return makeJob(t, floor, credit, bet, rng, 1, false, ctx);
+  const per = spinsPerZasah(ctx.plan.factor);
+  for (const id of [t.id, ...shuffle(DRMAX_TASKS.filter((x) => x !== t.id && !used.has(x)), rng)]) {
+    const tp = drawTask(id, per, rng, [floor]);
+    if (tp) { used.add(id); return dealDrMax(floor, rng, credit, bet, ctx, id, tp); }
+  }
+  const pool = classicPool(TEMPLATES, bet, ctx);
+  const free = pool.filter((x) => !used.has(x.id));
+  const alt = pickOne(free.length ? free : pool, rng);
+  used.add(alt.id);
+  return makeJob(alt, floor, credit, bet, rng, 1, false, ctx);
+}
+
+/** Rozloží dennú trojicu: každá úloha DR. MAX BET ide na miesto pásma, ktoré vyšlo z jej požiadavky. */
+function placeTasks(deck: Template[], rest: Template[], floors: JobFloor[], rng: () => number, ctx: DealContext): { deck: Template[]; plans: (TaskPlan | undefined)[] } {
+  const per = spinsPerZasah(ctx.plan!.factor);
+  const plans: (TaskPlan | undefined)[] = [undefined, undefined, undefined];
+  const out: (Template | undefined)[] = [undefined, undefined, undefined];
+  const others = deck.filter((t) => !isDrMaxTask(t.id));
+  const tasks = deck.filter((t) => isDrMaxTask(t.id)).map((t) => t.id as DrMaxTask);
+  const spare = rest.filter((t) => !isDrMaxTask(t.id));
+  for (const id of tasks) {
+    const free = floors.filter((_, i) => !plans[i]);
+    let tp = drawTask(id, per, rng);
+    if (tp && !free.includes(tp.floor)) tp = drawTask(id, per, rng, free);
+    if (!tp) {
+      for (const alt of shuffle(DRMAX_TASKS.filter((x) => !tasks.includes(x) && !plans.some((p) => p?.task === x)), rng)) {
+        tp = drawTask(alt, per, rng, free);
+        if (tp) break;
+      }
+    }
+    if (!tp) { others.push(spare.shift() ?? TEMPLATES[0]!); continue; }
+    const i = floors.indexOf(tp.floor);
+    plans[i] = tp;
+    out[i] = templateOf(tp.task);
+  }
+  // Najprv šablóny viazané na pásmo.
+  others.sort((a, b) => Number(Boolean(b.floors)) - Number(Boolean(a.floors)));
+  for (const t of others) {
+    const open = floors.map((_, i) => i).filter((i) => !out[i]);
+    const fit = open.filter((i) => !t.floors || t.floors.includes(floors[i]!));
+    const i = t.floors ? fit[0] ?? open[0]! : open[0]!;
+    out[i] = !t.floors || fit.length ? t : plainFeature(floors[i]!, rng);
+  }
+  return { deck: out as Template[], plans };
+}
+
+function classicPool(pool: Template[], bet: number, ctx?: DealContext): Template[] {
+  return withoutPot(pool, bet).filter((t) => goalOffered(t.id, ctx?.plan));
+}
+function plainFeature(floor: JobFloor, rng: () => number): Template {
+  return pickOne(FEATURE_TEMPLATES.filter((t) => t.feat !== "drmax" && (!t.floors || t.floors.includes(floor))), rng);
 }
 
 /** Share of deals with a feature ticket among the three cards / as the 4th (mystery) single. */
@@ -1134,7 +1283,7 @@ export const NOC_DRAHA_PAY = 1.25;
 
 export function dealJobs(rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard[] {
   const floors: JobFloor[] = ["lacna", "stred", "draha"];
-  const bag = shuffle(withoutPot(TEMPLATES, bet), rng);
+  const bag = shuffle(dailyPool(bet, ctx), rng);
   const threeT = bag.slice(0, 3);
   const rest = bag.slice(3);
   const cash = TEMPLATES.find((t) => t.id === "odpis");
@@ -1150,14 +1299,19 @@ export function dealJobs(rng: () => number, credit: number, bet: number, ctx?: D
   // One of the three cards is a feature ticket (ZÁSAH / bonus bar / KONTROLA / Ž-BOX) about every other deal.
   if (rng() < FEATURE_DEAL.daily) {
     const at = Math.floor(rng() * deck.length);
-    deck[at] = featureFor(floors[at] ?? "stred", rng);
+    deck[at] = ctx?.plan ? plainFeature(floors[at] ?? "stred", rng) : featureFor(floors[at] ?? "stred", rng);
   }
-  const three = floors.map((floor, i) => makeJob(deck[i % deck.length], floor, credit, bet, rng, 1, false, ctx));
+  const placed = ctx?.plan && deck.some((t) => isDrMaxTask(t.id)) ? placeTasks(deck, rest, floors, rng, ctx) : null;
+  const three = floors.map((floor, i) => {
+    const tp = placed?.plans[i];
+    if (tp) return dealDrMax(floor, rng, credit, bet, ctx!, tp.task, tp);
+    return makeJob((placed?.deck ?? deck)[i % deck.length], floor, credit, bet, rng, 1, false, ctx);
+  });
   const bonusFloor = floors[Math.floor(rng() * floors.length)] ?? "stred";
-  const single = rng() < FEATURE_DEAL.mystery ? featureFor(bonusFloor, rng) : pickOne(withoutPot(TEMPLATES, bet), rng);
+  const single = rng() < FEATURE_DEAL.mystery ? (ctx?.plan ? plainFeature(bonusFloor, rng) : featureFor(bonusFloor, rng)) : pickOne(classicPool(TEMPLATES, bet, ctx), rng);
   const bonus =
     rng() < 0.25
-      ? makeOtrs(rng, credit, bet)
+      ? makeOtrs(rng, credit, bet, ctx)
       : makeJob(single, bonusFloor, credit, bet, rng, drawReal(rng, PAY_RANGES.mystery).v, true, ctx);
   return [...three, bonus];
 }
@@ -1171,17 +1325,36 @@ export function jobNeedsPot(job: Pick<JobCard, "template" | "templateB">): boole
  * Daily board dealt while the bet was 50+ may still hold an unplayed POT card after the bet drops below 50.
  * Replace such an unplayed card with a normal ticket of the same floor (no toast). Played cards stay as they are.
  */
-export function dropUnplayablePot(board: DailyBoard, credit: number, bet: number, rng: () => number): DailyBoard {
+/** Neodohrané denné tikety sa prepočítajú, keď hráč zmení stupeň tieru alebo keď ponuka pochádza spred tejto zmeny. */
+export function refreshDaily(board: DailyBoard, credit: number, bet: number, rng: () => number, ctx: DealContext, activeId?: string): DailyBoard {
+  const plan = ctx.plan;
+  if (!plan) return board;
+  let changed = false;
+  const used = new Set(board.cards.map((c) => c.template));
+  const cards = board.cards.map((c, i) => {
+    if (board.marks[i] || c.id === activeId || c.tier === plan.step) return c;
+    changed = true;
+    const pool = dailyPool(bet, ctx);
+    const feat = FEATURE_TEMPLATES.find((x) => x.id === c.template && x.feat !== "drmax");
+    const free = pool.filter((x) => !used.has(x.id));
+    const t = pool.find((x) => x.id === c.template) ?? feat ?? pickOne(free.length ? free : pool, rng);
+    used.add(t.id);
+    return dealFrom(t, c.floor, credit, bet, rng, ctx, used);
+  });
+  return changed ? { ...board, cards } : board;
+}
+
+export function dropUnplayablePot(board: DailyBoard, credit: number, bet: number, rng: () => number, ctx?: DealContext): DailyBoard {
   if (potOffered(bet)) return board;
   let changed = false;
   const used = new Set(board.cards.map((c) => c.template));
   const cards = board.cards.map((c, i) => {
     if (board.marks[i] || !jobNeedsPot(c)) return c;
-    const pool = TEMPLATES.filter((t) => t.id !== "pot" && !used.has(t.id) && t.scope !== "live");
+    const pool = dailyPool(bet, ctx).filter((t) => t.id !== "pot" && !used.has(t.id) && t.scope !== "live");
     const t = pickOne(pool.length ? pool : TEMPLATES.filter((x) => x.id !== "pot"), rng);
     used.add(t.id);
     changed = true;
-    return makeJob(t, c.floor, credit, bet, rng);
+    return dealFrom(t, c.floor, credit, bet, rng, ctx, used);
   });
   return changed ? { ...board, cards } : board;
 }
@@ -1318,6 +1491,7 @@ function featureWaits(job: JobCard, ev: JobEvent): boolean {
 function tickDrMax(job: JobCard, ev: JobEvent): JobCard {
   const live = Boolean(ev.liveSpin || ev.bought);
   if (job.template === "drmaxPrepad") {
+    if (ev.drmax?.type === "gain") return job;
     if (ev.drmax) {
       return { ...job, seal: undefined, spun: job.limit };
     }
@@ -1327,6 +1501,29 @@ function tickDrMax(job: JobCard, ev: JobEvent): JobCard {
     const have = Math.min(job.need, job.have + 1);
     return { ...job, have, spun };
   }
+  if (ev.drmax && (job.template === "drmaxKus" || job.template === "drmaxMix" || job.template === "drmaxZber")) {
+    const a = ev.drmax;
+    const count = (bag: PartBag) => Object.values(bag).reduce((s, n) => s + Math.max(0, n || 0), 0);
+    let add = 0;
+    if (job.template === "drmaxZber") add = a.type === "gain" ? count(a.parts) : 0;
+    else if (a.type === "sell" && a.sold) {
+      // Ráta sa objednávka tiketu aj bežný výkup rovnakého druhu.
+      if (job.template === "drmaxKus") {
+        if (a.mixed || !job.partId) add = 0;
+        else if (job.combo === "and" && job.partB) add = a.order && a.sold[job.partId] >= 1 && a.sold[job.partB] >= 1 ? job.need : 0;
+        else add = (a.sold[job.partId] ?? 0) + (job.combo === "or" && job.partB ? (a.sold[job.partB] ?? 0) : 0);
+      }
+      else if (a.mixed) add = a.credit ?? Math.round(bagPunishValue(a.sold));
+    }
+    return add > 0 ? { ...job, have: Math.min(job.need, job.have + add) } : job;
+  }
+  if (ev.drmax && job.template === "drmaxPredpis" && job.tier != null) {
+    // Použiť Predpis: náhodný balíček za 1 aj liek z regálu za jeho cenu.
+    const a = ev.drmax;
+    const used = a.type === "rx" ? 1 : a.type === "buy" ? (DECK_PACKS.find((p) => p.id === a.packId)?.price ?? 0) : 0;
+    return used > 0 ? { ...job, have: Math.min(job.need, job.have + used) } : job;
+  }
+  if (ev.drmax?.type === "gain") return job;
   if (ev.drmax) {
     const hit =
       (job.template === "drmaxPredaj" && ev.drmax.type === "sell") ||
@@ -1595,6 +1792,8 @@ export function tickJob(job: JobCard, ev: JobEvent): JobCard {
 }
 
 function tickJobCore(job: JobCard, ev: JobEvent): JobCard {
+  // Kontraband z hrania rátajú len úlohy DR. MAX BET.
+  if (ev.drmax?.type === "gain" && job.kind !== "drmax") return job;
   if (job.kind === "bet") return tickBet(job, ev);
   if (isFeatureKind(job.kind) && !job.kindB) return tickFeature(job, ev);
   // A bar bonus result or DR. MAX BET action is only for feature tickets: classic tickets ignore them.
@@ -1877,7 +2076,7 @@ function tickBet(job: JobCard, ev: JobEvent): JobCard {
   let spun = job.spun;
   const lock = job.lockBet || 0;
   // Like every classic ticket, a bar bonus result (KONTROLA / Ž-BOX / KOLESO) is not part of the bet.
-  if (ev.bonus) return job;
+  if (ev.bonus || ev.drmax) return job;
   if (ev.liveSpin) net += Math.max(0, ev.cash ?? 0);
   else if (ev.spun !== false) {
     net += Math.max(0, ev.cash ?? 0) - Math.max(0, ev.cost ?? lock);
@@ -1913,15 +2112,15 @@ export const VEDUCKO_TEMPLATES: readonly string[] = TEMPLATES.filter(
 ).map((t) => t.id);
 
 /** One fresh single card for Vedúcko (never the template in `avoid`). */
-export function dealVeducko(rng: () => number, credit: number, bet: number, floor: JobFloor, avoid: string[] = []): JobCard {
-  const pool = withoutPot(TEMPLATES.filter((t) => VEDUCKO_TEMPLATES.includes(t.id) && !avoid.includes(t.id)), bet);
-  const t = pickOne(pool.length ? pool : withoutPot(TEMPLATES.filter((x) => VEDUCKO_TEMPLATES.includes(x.id)), bet), rng);
-  return makeJob(t, floor, credit, bet, rng);
+export function dealVeducko(rng: () => number, credit: number, bet: number, floor: JobFloor, avoid: string[] = [], ctx?: DealContext): JobCard {
+  const pool = classicPool(TEMPLATES.filter((t) => VEDUCKO_TEMPLATES.includes(t.id) && !avoid.includes(t.id)), bet, ctx);
+  const t = pickOne(pool.length ? pool : classicPool(TEMPLATES.filter((x) => VEDUCKO_TEMPLATES.includes(x.id)), bet, ctx), rng);
+  return makeJob(t, floor, credit, bet, rng, 1, false, ctx);
 }
 
 /** Test hook: one classic single card of a template. */
-export function dealTemplate(id: string, floor: JobFloor, rng: () => number, credit: number, bet: number): JobCard {
+export function dealTemplate(id: string, floor: JobFloor, rng: () => number, credit: number, bet: number, ctx?: DealContext): JobCard {
   const t = TEMPLATES.find((x) => x.id === id);
   if (!t) throw new Error(`no template ${id}`);
-  return makeJob(t, floor, credit, bet, rng);
+  return makeJob(t, floor, credit, bet, rng, 1, false, ctx);
 }

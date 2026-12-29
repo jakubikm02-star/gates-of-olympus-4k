@@ -4,6 +4,7 @@ import { betMeter } from "@/lib/slot/bet-ticket";
 import { formatMoney } from "@/lib/slot/format";
 import { betTarget, jobDifficulty, jobShownGoal, sayCluster, signedMoney, type JobCard } from "@/lib/slot/spend";
 import { urokRate } from "@/lib/slot/bet-ticket";
+import { isTask, taskArt } from "./DrMaxTask";
 import "./ticket-face.css";
 
 /** Difficulty 1–5 as hazard triangles (filled up to the level). */
@@ -128,6 +129,20 @@ export function GoalFace({ job }: { job: JobCard }) {
         {legFace({ kind: "symbol", template: "vyherne", need: job.need, payId: job.payId }, "a")}
         <i className="tf-plus">+</i>
         {legFace({ kind: "symbol", template: "vyherne", need: job.needB ?? 1, payId: job.payIdB }, "b")}
+      </span>
+    );
+  }
+  if (isTask(job)) {
+    const art = taskArt(job);
+    return (
+      <span className="tf-goal is-task" title={label} aria-label={label}>
+        <span className="tf-leg">
+          <em className="dmt-verb">{art.verb}</em>
+          <Icon src={art.src} alt={art.alt} />
+          {art.second ? <><i className="dmt-join">{art.second.join}</i><Icon src={art.second.src} alt={art.second.alt} /></> : null}
+          {job.combo === "and" ? null : <b className="tf-n">{job.template === "drmaxMix" ? `${job.need} b.` : `×${job.need}`}</b>}
+          {job.template === "drmaxMix" ? <em className="tf-tag">mix</em> : null}
+        </span>
       </span>
     );
   }

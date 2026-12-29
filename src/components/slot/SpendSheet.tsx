@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/slot/format";
 import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { BonusNote } from "./TicketBonus";
 import { GoalFace, Hazard } from "./TicketFace";
+import { TaskStats, isTask, tierNote } from "./DrMaxTask";
 import "./rp-ui.css";
 import "./ticket-dialog-pc.css";
 import { jobClock, jobLeft, jobMeter, jobScopeLabel, jobShownGoal, sayCluster, spinWord, type DailyBoard, type JobCard } from "@/lib/slot/spend";
@@ -105,6 +106,7 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
               {done
                 ? "Denné výzvy sú hotové. Dnes ostáva už len OTRS."
                 : "Denná výzva. Tri tikety sa losujú raz za deň a zostanú na výber. Po všetkých troch ostáva OTRS."}
+              {!done && tierNote(cards) ? <span className="dmt-tier">{tierNote(cards)}</span> : null}
             </p>
 
             {job && !job.mystery ? (
@@ -159,6 +161,7 @@ export function SpendSheet({ open, onClose, credit, job, daily, offer, onJob, bu
                         <GoalFace job={card} />
                       </span>
                       <span className="spend-goal">{jobShownGoal(card)}</span>
+                      {isTask(card) && !mark ? <TaskStats job={running && job ? job : card} offer={!running} /> : null}
                       <strong className="spend-dead">
                         {card.limit} {spinWord(card.limit)} · {jobScopeLabel(card)} · stávka {formatMoney(card.lockBet)}
                       </strong>

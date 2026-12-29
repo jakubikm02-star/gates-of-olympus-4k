@@ -1,4 +1,5 @@
 import { formatMoney } from "./format.ts";
+import { isDrMaxTask, taskHint } from "./drmax-tasks.ts";
 import { featureOf, jobBaseDone, jobBonusDone, jobLeft, jobShownGoal, jobSplit, jobTriesLeft, spinWord, triesWord, type JobCard } from "./spend.ts";
 
 /**
@@ -207,6 +208,10 @@ export function ticketBonus(job: JobCard): TicketBonus {
     cta = "ante";
   } else if (isFeatureNeed(need)) {
     ({ badge, pill, hint } = FEATURE_NOTE[need]);
+    if (need === "drmax" && job.tier != null && isDrMaxTask(job.template)) {
+      hint = taskHint(job.template, job.partId, job.partB, job.combo);
+      if (job.template === "drmaxZber") badge = "ZBER PRE DR. MAX BET";
+    }
   }
   if (dual) badge = need === "buy" ? "DVOJITÝ · ZÁKLAD + KÚPA 4KA TV" : "DVOJITÝ · ZÁKLAD + 4KA TV";
   return { need, dual, split, legs, badge, pill, hint, cta };

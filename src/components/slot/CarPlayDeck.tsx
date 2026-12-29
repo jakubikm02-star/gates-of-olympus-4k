@@ -85,7 +85,7 @@ import { grantManagerFromPack, withManagerReveal } from "@/lib/slot/managers";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { tierPotTheme } from "@/lib/slot/tier-pots";
-import type { DrMaxAction } from "@/lib/slot/spend";
+import type { DrMaxAction, JobCard } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
 import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
@@ -122,8 +122,12 @@ interface Props {
   userName?: string;
   /** Callback pre DR. MAX BET tikety pri predaji kontrabandu, výdaji na predpis alebo kúpe lieku. */
   onDrMaxAction?: (action: DrMaxAction) => void;
+  /** Bežiaca úloha tiketu DR. MAX BET a predaj do jej objednávky. */
+  task?: JobCard | null;
+  onSellOrder?: (id: string) => boolean;
 }
 
+const emptyBag = (): PartBag => ({ cip: 0, gastrace: 0, paas: 0, pokuta: 0, zlaty_rj45: 0, pervitin: 0 });
 const tierOf = (i: number) => DECK_TIERS[Math.min(DECK_TIERS.length - 1, Math.max(0, i))]!;
 const fmtX = (n: number) => "×" + n.toFixed(2).replace(".", ",");
 const num = (n: number) => Math.round(n).toLocaleString("sk-SK");
@@ -145,7 +149,7 @@ interface PackFx {
   items: RevealItem[];
 }
 
-export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, userName, onDrMaxAction }: Props) {
+export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, userName, onDrMaxAction, task, onSellOrder }: Props) {
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
   useEffect(() => (open ? startAutoFrameSample(28) : undefined), [open]);
@@ -277,7 +281,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       return false;
     }
     setDeck(res.state);
-    onDrMaxAction?.({ type: "sell" });
+    onDrMaxAction?.({ type: "sell", sold: { ...emptyBag(), [partId]: res.sold } });
     say("Výkup: −" + res.sold + "× " + DECK_PARTS[partId].name + " → +1 Predpis", true);
     return true;
   };
@@ -288,7 +292,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       return false;
     }
     setDeck(res.state);
-    onDrMaxAction?.({ type: "sell" });
+    onDrMaxAction?.({ type: "sell", sold: res.consumed, mixed: true });
     say("Zmiešaný výkup kontrabandu → +1 Predpis", true);
     return true;
   };
@@ -394,7 +398,11 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   />
                 </div>
               ) : tab === "balicky" ? (
-                <PharmacyShop deck={deck} tierIndex={tier.index} subTier={info.subTier} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
+                <PharmacyShop deck={deck} tierIndex={tier.index} subTier={info.subTier} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} task={task} onSellOrder={(id) => {
+                    const done = onSellOrder?.(id) ?? false;
+                    say(done ? "Predané do objednávky tiketu" : "Tiket teraz neprijíma predaj", done);
+                    return done;
+                  }} />
               ) : (
                 <TierView power={deckDisplayPower(deck)} tierIndex={tier.index} subTier={info.subTier} displayName={info.displayName} deck={deck} />
               )}

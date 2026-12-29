@@ -1,3 +1,4 @@
+import { legacyUpgradeCredits, upgradeCredits } from "./upgrade-curve.ts";
 /**
  * PARKIZMUS DECK (Fáza 1): 9 pevných slotov, 6 dielikov, token Jebalgin 400, 9 tierov (WWE SuperCard štýl).
  * Pure: žiadna sieť, žiadna DB, žiadny Supabase. Funkcie nikdy nemutujú vstupný stav, takže sa dajú
@@ -825,7 +826,7 @@ export interface UpgradeCost {
   parts: PartBag;
 }
 
-/** Cena za level → level+1. Dieliky z pásma slotu: hlavný (level+1), druhý (⌈(level+1)/2⌉), tretí (⌈level/3⌉), × (tier+1). */
+/** Cena za level → level+1. Dieliky z pásma slotu: hlavný (level+1), druhý (⌈(level+1)/2⌉), tretí (⌈level/3⌉), × (tier+1). Kredit podľa upgrade-curve.ts. */
 export function upgradeCost(def: SymbolDef, currentLevel: number): UpgradeCost {
   const level = clampLevel(currentLevel);
   const tm = 1 + def.tierIndex;
@@ -834,7 +835,7 @@ export function upgradeCost(def: SymbolDef, currentLevel: number): UpgradeCost {
   parts[a] += (level + 1) * tm;
   parts[b] += Math.ceil((level + 1) / 2) * tm;
   parts[c] += Math.ceil(level / 3) * tm;
-  const credits = Math.round(40 * SLOT_SCALE[def.slot] * (1 + 0.75 * def.tierIndex) * level ** 1.4);
+  const credits = upgradeCredits(def.tierIndex, SLOT_SCALE[def.slot], level, DECK_TIERS[def.tierIndex]?.bet || undefined);
   return { credits, parts };
 }
 
@@ -2027,7 +2028,7 @@ export function levelLossPunishValue(def: SymbolDef, from: number, to: number): 
   let pp = 0;
   for (let l = clampLevel(to); l < clampLevel(from); l++) {
     const c = upgradeCost(def, l);
-    pp += c.credits / PP_CREDIT_UNIT + bagPunishValue(c.parts);
+    pp += legacyUpgradeCredits(def.tierIndex, SLOT_SCALE[def.slot], l) / PP_CREDIT_UNIT + bagPunishValue(c.parts);
   }
   return pp;
 }

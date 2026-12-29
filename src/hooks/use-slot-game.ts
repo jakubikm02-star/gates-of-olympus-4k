@@ -162,6 +162,8 @@ import { putBoard, readBestMark, readBestRecipe, readNick, saveNick, skipNick, w
 import { pickHow } from "@/lib/slot/win-label";
 import { emptyTally, mergeTally, notePays, recipeTumbles, topCans, topPays, type SeqTally, type WinRecipe } from "@/lib/slot/win-recipe";
 import { HEAT_MAX, heatFromWin } from "@/lib/slot/heat";
+import { planForDeck } from "@/lib/slot/ticket-tier";
+import { isOrder, orderQuote } from "@/lib/slot/drmax-tasks";
 import { canEventCue, type CanEvent } from "@/lib/slot/cue-ready";
 import { canBoltKey, canLandDelay } from "@/lib/slot/can-sfx";
 import { armTaxCueBudget, noteTaxCuePlayed, shouldPlayTaxCue, taxCueFor, type TaxCueBudget } from "@/lib/slot/tax-cue";
@@ -243,6 +245,8 @@ import {
   type DailyBoard,
   type JobCard,
   type DrMaxAction,
+  type DealContext,
+  refreshDaily,
   type JobEvent,
 } from "@/lib/slot/spend";
 import { nextFrame } from "@/lib/slot/frame-loop";
@@ -368,6 +372,12 @@ function scriptedSpinRng(): (() => number) | null {
 }
 
 const VEDUCKO_KEY = "parkizmus.veducko.v1";
+
+/** Kontext rozdávania tiketov: stupeň tieru (+ / ++) a sila zostavy. Zásobu kontrabandu tikety nevidia. */
+function dealCtxNow(): DealContext {
+  const plan = planForDeck(getDeck());
+  return { tierIndex: plan.tierIndex, plan };
+}
 
 /** Vedúcko's WhatsApp bubble: what he said and what he did with the tickets. */
 export interface VeduckoMsg {
@@ -509,6 +519,12 @@ export function useSlotGame() {
   tierRankRef.current = tierRankId;
   const tierIndexRef = useRef(tierInfo.tier.index);
   tierIndexRef.current = tierInfo.tier.index;
+  /** Kontraband z hrania: pripíše sa do zostavy a ráta sa úlohám DR. MAX BET „získaj z hrania“. */
+  const gainRef = useRef<((parts: PartBag) => void) | null>(null);
+  const playDrop = useCallback((d: { parts: PartBag; tokens: number }) => {
+    updateDeck((st) => applyDrop(st, d));
+    if (Object.values(d.parts).some((n) => n > 0)) gainRef.current?.(d.parts);
+  }, []);
   const maxBetIndex = maxBetIndexFor(BETS, tierInfo.tier.bet);
   const maxBetIndexRef = useRef(maxBetIndex);
   maxBetIndexRef.current = maxBetIndex;
@@ -619,7 +635,9 @@ export function useSlotGame() {
   const grantDrop = useCallback((source: DropSource) => {
     const bonus = liveContrabandBonus();
     const d = rollDrop(source, Math.random, bonus);
-    updateDeck((st) => applyDrop(st, d));
+    // Odmena za splnený tiket sa do zberu neráta (a beží uprostred vyhodnotenia tiketu).
+    if (source === "ticket") updateDeck((st) => applyDrop(st, d));
+    else playDrop(d);
     // ULT-36: tiket splnený počas 4KA TV tiež odloží svoj Kontraband na rám (pripísaný je hneď, ako doteraz).
     if (inFsRef.current) parkOnRail(d);
     else pushDeckDrop(d);
@@ -2502,6 +2520,28 @@ export function useSlotGame() {
       drmax: action,
     });
   }, [settleJob]);
+  gainRef.current = (parts: PartBag) => noteDrMaxAction({ type: "gain", parts });
+
+  /** Predaj do objednávky tiketu DR. MAX BET. Tovar sa odpíše len vtedy, keď sa tiketu naozaj pripíše. */
+  const sellToOrder = useCallback((id: string): boolean => {
+    const find = () => [jobRef.current, job2Ref.current].find((j) => j?.id === id) ?? null;
+    const cur = find();
+    if (!cur || !isOrder(cur.template) || cur.tier == null) return false;
+    const gate = { duel: Boolean(duelRef.current), lobby: Boolean(duelLinkRef.current), roundInDuel: roundEscrowRef.current, paused: Boolean(ticketPauseRef.current) };
+    if (!ticketCounts(gate)) return false;
+    const before = getDeck();
+    const q = orderQuote(cur.template, cur.partId, cur.need - cur.have, before.parts, cur.partB, cur.combo);
+    if (q.credit <= 0) return false;
+    noteDrMaxAction({ type: "sell", sold: q.take, mixed: cur.template === "drmaxMix", order: true, credit: q.credit });
+    const after = find();
+    if (after && after.have <= cur.have) return false;
+    updateDeck((st) => {
+      const left = { ...st.parts };
+      for (const k of Object.keys(q.take) as (keyof PartBag)[]) left[k] = Math.max(0, (left[k] ?? 0) - q.take[k]);
+      return { ...st, parts: left };
+    });
+    return true;
+  }, [noteDrMaxAction]);
 
   const failParknetJob = useCallback((cur: JobCard, line = "NEÚSPEŠNÝ TIKET · MÁLO KREDITU NA 4KA TV") => {
     const burned = { ...cur, seal: false, spun: cur.limit };
@@ -2565,7 +2605,7 @@ export function useSlotGame() {
     if (effect === "swap") {
       const target = second && Math.random() < 0.5 ? second : cur;
       const other = target === cur ? second : cur;
-      const fresh = dealVeducko(rng, credit, target.lockBet, target.floor, [target.template, other?.template ?? ""]);
+      const fresh = dealVeducko(rng, credit, target.lockBet, target.floor, [target.template, other?.template ?? ""], dealCtxNow());
       const gift = target.veducko === "gift";
       // Same stake already paid; the new ticket keeps its own payout ratio.
       const ratio = fresh.stake > 0 ? fresh.payout / fresh.stake : 1.7;
@@ -2589,7 +2629,7 @@ export function useSlotGame() {
         setJob2(card);
       }
     } else {
-      const fresh = dealVeducko(rng, credit, cur.lockBet, cur.floor, [cur.template]);
+      const fresh = dealVeducko(rng, credit, cur.lockBet, cur.floor, [cur.template], dealCtxNow());
       card = {
         ...fresh,
         id: `ved-${fresh.id}`.slice(0, 64),
@@ -2928,7 +2968,7 @@ export function useSlotGame() {
     // Garantovaný kontraband Kontroly + prípadný negarantovaný bonusový kontraband z trafených políčok (raz, bez duplicity).
     const pickedBonus = collectPickedBonusKontra(pickTilesRef.current, pickPickedIdsRef.current);
     const totalPickDrop = pickedBonus ? mergeKontraDrops(kDrop, pickedBonus) : kDrop;
-    updateDeck((st) => applyDrop(st, totalPickDrop));
+    playDrop(totalPickDrop);
     if (hasKontraDrop(totalPickDrop)) pushDeckDrop({ parts: totalPickDrop.parts, tokens: totalPickDrop.tokens, source: "kontrola" });
     if (gold && goldPickedRef.current) {
       let granted: { pack: PackDef; items: RevealItem[] } | null = null;
@@ -3062,7 +3102,7 @@ export function useSlotGame() {
       }
       persistNow();
       if (hasKontraDrop(play.kontraDrops)) {
-        updateDeck((st) => applyDrop(st, play.kontraDrops));
+        playDrop(play.kontraDrops);
         pushDeckDrop({ parts: play.kontraDrops.parts, tokens: play.kontraDrops.tokens, source: "zbox" });
       }
       setZbox(null);
@@ -3204,7 +3244,7 @@ export function useSlotGame() {
       }
       persistNow();
       if (hasKontraDrop(outcome.kontraDrops)) {
-        updateDeck((st) => applyDrop(st, outcome.kontraDrops));
+        playDrop(outcome.kontraDrops);
         pushDeckDrop({ parts: outcome.kontraDrops.parts, tokens: outcome.kontraDrops.tokens, source: "zvratene" });
       }
       noteStat({
@@ -3340,7 +3380,7 @@ export function useSlotGame() {
       }
       persistNow();
       if (hasKontraDrop(play.kontraDrops)) {
-        updateDeck((st) => applyDrop(st, play.kontraDrops));
+        playDrop(play.kontraDrops);
         pushDeckDrop({ parts: play.kontraDrops.parts, tokens: play.kontraDrops.tokens, source: "koleso" });
       }
       setKoleso(null);
@@ -4236,7 +4276,7 @@ export function useSlotGame() {
         if (isFree || inFsRef.current) {
           const kontra = collectKontra(board, true);
           if (kontra.n > 0) {
-            updateDeck((st) => applyDrop(st, { parts: kontra.bag, tokens: 0 }));
+            playDrop({ parts: kontra.bag, tokens: 0 });
             // ULT-36: kus padne na spodný rám a ostane tam do konca bonusu (do kufra letí až potom, naraz).
             parkOnRail({ parts: kontra.bag, tokens: 0, source: "katv" });
             setTopLine(kontra.n > 1 ? "KONTRABAND ×" + kontra.n + " NA RÁM" : "KONTRABAND NA RÁM");
@@ -5546,14 +5586,16 @@ export function useSlotGame() {
     const cur = dailyRef.current;
     if (cur && cur.day === day && cur.cards.length === 3) {
       // ULT-32: POT is offered only from bet 50; swap an unplayed POT card if the bet dropped since the deal.
-      const fixed = dropUnplayablePot(cur, balanceRef.current, BETS[betIndexRef.current], createRng());
+      // Tikety podľa tieru: neodohrané sa prepočítajú pri zmene stupňa tieru.
+      const potFixed = dropUnplayablePot(cur, balanceRef.current, BETS[betIndexRef.current], createRng(), dealCtxNow());
+      const fixed = refreshDaily(potFixed, balanceRef.current, BETS[betIndexRef.current], createRng(), dealCtxNow(), jobRef.current?.id);
       if (fixed !== cur) {
         dailyRef.current = fixed;
         setDaily(fixed);
       }
       return fixed;
     }
-    const next = freshDaily(createRng(), balanceRef.current, BETS[betIndexRef.current], day, { tierIndex: tierIndexRef.current });
+    const next = freshDaily(createRng(), balanceRef.current, BETS[betIndexRef.current], day, dealCtxNow());
     dailyRef.current = next;
     setDaily(next);
     return next;
@@ -5569,7 +5611,7 @@ export function useSlotGame() {
     if (!canSpend(balanceRef.current)) return;
     ensureDaily();
     if (!jobRef.current) {
-      const dealt = dealJobs(createRng(), balanceRef.current, BETS[betIndexRef.current], { tierIndex: tierIndexRef.current });
+      const dealt = dealJobs(createRng(), balanceRef.current, BETS[betIndexRef.current], dealCtxNow());
       setJobOffer(dealt.filter((c) => c.mystery));
     }
     setSpendOpen(true);
@@ -5594,7 +5636,7 @@ export function useSlotGame() {
     if (jobNeedsPot(card) && !potOffered(betNow)) {
       ensureDaily();
       if (card.mystery) {
-        const dealt = dealJobs(createRng(), balanceRef.current, betNow, { tierIndex: tierIndexRef.current });
+        const dealt = dealJobs(createRng(), balanceRef.current, betNow, dealCtxNow());
         setJobOffer(dealt.filter((c) => c.mystery));
       }
       return;
@@ -7033,5 +7075,6 @@ export function useSlotGame() {
     tierUpEvent,
     dismissTierUp,
     noteDrMaxAction,
+    sellToOrder,
   };
 }
