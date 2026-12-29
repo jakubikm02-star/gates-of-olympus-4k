@@ -7,6 +7,7 @@ import { gameConfigReady, loadGameConfig } from "./game-config-api";
 import { contractTitlesReady, loadContractTitles } from "./job-titles";
 import { fetchRevs, noteRevs, revChanged, revs } from "./live-rev.ts";
 import { loadTicketNames, ticketNamesReady } from "./ticket-names";
+import { loadCustomManagers } from "./custom-managers-sync";
 
 export const LIVE_EVERY_MS = 5 * 60 * 1000;
 export const LIVE_FOCUS_MS = 60 * 1000;
@@ -28,6 +29,7 @@ export function startLiveSync(): () => void {
       if (revChanged("cfg", now)) jobs.push(loadGameConfig(false, true));
       if (revChanged("titles", now)) jobs.push(loadContractTitles());
       if (revChanged("names", now)) jobs.push(loadTicketNames());
+      if (now.mgrs && revChanged("mgrs", now, "1")) jobs.push(loadCustomManagers());
       await Promise.allSettled(jobs);
     } finally {
       busy = false;

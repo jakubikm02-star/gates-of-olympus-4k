@@ -14,6 +14,8 @@ import { CATALOG } from "./catalog";
 import { FLAGS, Game, Lines, ListEdit, News, Symbols } from "./Config";
 import { Master, Sounds, changedCue, pct, useAudioTick } from "./Sounds";
 import { Card, type Notify } from "./ui";
+import { UserRoundCog } from "lucide-react";
+import { Managers } from "./managers/Managers";
 import { native } from "./native";
 import "./admin.css";
 
@@ -25,6 +27,7 @@ const NAV = [
   { id: "home", name: "Prehľad", icon: Gauge },
   { id: "sounds", name: "Zvuky", icon: AudioLines },
   { id: "game", name: "Hra", icon: Gamepad2 },
+  { id: "managers", name: "Manažéri", icon: UserRoundCog },
   { id: "symbols", name: "Symboly", icon: Layers },
   { id: "tickets", name: "Tikety", icon: Ticket },
   { id: "lines", name: "Hlášky", icon: MessageSquareText },
@@ -104,6 +107,7 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
           {page === "home" ? <Home cfg={cfg} go={go} /> : null}
           {page === "sounds" ? <Sounds notify={notify} /> : null}
           {page === "game" ? <Game {...cp} /> : null}
+          {page === "managers" ? <Managers notify={notify} /> : null}
           {page === "symbols" ? <Symbols {...cp} defaults={QUIP_DEFAULTS} /> : null}
           {page === "tickets" ? <Tickets notify={notify} /> : null}
           {page === "lines" ? <Lines {...cp} /> : null}
@@ -134,7 +138,7 @@ function Home({ cfg, go }: { cfg: GameConfig; go: (p: Page) => void }) {
           {FLAGS.map((f) => <div className="pa-line" key={f.id}><b>{f.name}</b><span className={"pa-pill " + (cfg.flags[f.id] === false ? "down" : "ok")}>{cfg.flags[f.id] === false ? "Vypnuté" : "Zapnuté"}</span></div>)}
         </Card>
         <Card title="Rýchle akcie">
-          <div className="pa-quick">{NAV.filter((n) => ["sounds", "symbols", "tickets", "news"].includes(n.id)).map(({ id, name, icon: I }) => <button type="button" key={id} onClick={() => go(id)}><I size={20} />{name}</button>)}</div>
+          <div className="pa-quick">{NAV.filter((n) => ["sounds", "managers", "symbols", "tickets", "news"].includes(n.id)).map(({ id, name, icon: I }) => <button type="button" key={id} onClick={() => go(id)}><I size={20} />{name}</button>)}</div>
         </Card>
       </div>
     </>
@@ -181,7 +185,7 @@ function Tickets({ notify }: { notify: Notify }) {
   );
 }
 
-const ACTIONS: Record<string, string> = { token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", sfx_variant: "Pridaný zvuk", sfx_slot: "Úprava slotu", sfx_set: "Bonusový set", sfx_gain: "Hlasitosť setov a súborov", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
+const ACTIONS: Record<string, string> = { mgr_put: "Uložený manažér", mgr_prepare: "Pripravený manažér", mgr_on: "Zapnutý manažér", mgr_off: "Vypnutý manažér", mgr_draft: "Manažér vrátený do konceptu", mgr_drop: "Zmazaný manažér", mgr_art: "Dizajn manažéra", token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", sfx_variant: "Pridaný zvuk", sfx_slot: "Úprava slotu", sfx_set: "Bonusový set", sfx_gain: "Hlasitosť setov a súborov", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava", dateStyle: "medium", timeStyle: "short" }) : "—");
 
 function Account({ me, refresh, notify, cfg, load }: { me: Me; refresh: () => Promise<void>; notify: Notify; cfg: GameConfig; load: (c: GameConfig) => void }) {

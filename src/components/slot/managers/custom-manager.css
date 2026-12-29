@@ -1,0 +1,53 @@
+/* Vlastní manažéri (ULT-204): oznam a zachránený pin v Kontrole. */
+.cmn {
+  --a: #e9c46a; --g1: #2a2112; --g2: #0f0c07;
+  position: relative; box-sizing: border-box; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 10px 14px 10px 10px; border-radius: 16px; text-align: left; overflow: hidden; pointer-events: none;
+  font-family: "Outfit", system-ui, sans-serif; color: #f6f1e4;
+  border: 1px solid color-mix(in srgb, var(--a) 65%, transparent);
+  background: radial-gradient(120% 130% at 0% 0%, color-mix(in srgb, var(--a) 28%, transparent), transparent 60%), linear-gradient(160deg, var(--g1), var(--g2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 12px 30px rgb(0 0 0 / .55), 0 0 22px color-mix(in srgb, var(--a) 28%, transparent);
+}
+.cmn.has-icon { grid-template-columns: 56px minmax(0, 1fr) 44px; }
+.cmn[data-tpl="odtah"], .cmn[data-tpl="zasah"], .cmn[data-tpl="spektrum"] { --a: #6ee7b7; --g1: #0d3b2c; --g2: #05160f; }
+.cmn[data-tpl="kontraband"] { --a: #ff9a5c; --g1: #3a1d0e; --g2: #140a05; }
+.cmn[data-tpl="pro"] { --a: #5fd6ee; --g1: #0c3039; --g2: #051216; }
+.cmn[data-tpl="bonus"] { --a: #d39bff; --g1: #2c1640; --g2: #100818; }
+.cmn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .18) 50%, transparent 65%); transform: translateX(-110%); animation: cmn-sheen 1.1s .6s ease-out both; }
+.cmn-face { width: 56px; height: 56px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; color: var(--a); background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--a) 35%, #111), #0b0d10); box-shadow: 0 0 0 2px var(--a), 0 0 12px color-mix(in srgb, var(--a) 55%, transparent); }
+.cmn-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cmn-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.cmn-body strong { font-size: 15px; font-weight: 800; line-height: 1.15; color: #fff; }
+.cmn-line { font-size: 13px; font-weight: 700; line-height: 1.2; color: color-mix(in srgb, var(--a) 70%, #fff); }
+.cmn-line s { color: #fca5a5; }
+.cmn-line b { color: var(--a); font-weight: 800; }
+.cmn-body q { font-size: 12.5px; font-style: italic; font-weight: 500; line-height: 1.25; color: rgb(255 255 255 / .78); quotes: "„" "“"; }
+.cmn-icon { width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .5)); }
+@keyframes cmn-sheen { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
+@keyframes cmn-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes cmn-out { to { opacity: 0; transform: translateY(-8px); } }
+
+.cmn-layer { position: fixed; z-index: 10000; left: 0; right: 0; top: max(10px, env(safe-area-inset-top)); display: flex; justify-content: center; padding: 0 10px; pointer-events: none; }
+.cmn-layer .cmn { width: min(380px, 100%); animation: cmn-in .45s cubic-bezier(.22, 1, .36, 1) both, cmn-out .35s 3.05s ease-in forwards; }
+.cmn.is-pick { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; animation: cmn-in .5s .2s cubic-bezier(.22, 1, .36, 1) both; }
+
+.pk-pin.is-open.is-cm-saved { background: #0f8a55; color: #fff; z-index: 4; box-shadow: 0 0 0 2px #d9ffe9, 0 0 18px 4px rgb(52 211 153 / .75), 0 4px 10px rgb(4 40 26 / .4); }
+.pk-pin.is-open.is-cm-saved .pk-pin-badge { color: #0f8a55; font-size: .95rem; line-height: 1; }
+.pk-fine-extra.is-cm { gap: 2px; padding: 5px 6px; background: linear-gradient(160deg, #0d3b2c, #05160f); border-color: #6ee7b7; color: #d1fae5; }
+.pk-fine-sheet .pk-fine-stamp .pk-fine-extra.is-cm img, .pk-fine-extra.is-cm img { display: inline-block; width: 22px; height: 22px; object-fit: contain; flex: none; }
+.pk-fine-extra.is-cm strong { font-size: .62rem; letter-spacing: .05em; line-height: 1.2; text-align: center; }
+.pk-fine-extra.is-cm small { display: inline-flex; align-items: center; gap: 4px; color: #6ee7b7; font-size: .78rem; white-space: nowrap; }
+
+@media (max-height: 600px) {
+  .cmn-layer .cmn, .cmn.is-pick { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 6px 8px; }
+  .cmn-layer .cmn.has-icon, .cmn.is-pick.has-icon { grid-template-columns: 38px minmax(0, 1fr) 32px; }
+  .cmn.is-pick { bottom: 6px; }
+  .cmn-layer .cmn-face, .is-pick .cmn-face { width: 38px; height: 38px; }
+  .cmn-layer .cmn-icon, .is-pick .cmn-icon { width: 32px; height: 32px; }
+  .cmn-layer .cmn-body, .is-pick .cmn-body { gap: 1px; }
+  .cmn-layer strong, .is-pick strong { font-size: 13px; }
+  .cmn-layer .cmn-line, .is-pick .cmn-line { font-size: 11.5px; }
+  .is-pick q { display: none; }
+  .cmn-layer q { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { .cmn, .cmn-layer .cmn, .cmn.is-pick { animation: none; } .cmn::after { display: none; } }

@@ -1621,7 +1621,7 @@ export interface SpectrumMark {
   /** Per-can colour, face and tag (uid → can). */
   cans: Record<number, { color: number; good: boolean | null; label: string; flip?: "bad" | "good" }>;
   /** Manažérka Magda od vedľa: the conversion shown on the board. */
-  flip?: { phase: "bad" | "good"; from: string; to: string; quip: string };
+  flip?: { phase: "bad" | "good"; from: string; to: string; quip: string; by?: string };
   combo: SpectrumCombo | null;
   tone: SpectrumFx["tone"];
   /** ČISTIČ extra fall happened: the board shows a sweep. */

@@ -4,6 +4,8 @@
  */
 import type { ManagersState, ManagerDuplicate, ManagerContrabandOffer, ManagerCharacterId } from "../../../lib/slot/managers";
 
+import { customOf, headlineOf, templateOf } from "../../../lib/slot/custom-managers";
+
 const rulesModules = import.meta.glob<Record<string, unknown>>("../../../lib/slot/managers.ts", { eager: true });
 const mod = Object.values(rulesModules)[0] ?? {};
 
@@ -99,6 +101,11 @@ export function simulateManagerTrigger(
   const power = powerFn ? powerFn(character, tierIndex, rank) : { percent: 0 };
   const chance = Math.min(1, Math.max(0, power.percent));
 
+  const custom = customOf(character)?.def;
+  if (custom) {
+    const hit = templateOf(custom.template).kind === "boost" || roll < chance;
+    return { hit, character, title: hit ? "MANAŽÉR ZASIAHOL" : "MANAŽÉR NEZASIAHOL", detail: hit ? headlineOf(custom) : text + "." };
+  }
   if (role === "pro_zber" || role === "pro") {
     const hit = roll < chance;
     return {

@@ -10,7 +10,7 @@ const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIs
 
 export const SECTIONS = ["vol", "fade", "cues", "titles", "names", "cfg"] as const;
 export type Section = (typeof SECTIONS)[number];
-export type Revs = Record<Section, number> & { sets?: number };
+export type Revs = Record<Section, number> & { sets?: number; mgrs?: number };
 
 const SEEN = "parkizmus-live-rev-v1";
 /** Poistka: aj nezmenená časť sa raz za týždeň obnoví. */
@@ -28,6 +28,8 @@ export function parseRevs(raw: unknown): Revs | null {
   // Voliteľné: stĺpec pribudne až s migráciou zvukových setov.
   const sets = Number((row as Record<string, unknown>).sets);
   if (Number.isFinite(sets) && sets > 0) out.sets = sets;
+  const mgrs = Number((row as Record<string, unknown>).mgrs);
+  if (Number.isFinite(mgrs) && mgrs > 0) out.mgrs = mgrs;
   return out;
 }
 
@@ -58,11 +60,11 @@ export function noteRevs(r: Revs): void {
   latest = Promise.resolve(r);
 }
 
-type Seen = Partial<Record<Section | "sets", { rev: number; tag: string }>>;
+type Seen = Partial<Record<Section | "sets" | "mgrs", { rev: number; tag: string }>>;
 const seen = (): Seen => readCache<Seen>(SEEN, Infinity)?.value ?? {};
 
 /** `tag` odlíši kópiu, ktorá zahodila kľúče neznáme staršej verzii hry. */
-export function revChanged(s: Section | "sets", r: Revs, tag = ""): boolean {
+export function revChanged(s: Section | "sets" | "mgrs", r: Revs, tag = ""): boolean {
   const hit = seen()[s];
   return !hit || hit.rev !== r[s] || hit.tag !== tag;
 }
@@ -73,7 +75,7 @@ export interface RevPlan { skip: boolean; done: () => void }
  * Rozhodne, či treba časť stiahnuť. `cached` = kópia na zariadení. Po úspešnom stiahnutí zavolaj `done`.
  * Verzia sa číta pred dátami, takže zmena medzi tým spôsobí nanajvýš jedno stiahnutie navyše.
  */
-export async function revPlan(s: Section | "sets", cached: { fresh: boolean; ageMs: number } | null, opts: { force?: boolean; tag?: string } = {}): Promise<RevPlan> {
+export async function revPlan(s: Section | "sets" | "mgrs", cached: { fresh: boolean; ageMs: number } | null, opts: { force?: boolean; tag?: string } = {}): Promise<RevPlan> {
   const none = { skip: false, done: () => {} };
   if (typeof window === "undefined") return { skip: !opts.force && Boolean(cached?.fresh), done: none.done };
   const r = await revs();

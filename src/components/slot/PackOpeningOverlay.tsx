@@ -28,6 +28,7 @@ import {
   type HighStep,
 } from "@/lib/slot/pack-reveal";
 import { managerVersion, managerArt } from "@/lib/slot/managers";
+import { customArt } from "@/lib/slot/custom-managers";
 import { eventSfx, playEvent, playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
@@ -127,7 +128,7 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
     return {
       tierLabel: "MANAŽÉR · " + t.name,
       qty: item.duplicate ? "DUPL." : "NOVÝ",
-      img: v ? managerArt(v) : TOKEN.src,
+      img: v ? customArt(v.character, v.tierIndex, "portrait") || managerArt(v) : TOKEN.src,
       name: v?.name ?? item.id,
       sub: item.duplicate ? "Support postava · duplikát" : "Support postava · nová v zbierke",
       accent: t.color,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, MapPin, Search, Ticket, User, Info } from "lucide-react";
 import type { PickTile } from "@/lib/slot/pick-bonus";
 import { KontraIcons } from "./KontraIcons";
+import { CustomPickExtra, CustomPickNotice, useCustomPick } from "./managers/CustomManagerLive";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 
 const PIN_POS: { x: number; y: number }[] = [
@@ -82,7 +83,8 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
   const [tab, setTab] = useState<"map" | "tickets">("map");
   const cash = +(totalX * bet).toFixed(2);
   const left = tiles.filter((t) => !revealed[t.id]).length;
-  const tickets = tiles.filter((t) => revealed[t.id] && (t.payX > 0 || t.packReward));
+  const cmSaved = useCustomPick().length > 0;
+  const tickets = tiles.filter((t) => revealed[t.id] && (t.payX > 0 || t.packReward || t.cmSaved));
   const packFound = tiles.some((t) => revealed[t.id] && t.packReward);
 
   const [offered, setOffered] = useState(false);
@@ -110,6 +112,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                         <span>{picks} státí · odťah</span>
                       </>
                     )}
+                    <CustomPickExtra />
                     {packFound ? (
                       <div className="pk-fine-extra is-pack">
                         <strong>ZLATÝ BALÍK</strong>
@@ -157,6 +160,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                   <span>{picks} státí · odťah</span>
                 </>
               )}
+              <CustomPickExtra />
               {packFound ? (
                 <div className="pk-fine-extra is-pack">
                   <strong>ZLATÝ BALÍK</strong>
@@ -207,7 +211,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                 <ol className="pk-hist">
                   {tickets.map((t) => (
                     <li key={t.id}>
-                      <em>{t.packReward ? "BALÍK" : eur(+(t.payX * bet).toFixed(2))}</em>
+                      <em>{t.cmSaved ? t.cmSaved : t.packReward ? "BALÍK" : eur(+(t.payX * bet).toFixed(2))}</em>
                       <div>
                         <b>{t.zone}</b>
                         <span>
@@ -243,20 +247,20 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
                 <button
                   key={tile.id}
                   type="button"
-                  className={`pk-pin ${open ? `is-open is-${tile.kind}` : ""} ${peek ? "is-peek" : ""} ${killer ? "is-kill" : ""}`}
+                  className={`pk-pin ${open ? `is-open is-${tile.kind}` : ""} ${peek ? "is-peek" : ""} ${killer ? "is-kill" : ""}${tile.cmSaved ? " is-cm-saved" : ""}`}
                   style={{ left: `${pos.x}%`, top: `${pos.y}%`, ["--i" as string]: String(tile.id) }}
                   disabled={open}
                   onClick={() => onPick(tile.id)}
                   aria-label={open || peek ? `${tile.title} ${tile.zone}` : `Parkovisko ${tile.id + 1}`}
                 >
-                  <i className="pk-pin-badge">{peek ? "R" : "$"}</i>
+                  <i className="pk-pin-badge">{tile.cmSaved ? "+" : peek ? "R" : "$"}</i>
                   {open || peek ? (
                     tile.packReward ? (
                       <b>BALÍK</b>
                     ) : tile.payX > 0 ? (
                       <b>{eur(+(tile.payX * bet).toFixed(2))}</b>
                     ) : (
-                      <b>ODŤAH</b>
+                      <b>{tile.cmSaved ?? "ODŤAH"}</b>
                     )
                   ) : (
                     <b>€</b>
@@ -271,11 +275,11 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
               );
             })}
             </div>
-            <div className="pk-near">
+            {cmSaved ? <CustomPickNotice /> : <div className="pk-near">
               <MapPin size={18} strokeWidth={2.2} />
               Blízke parkoviská: {Math.max(0, left)}
               {peekIds.length > 0 ? <span className="pk-rank-note">Rank ukazuje {peekIds.length === 1 ? "jedno státie" : "dve státia"}. Ťukni ho, kým nepríde odťah.</span> : null}
-            </div>
+            </div>}
           </div>
         )}
         <nav className="pk-tabs" aria-label="Navigácia">

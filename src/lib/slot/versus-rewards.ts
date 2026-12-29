@@ -1,4 +1,4 @@
-import { flashManager, liveContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
+import { flashManager, liveBuiltinContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
 import { grantManagerFromPack, withManagerReveal } from "./managers.ts";
 /**
  * VERSUS rewards (2026-12-25). Pure rules, no React, no storage.
@@ -81,7 +81,7 @@ export function grantVersusRewards(d: Duel, deck: DeckState, rng: () => number):
       }
       seats.push({ seat: p.seat, role: "winner", packs, drop: null });
     } else {
-      const drop = rollDrop("ticket", rng, liveContrabandBonus());
+      const drop = rollDrop("ticket", rng, liveBuiltinContrabandBonus());
       state = applyDrop(state, drop);
       seats.push({ seat: p.seat, role: "loser", packs: [], drop });
     }

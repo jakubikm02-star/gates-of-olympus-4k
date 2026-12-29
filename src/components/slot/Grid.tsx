@@ -1065,11 +1065,11 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
             </>
           ) : (
             <>
-              <em>▲ MAGDA OD VEDĽA</em>
+              <em>▲ {flip.by ?? "MAGDA OD VEDĽA"}</em>
               <b>
                 <s>{flip.from}</s> <span aria-hidden="true">→</span> <strong>{flip.to}</strong>
               </b>
-              <small>„{flip.quip}“</small>
+              {flip.by ? null : <small>„{flip.quip}“</small>}
               {mark.explain ? <small className="magda-more">{mark.explain}</small> : null}
             </>
           )}

@@ -73,6 +73,7 @@ import {
 import { braDay, msToReset, serverNow, syncServerClock } from "@/lib/slot/server-day";
 import { liveMagdaFlipChance } from "@/lib/slot/manager-live";
 import { MAGDA_BAD_MS, MAGDA_GOOD_MS, MAGDA_NAME, magdaFlip, magdaHooks } from "@/lib/slot/magda";
+import { bindCustomDuel, clearCustomHit, customBoostFired, customRoll, customSpectrum, customSpectrumFired, customZasah, customZasahFired, rollCustomRescue, startCustomPick, withCustomPickDrop } from "@/lib/slot/custom-managers-live";
 import {
   applySpectrum,
   emptySpectrum,
@@ -892,6 +893,7 @@ export function useSlotGame() {
   const hpWorkMetersRef = useRef<SlotMeters | null>(null);
   /** The running round started inside a live duel: its wins are held back (decided once, at round start). */
   const roundEscrowRef = useRef(false);
+  bindCustomDuel(() => Boolean(duelRef.current) || roundEscrowRef.current);
   /** The running round started inside a live HP duel (free spins: no credit win display or payout). */
   const roundHpRef = useRef(false);
   /** Start time of the current duel (part of the settle key). */
@@ -2962,6 +2964,15 @@ export function useSlotGame() {
     pickRevealedRef.current = nextRev;
     sfx.playClick();
     setPickPicks((n) => n + 1);
+    const cmSave = tile.kind === "odtah" ? rollCustomRescue(tile) : null;
+    if (cmSave) {
+      pickTilesRef.current = pickTilesRef.current.map((t) => (t.id === id ? cmSave.tile : t));
+      setPickTiles(pickTilesRef.current);
+      setPickRevealed(nextRev);
+      sfx.playEvent("ev_pick_clear", () => sfx.playTicketOk());
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => flashManager("bonusy", cmSave.who)));
+      return;
+    }
     if (tile.kind === "odtah") {
       pickEndedRef.current = true;
       const all = nextRev.map(() => true);
@@ -3079,6 +3090,7 @@ export function useSlotGame() {
     setPickPackName(gold ? tierPack.name : null);
     goldPickedRef.current = false;
     if (gold) setGoldRun({ mode: "kontrola", bet: BETS[betIndexRef.current], stake: gold.stake });
+    startCustomPick(!roundEscrowRef.current && !duelRef.current, tiles);
     pickTilesRef.current = tiles;
     pickRevealedRef.current = tiles.map(() => false);
     pickTotalXRef.current = 0;
@@ -3122,7 +3134,7 @@ export function useSlotGame() {
     const pickDelta = pickPaid.delta;
     if (cash > 0 && !escrow && liveBonusWinMultiplier() > 1) {
       cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
-      flashManager("bonusy", "prednosta");
+      { customBoostFired("bonus"); flashManager("bonusy", "prednosta"); }
     }
     spendCashback(cb);
     if (cash > 0) {
@@ -3155,7 +3167,7 @@ export function useSlotGame() {
     pickOpenRef.current = false;
     // Garantovaný kontraband Kontroly + prípadný negarantovaný bonusový kontraband z trafených políčok (raz, bez duplicity).
     const pickedBonus = collectPickedBonusKontra(pickTilesRef.current, pickPickedIdsRef.current);
-    const totalPickDrop = pickedBonus ? mergeKontraDrops(kDrop, pickedBonus) : kDrop;
+    const totalPickDrop = withCustomPickDrop(pickedBonus ? mergeKontraDrops(kDrop, pickedBonus) : kDrop);
     playDrop(totalPickDrop);
     if (hasKontraDrop(totalPickDrop)) pushDeckDrop({ parts: totalPickDrop.parts, tokens: totalPickDrop.tokens, source: "kontrola" });
     if (gold && goldPickedRef.current) {
@@ -3260,7 +3272,7 @@ export function useSlotGame() {
       let cash = zboxPaid.net;
       if (cash > 0 && liveBonusWinMultiplier() > 1) {
         cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
-        flashManager("bonusy", "prednosta");
+        { customBoostFired("bonus"); flashManager("bonusy", "prednosta"); }
       }
       const taxKind = Math.abs(cash - cash0) >= 0.01 && pickMod?.kind === "danUrad" ? ("danUrad" as const) : null;
       setPhase("pick");
@@ -3414,7 +3426,7 @@ export function useSlotGame() {
       const settledZ = settle(picks);
       const { outcome, regX, cash0, cb } = settledZ;
       let cash = settledZ.cash;
-      if (cash > 0 && liveBonusWinMultiplier() > 1) flashManager("bonusy", "prednosta");
+      if (cash > 0 && liveBonusWinMultiplier() > 1) { customBoostFired("bonus"); flashManager("bonusy", "prednosta"); }
       bonusPendingRef.current = null;
       spendCashback(cb);
       if (cash > 0) {
@@ -3551,7 +3563,7 @@ export function useSlotGame() {
       const settledK = settle(picks);
       const { play, regX, cash0, cb } = settledK;
       let cash = settledK.cash;
-      if (cash > 0 && liveBonusWinMultiplier() > 1) flashManager("bonusy", "prednosta");
+      if (cash > 0 && liveBonusWinMultiplier() > 1) { customBoostFired("bonus"); flashManager("bonusy", "prednosta"); }
       bonusPendingRef.current = null;
       spendCashback(cb);
       if (cash > 0) {
@@ -4243,7 +4255,10 @@ export function useSlotGame() {
         // Magda od vedľa: vlastný prúd, bez nej sa Spektrum nemení.
         const magdaRng = createRng(hash32(`${playerIdRef.current}|${spectrumRef.current.n}|${day}|magda`));
         const magdaChance = liveMagdaFlipChance();
-        const specHooks = devMagda && magdaChance > 0 ? { forceFace: "bad" as const, rescue: () => devMagda.hit } : magdaHooks(magdaChance, magdaRng);
+        const cmSpec = customSpectrum(magdaChance, magdaRng);
+        const specHooks = cmSpec.any
+          ? (devMagda ? { forceFace: "bad" as const, rescue: () => devMagda.hit && cmSpec.force() } : { rescue: cmSpec.rescue })
+          : devMagda && magdaChance > 0 ? { forceFace: "bad" as const, rescue: () => devMagda.hit } : magdaHooks(magdaChance, magdaRng);
         specFx = applySpectrum(
           spectrumRef.current,
           {
@@ -4264,6 +4279,8 @@ export function useSlotGame() {
           specHooks,
         );
         const flip = magdaFlip(specFx);
+        const cmBy = flip?.after.flip ? customSpectrumFired(flip.after.flip.from, flip.after.flip.to, devMagda?.hold ?? (turboRef.current ? 320 : dur(MAGDA_BAD_MS))) : null;
+        if (flip && cmBy) flip.after = { ...flip.after, flip: { ...flip.after.flip!, by: cmBy, quip: "" } };
         if (flip) {
           // Najprv zlá strana, potom ju Magda premení na kladnú.
           setSpecMark(flip.before);
@@ -4283,7 +4300,8 @@ export function useSlotGame() {
           window.setTimeout(() => setMirrorFx((cur) => (cur?.id === id ? null : cur)), MIRROR_MS);
         }
         setSpecMark(flip ? flip.after : spectrumMark(specFx));
-        if (flip) setSpecLast({ name: MAGDA_NAME, text: [flip.summary, specFx.explain].filter(Boolean).join(" · "), good: true });
+        if (flip && cmBy) setSpecLast({ name: cmBy, text: [`${flip.after.flip!.from} → ${flip.after.flip!.to}`, specFx.explain].filter(Boolean).join(" · "), good: true });
+        else if (flip) setSpecLast({ name: MAGDA_NAME, text: [flip.summary, specFx.explain].filter(Boolean).join(" · "), good: true });
         else if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });
         else if (specFx.echo && specFx.explain) setSpecLast({ name: specFx.echo.text, text: specFx.explain, good: false });
         else if (specFx.mirrorUsed > 0 && specFx.explain) setSpecLast({ name: `ZRKADLO +${specFx.mirrorUsed}×`, text: specFx.explain, good: true });
@@ -4636,7 +4654,7 @@ export function useSlotGame() {
           board,
           live,
           windowCount(live.spin),
-          separChance > 0 ? () => Math.random() < separChance : undefined,
+          customZasah(separChance, chaseStartSpin) ?? (separChance > 0 ? () => Math.random() < separChance : undefined),
         );
         // Settled board: target and FS cells lock as EVIDENCE (no pay) for the windows; the next spin is clean.
         const marked = markEvidence(board, live);
@@ -4657,7 +4675,7 @@ export function useSlotGame() {
           const reveal = () => {
             if (w.result === "hit") hits += 1;
             else if (w.result === "fs" && !w.cancelled) strikes += 1;
-            if (w.cancelled) flashManager("zasah", "separ");
+            if (w.cancelled) flashManager("zasah", customZasahFired());
             const partial: ChaseState = { ...live, hits, strikes };
             chaseRef.current = partial;
             setChase(partial);
@@ -4854,7 +4872,8 @@ export function useSlotGame() {
         updateDeck((d) => {
           let next = recordSymbolWins(d, payHits);
           const dbl = liveProDoubleChance();
-          if (dbl > 0 && Math.random() < dbl) {
+          clearCustomHit();
+          if ((dbl > 0 && Math.random() < dbl) || customRoll("pro")) {
             next = recordSymbolWins(next, payHits);
             flashManager("pro_zber", liveRoleCharacter("pro_zber"));
           }

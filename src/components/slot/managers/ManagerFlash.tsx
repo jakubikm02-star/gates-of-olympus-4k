@@ -61,6 +61,7 @@ export function versusFocus(character: string): "hp" | "damage" {
 
 /** Prvky herného UI, na ktorých má záblesk svietiť. */
 export function flashTargets(role: FlashRole, character: string): { els: HTMLElement[]; part: string } {
+  if (/^cm[a-z0-9]{8,16}$/.test(character) && role === "bonusy") return { els: first([".pk-pin.is-cm-saved"]), part: "kontrola-odtah" };
   switch (role) {
     case "peniaze":
       return { els: first([".win-stack", ".win-line"]), part: "penazna-vyhra" };

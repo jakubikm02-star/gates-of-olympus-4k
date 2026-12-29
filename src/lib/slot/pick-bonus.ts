@@ -27,6 +27,8 @@ export interface PickTile {
   packReward?: boolean;
   /** ULT-105: negarantovaný náhodný bonusový kontraband skrytý na peňažnom políčku (pripíše sa len ak hráč políčko trafí). */
   bonusKontra?: KontraDropSummary;
+  /** ULT-204: ODŤAH odvrátený vlastným manažérom (krátky názov meny). */
+  cmSaved?: string;
 }
 
 export const PICK_BAYS = 12;

@@ -23,6 +23,7 @@ import {
   type TierDropEntry,
 } from "./deck.ts";
 import { clampPlannedTierIndex, plannedTierBet, PLANNED_TIER_MAX_INDEX } from "./tier-plan.ts";
+import { CUSTOM_VERSION, customArt, customBonusText, customOf, customPercent, customVersus, templateOf, type CustomManager, type LiveCustom, type TemplateId } from "./custom-managers.ts";
 
 /* ───────────────────────── Oblasti a postavy ───────────────────────── */
 
@@ -42,6 +43,7 @@ export const MANAGER_ROLE_NAMES: Readonly<Record<ManagerRole, string>> = {
 };
 
 export type ManagerCharacterId =
+  | `cm${string}`
   | "magda"
   | "neplatic"
   | "pokutomat"
@@ -70,6 +72,8 @@ export interface ManagerCharacterDef {
    * Nie je to tierový variant: ten istý súbor platí pre každý tier.
    */
   sharedArt?: string;
+  /** Vlastný manažér z Ovládača: popis do zbierky. */
+  trait?: string;
 }
 
 /**
@@ -174,7 +178,35 @@ function buildCatalog(): ManagerVersionDef[] {
 /** 15 postáv × 9 tierov = 135 verzií, zoradené podľa postavy a tieru. */
 export const MANAGER_VERSIONS: readonly ManagerVersionDef[] = buildCatalog();
 
-const VERSION_BY_ID: ReadonlyMap<string, ManagerVersionDef> = new Map(MANAGER_VERSIONS.map((v) => [v.id, v]));
+const VERSION_BY_ID: Map<string, ManagerVersionDef> = new Map(MANAGER_VERSIONS.map((v) => [v.id, v]));
+const BUILTIN_COUNT = MANAGER_CHARACTERS.length;
+
+/** ULT-204: pripojí vlastných manažérov za vstavaných. Vstavané záznamy ani ich ID sa nemenia. */
+export function attachCustomManagers(list: readonly LiveCustom[]): void {
+  const chars = MANAGER_CHARACTERS as ManagerCharacterDef[];
+  const vers = MANAGER_VERSIONS as ManagerVersionDef[];
+  for (const c of chars.splice(BUILTIN_COUNT)) CHARACTER_IDS.delete(c.id);
+  for (const v of vers.splice(BUILTIN_COUNT * TIER_COUNT)) VERSION_BY_ID.delete(v.id);
+  for (const { def } of list) {
+    const id = def.id as ManagerCharacterId;
+    const role = templateOf(def.template).role;
+    chars.push({ id, name: def.name, role, sourceArt: customArt(id, 0), trait: def.desc || templateOf(def.template).about });
+    CHARACTER_IDS.add(id);
+    for (let t = 0; t < TIER_COUNT; t++) {
+      const art = customArt(id, t);
+      const v: ManagerVersionDef = { id: managerVersionId(id, t), character: id, name: def.name, role, tierIndex: t, tier: t + 1, tierName: DECK_TIERS[t]!.name, art, fallbackArt: art };
+      vers.push(v);
+      VERSION_BY_ID.set(v.id, v);
+    }
+  }
+}
+
+/** Vlastníctvo vypnutého alebo ešte nenačítaného vlastného manažéra sa drží bokom a po zapnutí sa vráti. */
+function dormantTier(id: string): number | null {
+  if (VERSION_BY_ID.has(id)) return null;
+  const m = CUSTOM_VERSION.exec(id);
+  return m ? Number(m[2]) - 1 : null;
+}
 
 export function managerVersion(id: string): ManagerVersionDef | undefined {
   return VERSION_BY_ID.get(id);
@@ -328,6 +360,8 @@ export interface ManagersState {
   ranks: Record<string, number>;
   /** Nevyužité duplikáty verzie. Každý má ponuku kontrabandu vygenerovanú pri jeho získaní. */
   duplicates: Record<string, ManagerDuplicate[]>;
+  /** Skryté vlastníctvo nedostupných vlastných manažérov. */
+  dormant?: { owned: Record<string, number>; ranks: Record<string, number>; duplicates: Record<string, ManagerDuplicate[]> };
 }
 
 /** Nevyužitý duplikát jednej verzie. Ponuka je uložená, aby ju hráč videl pred voľbou. */
@@ -423,7 +457,7 @@ function makeDuplicate(versionId: string, tierIndex: number, rng: () => number, 
 
 /** Staré uloženie bez ponúk: duplikáty sa dopočítajú z počtu kusov a ponuka je stabilná pri ďalšom načítaní. */
 function legacyDuplicates(versionId: string, count: number): ManagerDuplicate[] {
-  const def = VERSION_BY_ID.get(versionId);
+  const def = VERSION_BY_ID.get(versionId) ?? (dormantTier(versionId) !== null ? { tierIndex: dormantTier(versionId)! } : undefined);
   if (!def || count <= 1) return [];
   const out: ManagerDuplicate[] = [];
   for (let i = 0; i < count - 1; i++) {
@@ -470,7 +504,7 @@ function cleanDuplicates(raw: unknown, owned: Record<string, number>): Record<st
     // Ak uložený zoznam chýba kusy, doplň stabilné legacy ponuky, aby počet sedel s owned - 1.
     while (cleaned.length < room) {
       const i = cleaned.length;
-      const def = VERSION_BY_ID.get(id)!;
+      const def = VERSION_BY_ID.get(id) ?? { tierIndex: dormantTier(id) ?? 0 };
       const rng = seededRng(`${id}:fill:${i}`);
       cleaned.push({ key: `${id}#fill-${i}`, offer: rollManagerDuplicateOffer(def.tierIndex, rng) });
     }
@@ -483,7 +517,7 @@ function cleanRanks(raw: unknown, owned: Record<string, number>): Record<string,
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== "object") return out;
   for (const [id, n] of Object.entries(raw as Record<string, unknown>)) {
-    if (!VERSION_BY_ID.has(id) || (owned[id] ?? 0) < 1) continue;
+    if ((!VERSION_BY_ID.has(id) && dormantTier(id) === null) || (owned[id] ?? 0) < 1) continue;
     const rank = Math.min(4, Math.max(0, Math.floor(typeof n === "number" ? n : Number(n))));
     if (rank > 0) out[id] = rank;
   }
@@ -492,18 +526,25 @@ function cleanRanks(raw: unknown, owned: Record<string, number>): Record<string,
 
 export function sanitizeManagersState(raw: unknown): ManagersState {
   if (!raw || typeof raw !== "object") return emptyManagers();
-  const r = raw as { v?: unknown; owned?: unknown };
+  const r = raw as { v?: unknown; owned?: unknown; dormant?: ManagersState["dormant"] };
   if (r.v !== 1) return emptyManagers();
   const owned: Record<string, number> = {};
-  const ro = r.owned && typeof r.owned === "object" ? (r.owned as Record<string, unknown>) : {};
+  const hidden: Record<string, number> = {};
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const dorm = r.dormant && typeof r.dormant === "object" ? r.dormant : null;
+  const ro = { ...(dorm ? obj(dorm.owned) : {}), ...obj(r.owned) };
   for (const [id, n] of Object.entries(ro)) {
     const c = cleanCount(n);
     if (VERSION_BY_ID.has(id) && c > 0) owned[id] = c;
+    else if (c > 0 && dormantTier(id) !== null) hidden[id] = c;
   }
   const active = cleanActive((raw as { active?: unknown }).active, owned);
   const pendingSwap = cleanPending((raw as { pendingSwap?: unknown }).pendingSwap, owned, active);
-  const ranks = cleanRanks((raw as { ranks?: unknown }).ranks, owned);
-  const duplicates = cleanDuplicates((raw as { duplicates?: unknown }).duplicates, owned);
+  const rawRanks = dorm ? { ...obj(dorm.ranks), ...obj((raw as { ranks?: unknown }).ranks) } : (raw as { ranks?: unknown }).ranks;
+  const rawDups = dorm ? { ...obj(dorm.duplicates), ...obj((raw as { duplicates?: unknown }).duplicates) } : (raw as { duplicates?: unknown }).duplicates;
+  const ranks = cleanRanks(rawRanks, owned);
+  const duplicates = cleanDuplicates(rawDups, owned);
+  if (Object.keys(hidden).length) return { v: 1, owned, active, pendingSwap, ranks, duplicates, dormant: { owned: hidden, ranks: cleanRanks(rawRanks, hidden), duplicates: cleanDuplicates(rawDups, hidden) } };
   return { v: 1, owned, active, pendingSwap, ranks, duplicates };
 }
 
@@ -797,6 +838,8 @@ export function managerVersionPower(character: ManagerCharacterId, tierIndex: nu
   const p = MANAGER_PERCENTS[character];
   const role = def?.role ?? "peniaze";
   const r = clampManagerRank(rank);
+  const custom = customOf(character)?.def;
+  if (custom) return { character, role, tierIndex: clampTierIndex(tierIndex), rank: r, percent: round4(customPercent(custom, tierIndex, r) / 100) };
   const power: ManagerVersionPower = {
     character,
     role,
@@ -821,6 +864,8 @@ export function managerBonusText(character: ManagerCharacterId, tierIndex: numbe
   const def = managerCharacter(character);
   const power = managerVersionPower(character, tierIndex, rank);
   const p = skPct(power.percent);
+  const custom = customOf(character)?.def;
+  if (custom) return customBonusText(custom, tierIndex, rank);
   switch (def?.role) {
     case "peniaze":
       return `+${p} % k peňažným výhram`;
@@ -863,6 +908,7 @@ function powerOfOwned(state: ManagersState, version: ManagerVersionDef): Manager
 export function passiveBonusManagers(state: ManagersState): ManagerVersionDef[] {
   const out: ManagerVersionDef[] = [];
   for (const c of managersForRole("bonusy")) {
+    if (customOf(c.id)) continue;
     const v = highestOwnedVersion(state, c.id);
     if (v) out.push(v);
   }
@@ -873,7 +919,7 @@ export function roleContributions(state: ManagersState, role: ManagerRole, now =
   const source = role === "bonusy" ? passiveBonusManagers(state) : activeManagers(state, now).filter((v) => v.role === role);
   return source
     // Magda má vlastnú schopnosť (magdaFlipChance), do spoločného bonusu časti sa nesčítava.
-    .filter((v) => v.role === role && v.character !== "magda")
+    .filter((v) => v.role === role && v.character !== "magda" && !customOf(v.character))
     .map((version) => {
       const power = powerOfOwned(state, version);
       return { version, bonus: power.percent, damage: power.damage, rank: power.rank, passive: role === "bonusy" };
@@ -892,6 +938,22 @@ export function moneyMultiplier(state: ManagersState, now = Date.now()): number 
 export function magdaFlipChance(state: ManagersState, now = Date.now()): number {
   const v = activeManagers(state, now).find((m) => m.character === "magda");
   return v ? Math.min(1, powerOfOwned(state, v).percent) : 0;
+}
+
+export interface CustomPower { def: CustomManager; version: ManagerVersionDef; chance: number; hp: number; dmg: number }
+
+/** Aktívni vlastní manažéri (voliteľne len jednej šablóny). Hodnoty sú zlomky 0–1. */
+export function activeCustomManagers(state: ManagersState, template?: TemplateId, now = Date.now()): CustomPower[] {
+  if (MANAGER_CHARACTERS.length === BUILTIN_COUNT) return [];
+  const out: CustomPower[] = [];
+  for (const version of activeManagers(state, now)) {
+    const def = customOf(version.character)?.def;
+    if (!def || (template && def.template !== template)) continue;
+    const rank = managerRankOf(state, version.id);
+    const vs = customVersus(def, version.tierIndex, rank);
+    out.push({ def, version, chance: customPercent(def, version.tierIndex, rank) / 100, hp: vs.hp / 100, dmg: vs.dmg / 100 });
+  }
+  return out;
 }
 
 export function contrabandDropChanceBonus(state: ManagersState, now = Date.now()): number {

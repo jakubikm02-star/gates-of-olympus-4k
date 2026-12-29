@@ -44,6 +44,8 @@ import {
   type ManagersState,
 } from "./rulesBridge";
 import { loadManagers, saveManagers, settleManagerSwap } from "@/lib/slot/managers";
+import { useSyncExternalStore } from "react";
+import { customArt, customOf, customRegistryVersion, onCustomRegistry } from "@/lib/slot/custom-managers";
 
 /* ── Pravidlá: ak src/lib/slot/managers.ts existuje a exportuje katalóg, použije sa ── */
 const rulesModules = import.meta.glob<Record<string, unknown>>("../../../lib/slot/managers.ts", { eager: true });
@@ -114,7 +116,7 @@ function adaptRules(): { list: ManagerDef[]; source: "rules" | "local" } {
       name: typeof item.name === "string" ? item.name : (base?.name ?? item.id),
       role,
       fallbackArt: typeof item.sourceArt === "string" ? item.sourceArt : (base?.fallbackArt ?? ""),
-      trait: base?.trait ?? "",
+      trait: base?.trait ?? (typeof item.trait === "string" ? item.trait : ""),
       bonus,
     });
   }
@@ -164,8 +166,8 @@ export const PREVIEW_OWNED: readonly string[] = [
   "anjel-t1", "anjel-t2", "anjel-t3", "anjel-t4", "anjel-t5", "anjel-t6", "anjel-t7", "anjel-t8",
 ];
 
-function ManagerImage({ m, tier, className, locked }: { m: ManagerDef; tier: number; className?: string; locked?: boolean }) {
-  const primary = managerArtPath(m.id, tier);
+function ManagerImage({ m, tier, className, locked, where = "card" }: { m: ManagerDef; tier: number; className?: string; locked?: boolean; where?: "card" | "portrait" | "face" }) {
+  const primary = customArt(m.id, tier - 1, where) || managerArtPath(m.id, tier);
   const [src, setSrc] = useState(primary);
   useEffect(() => setSrc(primary), [primary]);
   return (
@@ -190,7 +192,9 @@ const tierOf = (n: number): ManagerTier => MANAGER_TIERS[n - 1] ?? MANAGER_TIERS
 const PREVIEW_ACTIVE = ["inkasak", "pokutomat"];
 
 export function ManagersPanel({ owned, onClose, initialId, initialActive, initialPending, onSimulate, live = false, onOffer }: ManagersPanelProps) {
-  const { list, source } = useMemo(adaptRules, []);
+  const customRev = useSyncExternalStore(onCustomRegistry, customRegistryVersion, () => 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { list, source } = useMemo(adaptRules, [customRev]);
   const [filter, setFilter] = useState<ManagerRoleId | "all">("all");
   const [selectedId, setSelectedId] = useState<string>(initialId ?? list[0]!.id);
   const [tierPick, setTierPick] = useState<Record<string, number>>({});
@@ -221,6 +225,12 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     return previewManagersState(owned ?? PREVIEW_OWNED, initialActive ?? PREVIEW_ACTIVE, pending as ManagersState["pendingSwap"]);
   });
   const [dupNote, setDupNote] = useState("");
+  useEffect(() => {
+    if (!live || !customRev) return;
+    const st = settleManagerSwap(loadManagers(), Date.now());
+    setBag(st);
+    setDuty(stateFromOwnedKeys(Object.keys(st.owned).filter((k) => (st.owned[k] ?? 0) > 0), st.active, st.pendingSwap));
+  }, [live, customRev]);
 
   const ownedSet = useMemo(() => {
     const set = new Set<string>();
@@ -425,7 +435,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
                 {m ? (
                   <>
                     <span className="mgr-duty-art">
-                      <ManagerImage m={m} tier={bestTier(m.id) || 1} />
+                      <ManagerImage m={m} tier={bestTier(m.id) || 1} where="face" />
                     </span>
                     <span className="mgr-duty-name">{m.name}</span>
                     {leaving ? <span className="mgr-duty-tag">OSTÁVA</span> : <span className="mgr-duty-tag">AKTÍVNY</span>}
@@ -501,7 +511,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
           </button>
           <div className="mgr-hero">
             <div className="mgr-hero-art" data-locked={selOwned ? "0" : "1"}>
-              <ManagerImage m={selected} tier={selTier} locked={!selOwned} />
+              <ManagerImage m={selected} tier={selTier} locked={!selOwned} where="portrait" />
               {!selOwned ? <span className="mgr-lock">ZAMKNUTÉ</span> : null}
             </div>
             <div className="mgr-hero-text">
@@ -522,7 +532,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
             <strong>{bonusLine}</strong>
             <span className="mgr-bonus-state">
               {selOwned
-                ? selected.role === "bonusy"
+                ? selected.role === "bonusy" && !customOf(selected.id)
                   ? "Pasívne: platí, keď ho vlastníš, aj keď nie je medzi 2 aktívnymi."
                   : selectedActive
                     ? selTier === selBest

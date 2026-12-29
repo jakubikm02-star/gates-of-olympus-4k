@@ -12,6 +12,7 @@
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="false"
         android:supportsRtl="true">
+        <provider android:name="sk.parkizmus.admin.ImagePicker" android:authorities="sk.parkizmus.admin.camera" android:exported="false" android:grantUriPermissions="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

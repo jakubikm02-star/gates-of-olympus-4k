@@ -159,6 +159,13 @@ public class MainActivity extends Activity {
             if (picked != null) picked.onReceiveValue(null);
             picked = cb;
             String accept = String.join(",", p.getAcceptTypes());
+            if (accept.contains("image")) {
+                try {
+                    if (p.isCaptureEnabled()) startActivityForResult(ImagePicker.camera(MainActivity.this), 3);
+                    else startActivityForResult(ImagePicker.gallery(), PICK);
+                    return true;
+                } catch (ActivityNotFoundException e) { /* bežný výber súboru */ }
+            }
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             if (accept.contains("audio")) {
                 i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/webm"});
@@ -196,6 +203,10 @@ public class MainActivity extends Activity {
         Uri u = res == RESULT_OK && data != null ? data.getData() : null;
         if (req == PICK && picked != null) {
             picked.onReceiveValue(u == null ? null : new Uri[]{u});
+            picked = null;
+        } else if (req == 3 && picked != null) {
+            Uri shot = res == RESULT_OK ? ImagePicker.shot(this) : null;
+            picked.onReceiveValue(shot == null ? null : new Uri[]{shot});
             picked = null;
         } else if (req == SAVE) {
             String text = pendingSave;

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { SlotGame } from "../SlotGame";
 import { ManagerFlash, normalizeRole, type FlashRole } from "./ManagerFlash";
 import { MANAGER_FLASH_EVENT } from "@/lib/slot/manager-live";
+import { CustomManagerHost } from "./CustomManagerLive";
 import "../managers-flash.css";
 import "../managers.css";
 
@@ -41,6 +42,7 @@ export function ManagersLiveHost() {
   return (
     <div className="mgr-preview-host">
       <SlotGame />
+      <CustomManagerHost />
       {flash ? <ManagerFlash key={flash.key} role={flash.role} character={flash.character} reduced={reduced} onDone={() => setFlash(null)} /> : null}
     </div>
   );
