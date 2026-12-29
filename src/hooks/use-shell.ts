@@ -111,7 +111,11 @@ function readLayout(): LayoutFlags {
   // Only compact phone landscape (h <= 560) and flex-h stay in Android landscape mode.
   const land = fold === "flex-h" || (w > h && h <= 560);
   // ULT-186: aj široké obrazovky na výšku (napr. 1200×1920) dostanú rozloženie na výšku, nie natiahnutý PC automat.
-  const pcCompact = !land && ((w < 960 && (w >= 768 || fold === "inner")) || (w >= 960 && h > w));
+  // ULT-201: na šírku (w > h) nad 560 px výšky dostane PC rozloženie aj obrazovka užšia ako 960 px
+  // (rozložený Fold 8 na šírku, napr. 924×698, aj rozložený Fold na šírku). V stĺpcovom rozložení na výšku
+  // by sa tam automat zmenšil na zlomok šírky. Na výšku a na štvorci ostáva kompaktné rozloženie ako doteraz.
+  const narrow = w < 960 && (w >= 768 || fold === "inner");
+  const pcCompact = !land && ((h > w && (narrow || w >= 960)) || (h === w && narrow));
   return { land, fold, pcCompact };
 }
 
