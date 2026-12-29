@@ -7,7 +7,7 @@ import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
-import { fsSymName, fsSymSrc, shownSticky, type FsSymId } from "@/lib/slot/zasah";
+import { fsSymName, fsSymSrc, isTaxFinalPhase, shownSticky, type FsSymId } from "@/lib/slot/zasah";
 import { FsReveal } from "./FsReveal";
 import { TargetHud } from "./TargetReticle";
 import { useChaseAim } from "@/hooks/use-chase-aim";
@@ -61,6 +61,7 @@ function getVpWide() {
 // Short-phone compaction, keyed off html[data-short-vp] / [data-phone-vp] from hooks/use-shell.
 import "./short-vp.css";
 import { PreplatokOverlay } from "./TaxFx";
+import { FlyoverPreload } from "./TaxFlyover";
 import { SlotGrid } from "./Grid";
 import { SpektrumDock } from "./Spektrum";
 import { SpektrumCarton } from "./SpektrumCarton";
@@ -1620,6 +1621,7 @@ export function SlotGame() {
           }}
         />
       ) : null}
+      <FlyoverPreload active={isTaxFinalPhase(g.chaseMod)} reduced={reducedMotion} />
       {g.preplatok ? <PreplatokOverlay key={g.preplatok.key} fx={g.preplatok} reduced={reducedMotion} onClose={g.closePreplatok} /> : null}
       {g.jpHit && (
         <div className="ticket-banner" onClick={g.dismissJp}>

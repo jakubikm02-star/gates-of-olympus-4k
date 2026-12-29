@@ -122,6 +122,10 @@
   cursor: pointer;
 }
 .tfx-confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tfx-fly { position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
+.tfx-fly-view { position: absolute; max-width: none; object-fit: fill; pointer-events: none; background: transparent; opacity: 0; }
+.tfx-fly.is-on .tfx-fly-view { opacity: 1; }
+.tfx-fly-src { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
 .tfx-card {
   position: relative;
   display: flex;
@@ -170,5 +174,5 @@
 .tfx-win.is-reduced, .tfx-win.is-reduced .tfx-stage { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .tfx-pot, .tfx-zero-cell, .tfx-zero-cell *, .tfx-win, .tfx-stage, .tfx-lost { animation: none; }
-  .tfx-zero-sweep { display: none; }
+  .tfx-zero-sweep, .tfx-fly { display: none; }
 }

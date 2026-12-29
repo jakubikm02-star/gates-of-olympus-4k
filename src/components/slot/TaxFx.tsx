@@ -4,6 +4,7 @@ import { isPerfLite } from "@/lib/slot/perf-guard";
 import { formatMoney } from "@/lib/slot/format";
 import { FS_SYMBOL } from "@/lib/slot/symbols";
 import { ZASAH, fsSymName, fsSymSrc, type ChaseMod, type FsSymId } from "@/lib/slot/zasah";
+import { TaxFlyover } from "./TaxFlyover";
 import "./tax-fx.css";
 
 /** DAŇOVÁ KOBRA: pásik na hornej hrane rámu so symbolom, ktorý vypláca 0 €. Absolútna pozícia: rám ani valce sa nehýbu. */
@@ -60,7 +61,7 @@ export function loadNotes(): HTMLImageElement[] {
   return noteImgs;
 }
 
-/** Ohňostroj z eurobankoviek s vtákmi: niekoľko výbuchov, potom bankovky trepotavo padajú. */
+/** Záloha, keď sa prelet lietadla nedá prehrať: ohňostroj z eurobankoviek s vtákmi. */
 function NoteFireworks() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -191,7 +192,7 @@ function PreplatokBody({ fx, reduced, onClose }: { fx: PreplatokFx; reduced: boo
   }
   return (
     <div className={"tfx-win" + (reduced ? " is-reduced" : "")} role="status" aria-label={"Preplatok na dani " + formatMoney(fx.paid)} onClick={onClose}>
-      {reduced ? null : <NoteFireworks />}
+      {reduced ? null : <TaxFlyover reduced={reduced} fallback={<NoteFireworks />} />}
       <div className="tfx-stage">
       <div className="tfx-card">
         <small>Daňový Bonus · uzávierka</small>
