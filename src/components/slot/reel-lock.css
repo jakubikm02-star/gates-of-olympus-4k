@@ -144,7 +144,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .win-stack:not(:has(.has-win)) .pay-hint,
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint,
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint,
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint {
   display: flex;
 }
@@ -191,7 +191,7 @@
 }
 
 /* —— Unfolded Fold and Flex, portrait —— */
-.stage.fold-inner.is-pc-compact:not(.is-land),
+.stage.fold-inner.is-upright:not(.is-land),
 .stage.fold-flex-v:not(.is-land) {
   --slot-head: 8.75rem;
   --slot-meter: 1.7rem;
@@ -200,7 +200,7 @@
   --slot-win: 3rem;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .table-head,
+.stage.fold-inner.is-upright:not(.is-land) .table-head,
 .stage.fold-flex-v:not(.is-land) .table-head {
   height: var(--slot-head);
   min-height: var(--slot-head);
@@ -209,12 +209,12 @@
   overflow: hidden;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .jp-stack.is-strip,
+.stage.fold-inner.is-upright:not(.is-land) .jp-stack.is-strip,
 .stage.fold-flex-v:not(.is-land) .jp-stack.is-strip {
   position: relative;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip em,
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip em,
 .stage.fold-flex-v:not(.is-land) .jp-stack.is-strip em {
   position: absolute;
   right: 6px;
@@ -225,9 +225,9 @@
   pointer-events: none;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-meter,
+.stage.fold-inner.is-upright:not(.is-land) .board-meter,
 .stage.fold-flex-v:not(.is-land) .board-meter,
-.stage.fold-inner.is-pc-compact:not(.is-land).in-fs .board-meter,
+.stage.fold-inner.is-upright:not(.is-land).in-fs .board-meter,
 .stage.fold-flex-v:not(.is-land).in-fs .board-meter {
   height: var(--slot-meter);
   min-height: var(--slot-meter);
@@ -237,11 +237,11 @@
   flex: 0 0 var(--slot-meter);
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .top-ticker,
+.stage.fold-inner.is-upright:not(.is-land) .top-ticker,
 .stage.fold-flex-v:not(.is-land) .top-ticker,
-.stage.fold-inner.is-pc-compact:not(.is-land) .top-ticker.is-idle,
+.stage.fold-inner.is-upright:not(.is-land) .top-ticker.is-idle,
 .stage.fold-flex-v:not(.is-land) .top-ticker.is-idle,
-.stage.fold-inner.is-pc-compact:not(.is-land) .top-ticker.is-chase,
+.stage.fold-inner.is-upright:not(.is-land) .top-ticker.is-chase,
 .stage.fold-flex-v:not(.is-land) .top-ticker.is-chase {
   height: var(--slot-ticker);
   min-height: var(--slot-ticker);
@@ -252,12 +252,12 @@
   overflow: hidden;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-job,
+.stage.fold-inner.is-upright:not(.is-land) .board-job,
 .stage.fold-flex-v:not(.is-land) .board-job,
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-job.has-job,
+.stage.fold-inner.is-upright:not(.is-land) .board-job.has-job,
 .stage.fold-flex-v:not(.is-land) .board-job.has-job,
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-job.has-job:has(.job-chip.is-dual),
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-job.has-job:has(.job-chip.is-split),
+.stage.fold-inner.is-upright:not(.is-land) .board-job.has-job:has(.job-chip.is-dual),
+.stage.fold-inner.is-upright:not(.is-land) .board-job.has-job:has(.job-chip.is-split),
 .stage.fold-flex-v:not(.is-land) .board-job.has-job:has(.job-chip.is-dual),
 .stage.fold-flex-v:not(.is-land) .board-job.has-job:has(.job-chip.is-split) {
   --job-h: var(--slot-job);
@@ -271,9 +271,9 @@
   box-sizing: border-box;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack,
+.stage.fold-inner.is-upright:not(.is-land) .win-stack,
 .stage.fold-flex-v:not(.is-land) .win-stack,
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)),
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)),
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) {
   height: var(--slot-win);
   min-height: var(--slot-win);
@@ -407,7 +407,7 @@
   max-width: calc(100% - 12px);
   pointer-events: none;
 }
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
   position: absolute;
   right: 6px;
   bottom: 1px;
@@ -433,7 +433,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .win-stack:not(:has(.has-win)),
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)),
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)),
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)),
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .win-stack:not(:has(.has-win)) {
   align-self: center;
@@ -445,7 +445,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .win-stack:not(:has(.has-win)) .pay-hint.is-idle,
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint.is-idle,
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint.is-idle,
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint.is-idle {
   display: none;
 }

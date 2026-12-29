@@ -1112,7 +1112,7 @@
 /* Portrait: the cabinet uses the width between a 4px inset and the safe area,
    and the vertical slack under the meter and in the idle GOOD LUCK line. */
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .top-ticker.is-idle,
-.stage.fold-inner.is-pc-compact:not(.is-land) .top-ticker.is-idle,
+.stage.fold-inner.is-upright:not(.is-land) .top-ticker.is-idle,
 .stage.fold-flex-v:not(.is-land) .top-ticker.is-idle {
   height: 0;
   min-height: 0;
@@ -1124,7 +1124,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .win-stack:not(:has(.has-win)),
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)),
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)),
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) {
   height: 1.05rem;
   min-height: 1.05rem;
@@ -1133,7 +1133,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .win-stack:not(:has(.has-win)) .win-line,
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)) .win-line,
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)) .win-line,
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) .win-line {
   font-size: 0.78rem;
   line-height: 1.05rem;
@@ -1144,18 +1144,18 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa) .win-stack:not(:has(.has-win)) .pay-hint,
-.stage.fold-inner.is-pc-compact:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint,
+.stage.fold-inner.is-upright:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint,
 .stage.fold-flex-v:not(.is-land) .win-stack:not(:has(.has-win)) .pay-hint {
   display: none;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .table,
+.stage.fold-inner.is-upright:not(.is-land) .table,
 .stage.fold-flex-v:not(.is-land) .table {
   padding-left: 4px;
   padding-right: 4px;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .side-left,
+.stage.fold-inner.is-upright:not(.is-land) .side-left,
 .stage.fold-flex-v:not(.is-land) .side-left {
   position: static;
   flex-direction: row;
@@ -1163,19 +1163,19 @@
   padding-top: 0;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .ramp-col,
+.stage.fold-inner.is-upright:not(.is-land) .ramp-col,
 .stage.fold-flex-v:not(.is-land) .ramp-col {
   display: none;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-stage,
+.stage.fold-inner.is-upright:not(.is-land) .board-stage,
 .stage.fold-flex-v:not(.is-land) .board-stage {
   padding: 0;
   align-items: stretch;
   justify-content: stretch;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .board-stage-inner,
+.stage.fold-inner.is-upright:not(.is-land) .board-stage-inner,
 .stage.fold-flex-v:not(.is-land) .board-stage-inner {
   --bz: 6px;
   flex: 1 1 auto;
@@ -1185,7 +1185,7 @@
   max-height: 100%;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .reel-host,
+.stage.fold-inner.is-upright:not(.is-land) .reel-host,
 .stage.fold-flex-v:not(.is-land) .reel-host {
   flex: 1 1 auto;
   display: flex;
@@ -1194,9 +1194,9 @@
   width: 100%;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .reel-frame,
+.stage.fold-inner.is-upright:not(.is-land) .reel-frame,
 .stage.fold-flex-v:not(.is-land) .reel-frame,
-.stage.fold-inner.is-pc-compact:not(.is-land) .reel-frame:has(> .mf),
+.stage.fold-inner.is-upright:not(.is-land) .reel-frame:has(> .mf),
 .stage.fold-flex-v:not(.is-land) .reel-frame:has(> .mf) {
   --bz: 6px;
   flex: 1 1 auto;
@@ -1207,7 +1207,7 @@
   margin: 0;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .top-ticker.is-idle,
+.stage.fold-inner.is-upright:not(.is-land) .top-ticker.is-idle,
 .stage.fold-flex-v:not(.is-land) .top-ticker.is-idle {
   height: 0;
   min-height: 0;
@@ -1217,7 +1217,7 @@
 /* Narrow portrait and the unfolded Fold (portrait): jackpots on their own row,
    SMRŤ EGA on the row under them. Labels and amounts stay whole. */
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .table-head,
-.stage.fold-inner.is-pc-compact:not(.is-land) .table-head,
+.stage.fold-inner.is-upright:not(.is-land) .table-head,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .table-head {
   height: auto;
   min-height: 0;
@@ -1226,22 +1226,22 @@
   align-items: start;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .table-head {
+.stage.fold-inner.is-upright:not(.is-land) .table-head {
   position: relative;
   grid-template-columns: max-content minmax(0, 1fr);
   pointer-events: auto;
 }
 
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end,
-.stage.fold-inner.is-pc-compact:not(.is-land).shell-pc .head-end {
+.stage.fold-inner.is-upright:not(.is-land) .head-end,
+.stage.fold-inner.is-upright:not(.is-land).shell-pc .head-end {
   grid-column: 2;
   max-width: none;
   width: 100%;
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock),
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock),
-.stage.fold-inner.is-pc-compact:not(.is-land).shell-pc .head-end:has(.ego-dock) {
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock),
+.stage.fold-inner.is-upright:not(.is-land).shell-pc .head-end:has(.ego-dock) {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   height: auto;
@@ -1249,7 +1249,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock) .jp-stack.is-strip,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip,
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .head-end:has(.ego-dock) .jp-stack.is-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1269,7 +1269,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row {
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row {
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
@@ -1279,7 +1279,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row span,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row span {
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip .jp-row span {
   flex: 0 0 auto;
   max-width: 100%;
   overflow: visible;
@@ -1291,9 +1291,9 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock) .jp-row b,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-row b,
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-row b,
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .jp-stack.is-strip .jp-row.stat b,
-.stage.fold-inner.is-pc-compact:not(.is-land) .jp-stack.is-strip .jp-row.stat b,
+.stage.fold-inner.is-upright:not(.is-land) .jp-stack.is-strip .jp-row.stat b,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .jp-stack.is-strip .jp-row b,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .jp-stack.is-strip .jp-row.stat b {
   flex: 0 0 auto;
@@ -1309,7 +1309,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end:has(.ego-dock) .jp-stack.is-strip em,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip em {
+.stage.fold-inner.is-upright:not(.is-land) .head-end:has(.ego-dock) .jp-stack.is-strip em {
   position: static;
   grid-column: 1 / -1;
   justify-self: end;
@@ -1318,7 +1318,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .ego-dock,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock {
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock {
   height: auto;
   min-height: 0;
   overflow: visible;
@@ -1327,7 +1327,7 @@
 }
 
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .ego-dock-kicker,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-kicker {
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-kicker {
   display: block;
 }
 
@@ -1336,11 +1336,11 @@
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .ego-dock-score,
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .ego-dock-clock,
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .ego-dock-hint,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-kicker,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-place,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-score,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-clock,
-.stage.fold-inner.is-pc-compact:not(.is-land) .ego-dock-hint {
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-kicker,
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-place,
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-score,
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-clock,
+.stage.fold-inner.is-upright:not(.is-land) .ego-dock-hint {
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
@@ -1493,15 +1493,15 @@
   min-height: 0;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only,
-.stage.fold-inner.is-pc-compact:not(.is-land).shell-pc .head-end.is-jp-only {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only,
+.stage.fold-inner.is-upright:not(.is-land).shell-pc .head-end.is-jp-only {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   height: auto;
   overflow: visible;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip,
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip,
 :root[data-short-vp] .stage:not(.is-land):is(.shell-mw, .shell-pwa) .head-end.is-jp-only .jp-stack.is-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1520,7 +1520,7 @@
   padding: 3px 6px 2px;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip .jp-row,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row {
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
@@ -1529,7 +1529,7 @@
   overflow: visible;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip .jp-row span,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row span {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip .jp-row span {
   flex: 0 0 auto;
   max-width: 100%;
   overflow: visible;
@@ -1540,7 +1540,7 @@
   line-height: 1.05;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-row b,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-row b {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-row b {
   flex: 0 0 auto;
   width: auto;
   min-width: max-content;
@@ -1553,7 +1553,7 @@
   text-align: right;
 }
 .stage:not(.is-land):is(.shell-mw, .shell-pwa, .fold-cover) .head-end.is-jp-only .jp-stack.is-strip em,
-.stage.fold-inner.is-pc-compact:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
+.stage.fold-inner.is-upright:not(.is-land) .head-end.is-jp-only .jp-stack.is-strip em {
   position: static;
   grid-column: 1 / -1;
   justify-self: end;

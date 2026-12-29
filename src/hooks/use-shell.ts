@@ -101,6 +101,8 @@ export interface LayoutFlags {
   fold: string;
   /** Narrow/portrait PC shell (e.g. Fold 673×841, portrait tablets 768×1024 / 820×1180). */
   pcCompact: boolean;
+  /** Na výšku alebo štvorec (h >= w). */
+  upright: boolean;
 }
 
 function readLayout(): LayoutFlags {
@@ -116,12 +118,12 @@ function readLayout(): LayoutFlags {
   // by sa tam automat zmenšil na zlomok šírky. Na výšku a na štvorci ostáva kompaktné rozloženie ako doteraz.
   const narrow = w < 960 && (w >= 768 || fold === "inner");
   const pcCompact = !land && ((h > w && (narrow || w >= 960)) || (h === w && narrow));
-  return { land, fold, pcCompact };
+  return { land, fold, pcCompact, upright: h >= w };
 }
 
 /** Viewport class for the responsive shells. Resolved after mount, same as the shell. */
 export function useLayoutFlags(): LayoutFlags {
-  const [flags, setFlags] = useState<LayoutFlags>({ land: false, fold: "", pcCompact: false });
+  const [flags, setFlags] = useState<LayoutFlags>({ land: false, fold: "", pcCompact: false, upright: true });
   useEffect(() => {
     const apply = () => {
       const next = readLayout();
