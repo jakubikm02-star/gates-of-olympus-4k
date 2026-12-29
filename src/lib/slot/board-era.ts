@@ -7,7 +7,7 @@
  * podľa dňa a nové kategórie poskladá z archívu. Keď server raz ponúkne RPC board_days(p_from), klient
  * ho použije a archív prestane byť potrebný (kým RPC neexistuje, 404 sa zapamätá).
  */
-import { fetchBoard, type BoardRow } from "./board-api.ts";
+import { fetchBoard, cleanBoardPower, type BoardRow } from "./board-api.ts";
 import { recipeFromHow } from "./win-recipe.ts";
 import { deskToday } from "./desk-api.ts";
 
@@ -132,6 +132,8 @@ async function fetchServerDays(from: string): Promise<DayArchive | null> {
         daysExtra = true;
         row.extra = n(item.extra);
       }
+      // ULT-190: deck_power (posledná známa sila Zostavy hráča) len ak ho board_days posiela.
+      if (Object.prototype.hasOwnProperty.call(item, "deck_power")) row.power = cleanBoardPower(item.deck_power);
       (out[day] ??= []).push(row);
     }
     return out;
@@ -152,7 +154,8 @@ export interface EraData {
 /** Obnoví dnešnú snímku a vráti archív (serverový, ak RPC existuje, inak lokálny). */
 export async function loadEra(force = false): Promise<EraData> {
   const today = deskToday();
-  let archive = readArchive();
+  const localBefore = readArchive();
+  let archive = localBefore;
   try {
     const rows = await fetchBoard("today", force);
     archive = storeDay(today, rows, archive);
@@ -188,9 +191,11 @@ export async function loadEra(force = false): Promise<EraData> {
       }
     }
     if (archive[today] && !server[today]) server[today] = archive[today]!;
-    return { archive: server, server: true, extraReady, today };
+    const allTime = await fetchBoard("all", force).catch(() => null);
+    return { archive: withLastKnownPower(server, allTime, localBefore), server: true, extraReady, today };
   }
-  return { archive, server: false, extraReady: false, today };
+  const allTime = await fetchBoard("all", force).catch(() => null);
+  return { archive: withLastKnownPower(archive, allTime, localBefore), server: false, extraReady: false, today };
 }
 
 /** Pravidelná snímka dnešnej tabule, aby archív zachytil aj dni, keď hráč tabuľu neotvorí. */
@@ -409,3 +414,48 @@ export function ownServerExtraBefore(
   return Math.round(sum * 100) / 100;
 }
 
+
+/**
+ * ULT-190: hráč, ktorý dnes ešte nehral, nie je v board_today, takže jeho riadky zo starších dní
+ * nemali silu Zostavy a tabuľa ukázala „TIER —“. Doplní poslednú známu silu:
+ * 1. board_all vracia deck_power z board_player (posledná sila, ktorú hráč poslal),
+ * 2. lokálny archív snímok board_today z predošlých dní (ak board_all zlyhá alebo hráča nemá).
+ * Existujúca sila riadku sa nemení.
+ */
+export function withLastKnownPower(archive: DayArchive, allTime: BoardRow[] | null, local: DayArchive = {}): DayArchive {
+  const known = new Map<string, number>();
+  for (const day of Object.keys(local).sort()) {
+    for (const r of local[day] ?? []) if (r.id && r.power !== null && r.power !== undefined) known.set(r.id, r.power);
+  }
+  for (const r of allTime ?? []) if (r.id && r.power !== null) known.set(r.id, r.power);
+  const out: DayArchive = {};
+  for (const [day, list] of Object.entries(archive)) {
+    out[day] = (list ?? []).map((r) => {
+      if (r.power !== null && r.power !== undefined) return r;
+      const p = r.id ? known.get(r.id) : undefined;
+      return p === undefined ? r : { ...r, power: p };
+    });
+  }
+  return out;
+}
+
+/** ULT-190: denný rebríček (dnešný deň podľa Europe/Bratislava) – riadky dnešnej tabule zoradené ako board_today. */
+export function eraToday(rows: BoardRow[], today: string): EraRow[] {
+  return rows
+    .map((r) => ({
+      id: r.id,
+      nick: r.nick,
+      best: r.best,
+      how: r.how,
+      stake: r.stake,
+      recipe: r.recipe,
+      wagered: r.wagered,
+      paid: r.paid,
+      extra: r.extra,
+      balance: r.paid - r.wagered + (r.extra ?? 0),
+      power: r.power,
+      deck: r.deck,
+      day: today,
+    }))
+    .sort((a, b) => Number(a.best <= 0) - Number(b.best <= 0) || b.best - a.best);
+}

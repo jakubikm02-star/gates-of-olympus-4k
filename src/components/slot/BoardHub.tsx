@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { readNick, type BoardRow } from "@/lib/slot/board-api";
+import { fetchBoard, readNick, type BoardRow } from "@/lib/slot/board-api";
 import {
   ERA_START,
   coveredDays,
   eraAllTime,
   eraBalance,
   eraRange,
+  eraToday,
   eraWeekly,
   loadEra,
   ownServerExtraBefore,
@@ -18,9 +19,10 @@ import { readLedger, weekOffBoard } from "@/lib/slot/credit-ledger";
 import { EraPriceBoard } from "./Leaderboard";
 import "./board-era.css";
 
-export type BoardCat = "all" | "week" | "balance";
+export type BoardCat = "day" | "all" | "week" | "balance";
 
 const CATS: { id: BoardCat; label: string; sub: string }[] = [
+  { id: "day", label: "DNES", sub: "denný · 24 h" },
   { id: "all", label: "ALL TIME HIGH", sub: "nový rebríček" },
   { id: "week", label: "WEEKLY", sub: "tento týždeň" },
   { id: "balance", label: "DO VÝPLATY ĎALEKO", sub: "týždenná bilancia" },
@@ -40,6 +42,9 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
   const [today, setToday] = useState(demo?.today ?? ERA_START);
   const [server, setServer] = useState(false);
   const [extraReady, setExtraReady] = useState(false);
+  // ULT-190: bývalý denný rebríček (board_today) – najväčšia výhra každého hráča za dnešný deň.
+  const [dayRows, setDayRows] = useState<BoardRow[]>([]);
+  const [dayErr, setDayErr] = useState("");
   useEffect(() => {
     if (demo) {
       setArchive(demo.archive);
@@ -47,7 +52,7 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
       return;
     }
     let stop = false;
-    const load = () =>
+    const load = () => {
       void loadEra(true).then((d) => {
         if (stop) return;
         setArchive(d.archive);
@@ -55,6 +60,16 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
         setServer(d.server);
         setExtraReady(d.extraReady);
       });
+      void fetchBoard("today", true)
+        .then((list) => {
+          if (stop) return;
+          setDayRows(list);
+          setDayErr("");
+        })
+        .catch(() => {
+          if (!stop) setDayErr("Dennú tabuľu sa nepodarilo načítať.");
+        });
+    };
     load();
     const iv = window.setInterval(load, 60_000);
     return () => {
@@ -63,6 +78,11 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
     };
   }, [demo]);
 
+  const day = useMemo(() => {
+    if (demo) return eraToday(demo.archive[demo.today] ?? [], demo.today);
+    const live = dayRows.length ? dayRows : (archive[today] ?? []);
+    return eraToday(live, today);
+  }, [demo, dayRows, archive, today]);
   const all = useMemo(() => eraAllTime(archive, today), [archive, today]);
   const week = useMemo(() => eraWeekly(archive, today), [archive, today]);
   // ULT-144: bez stĺpca extra vlastný riadok berie lokálny denník, ostatní ostávajú paid − wagered.
@@ -116,7 +136,18 @@ export function BoardHub({ isMine, demo, initialCat = "all" }: BoardHubProps) {
       </div>
 
       <div className={"be-era is-" + cat} aria-live="polite">
-          {cat === "all" || cat === "week" ? (
+          {cat === "day" ? (
+            <EraPriceBoard
+              subtitle={"Ports of Parkizmus · dnes · " + today.split("-").reverse().join(". ")}
+              lead="Najväčšia jedna výhra každého hráča za dnešný deň (od polnoci do polnoci, Europe/Bratislava). O polnoci začína odznova."
+              sample={Boolean(demo)}
+              note={dayErr && day.length === 0 ? dayErr : undefined}
+              empty="Dnes tu zatiaľ nikto nie je. Prvý záznam môže byť tvoj."
+              rows={day}
+              isMine={mineEra}
+              scope="today"
+            />
+          ) : cat === "all" || cat === "week" ? (
             <EraPriceBoard
               subtitle={
                 cat === "all"

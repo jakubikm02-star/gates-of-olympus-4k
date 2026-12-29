@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eraAllTime, eraBalance, eraWeekly, weekStart, type DayArchive } from "./board-era.ts";
+import { eraAllTime, eraBalance, eraToday, eraWeekly, weekStart, withLastKnownPower, type DayArchive } from "./board-era.ts";
 import type { BoardRow } from "./board-api.ts";
 
 const row = (id: string, best: number, wagered: number, paid: number): BoardRow => ({
@@ -31,5 +31,22 @@ describe("board-era", () => {
   it("new week drops previous week", () => {
     expect(eraWeekly(a, "2026-12-28")).toEqual([]);
     expect(eraAllTime(a, "2026-12-28").length).toBe(2);
+  });
+});
+
+describe("ULT-190 posledný známy tier", () => {
+  const pw = (id: string, power: number | null): BoardRow => ({ ...row(id, 10, 1, 1), power });
+  it("fills missing power from board_all, then from local archive, keeps existing", () => {
+    const server: DayArchive = { "2026-12-28": [pw("a", null), pw("b", null), pw("c", 500)], "2026-12-29": [pw("d", null)] };
+    const all = [pw("a", 319), pw("c", 900)];
+    const local: DayArchive = { "2026-12-27": [pw("b", 235)], "2026-12-28": [pw("a", 100)] };
+    const out = withLastKnownPower(server, all, local);
+    expect(out["2026-12-28"]!.map((r) => r.power)).toEqual([319, 235, 500]);
+    expect(out["2026-12-29"]![0]!.power).toBeNull();
+  });
+  it("daily board sorts like board_today", () => {
+    const r = eraToday([row("z", 0, 5, 0), row("a", 50, 5, 5), row("b", 80, 5, 5)], "2026-12-29");
+    expect(r.map((x) => x.id)).toEqual(["b", "a", "z"]);
+    expect(r[0]!.day).toBe("2026-12-29");
   });
 });

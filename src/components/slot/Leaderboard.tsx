@@ -666,8 +666,11 @@ export function EraPriceBoard({
   isMine,
   rows,
   balance,
+  scope = "all",
   empty = "Zatiaľ tu nie je žiadna výhra. Prvý záznam môže byť tvoj.",
 }: {
+  /** ULT-190: denná tabuľa použije scope "today" (vlastná snímka Zostavy z dnešného maxima). */
+  scope?: "today" | "all";
   subtitle: string;
   lead?: string;
   /** ULT-144: dlhý text DO VÝPLATY ĎALEKO je predvolene skrytý pod ikonou info. */
@@ -798,7 +801,7 @@ export function EraPriceBoard({
                       row={eraAsBoard(row)}
                       rank={i + 1}
                       mine={isMine(row)}
-                      scope="all"
+                      scope={scope}
                       balance={{ value: row.balance, side }}
                     />
                   ))}
@@ -812,7 +815,7 @@ export function EraPriceBoard({
       ) : rows && rows.length ? (
         <ol className="fb-list">
           {rows.slice(0, 40).map((row, i) => (
-            <Grade key={row.id || row.nick} row={eraAsBoard(row)} rank={i + 1} mine={isMine(row)} scope="all" />
+            <Grade key={row.id || row.nick} row={eraAsBoard(row)} rank={i + 1} mine={isMine(row)} scope={scope} />
           ))}
         </ol>
       ) : (
