@@ -303,6 +303,13 @@ function jobSave(raw: unknown): JobCard | null {
     ...(r.tierK != null ? { tierK: num(r.tierK, 1, 1, 100) } : {}),
     ...((["cip", "gastrace", "paas", "pokuta", "zlaty_rj45", "pervitin"] as const).includes(r.partId as never) ? { partId: r.partId as JobCard["partId"] } : {}),
     ...((["cip", "gastrace", "paas", "pokuta", "zlaty_rj45", "pervitin"] as const).includes(r.partB as never) && r.partB !== r.partId && (r.combo === "or" || r.combo === "and") ? { partB: r.partB as JobCard["partB"], combo: r.combo as JobCard["combo"] } : {}),
+    ...(() => {
+      const g = r.got as Record<string, unknown> | null | undefined;
+      if (!g || typeof g !== "object") return {};
+      const got: NonNullable<JobCard["got"]> = {};
+      for (const id of ["cip", "gastrace"] as const) { const n = Math.floor(num(g[id], 0, 0, 10)); if (n > 0) got[id] = n; }
+      return Object.keys(got).length ? { got } : {};
+    })(),
     ...(r.odds != null ? { odds: num(r.odds, 0.5, 0, 1) } : {}),
     // Split dual budget (newer saves). Missing on older saves: the ticket keeps its shared spin clock.
     ...(() => {

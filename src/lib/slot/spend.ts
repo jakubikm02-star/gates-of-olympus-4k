@@ -4,7 +4,7 @@ import type { TierId } from "./jackpot";
 import { betVerdict, FLOOR_RATE, BET_SPIN_DIST, planBet, urokRate, type BetMode } from "./bet-ticket.ts";
 import { DECK_PACKS, unlockedShelfPacks, bagPunishValue, type PartBag, type PartId } from "./deck.ts";
 import { econStake, goalOffered, scaleBet, scaleGoal, spinsPerZasah, type TierPlan } from "./ticket-tier.ts";
-import { DRMAX_TASKS, drawTask, isDrMaxTask, taskGoal, type Combo, type DrMaxTask, type TaskPlan } from "./drmax-tasks.ts";
+import { DRMAX_TASKS, drawTask, isDrMaxTask, rollTaskDrop, taskGoal, type Combo, type DrMaxTask, type TaskPlan } from "./drmax-tasks.ts";
 
 /** Tvrdý strop spinov pre všetky DR. MAX BET tikety (nikdy viac ako 100 spinov). */
 export const DRMAX_MAX_SPINS = 100;
@@ -107,6 +107,8 @@ export interface JobCard {
   /** DR. MAX BET: druhý tovar kombinácie a jej druh. */
   partB?: PartId;
   combo?: Combo;
+  /** DR. MAX BET: koľko kusov navyše už tento tiket dodal. */
+  got?: Partial<PartBag>;
   /** DR. MAX BET: odhad šance nazbierať všetko od nuly. */
   odds?: number;
 }
@@ -1178,6 +1180,16 @@ export function dealDrMax(floor: JobFloor | null, rng: () => number, credit: num
     odds: tp.p,
     diff: difficultyOf(band, [Math.max(0, Math.min(1, 0.5 + (FLOOR_RATE[band] - tp.p) * 4))]),
   };
+}
+
+/** Dodávka požadovaného tovaru na točenie, ktoré sa tiketu práve započítalo (okrem posledného). */
+export function taskDropOnTick(before: JobCard, after: JobCard, rng: () => number): { job: JobCard; parts: PartBag } | null {
+  if (before.template !== "drmaxKus" || before.tier == null || after.spun !== before.spun + 1 || after.spun >= after.limit) return null;
+  const parts = rollTaskDrop({ task: before.template, need: before.need, partId: before.partId, partB: before.partB, combo: before.combo }, before.got, rng);
+  if (!parts) return null;
+  const got: Partial<PartBag> = { ...before.got };
+  for (const id of Object.keys(parts) as PartId[]) if (parts[id] > 0) got[id] = (got[id] ?? 0) + parts[id];
+  return { job: { ...after, got }, parts };
 }
 
 /** Spoločný balík dennej ponuky: každá úloha DR. MAX BET má rovnakú váhu ako bežný tiket. */

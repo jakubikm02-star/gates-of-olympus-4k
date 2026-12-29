@@ -125,10 +125,68 @@ const NEEDS: Record<Exclude<DrMaxTask, "drmaxKus">, number[]> = {
   drmaxZber: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 };
 
+/**
+ * Dodávka pre tiket: Čip od vchodu a Gastráče padajú hlavne z iných tiketov, preto počas aktívnej objednávky,
+ * ktorá ich žiada, má každé započítané točenie túto šancu na 1 kus navyše. Len požadovaný tovar a najviac toľko kusov,
+ * koľko objednávka žiada. Na poslednom točení nepadá, lebo by sa už nedal predať.
+ */
+export const TASK_DROP: Readonly<Partial<Record<PartId, number>>> = { cip: 0.013, gastrace: 0.014 };
+
+/** Tovar, ktorý tento tiket dostáva navyše, a strop kusov na každý. */
+export function taskDrops(r: { task: string; need: number; partId?: string; partB?: string; combo?: Combo }): { id: PartId; cap: number }[] {
+  if (r.task !== "drmaxKus") return [];
+  const ids = (r.combo && r.partB ? [r.partId, r.partB] : [r.partId]) as PartId[];
+  return ids.filter((id) => TASK_DROP[id]).map((id) => ({ id, cap: r.combo === "and" ? 1 : r.need }));
+}
+
+/** Hod dodávky na jedno točenie. got = koľko kusov už tiket dodal. */
+export function rollTaskDrop(r: { task: string; need: number; partId?: string; partB?: string; combo?: Combo }, got: Partial<PartBag> | undefined, rng: () => number): PartBag | null {
+  let out: PartBag | null = null;
+  for (const { id, cap } of taskDrops(r)) {
+    if ((got?.[id] ?? 0) >= cap || rng() >= TASK_DROP[id]!) continue;
+    (out ??= emptyParts())[id] = 1;
+  }
+  return out;
+}
+
+/** Rozdelenie počtu dodaných kusov za n točení, orezané stropom. */
+function dropDist(q: number, n: number, cap: number): number[] {
+  const d = [1, ...Array<number>(cap).fill(0)];
+  for (let i = 0; i < n; i++) {
+    for (let k = cap; k >= 1; k--) d[k] = (k === cap ? d[k]! : d[k]! * (1 - q)) + d[k - 1]! * q;
+    d[0] = d[0]! * (1 - q);
+  }
+  return d;
+}
+
 /** Šanca splniť požiadavku od nuly. */
 export function reqOdds(r: TaskReq, perZasah: number, spins: number = TASK_SPINS): number {
   const a = r.partId ? PART_IDS.indexOf(r.partId) : -1;
   const b = r.partB ? PART_IDS.indexOf(r.partB) : -1;
+  const extra = taskDrops(r);
+  if (extra.length) {
+    const dist = (id?: PartId) => { const e = extra.find((x) => x.id === id); return e ? dropDist(TASK_DROP[e.id]!, spins - 1, e.cap) : [1]; };
+    const da = dist(r.partId), db = r.combo ? dist(r.partB) : [1];
+    const wi = Math.max(0, WINDOWS.indexOf(spins as (typeof WINDOWS)[number]));
+    const s = flowSamples(perZasah)[wi]!;
+    const memo = new Map<number, number>();
+    let sum = 0;
+    for (const g of s) {
+      const x = Math.min(r.need, g.parts[a]!), y = r.combo ? Math.min(r.need, g.parts[b]!) : 0;
+      const key = x * 10 + y;
+      let v = memo.get(key);
+      if (v === undefined) {
+        let acc = 0;
+        da.forEach((pa, i) => db.forEach((pb, j) => {
+          if (r.combo === "and" ? x + i >= 1 && y + j >= 1 : x + y + i + j >= r.need) acc += pa * pb;
+        }));
+        v = acc;
+        memo.set(key, v);
+      }
+      sum += v;
+    }
+    return sum / s.length;
+  }
   const pick = (g: Gain): number => {
     if (r.task === "drmaxMix") return g.pp;
     if (r.task === "drmaxPredpis") return g.tok;
@@ -222,8 +280,11 @@ export function taskHint(task: string, partId?: string, partB?: string, combo?: 
   const end = " Keď dôjdu točenia, tiket je neúspešný.";
   switch (task) {
     case "drmaxKus": {
-      if (partB && combo === "and") return "Predaj oba kusy naraz v paneli tiketu v lekárni, platí ti výplata tiketu." + end;
-      if (partB && combo === "or") return "Ráta sa ktorýkoľvek z oboch tovarov. Predaj ho v paneli tiketu v lekárni, platí ti výplata tiketu." + end;
+      const more = taskDrops({ task, need: 1, partId, partB, combo }).map((x) => pname(x.id)).join(" a ");
+      const boost = more ? ` Kým tiket beží, častejšie získavaš: ${more}.` : "";
+      if (partB && combo === "and") return "Predaj oba kusy naraz v paneli tiketu v lekárni, platí ti výplata tiketu." + boost + end;
+      if (partB && combo === "or") return "Ráta sa ktorýkoľvek z oboch tovarov. Predaj ho v paneli tiketu v lekárni, platí ti výplata tiketu." + boost + end;
+      if (boost) return "Predaj kusy v paneli tiketu v lekárni, platí ti výplata tiketu." + boost + end;
       const d = DECK_PARTS[partId as PartId];
       return `Predaj kusy v paneli tiketu v lekárni, platí ti výplata tiketu.${d ? ` Zdroj: ${d.source}.` : ""}${end}`;
     }

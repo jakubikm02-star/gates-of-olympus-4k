@@ -12,7 +12,7 @@ import { FLOOR_RATE } from "../../src/lib/slot/bet-ticket.ts";
 import { DECK_PARTS, PART_IDS } from "../../src/lib/slot/deck.ts";
 import { PAY_RANGES, dailyPool, dealDrMax, dealFeature, dealJobs, dealTemplate, featureOf, type DealContext, type JobCard, type JobFloor } from "../../src/lib/slot/spend.ts";
 import { ECON, avgUpgrade, goalOffered, planFor, plannedSteps, spinsPerZasah, tierSteps } from "../../src/lib/slot/ticket-tier.ts";
-import { DRMAX_TASKS, gainOdds, isDrMaxTask, taskCatalog, taskGoal } from "../../src/lib/slot/drmax-tasks.ts";
+import { TASK_DROP, reqOdds, DRMAX_TASKS, gainOdds, isDrMaxTask, taskCatalog, taskGoal } from "../../src/lib/slot/drmax-tasks.ts";
 import { CURVE_TIER_MAX, curveBet, upgradeBets } from "../../src/lib/slot/upgrade-curve.ts";
 
 const base: number[] = [];
@@ -167,6 +167,17 @@ out.push("# Tikety podľa tieru – simulácia\n\n" + M + " točení enginu, RTP
   "\n## Obtiažnosť\n", ...T2,
   "\n## DR. MAX BET – šanca v dennej ponuke\n\nBežný tiket = priemer klasických tiketov okrem ODPISU, ktorý má v hre vlastné zvýhodnenie.\n", ...T4,
   "\n## DR. MAX BET – úlohy\n\nPásmo podľa šance nazbierať požiadavku od nuly za 100 točení: od 70 % ľahký, 50–70 % stredný, pod 50 % ťažký. Limit sa potom v rámci pásma doladí (40–100). So zásobou sa predaj a Predpis dajú splniť hneď za rovnakú výplatu.\n", ...T3,
-  "\n## Šanca získať 1 kus za 100 točení\n", ...T5);
+  "\n## Šanca získať 1 kus za 100 točení (bez dodávky tiketu)\n", ...T5);
+const T6 = hdr("Tier|Požiadavka|Pásmo|Limit|Šanca od nuly|Vklad → výplata");
+for (const step of SAMPLE) {
+  const s = tierSteps()[step]!;
+  const ctx: DealContext = { tierIndex: s.tierIndex, plan: planFor(step) };
+  for (const x of taskCatalog("drmaxKus", per(step)).filter((x) => !x.combo && TASK_DROP[x.partId!])) {
+    const c = dealDrMax(x.floor, rng, Math.max(5000, s.maxBet * 400), s.maxBet, ctx, x.task, x);
+    T6.push(ln(s.name, taskGoal(x.task, x.need, x.partId).replace(" v DR. MAX BET", ""), FN[x.floor], x.limit, pct(x.p), ar(c.stake, c.payout)));
+  }
+}
+for (const id of PART_IDS) if (TASK_DROP[id]) T6.push(ln("Šanca na 1 ks za 100 točení", DECK_PARTS[id].name + " (+" + dec(TASK_DROP[id]! * 100, 1) + " % na točenie)", "–", 100, SAMPLE.map((st) => pct(reqOdds({ task: "drmaxKus", need: 1, partId: id }, per(st)))).join(" / "), "–"));
+out.push("\n## Dodávka počas tiketu\n\nLen požadovaný tovar, len počas aktívnej objednávky, najviac požadovaný počet kusov.\n", ...T6);
 const md = out.join("\n") + "\n";
 if (process.argv[3]) writeFileSync(process.argv[3], md); else console.log(md);

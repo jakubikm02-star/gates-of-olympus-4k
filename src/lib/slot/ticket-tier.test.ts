@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createRng } from "./engine.ts";
 import { PART_IDS, bagPunishValue, emptyParts, starterDeck } from "./deck.ts";
-import { BAND, DRMAX_TASKS, bandOf, isDrMaxTask, orderQuote, reqOdds, taskCatalog } from "./drmax-tasks.ts";
+import { TASK_DROP, rollTaskDrop, taskDrops, BAND, DRMAX_TASKS, bandOf, isDrMaxTask, orderQuote, reqOdds, taskCatalog } from "./drmax-tasks.ts";
 import { sanitizePlayerSave } from "./player-save.ts";
 import { upgradeCost, symbolsForSlot, DECK_TIERS } from "./deck.ts";
 import { curveBet, upgradeBets, upgradeCredits } from "./upgrade-curve.ts";
 import { FLOOR_RATE } from "./bet-ticket.ts";
-import { PAY_RANGES, dailyPool, dealDrMax, dealFeature, dealJobs, dealTemplate, freshDaily, jobStatus, refreshDaily, tickJob, type DealContext, type DrMaxAction, type JobEvent, type JobFloor } from "./spend.ts";
+import { taskDropOnTick, PAY_RANGES, dailyPool, dealDrMax, dealFeature, dealJobs, dealTemplate, freshDaily, jobStatus, refreshDaily, tickJob, type DealContext, type DrMaxAction, type JobEvent, type JobFloor } from "./spend.ts";
 import { ticketBonus } from "./ticket-bonus.ts";
 import { ECON, econStake, payXFor, planFor, planForDeck, plannedSteps, refUpgrade, spinsPerZasah, tierSteps } from "./ticket-tier.ts";
 
@@ -129,7 +129,8 @@ describe("úlohy DR. MAX BET", () => {
     assert.deepEqual([0.8, 0.7, 0.69, 0.5, 0.49].map(bandOf), ["lacna", "lacna", "stred", "stred", "draha"]);
     const per = spinsPerZasah(1);
     const o = (r: Parameters<typeof reqOdds>[0]) => reqOdds(r, per);
-    assert.equal(bandOf(o({ task: "drmaxKus", need: 1, partId: "gastrace" })), "draha");
+    assert.equal(bandOf(o({ task: "drmaxKus", need: 1, partId: "paas" })), "draha");
+    assert.equal(bandOf(o({ task: "drmaxKus", need: 2, partId: "gastrace" })), "draha");
     assert.equal(bandOf(o({ task: "drmaxZber", need: 2 })), "lacna");
     assert.equal(bandOf(o({ task: "drmaxZber", need: 4 })), "draha");
     assert.equal(bandOf(o({ task: "drmaxMix", need: 5 })), "lacna");
@@ -139,6 +140,30 @@ describe("úlohy DR. MAX BET", () => {
       assert.ok(cat.length > 0, t + step);
       for (const x of cat) { assert.equal(x.floor, bandOf(reqOdds(x, spinsPerZasah(planFor(step).factor)))); assert.ok(Math.abs(x.p - FLOOR_RATE[x.floor]) <= BAND.slack && x.limit <= 100); }
     }
+  });
+  it("Čip a Gastráče padajú navyše len pre tiket, ktorý ich žiada", () => {
+    assert.deepEqual(Object.keys(TASK_DROP).sort(), ["cip", "gastrace"]);
+    for (const step of [0, 13, 26]) for (const id of ["cip", "gastrace"] as const) {
+      const per = spinsPerZasah(planFor(step).factor);
+      assert.ok(reqOdds({ task: "drmaxKus", need: 1, partId: id }, per) >= 0.5);
+      assert.ok(taskCatalog("drmaxKus", per).some((x) => !x.combo && x.partId === id && x.need === 1));
+    }
+    assert.deepEqual(taskDrops({ task: "drmaxKus", need: 1, partId: "pervitin" }), []);
+    assert.deepEqual(taskDrops({ task: "drmaxMix", need: 5 }), []);
+    // Model sedí so skutočným losovaním.
+    const rng = createRng(77), r = { task: "drmaxKus", need: 1, partId: "cip" };
+    let hit = 0;
+    for (let i = 0; i < 4000; i++) for (let s = 0; s < 99; s++) if (rollTaskDrop(r, undefined, () => rng())) { hit++; break; }
+    assert.ok(Math.abs(hit / 4000 - (1 - (1 - TASK_DROP.cip!) ** 99)) < 0.03);
+
+    const job = { ...dealDrMax("lacna", createRng(1), 1e5, 200, ctx(10), "drmaxKus"), partId: "gastrace" as const, partB: undefined, combo: undefined, need: 1, limit: 50 };
+    const d = taskDropOnTick(job, tickJob(job, spin), () => 0)!;
+    assert.deepEqual(d.parts, { ...emptyParts(), gastrace: 1 });
+    assert.equal(taskDropOnTick(d.job, tickJob(d.job, spin), () => 0), null);
+    assert.equal(taskDropOnTick(job, job, () => 0), null);
+    const last = { ...job, spun: 49 };
+    assert.equal(taskDropOnTick(last, tickJob(last, spin), () => 0), null);
+    assert.deepEqual(sanitizePlayerSave(JSON.parse(JSON.stringify({ job: d.job }))).job!.got, { gastrace: 1 });
   });
   it("kombinácie dvoch tovarov", () => {
     const base = { ...dealDrMax("draha", createRng(1), 1e5, 200, ctx(10), "drmaxKus"), partId: "paas" as const, partB: "pokuta" as const, need: 2 };

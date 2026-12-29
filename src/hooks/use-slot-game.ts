@@ -248,6 +248,7 @@ import {
   type DrMaxAction,
   type DealContext,
   refreshDaily,
+  taskDropOnTick,
   type JobEvent,
 } from "@/lib/slot/spend";
 import { nextFrame } from "@/lib/slot/frame-loop";
@@ -2524,8 +2525,16 @@ export function useSlotGame() {
       flashManager("tikety", liveRoleCharacter("tikety"));
       return { ...after, have: Math.min(after.need, after.have + 1) };
     };
-    const nextA = boost(cur, cur ? tickUnlessPaused(cur, ev, gate) : null);
-    const nextB = boost(cur2, cur2 ? tickUnlessPaused(cur2, ev, gate) : null);
+    // DR. MAX BET: dodávka požadovaného Čipu / Gastráčov počas bežiaceho tiketu.
+    const supply = (before: JobCard | null, after: JobCard | null): JobCard | null => {
+      const d = before && after && !ev.buyOver ? taskDropOnTick(before, after, Math.random) : null;
+      if (!d) return after;
+      updateDeck((st) => applyDrop(st, { parts: d.parts, tokens: 0 }));
+      pushDeckDrop({ parts: d.parts, tokens: 0, source: "ticket" });
+      return d.job;
+    };
+    const nextA = supply(cur, boost(cur, cur ? tickUnlessPaused(cur, ev, gate) : null));
+    const nextB = supply(cur2, boost(cur2, cur2 ? tickUnlessPaused(cur2, ev, gate) : null));
     const stA = nextA ? jobStatus(nextA) : null;
     const stB = nextB ? jobStatus(nextB) : null;
     let keepA = stA === "run" ? nextA : null;
@@ -2541,7 +2550,7 @@ export function useSlotGame() {
     setJob2(keepB);
     if (nextB && stB && stB !== "run") finishJob(nextB, stB);
     if (nextA && stA && stA !== "run") finishJob(nextA, stA);
-  }, [finishJob]);
+  }, [finishJob, pushDeckDrop]);
 
   /** Akcia v lekárni DR. MAX BET (výkup kontrabandu, výdaj na 1 Predpis, kúpa lieku) -> progres DR. MAX BET tiketov. */
   const noteDrMaxAction = useCallback((action: DrMaxAction) => {
