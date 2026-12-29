@@ -182,7 +182,7 @@ describe("zasah windows", () => {
 
   it("ticks the tax modifier", () => {
     assert.equal(modMul(null), 1);
-    assert.equal(modMul({ kind: "bezDane", left: 2 }), 1.23);
+    assert.equal(modMul({ kind: "bezDane", left: 2 }), 1);
     assert.equal(modMul({ kind: "danUrad", left: 1 }), 0.77);
     assert.deepEqual(tickMod({ kind: "bezDane", left: 2 }), { kind: "bezDane", left: 1 });
     assert.equal(tickMod({ kind: "danUrad", left: 1 }), null);

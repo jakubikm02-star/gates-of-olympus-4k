@@ -280,6 +280,22 @@ export function withoutScatterPay<T extends { wins: LineWin[]; winX: number; win
   return { ...ev, wins: ev.wins.filter((w) => w !== sc), winX: ev.winX - sc.payX, winMask };
 }
 
+/**
+ * DAŇOVÁ KOBRA (29. 12. 2026): symbol Finančnej správy vypláca 0 €. Jeho výhra (aj 4KA TV scatter výplata) sa z vyhodnotenia
+ * vyradí: nevypláca, nesvieti a netumbluje. zeroed = bunky, kde mala byť výhra (tam blikne shine overlay Finančnej správy).
+ * Scatter ďalej spúšťa 4KA TV, len jeho peňažná výplata je 0.
+ */
+export function withZeroPay<T extends { wins: LineWin[]; winX: number; winMask: boolean[][] }>(
+  ev: T,
+  sym: PayId | "scatter" | null | undefined,
+): T & { zeroed: { r: number; c: number }[] } {
+  const hit = sym ? ev.wins.find((w) => w.payId === sym) : undefined;
+  if (!hit) return { ...ev, zeroed: [] };
+  const winMask = ev.winMask.map((row) => [...row]);
+  for (const p of hit.cells) winMask[p.r][p.c] = false;
+  return { ...ev, wins: ev.wins.filter((w) => w !== hit), winX: Math.max(0, ev.winX - hit.payX), winMask, zeroed: hit.cells.map((p) => ({ ...p })) };
+}
+
 export function punchHoles(grid: Cell[][], winMask: boolean[][]): Cell[][] {
   return grid.map((row, r) => row.map((cell, c) => (winMask[r][c] ? { ...cell, gone: true } : { ...cell, gone: false })));
 }

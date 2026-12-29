@@ -13,9 +13,9 @@ describe("ULT-51 DAŇOVÝ ÚRAD tabuľa", () => {
     assert.equal(s?.tone, "green");
     assert.deepEqual(s?.rows, [
       { left: "B04", arrow: true, right: "12" },
-      { left: "BEZ DANE", arrow: false, right: "" },
+      { left: "BONUS", arrow: false, right: "" },
     ]);
-    assert.deepEqual(taxBoardState({ kind: "bezDane", left: 12 }, 15, 2.3)?.rows[1], { left: "+2,30", arrow: false, right: "€" });
+    assert.deepEqual(taxBoardState({ kind: "bezDane", left: 12, pot: 2.3 }, 15, null)?.rows[1], { left: "+2,30", arrow: false, right: "€" });
     assert.equal(taxBoardState({ kind: "danUrad", left: 3 }, 15, null)?.tone, "red");
     assert.equal(2 + textWidth("BEZ DANE") < LED_COLS, true);
     assert.ok(ledDots("BEZ DANE+", 2).length > 20);

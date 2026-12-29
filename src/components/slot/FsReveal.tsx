@@ -58,7 +58,7 @@ export function FsReveal({ sym, onClose }: { sym: FsSymId; onClose: () => void }
         <p className="fsr-rule">
           {blocked
             ? "4KA TV je počas ZÁSAHU pod pečaťou FS. Voľné točenia sa nespustia, FS ťa však nájde najťažšie."
-            : "Okno na tomto symbole = zásah FS. 3× FS = DAŇOVÝ ÚNIK."}
+            : "Okno na tomto symbole = zásah FS. 3× FS = DAŇOVÁ KOBRA a tento symbol 15 spinov vypláca 0 €."}
         </p>
         <button
           type="button"

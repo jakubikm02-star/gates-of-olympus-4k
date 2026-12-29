@@ -305,19 +305,19 @@ export const ZVRATENE_JUDGES: readonly JudgeDef[] = [
     name: "PAŤO",
     role: "Odpor kódu",
     roleBadge: "🛡️ Odpor kódu",
+    // Paťove hlášky (29. 12. 2026): presne týchto 7 viet, nič iné.
     yesLines: [
-      "Jebem na to, brácho, toto je piča dobrý! ÁNO, kurva!",
-      "Kurva, toto je bomba z bloku! Dávam ÁNO, kokot!",
-      "Do piče, takýto punchline som naposledy počul na sídlisku o tretej ráno.",
-      "Áno, kurva! Okuliare dole, lebo to jebe viac jak moja bunda.",
+      "Zkurvení hejteri.",
+      "Toto je realita, žiadne prijebané rozprávky.",
+      "Mám v piči, čo si o mne myslíte.",
     ],
     noLines: [
-      "Kurva, brácho, to bolo slabšie jak Wi-Fi v pajzli.",
-      "Nie, piča. Ani na lokálke by takú sračku nepustili.",
-      "Toto neni rap, kokot, toto je jebnuté hlásenie z obecného rozhlasu.",
-      "X, kokot! Choď si to do piče ešte pocvičiť pred zrkadlom v Tescu.",
+      "Nechápem, čo sa tu deje, ty kokot...",
+      "Vyjebané hlavy",
+      "Čo ti jebe?!",
+      "Daj si facku, ty kokot.",
     ],
-    goldLine: "ZLATÝ BZUČIAK, KURVA! Ideš rovno na vrchol, brácho, do piče!",
+    goldLine: "Toto je realita, žiadne prijebané rozprávky.",
   },
   {
     id: "marcipan",

@@ -31,7 +31,7 @@ describe("4KA TV spustena v ZASAHU (x2)", () => {
     assert.equal(scope, "fs");
     const bet = 1;
     const gross = fsSpinX(10, true, 5000).paidX * bet;
-    assert.equal(applyMod(gross, { kind: "bezDane", left: 5 }, scope).net, 24.6);
+    assert.equal(applyMod(gross, { kind: "bezDane", left: 5 }, scope).net, 20);
     assert.equal(applyMod(gross, { kind: "danUrad", left: 5 }, scope).net, 15.4);
     // Multiplication commutes, so the order only matters for the cap: 2 x 1.23 = 2.46 x the gross either way.
     assert.equal(+(10 * 2 * ZASAH.ESCAPE_MUL).toFixed(2), 24.6);

@@ -1133,7 +1133,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             </li>
             {tax ? (
               <li className={payStep >= 5 ? `is-on is-${tax}` : "is-dim"}>
-                <span>{tax === "danUrad" ? "Daňové obdobie" : "Bez dane"}</span>
+                <span>{tax === "danUrad" ? "Daňová Kobra" : "Daňový Bonus"}</span>
                 <b>{taxPct}</b>
               </li>
             ) : null}

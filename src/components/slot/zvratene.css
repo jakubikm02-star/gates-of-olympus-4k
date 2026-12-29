@@ -2539,3 +2539,30 @@
 .zv-play-slot.is-move-source .zv-slot-empty {
   color: #e0f2fe;
 }
+
+/* 29. 12. 2026: ✓ priamo na správnom čipe + počet ďalších výskytov toho symbolu v kóde */
+.zv-cb-chip { position: relative; }
+.zv-cb-chip.is-exact {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.35), 0 0 10px rgba(74, 222, 128, 0.35);
+}
+.zv-cb-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-style: normal;
+  font-weight: 900;
+  font-size: 0.72rem;
+  color: #4ade80;
+  text-shadow: 0 0 6px rgba(74, 222, 128, 0.6);
+}
+.zv-cb-tick em {
+  font-style: normal;
+  font-size: 0.6rem;
+  padding: 1px 3px;
+  margin-left: 1px;
+  border-radius: 5px;
+  color: #1a1203;
+  background: #fbbf24;
+  text-shadow: none;
+}

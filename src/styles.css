@@ -14191,3 +14191,55 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
     width: min(240px, 30vw);
   }
 }
+
+/* 29. 12. 2026: jackpot dá aj liekový balíček */
+.ticket-banner strong .jp-pack-reward {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 8px;
+  font-size: 1rem;
+  color: #fff;
+}
+.ticket-banner .jp-pack-reward i {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  font-style: normal;
+  padding: 6px 14px 6px 6px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--jp-pack-acc, #f0c419) 70%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--jp-pack-acc, #f0c419) 26%, #0b0d12), #0b0d12 70%);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--jp-pack-acc, #f0c419) 40%, transparent);
+  animation: jp-pack-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both 0.25s;
+}
+.ticket-banner .jp-pack-reward img {
+  grid-row: 1 / span 2;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.6));
+}
+.ticket-banner .jp-pack-reward small {
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: var(--jp-pack-acc, #f0c419);
+  text-align: left;
+}
+.ticket-banner .jp-pack-reward b {
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: none;
+  text-align: left;
+}
+@keyframes jp-pack-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-banner .jp-pack-reward i { animation: none; }
+}
+.man-pots .man-pot-pack { color: #fcd34d; font-size: 0.72rem; }

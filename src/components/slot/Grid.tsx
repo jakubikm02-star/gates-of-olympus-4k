@@ -17,6 +17,8 @@ import { CanFx, CanValue } from "./Can";
 import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
 import { healTier, shortHp } from "@/lib/slot/versus-combat";
 import "./versus-economy.css";
+import { TaxPhaseStrip, TaxZeroShine, type TaxZeroFx } from "./TaxFx";
+import type { ChaseMod } from "@/lib/slot/zasah";
 import { DECK_PARTS } from "@/lib/slot/deck";
 
 const KONTRA_CAN_SRC = "/symbols/can-kontra.webp";
@@ -40,6 +42,8 @@ interface Props {
   struckUids: number[];
   expiredUids: number[];
   clusterPay: ClusterPay | null;
+  taxMod?: ChaseMod | null;
+  taxZero?: TaxZeroFx | null;
   reduced: boolean;
   fast?: boolean;
   turbo?: boolean;
@@ -366,6 +370,8 @@ export function SlotGrid({
   struckUids,
   expiredUids,
   clusterPay,
+  taxMod,
+  taxZero,
   reduced,
   fast,
   turbo,
@@ -750,6 +756,7 @@ export function SlotGrid({
       <i className="frame-bolt se" aria-hidden="true" />
       <div className="frame-chip" aria-hidden="true" />
       <div className="frame-chip is-back" aria-hidden="true" />
+      {taxMod && taxMod.left > 0 ? <TaxPhaseStrip mod={taxMod} /> : null}
       <div
         ref={windowRef}
         className={`reel-window ${spinning ? "is-spinning" : ""} ${landing ? "is-landing" : ""} ${anticipate ? "is-anticipate" : ""} ${activatingMult ? "is-zeus-strike" : ""} ${fast ? "is-fast" : ""} ${spinPace === "up" ? "is-spin-up" : ""} ${spinPace === "full" ? "is-spin-full" : ""}`}
@@ -868,6 +875,7 @@ export function SlotGrid({
             {clusterPay.amount}
           </div>
         )}
+        {taxZero && !spinning ? <TaxZeroShine fx={taxZero} reduced={reduced} /> : null}
         {pinned && pinned.length > 0 && cascading ? (
           <div className="pin-layer" aria-hidden="true">
             {pinned

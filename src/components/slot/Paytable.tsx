@@ -27,7 +27,7 @@ import {
 } from "@/lib/slot/symbols";
 import { formatMoney } from "@/lib/slot/format";
 import { RulesKontraCan, RulesQuick, RulesSpektrum, RulesTiketSpin, RulesZostava } from "./RulesCards";
-import { levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
+import { jackpotPack, levelOf, symbolDef, symbolTierPayouts, SLOT_PAY_IDS, type SymbolDef } from "@/lib/slot/deck";
 import { getDeck, getServerDeck, subscribeDeck } from "@/lib/slot/deck-store";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
 import { tierPotRange, tierPotLabel, tierPotTheme } from "@/lib/slot/tier-pots";
@@ -416,24 +416,27 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
           />
           <div className="man-outcomes">
             <div className="is-good">
-              <b>UNIKOL SI</b>
+              <b>ÚSPEŠNÝ ZÁSAH</b>
               <span>
-                {ZASAH.HITS} HITy · {ZASAH.MOD_SPINS} spinov BEZ DANE +{pct(ZASAH.ESCAPE_MUL - 1)}
+                {ZASAH.HITS} HITy · {ZASAH.MOD_SPINS} spinov DAŇOVÝ BONUS, Top-Up +{pct(ZASAH.TOPUP)} · 2 Predpisy
               </span>
             </div>
             <div className="is-bad">
-              <b>DAŇOVÝ ÚNIK</b>
+              <b>DAŇOVÁ KOBRA</b>
               <span>
-                {ZASAH.STRIKES} zásahy · {ZASAH.MOD_SPINS} spinov −{pct(1 - ZASAH.UNIK_MUL)}
+                {ZASAH.STRIKES} zásahy · {ZASAH.MOD_SPINS} spinov −{pct(1 - ZASAH.UNIK_MUL)}, symbol FS za 0 € · bez Predpisu
               </span>
             </div>
             <div>
-              <b>TAK-TAK</b>
-              <span>ani jedno do konca · bez bonusu aj trestu</span>
+              <b>UNIKOL SI</b>
+              <span>ani jedno do konca · bez bonusu aj trestu · 1 Predpis</span>
             </div>
           </div>
           <ul className="man-list">
-            <li>Daňové obdobie (±23 %) platí na každú výplatu okrem spinov ZÁSAHU a VERSUS. Odpočítava sa na platených spinoch, vo 4KA TV aj pri kúpe.</li>
+            <li><b>Daňový Bonus.</b> Každá výhra sa vyplatí celá a navyše dopíše +{pct(ZASAH.TOPUP)} Top-Up do daňovej tabule. Spiny 1–{ZASAH.MOD_SPINS - ZASAH.FINAL_SPINS} sú Čistý zisk, spiny {ZASAH.MOD_SPINS - ZASAH.FINAL_SPINS + 1}–{ZASAH.MOD_SPINS} Záverečné zúčtovanie („Posledné dni pred uzávierkou“).</li>
+            <li>Ak v Záverečnom zúčtovaní trafíš aspoň {ZASAH.PREPLATOK_WINS} výherné spiny, <b>Preplatok na dani</b> vyplatí celý nazbieraný Top-Up naraz. Pri menej výhrach Top-Up prepadne. Bonusy z baru pridávajú Top-Up, ale nerátajú sa ako výherný spin.</li>
+            <li><b>Daňová Kobra.</b> Okrem −{pct(1 - ZASAH.UNIK_MUL)} vypláca symbol, ktorý v ZÁSAHU obsadila Finančná správa, celých {ZASAH.MOD_SPINS} spinov 0 €. Ak to bola 4KA TV, bonus sa spustí, len jej peňažná výplata je 0 €.</li>
+            <li>Daňové obdobie platí na každú výplatu okrem spinov ZÁSAHU a VERSUS. Odpočítava sa na platených spinoch, vo 4KA TV aj pri kúpe.</li>
             <li>Počas ZÁSAHU stávku nezvýšiš, AUTO sa zastaví. Vo 4KA TV a vo VERSUS sa ZÁSAH nespustí.</li>
           </ul>
         </Sec>
@@ -497,6 +500,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
                   min {tierPotRange(t.id, tierIndex).min.toLocaleString("sk-SK", { maximumFractionDigits: 0 })} → max {tierPotRange(t.id, tierIndex).cap.toLocaleString("sk-SK", { maximumFractionDigits: 0 })}
                 </span>
                 <em>výherca dostane celý pot</em>
+                <em className="man-pot-pack">+ balíček {jackpotPack(t.id).medicine}</em>
               </div>
             ))}
           </div>
@@ -504,6 +508,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             <li>Lístok padne až po dokončení tumble, nikdy uprostred reťaze. Neráta sa do 8+ ani do násobiča.</li>
             <li>Každý pot má skrytý prah. Keď ho pot prekročí, musí padnúť do {MUST_HIT_SPINS} spinov. Pot nikdy nepadne pod svoje minimum, ani náhodne, ani povinne. Výherca dostane celý pot. Po výplate začína pot od 0 a znova sa plní.</li>
             <li>Lístok vo 4KA TV počká; ceremónia príde po jej konci.</li>
+            <li>Každý jackpot dá okrem peňazí aj liekový balíček: najväčší Morfium, druhý Lexaurin, tretí Novocaine, najmenší Novalgin. Otvorí sa hneď po VIDENÉ.</li>
           </ul>
         </Sec>
 

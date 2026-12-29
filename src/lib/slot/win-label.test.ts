@@ -89,7 +89,7 @@ describe("board labels: every bumpToday label has a display entry", () => {
     const allowed = [
       /^SHARE_HOW$/,
       /^pickHow\("(kontrola|zbox|koleso|zvratene)", Boolean\(gold\)\)$/,
-      /^winHow\(\{[\s\S]*mode: "(DUEL|PARKNET)"[\s\S]*\}\)$/,
+      /^winHow\(\{[\s\S]*mode: "(DUEL|PARKNET|ZÁSAH)"[\s\S]*\}\)$/,
       /^how$/, // payPoolHit(board, how, recipe): checked below
       /^countNow \? how : ""$/, // the spin: `how` is winHow({ mode: chasing ? "ZÁSAH" : "BASE", … })
     ];

@@ -92,6 +92,7 @@ describe("preload list covers every public image the game references", () => {
       "src/components/slot/BedVisualizer.tsx",
       "src/components/slot/MachineFrame.tsx",
       "src/components/slot/PoliceSmog.tsx",
+      "src/components/slot/TaxFx.tsx",
       "src/lib/slot/predecode.ts",
       "src/lib/slot/preloader.ts",
     ]);

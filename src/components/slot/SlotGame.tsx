@@ -60,6 +60,7 @@ function getVpWide() {
 }
 // Short-phone compaction, keyed off html[data-short-vp] / [data-phone-vp] from hooks/use-shell.
 import "./short-vp.css";
+import { PreplatokOverlay } from "./TaxFx";
 import { SlotGrid } from "./Grid";
 import { SpektrumDock } from "./Spektrum";
 import { SpektrumCarton } from "./SpektrumCarton";
@@ -773,6 +774,8 @@ export function SlotGame() {
               struckUids={g.struckUids}
               expiredUids={g.expiredUids}
               clusterPay={g.clusterPay}
+              taxMod={g.chase || g.chaseCard || (g.duel && g.duel.phase !== "done") ? null : g.chaseMod}
+              taxZero={g.taxZeroFx}
               reduced={reducedMotion}
               fast={g.reelFast}
               turbo={g.turbo}
@@ -1232,7 +1235,7 @@ export function SlotGame() {
           (TaxBoard) pod 1-FTTB potom a nad ANTE BET, aby nič neprekrývalo čísla. */}
       {g.chaseMod && g.chaseMod.kind !== "danUrad" && g.chaseMod.kind !== "bezDane" && !(g.duel && g.duel.phase !== "done") ? (
         <div className={`mod-badge ${g.chaseMod.kind === "bezDane" ? "is-free" : "is-tax"}`}>
-          {g.chaseMod.kind === "bezDane" ? "BEZ DANE" : "DAŇOVÝ ÚNIK"} · {g.chaseMod.left}
+          {g.chaseMod.kind === "bezDane" ? "DAŇOVÝ BONUS" : "DAŇOVÁ KOBRA"} · {g.chaseMod.left}
         </div>
       ) : null}
       {jobOpen && (liveJob || seal) ? (
@@ -1260,7 +1263,7 @@ export function SlotGame() {
       {g.fsReveal ? <FsReveal key={g.fsReveal.key} sym={g.fsReveal.sym} onClose={g.dismissFsReveal} /> : null}
       {g.chaseCard ? (
         <div className={`chase-end is-${g.chaseCard.outcome}`} role="dialog" aria-label={g.chaseCard.line}>
-          <p>{g.chaseCard.outcome === "escape" ? "UNIKOL SI" : g.chaseCard.outcome === "unik" ? "DAŇOVÝ ÚNIK" : "TAK-TAK"}</p>
+          <p>{g.chaseCard.outcome === "escape" ? "ÚSPEŠNÝ ZÁSAH" : g.chaseCard.outcome === "unik" ? "DAŇOVÁ KOBRA" : "UNIKOL SI"}</p>
           <strong>{g.chaseCard.line}</strong>
           <button type="button" className="chase-ok" onClick={g.dismissChaseCard}>
             OK
@@ -1336,7 +1339,7 @@ export function SlotGame() {
                     )}
                     {g.bannerTax ? (
                       <tr className="tax">
-                        <td>{g.bannerTax.kind === "danUrad" ? "daňový únik −23 %" : "bez dane +23 %"}</td>
+                        <td>{g.bannerTax.kind === "danUrad" ? "Daňová Kobra −23 %" : "Daňový Bonus +23 %"}</td>
                         <td>
                           <TaxChip tax={g.bannerTax} detail />
                         </td>
@@ -1601,6 +1604,7 @@ export function SlotGame() {
           }}
         />
       ) : null}
+      {g.preplatok ? <PreplatokOverlay key={g.preplatok.key} fx={g.preplatok} reduced={reducedMotion} onClose={g.closePreplatok} /> : null}
       {g.jpHit && (
         <div className="ticket-banner" onClick={g.dismissJp}>
           <strong>
@@ -1609,6 +1613,17 @@ export function SlotGame() {
             <span>
               celý pot = {formatMoney(g.jpHit.payout)}
             </span>
+            {g.jpPacks.length ? (
+              <span className="jp-pack-reward" aria-label={"Balíček navyše: " + g.jpPacks.map((p) => p.medicine).join(", ")}>
+                {g.jpPacks.map((p) => (
+                  <i key={p.id} style={{ "--jp-pack-acc": p.accent } as CSSProperties}>
+                    <img src={p.packSrc} alt="" />
+                    <small>+ BALÍČEK</small>
+                    <b>{p.medicine}</b>
+                  </i>
+                ))}
+              </span>
+            ) : null}
             <button type="button" className="jp-seen" onClick={g.dismissJp}>
               VIDENÉ{g.autoOn && g.autoLeft > 0 ? ` · AUTO ${g.autoLeft}` : ""}
             </button>

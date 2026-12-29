@@ -282,7 +282,7 @@ export function featureGoal(template: string, need: number, packName?: string): 
     case "zasah":
       return `${need}× spustiť ZÁSAH`;
     case "hack":
-      return need >= 4 ? "4× HACK v jednom ZÁSAHU (únik BEZ DANE)" : `${need}× HACK v jednom ZÁSAHU`;
+      return need >= 4 ? "4× HACK v jednom ZÁSAHU (DAŇOVÝ BONUS)" : `${need}× HACK v jednom ZÁSAHU`;
     case "lup":
       return `Vyhraj ${need}× stávku v jednom ZÁSAHU`;
     case "kvota":

@@ -215,6 +215,8 @@ export interface ZvrateneRoundResult {
   exactPositions: number[];
   /** Partial-match positions (0..3) in this round. */
   partialPositions: number[];
+  /** Per position (0..3): on a ✓ position, how many more times that symbol is in the code elsewhere (not ✓). Old saves: undefined. */
+  exactElsewhere?: number[];
   /** Per-position ✓/✕ matches ONLY in FINÁLNE KOLO (round 4); null in K1–K3. */
   finalMatches: FinalRoundMatches | null;
   /** Code Breaker payout: ALWAYS 0 in K1–K3; scaled by finalMatches in FINÁLNE KOLO. */
@@ -337,7 +339,7 @@ export function evaluatePartialCodeBreakerGuess(
   secret: readonly HumorStyle[],
   slots: readonly (HumorStyle | null)[],
   cards?: readonly (ZvrateneWhiteCard | null)[],
-): { feedback: CodeBreakerFeedback; exactPositions: number[]; partialPositions: number[] } {
+): { feedback: CodeBreakerFeedback; exactPositions: number[]; partialPositions: number[]; exactElsewhere: number[] } {
   void cards;
   const exactPositions: number[] = [];
   const exactSet = new Set<number>();
@@ -381,10 +383,19 @@ export function evaluatePartialCodeBreakerGuess(
   }
 
   const exact = exactPositions.length;
+  // 29. 12. 2026: pri správnej odpovedi ✓ ukáž aj, koľkokrát je ten istý symbol v kóde ešte inde
+  // (na pozíciách, ktoré v tomto kole nie sú presne ✓). 0 = nikde inde.
+  const exactElsewhere: number[] = Array.from({ length: CODE_LEN }, () => 0);
+  for (const i of exactPositions) {
+    let n = 0;
+    for (let j = 0; j < CODE_LEN; j++) if (j !== i && !exactSet.has(j) && secret[j] === slots[i]) n++;
+    exactElsewhere[i] = n;
+  }
   return {
     feedback: { exact, partial, miss },
     exactPositions,
     partialPositions,
+    exactElsewhere,
   };
 }
 
@@ -1094,7 +1105,7 @@ export function resolveZvrateneShow(
     if (hit) hits++;
 
     // Code Breaker evaluation: ✓ only when the symbol matches its position
-    const { feedback, exactPositions, partialPositions } = evaluatePartialCodeBreakerGuess(
+    const { feedback, exactPositions, partialPositions, exactElsewhere } = evaluatePartialCodeBreakerGuess(
       code,
       testedSlots,
       playedCardsBySlot,
@@ -1267,6 +1278,7 @@ export function resolveZvrateneShow(
       feedback,
       exactPositions,
       partialPositions,
+      exactElsewhere,
       finalMatches: roundFinalMatches,
       codeX,
       modTriggers: {

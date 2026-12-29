@@ -1649,6 +1649,24 @@ export function rollPackBlueprint(packTierIndex: number, rng: () => number, subT
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
 }
 
+/**
+ * Jackpoty dávajú okrem peňazí aj liekový balíček (29. 12. 2026):
+ * najväčší (4-FTTB / stat) Morfium, druhý (kraj) Lexaurin, tretí (okres) Novocaine, najmenší (ulica) Novalgin.
+ * Kľúče sú TierId z jackpot.ts (tu bez importu, aby nevznikol cyklus).
+ */
+export const JACKPOT_PACK_SLUGS = { stat: "morfium", kraj: "lexaurin", okres: "novocaine", ulica: "novalgin" } as const;
+export type JackpotPotId = keyof typeof JACKPOT_PACK_SLUGS;
+
+export function jackpotPack(id: JackpotPotId): PackDef {
+  const slug = JACKPOT_PACK_SLUGS[id];
+  return DECK_PACKS.find((p) => p.slug === slug) ?? DECK_PACKS[DECK_PACKS.length - 1]!;
+}
+
+/** Otvorí jackpotový balíček zadarmo (rovnaký obsah ako ten istý balíček z regálu / RNG výdaja). */
+export function grantJackpotPack(state: DeckState, id: JackpotPotId, rng: () => number): { state: DeckState; pack: PackDef; loot: PackLoot } {
+  return grantFreePack(state, jackpotPack(id).tierIndex, rng);
+}
+
 /** Otvorí balíček daného tieru zadarmo (napr. odmena zo Zlatej Kontroly). */
 export function grantFreePack(
   state: DeckState,
@@ -1928,14 +1946,16 @@ export const DROP_RULES: Readonly<Record<DropSource, { part: PartId | null; extr
   zvratene: { part: null, extraChance: 0.2, tokenChance: 0.12 },
 };
 
-export function rollDrop(source: DropSource, rng: () => number, extraChanceBonus = 0): DeckDrop {
+/** tokenOverride: pevný počet Predpisov namiesto hodu tokenChance (Zásah: úspešný 2, unikol si 1, chytili ťa 0). */
+export function rollDrop(source: DropSource, rng: () => number, extraChanceBonus = 0, tokenOverride?: number): DeckDrop {
   const rule = DROP_RULES[source];
   const parts = emptyParts();
   const pick = () => rule.part ?? rollTicketPart(rng);
   parts[pick()] += 1;
   const extraChance = Math.min(1, rule.extraChance + Math.max(0, extraChanceBonus));
   if (rng() < extraChance) parts[pick()] += 1;
-  const tokens = rule.tokenChance >= 1 || rng() < rule.tokenChance ? 1 : 0;
+  const tokens =
+    tokenOverride != null ? Math.max(0, Math.floor(tokenOverride)) : rule.tokenChance >= 1 || rng() < rule.tokenChance ? 1 : 0;
   return { source, parts, tokens };
 }
 

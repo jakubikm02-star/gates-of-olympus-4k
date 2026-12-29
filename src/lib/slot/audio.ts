@@ -216,6 +216,8 @@ const FILES: Record<string, string> = {
   taxDebuff2: "/sfx/pack/taxDebuff2.mp3?v=tax1",
   taxBuff: "/sfx/pack/taxBuff.mp3?v=tax1",
   taxBuff2: "/sfx/pack/taxBuff2.mp3?v=tax1",
+  /** PREPLATOK NA DANI: čvirikanie vtákov (Freesound 686635, CC0). Vlastný slot s hlasitosťou v ovládači. */
+  birdsChirp: "/sfx/birds-chirp.mp3",
   zbox_slam: "/sfx/land2.mp3?v=keys1",
   zbox_full: "/sfx/pack/zbox_full.mp3?v=pack1",
   /** KOLESO NEŠŤASTIA. Effects: synth when empty (pointer tick, tile ding, buzzer), existing files otherwise. */
@@ -3234,3 +3236,17 @@ const EVENT_PREVIEW: Record<string, () => void> = {
   ev_koleso_exek: playZboxSlam,
   ev_nocna: () => playSoftHit("big"),
 };
+/** PREPLATOK NA DANI: čvirikanie vtákov (Freesound 686635, CC0, pozri public/sfx/CREDITS.txt). Načíta sa až počas Daňového Bonusu. */
+export function preloadBirds(): Promise<void> {
+  if (bufs.birdsChirp) return Promise.resolve();
+  if (!ctx) return Promise.resolve();
+  // Cez bežné načítanie slotu: ak ovládač nahral vlastný súbor, hrá ten; inak pribalený birds-chirp.mp3.
+  return loadOne("birdsChirp");
+}
+
+export function playPreplatok(): void {
+  withCue("taxBuff", () => {
+    playBuf("collect", { gain: 0.5 });
+  });
+  void preloadBirds().then(() => withCue("birdsChirp", () => playBuf("birdsChirp", { gain: 0.9 })));
+}

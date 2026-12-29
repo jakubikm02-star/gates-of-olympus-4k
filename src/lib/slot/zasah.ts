@@ -11,6 +11,12 @@ export const ZASAH = {
   MOD_SPINS: 15,
   ESCAPE_MUL: 1.23,
   UNIK_MUL: 0.77,
+  /** DAŇOVÝ BONUS (29. 12. 2026): každá výhra dopíše +23 % Top-Up do bočnej tabule (nevypláca sa hneď). */
+  TOPUP: 0.23,
+  /** Spiny 11–15 = Záverečné zúčtovanie („Posledné dni pred uzávierkou“). */
+  FINAL_SPINS: 5,
+  /** Aspoň toľko výhier v záverečnej fáze = Preplatok na dani (vyplatí celý nazbieraný Top-Up naraz). */
+  PREPLATOK_WINS: 3,
 } as const;
 
 /** A symbol Finančná správa takes over for one ZÁSAH: any pay symbol or the 4KA TV scatter. */
@@ -55,6 +61,14 @@ export function isFsCell(cell: Cell | undefined, fsSym: FsSymId | null | undefin
 }
 
 export type ChaseOutcome = "escape" | "unik" | "neutral";
+
+/**
+ * Predpisy (Jebalgin 400) za koniec ZÁSAHU (29. 12. 2026): úspešný zásah (4 HITy) = 2,
+ * unikol si (tak-tak, 10 spinov bez výsledku) = 1 ako doteraz, chytili ťa (3 zásahy Finančnej správy) = 0, iba kontraband.
+ */
+export function zasahPredpisy(outcome: ChaseOutcome): number {
+  return outcome === "escape" ? 2 : outcome === "neutral" ? 1 : 0;
+}
 export type ChaseModKind = "bezDane" | "danUrad";
 
 export interface ChaseState {
@@ -72,6 +86,13 @@ export interface ChaseState {
 export interface ChaseMod {
   kind: ChaseModKind;
   left: number;
+  /** DAŇOVÝ BONUS: nazbieraný Top-Up (€), vyplatí ho len Preplatok na dani. */
+  pot?: number;
+  /** DAŇOVÝ BONUS: výherné spiny v celom období / v záverečnej fáze (spiny 11–15). */
+  wins?: number;
+  finalWins?: number;
+  /** DAŇOVÁ KOBRA: symbol Finančnej správy z chytenia; celé obdobie vypláca 0 €. */
+  zeroSym?: FsSymId | null;
 }
 
 export interface HackWindow {
@@ -149,15 +170,78 @@ export function rollWindows(
   return { windows, next: { ...s, hits, strikes }, outcome };
 }
 
+/**
+ * Okamžitý násobič výhry. DAŇOVÝ BONUS (bezDane) už nič nenásobí hneď (Top-Up ide do tabule, pozri taxBonusTopUp),
+ * DAŇOVÁ KOBRA (danUrad) berie −23 % ako doteraz.
+ */
 export function modMul(m: ChaseMod | null): number {
   if (!m || m.left <= 0) return 1;
-  return m.kind === "bezDane" ? ZASAH.ESCAPE_MUL : ZASAH.UNIK_MUL;
+  return m.kind === "bezDane" ? 1 : ZASAH.UNIK_MUL;
 }
 
 export function tickMod(m: ChaseMod | null): ChaseMod | null {
   if (!m) return null;
   if (m.left <= 1) return null;
-  return { kind: m.kind, left: m.left - 1 };
+  return { ...m, left: m.left - 1 };
+}
+
+/** Nový DAŇOVÝ BONUS (bezDane) s prázdnou tabuľou. */
+export function newTaxBonus(): ChaseMod {
+  return { kind: "bezDane", left: ZASAH.MOD_SPINS, pot: 0, wins: 0, finalWins: 0 };
+}
+
+/** Nová DAŇOVÁ KOBRA (danUrad): −23 % a symbol Finančnej správy vypláca 0 € celých 15 spinov. */
+export function newTaxCobra(zeroSym: FsSymId | null | undefined): ChaseMod {
+  return { kind: "danUrad", left: ZASAH.MOD_SPINS, zeroSym: zeroSym ?? null };
+}
+
+/** Poradové číslo spinu v období (1..15) pre spin, ktorý sa práve hrá (pred odpočtom). */
+export function taxSpinNo(m: ChaseMod | null | undefined): number {
+  if (!m || !(m.left > 0)) return 0;
+  return Math.min(ZASAH.MOD_SPINS, Math.max(1, ZASAH.MOD_SPINS - Math.round(m.left) + 1));
+}
+
+/** Spiny 11–15: Záverečné zúčtovanie („Posledné dni pred uzávierkou“). */
+export function isTaxFinalPhase(m: ChaseMod | null | undefined): boolean {
+  return Boolean(m && m.kind === "bezDane" && m.left > 0 && m.left <= ZASAH.FINAL_SPINS);
+}
+
+/** Top-Up (€) jednej výhry počas DAŇOVÉHO BONUSU: 23 % z vyplatenej sumy, len kde obdobie platí (nie ZÁSAH, nie duel). */
+export function taxBonusTopUp(gross: number, m: ChaseMod | null | undefined, scope: ModScope): number {
+  if (!m || m.kind !== "bezDane" || !(m.left > 0) || !modApplies(scope) || !(gross > 0)) return 0;
+  return +(gross * ZASAH.TOPUP).toFixed(2);
+}
+
+/**
+ * Zapíše výhru do tabule DAŇOVÉHO BONUSU: Top-Up do potu; výherný spin (base / 4KA TV / kúpa) zvýši počítadlo výhier,
+ * v spinoch 11–15 aj počítadlo záverečnej fázy. Bonusy z lišty (KONTROLA, Ž-BOX, …) pridajú len Top-Up.
+ */
+export function noteTaxBonusWin(m: ChaseMod | null, gross: number, scope: ModScope): ChaseMod | null {
+  if (!m || m.kind !== "bezDane" || !(m.left > 0) || !(gross > 0) || !modApplies(scope)) return m;
+  const add = taxBonusTopUp(gross, m, scope);
+  const spin = modTicks(scope);
+  return {
+    ...m,
+    pot: +((m.pot ?? 0) + add).toFixed(2),
+    wins: (m.wins ?? 0) + (spin ? 1 : 0),
+    finalWins: (m.finalWins ?? 0) + (spin && isTaxFinalPhase(m) ? 1 : 0),
+  };
+}
+
+/**
+ * Koniec DAŇOVÉHO BONUSU: aspoň 3 výhry v spinoch 11–15 = Preplatok na dani (celý pot naraz), inak Top-Up prepadne.
+ */
+export function settleTaxBonus(m: ChaseMod | null | undefined): { preplatok: boolean; paid: number; pot: number; finalWins: number } {
+  const pot = m && m.kind === "bezDane" ? Math.max(0, +(m.pot ?? 0).toFixed(2)) : 0;
+  const finalWins = m && m.kind === "bezDane" ? Math.max(0, m.finalWins ?? 0) : 0;
+  const preplatok = finalWins >= ZASAH.PREPLATOK_WINS && pot > 0;
+  return { preplatok, paid: preplatok ? pot : 0, pot, finalWins };
+}
+
+/** DAŇOVÁ KOBRA: symbol, ktorý v tomto spine vypláca 0 € (null mimo Kobry, v ZÁSAHU a v duele). */
+export function zeroPaySym(m: ChaseMod | null | undefined, scope: ModScope): FsSymId | null {
+  if (!m || m.kind !== "danUrad" || !(m.left > 0) || !modApplies(scope)) return null;
+  return m.zeroSym ?? null;
 }
 
 /**

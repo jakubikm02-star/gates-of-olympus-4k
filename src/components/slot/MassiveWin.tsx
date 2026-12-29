@@ -262,12 +262,12 @@ export function MassiveWin({
             <span className="mw-ticket-head">PARKOVACÍ LÍSTOK · VÝJAZD VOĽNÝ</span>
             {tax?.kind === "danUrad" ? (
               <span className="mw-stamp is-tax">
-                <span>DAŇOVÝ ÚNIK −23 %</span>
+                <span>DAŇOVÁ KOBRA −23 %</span>
                 <small>Finančná správa si vzala svoje</small>
               </span>
             ) : (
               <span className="mw-stamp">
-                <span>{tax ? "BEZ DANE +23 %" : "BEZ DANE"}</span>
+                <span>{tax?.kind === "bezDane" ? "DAŇOVÝ BONUS +23 %" : "DAŇOVÝ BONUS"}</span>
                 <small>Finančná správa nič nenašla</small>
               </span>
             )}

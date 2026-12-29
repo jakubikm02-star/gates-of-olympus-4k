@@ -32,6 +32,7 @@ import {
   emptyGrid,
   evaluate,
   withoutScatterPay,
+  withZeroPay,
   generateBuyGrid,
   generateGrid,
   findTicket,
@@ -118,6 +119,7 @@ import {
   executeBankruptcy,
   formatKontraDrop,
   grantFreePack,
+  grantJackpotPack,
   hasKontraDrop,
   mergeKontraDrops,
   maxBetIndexFor,
@@ -192,7 +194,7 @@ function reducedMotion(): boolean {
 }
 import { ReelScatterTracker, SETTLE_TIMEOUT_MS, cascadeCue, thirdScatterCue, type LandCue } from "@/lib/slot/scatter-sfx";
 import { antiAfterSpin, antiCue, antiLevel, antiStreak, type AntiCue } from "@/lib/slot/anticipation";
-import { ZASAH, advanceChase, applyMod, applySticky, markEvidence, fsSpinX, fsZasahArmed, roundModScope, fsSymName, modMul, rollFsSymbol, rollTarget, rollWindows, stepMod, windowCount, type ChaseMod, type ModScope, type ChaseModKind, type ChaseOutcome, type ChaseState, type FsSymId, type HackWindow } from "@/lib/slot/zasah";
+import { ZASAH, zasahPredpisy, zeroPaySym, newTaxBonus, newTaxCobra, noteTaxBonusWin, settleTaxBonus, taxBonusTopUp, isTaxFinalPhase, advanceChase, applyMod, applySticky, markEvidence, fsSpinX, fsZasahArmed, roundModScope, fsSymName, modMul, rollFsSymbol, rollTarget, rollWindows, stepMod, windowCount, type ChaseMod, type ModScope, type ChaseModKind, type ChaseOutcome, type ChaseState, type FsSymId, type HackWindow } from "@/lib/slot/zasah";
 import { BUILD_ID, dropStaleCaches, hardReload, releaseMatches } from "@/lib/slot/release";
 import {
   DUEL_DEPOSIT_MULT,
@@ -466,6 +468,17 @@ export function useSlotGame() {
   const pickPickedIdsRef = useRef<Set<number>>(new Set());
   const [pickPackName, setPickPackName] = useState<string | null>(null);
   const [freePackFx, setFreePackFx] = useState<{ key: number; pack: PackDef; tier: TierDef; items: RevealItem[] } | null>(null);
+  /** Jackpotové balíčky čakajúce na otvorenie (po VIDENÉ sa otvárajú jeden po druhom). */
+  const freePackQueueRef = useRef<{ key: number; pack: PackDef; tier: TierDef; items: RevealItem[] }[]>([]);
+  const [jpPacks, setJpPacks] = useState<PackDef[]>([]);
+  const jpPackWait = useRef<(() => void) | null>(null);
+  const jpPackPending = useRef(false);
+  /** DAŇOVÁ KOBRA: 0 € aktivované, Finančná správa blikne shine overlayom na týchto bunkách. */
+  const [taxZeroFx, setTaxZeroFx] = useState<{ key: number; cells: { r: number; c: number }[]; sym: FsSymId | null } | null>(null);
+  const taxZeroTimer = useRef<number | null>(null);
+  /** DAŇOVÝ BONUS: koniec obdobia (Preplatok na dani s konfetami, alebo Top-Up prepadol). */
+  const [preplatok, setPreplatok] = useState<{ key: number; ok: boolean; paid: number; pot: number; finalWins: number } | null>(null);
+  const preplatokTimer = useRef<number | null>(null);
   const [tiketBuyAsk, setTiketBuyAsk] = useState<{ minCredit: number; buyCost: number; buysNeeded: number; canAfford: boolean; title: string } | null>(null);
   const [pityByBet, setPityByBet] = useState<PityMap>({});
   /** Mode strip of the filled bar (shows the mode drawn at the fill). */
@@ -634,9 +647,9 @@ export function useSlotGame() {
     };
   }, [parkOnRail, sweepRail]);
   /** Reálny drop dielikov / Jebalgin 400 z hrania (tiket, Kontrola, Koleso, Z-BOX, Zásah) + veľká animácia do kufra. */
-  const grantDrop = useCallback((source: DropSource) => {
+  const grantDrop = useCallback((source: DropSource, tokenOverride?: number) => {
     const bonus = liveContrabandBonus();
-    const d = rollDrop(source, Math.random, bonus);
+    const d = rollDrop(source, Math.random, bonus, tokenOverride);
     // Odmena za splnený tiket sa do zberu neráta (a beží uprostred vyhodnotenia tiketu).
     if (source === "ticket") updateDeck((st) => applyDrop(st, d));
     else playDrop(d);
@@ -1147,7 +1160,10 @@ export function useSlotGame() {
       setChase(null);
     }
     if (s.chaseMod && s.chaseModLeft > 0) {
-      const restoredMod = { kind: s.chaseMod, left: s.chaseModLeft };
+      const restoredMod: ChaseMod =
+        s.chaseMod === "bezDane"
+          ? { kind: "bezDane", left: s.chaseModLeft, pot: s.chaseModPot, wins: s.chaseModWins, finalWins: s.chaseModFinal }
+          : { kind: "danUrad", left: s.chaseModLeft, zeroSym: s.chaseModSym };
       modRef.current = restoredMod;
       setChaseMod(restoredMod);
     } else {
@@ -1280,6 +1296,10 @@ export function useSlotGame() {
       chaseStrikes: chaseRef.current?.strikes ?? 0,
       chaseMod: modRef.current?.kind ?? null,
       chaseModLeft: modRef.current?.left ?? 0,
+      chaseModPot: modRef.current?.pot ?? 0,
+      chaseModWins: modRef.current?.wins ?? 0,
+      chaseModFinal: modRef.current?.finalWins ?? 0,
+      chaseModSym: modRef.current?.zeroSym ?? null,
       fsModMul: fsSessionRef.current.modMul,
       fsTaxDelta: fsSessionRef.current.taxDelta,
       fsZasah: fsSessionRef.current.zasah,
@@ -1430,6 +1450,10 @@ export function useSlotGame() {
       chaseStrikes: chaseRef.current?.strikes ?? 0,
       chaseMod: modRef.current?.kind ?? null,
       chaseModLeft: modRef.current?.left ?? 0,
+      chaseModPot: modRef.current?.pot ?? 0,
+      chaseModWins: modRef.current?.wins ?? 0,
+      chaseModFinal: modRef.current?.finalWins ?? 0,
+      chaseModSym: modRef.current?.zeroSym ?? null,
       fsModMul: fsSessionRef.current.modMul,
       fsTaxDelta: fsSessionRef.current.taxDelta,
       fsZasah: fsSessionRef.current.zasah,
@@ -1709,6 +1733,10 @@ export function useSlotGame() {
       chaseStrikes: chaseRef.current?.strikes ?? 0,
       chaseMod: modRef.current?.kind ?? null,
       chaseModLeft: modRef.current?.left ?? 0,
+      chaseModPot: modRef.current?.pot ?? 0,
+      chaseModWins: modRef.current?.wins ?? 0,
+      chaseModFinal: modRef.current?.finalWins ?? 0,
+      chaseModSym: modRef.current?.zeroSym ?? null,
       fsModMul: fsSessionRef.current.modMul,
       fsTaxDelta: fsSessionRef.current.taxDelta,
       fsZasah: fsSessionRef.current.zasah,
@@ -2202,6 +2230,18 @@ export function useSlotGame() {
     jpWait.current = null;
     ceremonyUntil.current = Date.now() + 1200;
     sfx.playClick();
+    // Jackpotový balíček: AUTO počká, kým ho hráč otvorí a zavrie.
+    if (!jpPackPending.current) resumeAutoAfterCeremony();
+    done();
+  }, [resumeAutoAfterCeremony]);
+  const closeFreePackFx = useCallback(() => {
+    const nextPack = freePackQueueRef.current.shift() ?? null;
+    setFreePackFx(nextPack);
+    if (nextPack) return;
+    const done = jpPackWait.current;
+    if (!done) return;
+    jpPackWait.current = null;
+    ceremonyUntil.current = Date.now() + 1200;
     resumeAutoAfterCeremony();
     done();
   }, [resumeAutoAfterCeremony]);
@@ -2265,6 +2305,49 @@ export function useSlotGame() {
     setHeat(heatRef.current);
   }, []);
 
+  /** DAŇOVÝ BONUS: výhra z bonusu z lišty (KONTROLA, Ž-BOX, Zvrátené, Koleso) dopíše +23 % Top-Up do tabule. */
+  const pickTopUp = useCallback((gross: number) => {
+    const m = modRef.current;
+    if (!m || m.kind !== "bezDane" || roundEscrowRef.current) return;
+    const next = noteTaxBonusWin(m, gross, "pick");
+    if (!next || next === m) return;
+    modRef.current = next;
+    setChaseMod(next);
+    setTaxKey((k) => k + 1);
+    setTaxFly({ kind: "bezDane", gross, net: gross, delta: +((next.pot ?? 0) - (m.pot ?? 0)).toFixed(2) });
+  }, []);
+
+  const flashTaxZero = useCallback((cells: { r: number; c: number }[], sym: FsSymId | null) => {
+    if (taxZeroTimer.current != null) window.clearTimeout(taxZeroTimer.current);
+    setTaxZeroFx({ key: Date.now(), cells, sym });
+    sfx.playStrike();
+    taxZeroTimer.current = window.setTimeout(() => setTaxZeroFx(null), 1900);
+  }, []);
+
+  /** DAŇOVÝ BONUS skončil (15. spin odohraný): 3+ výhry v spinoch 11–15 = Preplatok na dani, celý Top-Up naraz. */
+  const settleTaxBonusPeriod = useCallback(
+    (m: ChaseMod) => {
+      const st = settleTaxBonus(m);
+      if (st.preplatok) {
+        balanceRef.current = +(balanceRef.current + st.paid).toFixed(2);
+        setBalance(balanceRef.current);
+        setBestWin((w) => Math.max(w, st.paid));
+        bumpToday(0, st.paid, winHow({ mode: "ZÁSAH", pays: ["PREPLATOK NA DANI"] }), BETS[betIndexRef.current] ?? 0, null);
+        sfx.playPreplatok();
+        setTopLine(`PREPLATOK NA DANI · ${formatMoney(st.paid)}`);
+        setMessage(`Preplatok na dani ${formatMoney(st.paid)}`);
+      } else if (st.pot > 0) {
+        setTopLine(`PREPLATOK PREPADOL · ${st.finalWins}/${ZASAH.PREPLATOK_WINS} výhry pred uzávierkou`);
+        setMessage(`Top-Up ${formatMoney(st.pot)} prepadol (${st.finalWins}/${ZASAH.PREPLATOK_WINS})`);
+      }
+      if (preplatokTimer.current != null) window.clearTimeout(preplatokTimer.current);
+      setPreplatok({ key: Date.now(), ok: st.preplatok, paid: st.paid, pot: st.pot, finalWins: st.finalWins });
+      preplatokTimer.current = window.setTimeout(() => setPreplatok(null), st.preplatok ? 6200 : 3200);
+      persistNow();
+    },
+    [bumpToday, persistNow],
+  );
+
   const endChase = useCallback((outcome: ChaseOutcome, betNow: number) => {
     const lived = chaseRef.current;
     const spinsDone = lived ? lived.spin + 1 : 10;
@@ -2274,23 +2357,27 @@ export function useSlotGame() {
     setActiveWindow(-1);
     sfx.stopHeartbeat();
     sfx.stopChaseBed();
-    grantDrop("zasah");
+    grantDrop("zasah", zasahPredpisy(outcome));
     if (outcome === "escape") dropVersusToken("zasah");
+    // Nové obdobie prepíše bežiaci Daňový Bonus: už splnený Preplatok sa vyplatí.
+    if (outcome !== "neutral" && modRef.current?.kind === "bezDane" && settleTaxBonus(modRef.current).preplatok) settleTaxBonusPeriod(modRef.current);
     let line = "Unikol si len tak-tak";
     if (outcome === "escape") {
-      const next = { kind: "bezDane" as const, left: ZASAH.MOD_SPINS };
+      const next = newTaxBonus();
+      void sfx.preloadBirds();
       armTaxCue(ZASAH.MOD_SPINS);
       modRef.current = next;
       setChaseMod(next);
       klientiRef.current += Math.max(1, Math.round(betNow * 4));
-      line = "15 spinov BEZ DANE ×1.23";
+      line = "DAŇOVÝ BONUS · 15 spinov, každá výhra +23 % Top-Up";
       sfx.playEscape();
     } else if (outcome === "unik") {
-      const next = { kind: "danUrad" as const, left: ZASAH.MOD_SPINS };
+      const zeroSym = lived?.fsSym ?? null;
+      const next = newTaxCobra(zeroSym);
       armTaxCue(ZASAH.MOD_SPINS);
       modRef.current = next;
       setChaseMod(next);
-      line = "15 spinov −23 % pre daňový úrad";
+      line = zeroSym ? `DAŇOVÁ KOBRA · 15 spinov −23 % · ${fsSymName(zeroSym)} vypláca 0 €` : "DAŇOVÁ KOBRA · 15 spinov −23 %";
       sfx.playTaxLoss();
     } else {
       klientiRef.current += Math.max(1, Math.round(betNow));
@@ -2314,7 +2401,7 @@ export function useSlotGame() {
       noteStat({ t: "klienti", n: Math.max(1, Math.round(betNow * (outcome === "escape" ? 4 : 1))) });
     }
     persistNow();
-  }, [persistNow, noteStat, grantDrop]);
+  }, [persistNow, noteStat, grantDrop, settleTaxBonusPeriod]);
 
   const waitForBanner = useCallback((hold: number | "click" = 2800) => {
     return new Promise<void>((resolve) => {
@@ -2348,6 +2435,23 @@ export function useSlotGame() {
       const poolBefore = main.poolBefore > 0 ? main.poolBefore : tierPotAmount(live, tierIndexRef.current);
       const share = main.share > 0 ? main.share : TIER_BY_ID[main.id].winnerShare;
       const shown: JackpotHit = { ...main, payout: main.payout, poolBefore, share };
+      // 29. 12. 2026: každý trafený jackpot dá aj svoj liekový balíček (stat Morfium, kraj Lexaurin, okres Novocaine, ulica Novalgin).
+      // Pripíše sa hneď (reload ho nestratí), otvorenie sa ukáže po VIDENÉ.
+      const jpGranted: { key: number; pack: PackDef; tier: TierDef; items: RevealItem[] }[] = [];
+      for (const h of jackpots) {
+        updateDeck((st) => {
+          const res = grantJackpotPack(st, h.id, Math.random);
+          jpGranted.push({
+            key: Date.now() + jpGranted.length,
+            pack: res.pack,
+            tier: DECK_TIERS[res.pack.tierIndex] ?? DECK_TIERS[0]!,
+            items: packRevealItems(res.loot, st.owned, st.blueprints),
+          });
+          return res.state;
+        });
+      }
+      setJpPacks(jpGranted.map((x) => x.pack));
+      jpPackPending.current = jpGranted.length > 0;
       jpShowRef.current = true;
       pauseAutoForCeremony();
       setJpHit(shown);
@@ -2385,8 +2489,19 @@ export function useSlotGame() {
       } finally {
         jpWait.current = null;
         setJpHit(null);
+        setJpPacks([]);
         jpShowRef.current = false;
         setPots(board.pots);
+        jpPackPending.current = false;
+        // V duele sa obsah pripíše hneď bez otvárania (súboj nesmie čakať).
+        if (jpGranted.length && !duelRef.current) {
+          const [first, ...rest] = jpGranted;
+          freePackQueueRef.current.push(...rest);
+          await new Promise<void>((resolve) => {
+            jpPackWait.current = resolve;
+            setFreePackFx(first!);
+          });
+        }
       }
     },
     [bumpToday, noteHeat, noteStat, pauseAutoForCeremony],
@@ -2420,6 +2535,25 @@ export function useSlotGame() {
     },
     [applyBoard, payPoolHit],
   );
+
+  /** Len vývoj: "parkizmus:tax-dev" {mod} | {jp} | {end, fsSym} nastaví daňové obdobie, jackpot alebo koniec ZÁSAHU. */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ mod?: ChaseMod | null; jp?: TierId; end?: ChaseOutcome; fsSym?: FsSymId }>).detail ?? {};
+      if (d.mod !== undefined) {
+        modRef.current = d.mod;
+        setChaseMod(d.mod);
+      }
+      if (d.end) {
+        chaseRef.current = { spin: 5, target: null, hits: 0, strikes: 0, fsSym: d.fsSym ?? null };
+        endChase(d.end, 1);
+      }
+      if (d.jp) void runTicket(d.jp);
+    };
+    window.addEventListener("parkizmus:tax-dev", on);
+    return () => window.removeEventListener("parkizmus:tax-dev", on);
+  }, [endChase, runTicket]);
 
   const stampDailyJob = useCallback((card: JobCard, mark: "ok" | "fail") => {
     const cur = dailyRef.current;
@@ -2999,6 +3133,7 @@ export function useSlotGame() {
         await wait(260);
       }
       if (!escrow) setBalance((b) => +(b + cash).toFixed(2));
+      if (!escrow) pickTopUp(cash);
       // Board / desk: KONTROLA is real credit, count it as paid (no stake of its own).
       if (!escrow) bumpToday(0, suchoCash(cash, barSuchoRef.current).net, pickHow("kontrola", Boolean(gold)), betNow, null);
       if (!escrow) noteHeat(cash, betNow);
@@ -3078,7 +3213,7 @@ export function useSlotGame() {
         hit: goldPickedRef.current,
       });
     }
-  }, [waitForPick, noteResult, noteHeat, noteStat, settleJob, bumpToday, showGoldResult, spendCashback]);
+  }, [waitForPick, noteResult, noteHeat, noteStat, settleJob, bumpToday, showGoldResult, spendCashback, pickTopUp]);
 
   /** Mode strip done (auto after ~2 s, or tapped). */
   const finishModeStrip = useCallback(() => {
@@ -3122,7 +3257,7 @@ export function useSlotGame() {
         cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
         flashManager("bonusy", "prednosta");
       }
-      const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
+      const taxKind = Math.abs(cash - cash0) >= 0.01 && pickMod?.kind === "danUrad" ? ("danUrad" as const) : null;
       setPhase("pick");
       setTopLine("Ž-BOX · PAKEŤÁK");
       setMessage("Hľadáme vašu zásielku…");
@@ -3137,6 +3272,7 @@ export function useSlotGame() {
       spendCashback(cb);
       if (cash > 0) {
         setBalance((b) => +(b + cash).toFixed(2));
+        pickTopUp(cash);
         // Board / desk: Ž-BOX is real credit like KONTROLA; counted once here (the spin that filled the bar counted only its own win).
         bumpToday(0, suchoCash(cash, barSuchoRef.current).net, pickHow("zbox", Boolean(gold)), betNow, null);
         noteHeat(cash, betNow);
@@ -3188,7 +3324,7 @@ export function useSlotGame() {
         await showGoldResult({ mode: "zbox", x: play.totalX, cash, regular: +(regX * betNow * k * cb.mul).toFixed(2), bet: betNow, stake: gold.stake, day: gold.day });
       }
     },
-    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback],
+    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback, pickTopUp],
   );
 
   /** KOLESO payout seen, tap to return (with the player's letter choices). */
@@ -3230,7 +3366,7 @@ export function useSlotGame() {
         const paid = applyMod(cash0, pickMod, "pick");
         let cash = paid.net;
         if (cash > 0 && liveBonusWinMultiplier() > 1) cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
-        const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
+        const taxKind = Math.abs(cash - cash0) >= 0.01 && pickMod?.kind === "danUrad" ? ("danUrad" as const) : null;
         return { outcome, regX, cash0, cash, taxKind, cb };
       };
       const picks0 = pend.zpicks ?? [];
@@ -3278,6 +3414,7 @@ export function useSlotGame() {
       spendCashback(cb);
       if (cash > 0) {
         setBalance((b) => +(b + cash).toFixed(2));
+        pickTopUp(cash);
         bumpToday(0, suchoCash(cash, barSuchoRef.current).net, pickHow("zvratene", Boolean(gold)), betNow, null);
         noteHeat(cash, betNow);
         setDisplayWin(cash);
@@ -3345,7 +3482,7 @@ export function useSlotGame() {
         });
       }
     },
-    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback],
+    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback, pickTopUp],
   );
 
   /**
@@ -3375,7 +3512,7 @@ export function useSlotGame() {
         const paid = applyMod(cash0, pickMod, "pick");
         let cash = paid.net;
         if (cash > 0 && liveBonusWinMultiplier() > 1) cash = +(cash * liveBonusWinMultiplier()).toFixed(2);
-        const taxKind = Math.abs(cash - cash0) >= 0.01 ? (pickMod?.kind ?? null) : null;
+        const taxKind = Math.abs(cash - cash0) >= 0.01 && pickMod?.kind === "danUrad" ? ("danUrad" as const) : null;
         return { play, regX, cash0, cash, taxKind, cb };
       };
       const picks0 = pend.kpicks ?? [];
@@ -3414,6 +3551,7 @@ export function useSlotGame() {
       spendCashback(cb);
       if (cash > 0) {
         setBalance((b) => +(b + cash).toFixed(2));
+        pickTopUp(cash);
         // Board / desk: KOLESO is real credit like KONTROLA / Ž-BOX; counted once here.
         bumpToday(0, suchoCash(cash, barSuchoRef.current).net, pickHow("koleso", Boolean(gold)), betNow, null);
         noteHeat(cash, betNow);
@@ -3466,7 +3604,7 @@ export function useSlotGame() {
         await showGoldResult({ mode: "koleso", x: play.totalX, cash, regular: +(regX * betNow * k * cb.mul).toFixed(2), bet: betNow, stake: gold.stake, day: gold.day });
       }
     },
-    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback],
+    [noteResult, noteHeat, noteStat, persistNow, settleJob, bumpToday, showGoldResult, spendCashback, pickTopUp],
   );
 
   /**
@@ -3606,6 +3744,12 @@ export function useSlotGame() {
         await showFsReveal(fsSym, 14000);
       }
       const scatterBlocked = chasing && chaseRef.current?.fsSym === "scatter";
+      // DAŇOVÁ KOBRA: symbol Finančnej správy z chytenia vypláca celé obdobie 0 € (nie v ZÁSAHU ani v duele).
+      const cobraSym = zeroPaySym(
+        modRef.current,
+        roundModScope({ chasing: Boolean(chasing), duel: Boolean(roundEscrowRef.current), free: isFree, buy: Boolean(opts?.buy) }),
+      );
+      let cobraShown = false;
       setHackWindows([]);
       setActiveWindow(-1);
       setWindowPhase("reveal");
@@ -3718,6 +3862,11 @@ export function useSlotGame() {
       let next = opts?.buy
         ? generateBuyGrid(rng)
         : generateGrid(rng, opts?.free ? false : anteRef.current, !!opts?.free);
+      if (import.meta.env.DEV) {
+        // Len vývoj: window.__devCluster = payId položí 9 kusov toho symbolu na plochu.
+        const dev = (window as unknown as { __devCluster?: PayId }).__devCluster;
+        if (dev) next = next.map((row, r) => row.map((c, i) => ((r * 6 + i) % 3 === 0 && r * 6 + i < 27 ? { uid: c.uid, kind: "pay" as const, payId: dev } : c)));
+      }
       // ZÁSAH sticky: EVIDENCE targets and FS cells held after an all-miss spin stay on their spots.
       if (chasing && chaseRef.current?.sticky?.length) next = applySticky(next, chaseRef.current.sticky, nextUid);
       if (spunTicket) next = plantTicket(next, spunTicket, rng);
@@ -3832,7 +3981,13 @@ export function useSlotGame() {
 
       for (;;) {
         setPhase("eval");
-        const ev = scatterBlocked ? withoutScatterPay(evaluate(board)) : evaluate(board);
+        const ev = withZeroPay(scatterBlocked ? withoutScatterPay(evaluate(board)) : evaluate(board), cobraSym);
+        if (ev.zeroed.length && !cobraShown) {
+          // 0 € aktivované: Finančná správa sa zablysne na miestach toho symbolu (shine overlay).
+          cobraShown = true;
+          flashTaxZero(ev.zeroed, cobraSym);
+          await wait(dur(700), abort.current);
+        }
         missT.note(board, ev.winMask);
         if (duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play" && !fsNow) {
           const curHpDuel = duelRef.current;
@@ -3918,7 +4073,7 @@ export function useSlotGame() {
           setTopLine(`+${FS_RETRIGGER} 4KA TV`);
         }
 
-        const sPay = scatterBlocked ? 0 : scatterPay(ev.scatterCount);
+        const sPay = scatterBlocked || cobraSym === "scatter" ? 0 : scatterPay(ev.scatterCount);
         const clusterX = ev.winX - sPay;
         const scatterDelta = Math.max(0, sPay - scatterPayLocked);
         scatterPayLocked = Math.max(scatterPayLocked, sPay);
@@ -4077,6 +4232,7 @@ export function useSlotGame() {
             grid: board,
             fsTrigger: pendingFs && !fsNow,
             ante: fillAnte,
+            zeroSym: cobraSym,
           },
           side,
           { day, playerId: playerIdRef.current || "hrac" },
@@ -4416,6 +4572,8 @@ export function useSlotGame() {
       const modScope: ModScope = roundModScope({ chasing, duel: roundEscrowRef.current, free: isFree, buy: Boolean(opts?.buy) });
       const { net: cashTax, delta: taxDelta } = legacyFs ? { net: cash0, delta: 0 } : applyMod(cash0, modRef.current, modScope);
       const mul = legacyFs ? 1 : stepMod(modRef.current, modScope).mul;
+      // DAŇOVÝ BONUS: výhra sa vyplatí celá a +23 % Top-Up sa zapíše do bočnej tabule (vyplatí ho len Preplatok na dani).
+      const topUp = legacyFs ? 0 : taxBonusTopUp(cash0, modRef.current, modScope);
       if (isFree) lastTaxDeltaRef.current = taxDelta;
       // SUCHO: credited = after the tax period × the SUCHO multiplier. Heat and tickets read cashTax.
       const suchoPaid = suchoCash(cashTax, suchoMul);
@@ -4506,12 +4664,21 @@ export function useSlotGame() {
           persistNow();
         }
       }
+      if (modRef.current && !legacyFs && modRef.current.kind === "bezDane") {
+        const noted = noteTaxBonusWin(modRef.current, cash0, modScope);
+        if (noted !== modRef.current) {
+          modRef.current = noted;
+          setChaseMod(noted);
+        }
+      }
       const modBeforeStep = modRef.current;
       if (modRef.current && !legacyFs) {
         const nextMod = stepMod(modRef.current, modScope).next;
         if (nextMod !== modRef.current) {
           modRef.current = nextMod;
           setChaseMod(nextMod);
+          if (modBeforeStep?.kind === "bezDane" && !nextMod) settleTaxBonusPeriod(modBeforeStep);
+          else if (isTaxFinalPhase(nextMod)) void sfx.preloadBirds();
         }
       }
       if (cashTax > 0 && !chaseEnded && !roundEscrowRef.current) noteHeat(cashTax, currentBet, Boolean(isFree || opts?.buy || pendingFs || inFsRef.current));
@@ -4537,6 +4704,11 @@ export function useSlotGame() {
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
         playTaxCue(taxDelta, modBeforeStep?.left ?? modRef.current?.left, true);
         sfx.playEvent("ev_tax_fly", () => sfx.playMult());
+      } else if (cash0 > 0 && topUp >= 0.01) {
+        // DAŇOVÝ BONUS: výhra ostáva celá, čip ukáže +23 % Top-Up, ktorý odletí do bočnej tabule.
+        setTaxKey((k) => k + 1);
+        setTaxFly({ kind: "bezDane", gross: cash0, net: cash0, delta: topUp });
+        playTaxCue(1, modBeforeStep?.left ?? modRef.current?.left, true);
       } else if (!isFree && modBeforeStep && modBeforeStep.left <= 1) {
         // Final spin of the 15-spin period without a win: still guarantee at least 1 cue in the period.
         playTaxCue(modBeforeStep.kind === "danUrad" ? -1 : 1, 1, false);
@@ -4834,7 +5006,7 @@ export function useSlotGame() {
       if (pendingPick) return "pick";
       return "ok";
     },
-    [maybeVeducko, dur, waitForBanner, noteResult, feedPool, runTicket, settleJob, armChase, endChase, noteHeat, persistNow, showFsReveal, pauseAutoForCeremony],
+    [maybeVeducko, dur, waitForBanner, noteResult, feedPool, runTicket, settleJob, armChase, endChase, flashTaxZero, settleTaxBonusPeriod, noteHeat, persistNow, showFsReveal, pauseAutoForCeremony],
   );
 
   /** Credit a finished duel once per duel and seat, show the result and record it. */
@@ -6511,7 +6683,11 @@ export function useSlotGame() {
     pickPickedIds,
     pickPackName,
     freePackFx,
-    closeFreePackFx: () => setFreePackFx(null),
+    closeFreePackFx,
+    taxZeroFx,
+    preplatok,
+    closePreplatok: () => setPreplatok(null),
+    jpPacks,
     tiketBuyAsk,
     confirmTiketBuySpin,
     cancelTiketBuySpin,

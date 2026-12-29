@@ -1,4 +1,4 @@
-import { BETS, START_BALANCE, type PayId } from "./symbols.ts";
+import { BETS, PAY_SYMBOLS, START_BALANCE, type PayId } from "./symbols.ts";
 import type { ChaseModKind, FsSymId } from "./zasah.ts";
 import { readChaseFields } from "./zasah.ts";
 import type { PityMap } from "./pick-bonus";
@@ -71,6 +71,12 @@ export interface PlayerSave {
   chaseStrikes: number;
   chaseMod: ChaseModKind | null;
   chaseModLeft: number;
+  /** DAŇOVÝ BONUS: nazbieraný Top-Up (€) a výhry (celkom / v spinoch 11–15). */
+  chaseModPot: number;
+  chaseModWins: number;
+  chaseModFinal: number;
+  /** DAŇOVÁ KOBRA: symbol, ktorý celé obdobie vypláca 0 €. */
+  chaseModSym: FsSymId | null;
   fsModMul: number;
   /** Display only: summed BEZ DANE / DAŇOVÝ ÚNIK deltas of the running 4KA TV (already inside fsCash). */
   fsTaxDelta: number;
@@ -151,6 +157,10 @@ export function emptyPlayerSave(): PlayerSave {
     chaseStrikes: 0,
     chaseMod: null,
     chaseModLeft: 0,
+    chaseModPot: 0,
+    chaseModWins: 0,
+    chaseModFinal: 0,
+    chaseModSym: null,
     fsModMul: 1,
     fsTaxDelta: 0,
     fsZasah: false,
@@ -465,6 +475,13 @@ export function sanitizePlayerSave(raw: unknown): PlayerSave {
   const modLeft = Math.min(15, Math.max(0, Math.floor(num(r.chaseModLeft, 0))));
   s.chaseMod = mod && modLeft > 0 ? mod : null;
   s.chaseModLeft = s.chaseMod ? modLeft : 0;
+  const bonusOn = s.chaseMod === "bezDane";
+  s.chaseModPot = bonusOn ? num(r.chaseModPot, 0, 0, 1_000_000_000) : 0;
+  s.chaseModWins = bonusOn ? Math.floor(num(r.chaseModWins, 0, 0, 15)) : 0;
+  s.chaseModFinal = bonusOn ? Math.floor(num(r.chaseModFinal, 0, 0, 5)) : 0;
+  const zs = r.chaseModSym;
+  s.chaseModSym =
+    s.chaseMod === "danUrad" && (zs === "scatter" || (typeof zs === "string" && PAY_SYMBOLS.some((p) => p.id === zs))) ? (zs as FsSymId) : null;
   const mul = num(r.fsModMul, 1);
   s.fsModMul = mul === 1.23 || mul === 0.77 ? mul : 1;
   s.fsTaxDelta = num(r.fsTaxDelta, 0, -1_000_000_000, 1_000_000_000);

@@ -63,3 +63,9 @@ KOLESO NEŠŤASTIA host lines v2 (koleso/vo-*.mp3, fictional host "Peter Marcip�
   is a "Research Licence Agreement" excluding commercial use. Whether that carries over to a fine-tuned
   model is not legally clear (the same applies to the earlier v1 voice sk_SK-lili-medium). Before a
   commercial release: get a legal opinion, or replace with a licensed paid TTS / voice actor recording.
+
+PREPLATOK NA DANI (Daňový Bonus)
+  birds-chirp.mp3  Freesound 686635 — "Birds Chirping" by KikkaKibaz, Creative Commons 0 (CC0 1.0)
+               https://freesound.org/people/KikkaKibaz/sounds/686635/
+               https://creativecommons.org/publicdomain/zero/1.0/
+               Trimmed to 5.5 s, high-pass, loudness normalized, faded.

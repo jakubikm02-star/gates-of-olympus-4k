@@ -1047,15 +1047,22 @@ export function ZvrateneBonus({
                               const m = HUMOR_STYLE_META[st];
                               const card = rr.playedCardsBySlot[k];
                               const modMeta = card?.mod ? WHITE_CARD_MOD_META[card.mod] : null;
+                              const isExact = rr.exactPositions.includes(k);
+                              const also = isExact ? (rr.exactElsewhere?.[k] ?? 0) : 0;
                               return (
                                 <span
                                   key={k}
-                                  className={`zv-cb-chip${modMeta ? " is-modded" : ""}`}
+                                  className={`zv-cb-chip${modMeta ? " is-modded" : ""}${isExact ? " is-exact" : ""}`}
                                   style={{ ["--cb" as string]: m.accent }}
-                                  title={`Poz. ${k + 1}: ${m.symbol} ${m.symbolName} (${m.short})${modMeta ? ` · ${modMeta.icon} ${modMeta.name}` : ""}`}
+                                  title={`Poz. ${k + 1}: ${m.symbol} ${m.symbolName} (${m.short})${isExact ? ` · ✓ správne${also > 0 ? `, v kóde ešte ${also}× inde` : ""}` : ""}${modMeta ? ` · ${modMeta.icon} ${modMeta.name}` : ""}`}
                                 >
                                   <CodeSymbolSvg style={st} className="is-chip-sym" />
                                   {modMeta ? <small>{modMeta.icon}</small> : null}
+                                  {isExact ? (
+                                    <i className="zv-cb-tick" aria-label={also > 0 ? `správne, ešte ${also}× inde` : "správne"}>
+                                      ✓{also > 0 ? <em>+{also}</em> : null}
+                                    </i>
+                                  ) : null}
                                 </span>
                               );
                             })}
@@ -1251,7 +1258,12 @@ export function ZvrateneBonus({
                               : "is-miss"
                         }`}
                       >
-                        STOPY K{revealRound.round + 1}: ✓ {revealRound.feedback.exact} presne · ◯ {revealRound.feedback.partial} inde
+                        STOPY K{revealRound.round + 1}: ✓ {revealRound.feedback.exact} presne
+                        {(() => {
+                          const also = (revealRound.exactElsewhere ?? []).reduce((s, n) => s + n, 0);
+                          return also > 0 ? ` (+${also} inde)` : "";
+                        })()}
+                        {" "}· ◯ {revealRound.feedback.partial} inde
                         {revealRound.judgeBonuses.marcipanX > 0
                           ? ` · Marcipán +${fmtX(revealRound.judgeBonuses.marcipanX)}`
                           : ""}
@@ -1552,7 +1564,7 @@ export function ZvrateneBonus({
               ) : null}
               {settled?.tax ? (
                 <span className="zv-sum-tax">
-                  {settled.tax === "bezDane" ? "BEZ DANE" : "DAŇOVÝ ÚRAD"}
+                  {settled.tax === "bezDane" ? "DAŇOVÝ BONUS" : "DAŇOVÁ KOBRA"}
                 </span>
               ) : null}
             </div>

@@ -4,7 +4,7 @@
  * živé LED čísla kreslí TaxBoard.tsx bodovou maskou 5×7 do okien LED modulov.
  * Len zobrazenie: číta ChaseMod (kind "danUrad", left) a poslednú skutočne odvedenú daň; nič nemení.
  */
-import type { ChaseMod } from "./zasah.ts";
+import { ZASAH, type ChaseMod } from "./zasah.ts";
 
 /** Geometria renderu, presne podľa TAX_BOARD_LAYOUT, ktorý vypíše Blender skript. */
 export const TAX_BOARD = {
@@ -45,6 +45,10 @@ const FONT: Record<string, readonly string[]> = {
   Z: ["#####", "    #", "   # ", "  #  ", " #   ", "#    ", "#####"],
   "+": ["     ", "  #  ", "  #  ", "#####", "  #  ", "  #  ", "     "],
   K: ["#   #", "#  # ", "# #  ", "##   ", "# #  ", "#  # ", "#   #"],
+  O: [" ### ", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
+  U: ["#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
+  S: [" ####", "#    ", "#    ", " ### ", "    #", "    #", "#### "],
+  "/": ["    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#    "],
   ">": ["#    ", " #   ", "  #  ", "   # ", "  #  ", " #   ", "#    "],
   "-": ["     ", "     ", "     ", " ### ", "     ", "     ", "     "],
   "%": ["##   ", "##  #", "   # ", "  #  ", " #   ", "#  ##", "   ##"],
@@ -100,8 +104,8 @@ export interface TaxBoardRow {
  * 1. "D05 > 11": poradové číslo spinu v daňovom období (MOD_SPINS − left + 1) a koľko spinov ešte zostáva.
  * 2. posledná skutočne odvedená daň v tomto období ("-2,30 €"), kým žiadna nebola, sadzba "-23 %".
  * null, keď DAŇOVÝ ÚRAD nebeží (BEZ DANE alebo nič) – tabuľa sa vôbec nevykreslí.
- * BEZ DANE má rovnakú tabuľu so zelenými LED (t477u): "B03 > 12", pod tým "BEZ DANE",
- * a keď už niečo pridala, posledný skutočný prídavok "+2,30 €".
+ * DAŇOVÝ BONUS má rovnakú tabuľu so zelenými LED: "B03 > 12", pod tým "BONUS" a potom celý nazbieraný Top-Up "+12,30 €".
+ * V spinoch 11–15 je vpravo dole počet výhier pred uzávierkou "2/3".
  */
 export function taxBoardRows(mod: ChaseMod | null | undefined, total: number, lastTax: number | null): TaxBoardRow[] | null {
   return taxBoardState(mod, total, lastTax)?.rows ?? null;
@@ -123,11 +127,16 @@ export function taxBoardState(mod: ChaseMod | null | undefined, total: number, l
     };
   }
   if (mod.kind === "bezDane") {
+    const pot = mod.pot ?? 0;
+    const final = left <= ZASAH.FINAL_SPINS;
+    const score = Math.min(9, mod.finalWins ?? 0) + "/" + ZASAH.PREPLATOK_WINS;
     return {
       tone: "green",
       rows: [
         { left: "B" + pad(serial), arrow: true, right: pad(left) },
-        changed && (last as number) > 0 ? { left: "+" + ledAmount(last as number), arrow: false, right: "€" } : { left: "BEZ DANE", arrow: false, right: "" },
+        pot >= 0.01 || final
+          ? { left: (final && textWidth("+" + ledAmount(pot)) + 4 > LED_RIGHT_COL ? "" : "+") + ledAmount(pot), arrow: false, right: final ? score : "€" }
+          : { left: "BONUS", arrow: false, right: "" },
       ],
     };
   }

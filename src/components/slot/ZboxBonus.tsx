@@ -1030,7 +1030,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
             })()}
             {tax ? (
               <li className={payStep >= 3 ? `is-on is-${tax}` : "is-dim"}>
-                <span>{tax === "danUrad" ? "Daňové obdobie" : "Bez dane"}</span>
+                <span>{tax === "danUrad" ? "Daňová Kobra" : "Daňový Bonus"}</span>
                 <b>{taxPct}</b>
               </li>
             ) : null}

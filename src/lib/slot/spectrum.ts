@@ -27,7 +27,7 @@
  */
 
 import { cfgFlag } from "./game-config.ts";
-import { cloneGrid, createRng, countScatters, evaluate, tumble, withoutScatterPay } from "./engine.ts";
+import { cloneGrid, createRng, countScatters, evaluate, tumble, withoutScatterPay, withZeroPay } from "./engine.ts";
 import { FS_TRIGGER_SCATTERS, MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, scatterPay, type Cell } from "./symbols.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
 
@@ -496,6 +496,8 @@ export function paintCan(plan: PaintPlan, uid: number, tune: SpectrumTune = SPEC
 /* ------------------------------------------------------------------ settle */
 
 export interface SpectrumInput {
+  /** DAŇOVÁ KOBRA: this symbol pays 0 € also in REŤAZOVKA and ČISTIČ. */
+  zeroSym?: Cell["payId"] | "scatter" | null;
   sequenceX: number;
   orbSum: number;
   tumbles: number;
@@ -854,7 +856,7 @@ export function morphChain(
   grid: readonly (readonly SpecCell[])[],
   morph: { cells: { r: number; c: number }[]; payId: string },
   rng: () => number,
-  opts: { ante?: boolean; blockScatter?: boolean; fsTrigger?: number } = {},
+  opts: { ante?: boolean; blockScatter?: boolean; fsTrigger?: number; zeroSym?: Cell["payId"] | "scatter" | null } = {},
 ): MorphChain {
   const morphed = cloneGrid(grid as unknown as Cell[][]).map((row, r) =>
     row.map((cell, c) => {
@@ -869,9 +871,9 @@ export function morphChain(
   let scatterLocked = scatterPay(countScatters(grid as unknown as Cell[][]));
   let scatterPeak = countScatters(b);
   for (let k = 0; k < 48; k++) {
-    const ev = opts.blockScatter ? withoutScatterPay(evaluate(b)) : evaluate(b);
+    const ev = withZeroPay(opts.blockScatter ? withoutScatterPay(evaluate(b)) : evaluate(b), opts.zeroSym);
     scatterPeak = Math.max(scatterPeak, ev.scatterCount);
-    const sPay = opts.blockScatter ? 0 : scatterPay(ev.scatterCount);
+    const sPay = opts.blockScatter || opts.zeroSym === "scatter" ? 0 : scatterPay(ev.scatterCount);
     const clusterX = ev.winX - sPay;
     const scatterDelta = Math.max(0, sPay - scatterLocked);
     scatterLocked = Math.max(scatterLocked, sPay);
@@ -965,7 +967,7 @@ export function blastPayX(grid: readonly (readonly SpecCell[])[], mask: readonly
  * ZÁSAH sticky / evidence cells stay; the other symbols stay and fall) and PAYS OUT right there (blastPayX), gravity
  * drops what is left, a fresh refill falls into every cleared cell, and any new 8+ cluster pays and cascades like a normal tumble. No new cans drop in. `steps` cleans run back to back.
  */
-export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => number, steps = 1): SpectrumClean | null {
+export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => number, steps = 1, zeroSym?: Cell["payId"] | "scatter" | null): SpectrumClean | null {
   let b: Cell[][] = cloneGrid(grid as unknown as Cell[][]).map((row) => row.map((c) => ({ ...c, fall: 0, gone: false })));
   const frames: CleanFrame[] = [];
   let winX = 0;
@@ -974,13 +976,13 @@ export function cleanTumble(grid: readonly (readonly SpecCell[])[], rng: () => n
     if (!ids.length) break;
     const mask = b.map((row) => row.map((cell) => poppable(cell) && cell.kind === "pay" && !!cell.payId && ids.includes(cell.payId)));
     if (!mask.some((row) => row.some(Boolean))) break;
-    const blast = blastPayX(b, mask);
+    const blast = blastPayX(b, zeroSym ? mask.map((row, r) => row.map((v, c) => v && b[r][c].payId !== zeroSym)) : mask);
     winX += blast;
     let after = tumble(b, mask, rng, false);
-    frames.push({ kind: "clean", ids, mask, before: b, after, winX: blast });
+    frames.push({ kind: "clean", ids: zeroSym ? ids.filter((id) => id !== zeroSym) : ids, mask, before: b, after, winX: blast });
     b = after;
     for (let k = 0; k < 48; k++) {
-      const ev = withoutScatterPay(evaluate(b));
+      const ev = withZeroPay(withoutScatterPay(evaluate(b)), zeroSym);
       if (ev.winX <= 0) break;
       const m = ev.winMask.map((row, r) => row.map((v, c) => v && poppable(b[r][c])));
       if (!m.some((row) => row.some(Boolean))) break;
@@ -1458,7 +1460,7 @@ export function applySpectrum(
   // REŤAZOVKA: the swapped board is evaluated again with the normal rules; new 8+ clusters pay and tumble on.
   let chain: MorphChain | null = null;
   if (bag.morph && input.grid?.length) {
-    chain = morphChain(input.grid, bag.morph, bag.ctx.rng, { ante: input.ante, fsTrigger: FS_TRIGGER_SCATTERS });
+    chain = morphChain(input.grid, bag.morph, bag.ctx.rng, { ante: input.ante, fsTrigger: FS_TRIGGER_SCATTERS, zeroSym: input.zeroSym });
   }
   // ČISTIČ: real extra tumbles on the final board (after the REŤAZOVKA chain), paid by what actually falls.
   let clean: SpectrumClean | null = null;
@@ -1469,7 +1471,7 @@ export function applySpectrum(
       : m
         ? input.grid.map((row, r) => row.map((cell, c) => (m.cells.some((x) => x.r === r && x.c === c) ? { ...cell, payId: m.payId } : cell)))
         : input.grid;
-    clean = cleanTumble(g, bag.ctx.rng, bag.steps);
+    clean = cleanTumble(g, bag.ctx.rng, bag.steps, input.zeroSym);
   }
   const seqEff = seq + (chain?.winX ?? 0) + (clean?.winX ?? 0) + bag.seqAdd;
   // Cans never pay below the raw tumble win: a crushed can is 0, the spin still pays ×1.

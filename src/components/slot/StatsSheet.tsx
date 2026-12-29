@@ -348,8 +348,8 @@ export function StatsSheet({
           <Sec title="ZÁSAH" />
           <Row name="ZÁSAHY spustené" value={num(cget(s, "chase.start"))} />
           <Row name="Spiny v ZÁSAHU" value={num(cget(s, "chase.spins"))} />
-          <Row name="ÚTEK (BEZ DANE)" value={num(esc)} />
-          <Row name="DAŇOVÝ ÚNIK chytený" value={num(unik)} />
+          <Row name="ÚSPEŠNÝ ZÁSAH (DAŇOVÝ BONUS)" value={num(esc)} />
+          <Row name="DAŇOVÁ KOBRA chytený" value={num(unik)} />
           <Row name="Unikol si len tak-tak" value={num(neu)} />
           <Row name="ZÁSAH zrušený" value={num(cget(s, "void"))} />
           <Row name="Úspešnosť útekov" value={pct(esc, esc + unik + neu)} bar={rate(esc, esc + unik + neu)} />
@@ -358,13 +358,13 @@ export function StatsSheet({
           <Row name="Strikes od Finančnej správy" value={num(cget(s, "strike"))} />
           <Row name="Tep 2/3" value={num(cget(s, "tep"))} />
           <Row name="Najdlhší útek pred FS" value={num(s.hi["chase.escapeSpins"] ?? 0)} />
-          <Row name="Séria bez daňového úniku" value={num(s.hi["chase.noUnik"] ?? 0)} />
+          <Row name="Séria bez Daňovej Kobry" value={num(s.hi["chase.noUnik"] ?? 0)} />
           <Row name="Útek na prvý pokus" value={num(cget(s, "escape.early"))} />
           <Row name="Bonus zablokovaný" value={num(cget(s, "blocked"))} />
           <Row name="Zaplatené dane" value={money(taxPaid)} />
           <Row name="Ušetrené na daniach" value={money(taxSaved)} />
           <Row name="Spiny pod daňovým úradom" value={num(cget(s, "dan.spins"))} />
-          <Row name="Spiny BEZ DANE" value={num(cget(s, "bez.spins"))} />
+          <Row name="Spiny DAŇOVÝ BONUS" value={num(cget(s, "bez.spins"))} />
           <Row name="4KA TV pod modom" value={num(cget(s, "mod.fs"))} />
           <Row name="Hlásenie naplnené" value={num(cget(s, "heat"))} />
         </>
@@ -562,7 +562,7 @@ export function StatsSheet({
       { k: "pick.clear", name: "Prvá KONTROLA vyčistená" },
       { k: "koleso.solved", name: "Prvá tajnička vylúštená" },
       { k: "escape", name: "Prvý ÚTEK" },
-      { k: "unik", name: "Prvý DAŇOVÝ ÚNIK" },
+      { k: "unik", name: "Prvá DAŇOVÁ KOBRA" },
       { k: "job.ok", name: "Prvý splnený tiket" },
       { k: "otrs.ok", name: "Prvý OTRS" },
       { k: "jp.ulica", name: `Prvý ${potLabel("ulica")}` },

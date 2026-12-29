@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TaxFly } from "@/hooks/use-slot-game";
-import { ZASAH, type ChaseMod } from "@/lib/slot/zasah";
+import { ZASAH, fsSymName, isTaxFinalPhase, type ChaseMod } from "@/lib/slot/zasah";
 import { LED_COLS, LED_RIGHT_COL, LED_ROWS, TAX_BOARD, ledDots, ledStripCell, taxBoardState, textWidth, type TaxBoardRow, type TaxBoardTone } from "@/lib/slot/tax-board";
 import "./tax-board.css";
 
@@ -96,8 +96,8 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
   const b = TAX_BOARD.bleed;
   const label =
     tone === "green"
-      ? "Bez dane: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledný prídavok " + rows[1].left + " €" : "výhry +23 %")
-      : "Daňový úrad: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
+      ? "Daňový Bonus: spin " + Number(rows[0].left.slice(1)) + ", zostáva " + Number(rows[0].right) + " spinov, nazbieraný Top-Up " + (mod?.pot ?? 0).toFixed(2) + " €" + (isTaxFinalPhase(mod) ? ", výhry pred uzávierkou " + (mod?.finalWins ?? 0) + " z " + ZASAH.PREPLATOK_WINS : "")
+      : "Daňová Kobra: poradové číslo " + rows[0].left + ", zostáva " + Number(rows[0].right) + " spinov, " + (rows[1].right === "€" ? "posledná daň " + rows[1].left + " €" : "daň −23 %");
   if (where === "strip") {
     // ULT-186: vodorovný pás vo voľnom mieste nad metrom HLÁSENIE. Absolútna pozícia, nič neposúva.
     return (
@@ -120,7 +120,7 @@ export function TaxBoard({ mod, lastTax, reduced, where }: { mod: ChaseMod | nul
       style={where === "side" || where === "ramp" || h == null ? undefined : { height: h + "px" }}
       role="status"
       aria-label={label}
-      title={tone === "green" ? "BEZ DANE: +23 % ku každej výhre, kým nezostane 0 spinov" : "DAŇOVÝ ÚRAD: −23 % z každej výhry, kým nezostane 0 spinov"}
+      title={tone === "green" ? "DAŇOVÝ BONUS: +23 % z každej výhry ide sem. 3 výhry v spinoch 11–15 = Preplatok na dani." : "DAŇOVÁ KOBRA: −23 % z každej výhry" + (mod?.zeroSym ? ", " + fsSymName(mod.zeroSym) + " vypláca 0 €" : "")}
     >
       <img
         className="tax-board-chassis"

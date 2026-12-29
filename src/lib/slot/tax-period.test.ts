@@ -20,9 +20,9 @@ describe("tax period (BEZ DANE / DAŇOVÝ ÚNIK)", () => {
   it("applies to base, free, bought spins and KONTROLA, not to ZÁSAH or duel spins", () => {
     for (const s of ["base", "fs", "buy", "pick"] as const) assert.equal(modApplies(s), true, s);
     for (const s of ["chase", "duel"] as const) assert.equal(modApplies(s), false, s);
-    assert.deepEqual(applyMod(10, free(3), "pick"), { net: 12.3, delta: 2.3 });
+    assert.deepEqual(applyMod(10, free(3), "pick"), { net: 10, delta: 0 });
     assert.deepEqual(applyMod(10, unik(3), "pick"), { net: 7.7, delta: -2.3 });
-    assert.deepEqual(applyMod(10, free(3), "fs"), { net: 12.3, delta: 2.3 });
+    assert.deepEqual(applyMod(10, free(3), "fs"), { net: 10, delta: 0 });
     assert.deepEqual(applyMod(10, unik(3), "buy"), { net: 7.7, delta: -2.3 });
     assert.deepEqual(applyMod(10, free(3), "chase"), { net: 10, delta: 0 });
     assert.deepEqual(applyMod(10, unik(3), "duel"), { net: 10, delta: 0 });
@@ -37,10 +37,10 @@ describe("tax period (BEZ DANE / DAŇOVÝ ÚNIK)", () => {
   });
 
   it("runs out inside 4KA TV: free spins after the last period spin pay unmodified", () => {
-    // 3 period spins left: the trigger spin + 2 free spins get +23 %, the remaining 8 free spins do not.
+    // 3 period spins left: the trigger spin + 2 free spins get −23 %, the remaining 8 free spins do not.
     const spins = [{ scope: "base" as const, gross: 1 }, ...Array.from({ length: 10 }, () => ({ scope: "fs" as const, gross: 2 }))];
-    const r = play(free(3), spins);
-    assert.deepEqual(r.paid, [1.23, 2.46, 2.46, 2, 2, 2, 2, 2, 2, 2, 2]);
+    const r = play(unik(3), spins);
+    assert.deepEqual(r.paid, [0.77, 1.54, 1.54, 2, 2, 2, 2, 2, 2, 2, 2]);
     assert.equal(r.mod, null);
   });
 
@@ -53,11 +53,11 @@ describe("tax period (BEZ DANE / DAŇOVÝ ÚNIK)", () => {
   });
 
   it("KONTROLA pays with the mod of the spin that armed it, even if that spin was the last one", () => {
-    let mod: ChaseMod | null = free(1);
+    let mod: ChaseMod | null = unik(1);
     const armed = mod; // captured when the pity bar fills on this spin
     mod = stepMod(mod, "base").next;
     assert.equal(mod, null);
-    assert.equal(applyMod(5, armed, "pick").net, 6.15);
+    assert.equal(applyMod(5, armed, "pick").net, 3.85);
   });
 
   it("save/resume keeps a period that spans a running bonus", () => {
