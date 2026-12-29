@@ -12,7 +12,7 @@ const testApi = process.env.PARK_TEST_API || "";
 export default defineConfig({
   root: at("./web"),
   publicDir: false,
-  define: { __PARK_BUILD__: JSON.stringify("android") },
+  define: { __PARK_BUILD__: JSON.stringify("android"), __PARK_PREVIEW__: JSON.stringify(process.env.PARK_PREVIEW === "1") },
   resolve: { alias: { "@": at("../src") } },
   build: { outDir: process.env.PARK_WEB_OUT || at("./dist/web"), emptyOutDir: true, target: "chrome98" },
   plugins: [

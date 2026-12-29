@@ -14,7 +14,10 @@ JAR="$SDK/platforms/android-35/android.jar"
 SEC="${PARK_SECRETS:-/workspace/ult184-admin/keystore}"
 OUT="$(realpath -m "${1:-$HERE/dist/Parkizmus-Ovladac.apk}")"
 CODE="${PARK_VERSION_CODE:-$(( ($(date +%s) - 1767225600) / 60 ))}"
-NAME="${PARK_VERSION_NAME:-1.2.1}"
+NAME="${PARK_VERSION_NAME:-1.3}"
+# PARK_PREVIEW=1: náhľadové APK, ktoré číta produkciu, ale nič do nej nezapíše.
+PREVIEW=false
+if [ "${PARK_PREVIEW:-}" = 1 ]; then PREVIEW=true; NAME="${PARK_VERSION_NAME:-1.3-preview}"; export PARK_PREVIEW=1; else unset PARK_PREVIEW; fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -34,7 +37,7 @@ fi
 [[ "$TOKEN" =~ ^[0-9a-f]{64}$ ]] || { echo "Neplatný kľúč ovládača" >&2; exit 1; }
 cat > "$WORK/gen/sk/parkizmus/admin/Keys.java" <<EOF
 package sk.parkizmus.admin;
-final class Keys { static final String API = "$API"; static final String TOKEN = "$TOKEN"; static final boolean TEST = $TEST; }
+final class Keys { static final String API = "$API"; static final String TOKEN = "$TOKEN"; static final boolean TEST = $TEST; static final boolean PREVIEW = $PREVIEW; }
 EOF
 
 (cd "$ROOT" && PARK_WEB_OUT="$WORK/assets/web" npx vite build -c admin-android/vite.config.ts --logLevel error)

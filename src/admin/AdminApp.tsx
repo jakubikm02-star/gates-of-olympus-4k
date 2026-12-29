@@ -8,7 +8,7 @@ import { loadContractTitles, saveContractTitles } from "@/lib/slot/job-titles";
 import { contractCatalog } from "@/lib/slot/spend";
 import { TICKET_KEYS, defaultTicketLabel, loadTicketNames, renameTicket, ticketLabel } from "@/lib/slot/ticket-names";
 import assets from "virtual:park-public-assets";
-import { ADMIN_DENIED } from "@/lib/slot/admin-rpc";
+import { ADMIN_DENIED, PREVIEW_BUILD } from "@/lib/slot/admin-rpc";
 import { hasKey, rpc, setOnDenied, type Me } from "./api";
 import { CATALOG } from "./catalog";
 import { FLAGS, Game, Lines, ListEdit, News, Symbols } from "./Config";
@@ -78,6 +78,12 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const save = async () => {
     setBusy(true);
     let err: string | null = null;
+    if (PREVIEW_BUILD) {
+      err = a.gainsDirty() ? await a.saveGains() : null;
+      setBusy(false);
+      notify(err ?? "Náhľad: nič sa neuložilo na server.", !err);
+      return;
+    }
     if (a.volumesDirty()) err = await a.saveVolumes();
     if (!err && a.gainsDirty()) err = await a.saveGains();
     if (!err && a.fadesDirty()) { const r = await a.saveFades(); err = r.error ?? (r.localOnly ? "Strih a fade sa neuložili na server." : null); }
@@ -100,6 +106,7 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
         <div className="pa-wrap">
           <header className="pa-top"><div><span className="pa-eyebrow">Parkizmus · ovládač</span><h1>{title}</h1></div>
             <span className={"pa-pill " + state}>{state === "ok" ? "Pripojené" : state === "load" ? "Načítavam" : "Bez spojenia"}</span></header>
+          {PREVIEW_BUILD ? <p className="ps-warn">Náhľad Ovládača 1.3. Zmeny platia len tu, do hry sa nič nezapisuje a po zatvorení zmiznú.</p> : null}
           {state === "down" ? <p className="pa-err">Aktuálne nastavenia sa nepodarilo načítať, ukladanie je vypnuté. <button type="button" className="pa-link" onClick={() => location.reload()}>Skúsiť znova</button></p> : null}
           {page === "home" ? <Home cfg={cfg} go={go} /> : null}
           {page === "sounds" ? <Sounds notify={notify} /> : null}

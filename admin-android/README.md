@@ -24,3 +24,11 @@ Potrebuje JDK 17 (`PARK_JAVA`) a Android SDK s platformou 35 a build-tools 35 (`
 4. Nainštaluj nové APK.
 
 Okamžité zablokovanie: `select park_admin.revoke_token();`
+
+## Editor zvuku (1.3)
+Zvuk spracúva natívne jadro (`Engine.java`, `Codec.java`, `AudioBridge.java`): MediaExtractor a MediaCodec dekódujú po blokoch do dočasného PCM súboru v cache, WebView dostáva len špičky priebehu a posiela zoznam úprav. Dĺžku vstupu obmedzuje len voľné miesto (asi 10 MB na minútu stereo na každú kópiu, najviac tri kópie). Výstup je AAC 160 kb/s (mono 96 kb/s) v .m4a alebo WAV a musí sa zmestiť do 50 MB limitu úložiska.
+
+Náhľadové APK, ktoré nič nezapíše na server: `PARK_PREVIEW=1 admin-android/build.sh nahlad.apk`.
+Testy jadra: `admin-android/test/run.sh`.
+
+Knižnice tretích strán: Sonic (https://github.com/waywardgeek/sonic, Apache 2.0, commit b93885d) v `src/sonic/`; lamejs (https://github.com/gideonstele/lamejs, LGPL-3.0, LAME https://lame.sourceforge.io) len pre záložný export v prehliadači.

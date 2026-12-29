@@ -6,6 +6,11 @@ export type AdminRpc = (name: string, body: Record<string, unknown>) => Promise<
 
 let transport: AdminRpc | null = null;
 
+declare const __PARK_PREVIEW__: boolean | undefined;
+/** Náhľadové APK: číta skutočný stav, ale žiadny zápis neopustí zariadenie. */
+export const PREVIEW_BUILD: boolean = typeof __PARK_PREVIEW__ !== "undefined" && __PARK_PREVIEW__ === true;
+export const previewAllows = (name: string) => name === "park_admin_me";
+
 export function setAdminTransport(fn: AdminRpc | null): void {
   transport = fn;
 }

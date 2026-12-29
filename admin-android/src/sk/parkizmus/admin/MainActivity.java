@@ -25,6 +25,8 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -35,13 +37,14 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/index.html";
-    private static final int PICK = 1, SAVE = 2;
+    private static final int PICK = 1, SAVE = 2, EDIT = 3;
     private static final int BG = 0xFF080A0D;
 
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> picked;
     private String pendingSave;
+    private AudioBridge audio;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -76,6 +79,20 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
         if (Keys.TEST) s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         web.addJavascriptInterface(new Bridge(), "ParkNative");
+        final WebView view = web;
+        audio = new AudioBridge(this, new AudioBridge.Host() {
+            public void reply(int id, boolean ok, String json) {
+                runOnUiThread(() -> { if (web == view) view.evaluateJavascript("window.__parkAudio&&window.__parkAudio(" + id + "," + ok + "," + org.json.JSONObject.quote(json) + ")", null); });
+            }
+            public void pick() {
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/webm"});
+                    try { startActivityForResult(i, EDIT); } catch (ActivityNotFoundException e) { toast("Chýba správca súborov."); audio.picked(null); }
+                });
+            }
+        });
+        web.addJavascriptInterface(audio, "ParkAudio");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -110,6 +127,16 @@ public class MainActivity extends Activity {
     private WebResourceResponse asset(String path) {
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "no-cache");
+        if (path != null && path.startsWith("/__audio/")) {
+            File f = audio.file(path.substring(9));
+            try {
+                if (f == null) throw new IOException();
+                h.put("Content-Length", String.valueOf(f.length()));
+                return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, new FileInputStream(f));
+            } catch (IOException e) {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+            }
+        }
         if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
         try {
             if (path.contains("..")) throw new IOException();
@@ -130,6 +157,8 @@ public class MainActivity extends Activity {
             Uri u = r.getUrl();
             if (local(u)) return asset(u.getPath());
             String url = u.toString();
+            if (Keys.PREVIEW && url.contains("/rpc/park_admin_") && !url.endsWith("/rpc/park_admin_me"))
+                return new WebResourceResponse("application/json", "utf-8", 400, "Preview", new HashMap<>(), new ByteArrayInputStream("{\"message\":\"preview\"}".getBytes(StandardCharsets.UTF_8)));
             if (url.startsWith(Keys.API + "/") || "blob".equals(u.getScheme()) || "data".equals(u.getScheme())) return null;
             return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
         }
@@ -146,6 +175,7 @@ public class MainActivity extends Activity {
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            audio.shutdown();
             root.removeView(v);
             v.destroy();
             createWeb();
@@ -197,6 +227,8 @@ public class MainActivity extends Activity {
         if (req == PICK && picked != null) {
             picked.onReceiveValue(u == null ? null : new Uri[]{u});
             picked = null;
+        } else if (req == EDIT) {
+            audio.picked(u);
         } else if (req == SAVE) {
             String text = pendingSave;
             pendingSave = null;
@@ -228,12 +260,14 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        audio.stopPlay();
         web.evaluateJavascript("window.parkPause && window.parkPause()", null);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        audio.shutdown();
         root.removeView(web);
         web.destroy();
         super.onDestroy();
