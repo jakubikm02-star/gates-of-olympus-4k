@@ -180,7 +180,7 @@ function Tickets({ notify }: { notify: Notify }) {
   );
 }
 
-const ACTIONS: Record<string, string> = { token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
+const ACTIONS: Record<string, string> = { token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", sfx_variant: "Pridaný zvuk", sfx_slot: "Úprava slotu", sfx_set: "Bonusový set", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava", dateStyle: "medium", timeStyle: "short" }) : "—");
 
 function Account({ me, refresh, notify, cfg, load }: { me: Me; refresh: () => Promise<void>; notify: Notify; cfg: GameConfig; load: (c: GameConfig) => void }) {

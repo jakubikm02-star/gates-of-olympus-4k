@@ -10,6 +10,8 @@ const w = window as unknown as { parkBack: () => string; parkPause: () => void }
 w.parkBack = () => {
   const modal = document.querySelector<HTMLElement>(".pa-modal");
   if (modal) { modal.click(); return "handled"; }
+  const back = document.querySelector<HTMLElement>("[data-back]");
+  if (back) { back.click(); return "handled"; }
   if (document.querySelector(".pa-shell") && location.hash && location.hash !== "#home") { location.replace("#home"); return "handled"; }
   return document.querySelector(".pa-save") ? "dirty" : "exit";
 };

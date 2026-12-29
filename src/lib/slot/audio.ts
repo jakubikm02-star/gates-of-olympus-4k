@@ -29,7 +29,8 @@
 import { VIZ } from "./bed-viz.ts";
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { SOUND_EVENT_IDS } from "./sound-events.ts";
-import { revPlan } from "./live-rev.ts";
+import { revPlan, revs } from "./live-rev.ts";
+import { DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
@@ -246,7 +247,7 @@ const FILES: Record<string, string> = {
 const EVENT_KEYS = new Set<string>(SOUND_EVENT_IDS);
 for (const id of SOUND_EVENT_IDS) FILES[id] = "";
 /** Kópie na zariadení obsahujú len známe sloty: s novými slotmi sa raz obnovia. */
-const REV_TAG = String(Object.keys(FILES).length);
+const REV_TAG = Object.keys(FILES).length + "x";
 
 const CUE_MAX = 50 * 1024 * 1024;
 const MUSIC_KEYS = new Set(["bed", "zasah"]);
@@ -467,6 +468,155 @@ const SFX_LIST_CACHE_KEY = "parkizmus-cache-sfx-list-v1";
 const SFX_VOL_CACHE_KEY = "parkizmus-cache-sfx-vol-v1";
 const SFX_FADE_SYNC_KEY = "parkizmus-cache-sfx-fade-sync-v1";
 
+
+/* ---------- Viac zvukov v slote a bonusové sety (lib/slot/sound-sets) ----------
+   Pridané zvuky ležia v sfx_cue pod kľúčmi xv_*. Do FILES nepatria: hrajú cez hlasitosť a fade svojho slotu.
+   Kým nie je nič nastavené, setupLive je false a prehrávanie ide pôvodnou cestou. */
+const SETUP_CACHE_KEY = "parkizmus-cache-sfx-setup-v1";
+const SET_PICK_KEY = "parkizmus-bonus-set-v1";
+let setup: SoundSetup = emptySetup();
+let setupLive = false;
+let setupState: "unknown" | "ok" | "missing" | "down" = "unknown";
+let setupPromise: Promise<void> | null = null;
+const touched = new Set<string>();
+const variantByKey = new Map<string, Variant>();
+const lastPick: Record<string, string> = {};
+/** Zdroj vybraný vopred (rodina slotov, set, náhľad v ovládači). */
+let pinned: Pick | null = null;
+/** Náhľad v ovládači hrá presne ten zvuk, ktorý admin zvolil. */
+let rawPlay = false;
+let inBonus = false;
+let adminMode = false;
+const rotation = createSetRotation({
+  load: () => readCache<number>(SET_PICK_KEY, Infinity)?.value ?? null,
+  save: (id) => writeCache(SET_PICK_KEY, id),
+});
+/** Posledné rozhodnutia prehrávača (ladenie a testy). */
+export const soundLog: { what: string; set: number; slot: string; src: string }[] = [];
+function logSound(what: string, slot: string, src: string): void {
+  soundLog.push({ what, set: rotation.current, slot, src });
+  if (soundLog.length > 60) soundLog.shift();
+}
+
+function applySetup(next: SoundSetup): void {
+  setup = next;
+  touched.clear();
+  variantByKey.clear();
+  for (const v of next.variants) {
+    if (!(v.slot in FILES)) continue;
+    variantByKey.set(v.key, v);
+    if (v.slot === "bed") MUSIC_KEYS.add(v.key);
+  }
+  for (const k of Object.keys(FILES)) if (slotTouched(next, k)) touched.add(k);
+  setupLive = touched.size > 0;
+  // Rozohraný bonus dohrá so svojím setom, pokiaľ ten set ešte existuje.
+  if (!(inBonus && next.sets.some((s) => s.id === rotation.current))) rotation.update(playableSets(next));
+}
+
+export function getSoundSetup(): SoundSetup { return setup; }
+export function soundSetupState(): typeof setupState { return setupState; }
+export function currentBonusSet(): number { return rotation.current; }
+/** Koniec bonusu: vylosuje set pre ďalšie čakanie aj ďalší bonus. */
+export function rerollBonusSet(): number {
+  inBonus = false;
+  rotation.update(playableSets(setup));
+  const id = rotation.reroll();
+  logSound("reroll", "", String(id));
+  return id;
+}
+
+async function fetchSetup(force: boolean): Promise<void> {
+  const kept = readCache<SoundSetup>(SETUP_CACHE_KEY, SFX_META_TTL_MS);
+  const cached = kept ? parseSetup(kept.value) : null;
+  if (cached && setupState === "unknown") applySetup(cached);
+  const r = await revs();
+  if (r && r.sets === undefined) {
+    setupState = "missing";
+    if (adminMode) localPreview = true;
+    if (kept) { dropCache(SETUP_CACHE_KEY); applySetup(emptySetup()); }
+    return;
+  }
+  if (!r && !force) {
+    setupState = cached ? "ok" : "down";
+    return;
+  }
+  const plan = await revPlan("sets", cached ? kept : null, { force });
+  if (plan.skip && cached) { applySetup(cached); setupState = "ok"; return; }
+  try {
+    const res = await sfxRpc("sfx_setup", {});
+    if (res.status === 404) { setupState = "missing"; if (adminMode) localPreview = true; return; }
+    const next = res.ok ? parseSetup(await res.json()) : null;
+    if (!next) { setupState = cached && !force ? "ok" : "down"; return; }
+    writeCache(SETUP_CACHE_KEY, next);
+    plan.done();
+    applySetup(next);
+    setupState = "ok";
+  } catch {
+    setupState = cached && !force ? "ok" : "down";
+  }
+}
+function loadSetup(force = false): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (force || !setupPromise) setupPromise = fetchSetup(force).catch(() => { setupState = "down"; });
+  return setupPromise;
+}
+
+/** Hra sťahuje len zvuky bežných slotov a aktívnych setov. Ovládač potrebuje všetky. */
+function wantVariant(key: string): boolean {
+  const v = variantByKey.get(key);
+  if (!v) return false;
+  return adminMode || v.set === DEFAULT_SET || rotation.ids.includes(v.set) || v.set === rotation.current;
+}
+
+const srcReady = (src: string): boolean => (MUSIC_KEYS.has(src) ? Boolean(cueSrc(src)) && (src in FILES || custom.has(src)) : Boolean(bufs[src]) || custom.has(src));
+/** Pôvodný zvuk slotu je skutočná nahrávka, ktorá môže byť v mixe s pridanými. */
+const OWN_ONLY = new Set(["zStart", "zTravel", "zHit", "zFs", "zHeart", "zEscape", "zTax", "zNeutral", "massive", "zbox_beep", "zbox_scan", "zbox_scan2", "zbox_scan3", "zbox_scan4", "zbox_miss", "taxDebuff", "taxDebuff2", "taxBuff", "taxBuff2", "koleso_tick", "koleso_letter", "koleso_miss", "anticipation2", "anticipation3"]);
+export function hasPrimarySound(key: string): boolean {
+  if (EVENT_KEYS.has(key)) return custom.has(key) || remoteKeys.has(key);
+  if (OWN_ONLY.has(key)) return isRecordedCue(key) || remoteKeys.has(key);
+  return Boolean(cueSrc(key)) || remoteKeys.has(key);
+}
+function livePool(key: string, set = DEFAULT_SET): Pick[] {
+  return slotPool(setup, key, set).filter((p) => !(p.src in FILES) || hasPrimarySound(p.src));
+}
+/** Slot, z ktorého admin odstránil všetky zvuky. */
+function slotSilent(key: string): boolean {
+  return touched.has(key) && slotMembers(key).some((k) => setup.slots[k]?.off) && livePool(key).length === 0;
+}
+function extraReady(key: string): boolean {
+  return touched.has(key) && variantsOf(setup, key).some((v) => srcReady(v.key));
+}
+function choose(key: string, set = DEFAULT_SET): Pick | null {
+  const id = set + ":" + slotHead(key);
+  const p = pickFrom(livePool(key, set).filter((x) => srcReady(x.src)), lastPick[id]);
+  if (p) lastPick[id] = p.src;
+  return p;
+}
+/** Rodina slotov s úpravami vyberá rovnomerne zo všetkých zvukov. */
+function familyPick(key: string): Pick | null {
+  return setupLive && !rawPlay && touched.has(key) ? choose(key) : null;
+}
+function withPin<T>(p: Pick | null, fn: () => T): T {
+  if (!p) return fn();
+  const prev = pinned;
+  pinned = p;
+  try { return fn(); } finally { pinned = prev; }
+}
+function eventOwned(id: string): boolean {
+  if (setupLive && touched.has(id)) return slotSilent(id) || extraReady(id) || (custom.has(id) && !setup.slots[id]?.off);
+  return custom.has(id);
+}
+function recordedNow(key: string): boolean {
+  return (setupLive && touched.has(key) && (slotSilent(key) || extraReady(key))) || isRecordedCue(key);
+}
+function anyBuf(key: string): AudioBuffer | undefined {
+  if (setupLive && touched.has(key)) {
+    for (const p of livePool(key)) if (bufs[p.src]) return bufs[p.src];
+    return undefined;
+  }
+  return bufs[key];
+}
+
 function applyCueRows(rows: CueRow[]): CueRow[] {
   cueRows = rows;
   remoteKeys.clear();
@@ -490,6 +640,7 @@ export function listCues(force = false): Promise<CueRow[] | null> {
   }
   if (!listPromise) {
     listPromise = (async () => {
+      await loadSetup(force);
       const kept = readCache<CueRow[]>(SFX_LIST_CACHE_KEY, 0);
       const plan = await revPlan("cues", kept && Array.isArray(kept.value) ? kept : null, { force, tag: REV_TAG });
       if (plan.skip && kept) return applyCueRows(kept.value);
@@ -508,7 +659,7 @@ export function listCues(force = false): Promise<CueRow[] | null> {
       const versioned = Boolean(res);
       if (!res) res = await sfxRpc("sfx_keys", {});
       if (!res.ok) throw new Error(`sfx_keys ${res.status}`);
-      const rows = parseCueRows(await res.json(), (k) => k in FILES);
+      const rows = parseCueRows(await res.json(), (k) => k in FILES || isVariantKey(k));
       sfxNet.listed += 1;
       writeCache(SFX_LIST_CACHE_KEY, rows);
       if (versioned) plan.done();
@@ -559,7 +710,7 @@ export function builtinPlan(): { key: string; url: string; bytes: number; music:
 
 /** Uploads to fetch from Supabase / Cache Storage (not shipped as a file). */
 export function remotePlan(): CueRow[] {
-  return (cueRows || []).filter((r) => remoteKeys.has(r.key));
+  return (cueRows || []).filter((r) => remoteKeys.has(r.key) && (r.key in FILES || wantVariant(r.key)));
 }
 
 function acceptCue(key: string, bytes: ArrayBuffer, type: string): void {
@@ -974,14 +1125,39 @@ export async function refreshLiveAudio(): Promise<void> {
   await Promise.all([volumesReady, fadesReady]);
   const vol = await revPlan("vol", readCache(SFX_VOL_CACHE_KEY, SFX_META_TTL_MS), { tag: REV_TAG });
   const fade = await revPlan("fade", readCache(SFX_FADE_SYNC_KEY, SFX_META_TTL_MS), { tag: REV_TAG });
-  await Promise.all([vol.skip ? null : loadGlobalVolumes(), fade.skip ? null : loadGlobalFades()]);
+  await Promise.all([vol.skip ? null : loadGlobalVolumes(), fade.skip ? null : loadGlobalFades(), refreshSetup()]);
 }
 
 /** Admin app: skip the 6 h device cache and read the current server state. */
+/** Zmena setov počas hry: nové nastavenie a chýbajúce súbory na pozadí. */
+async function refreshSetup(): Promise<void> {
+  if (!setupPromise || adminMode) return;
+  await setupPromise;
+  const r = await revs();
+  if (!r?.sets) return;
+  const plan = await revPlan("sets", readCache(SETUP_CACHE_KEY, SFX_META_TTL_MS));
+  if (plan.skip) return;
+  await loadSetup(false);
+  setupPromise = Promise.resolve();
+  const kept = readCache<CueRow[]>(SFX_LIST_CACHE_KEY, 0);
+  const cues = await revPlan("cues", kept, { tag: REV_TAG });
+  if (!cues.skip || setup.variants.some((v) => !remoteKeys.has(v.key))) {
+    cueRows = null;
+    listPromise = null;
+    await listCues();
+  }
+  for (const row of remotePlan()) {
+    if (row.key in FILES) continue;
+    try { await pullCue(row); await decodeCue(row.key); } catch { dropRemote(row.key); }
+  }
+}
+
 export async function reloadAdminAudio(): Promise<boolean> {
+  adminMode = true;
   await Promise.all([volumesReady, fadesReady]);
   freshOk = { vol: false, fade: false };
   await Promise.all([loadGlobalVolumes(true), loadGlobalFades(true), listCues(true)]);
+  void pullAdminSounds();
   emitSfx();
   return freshOk.vol && freshOk.fade;
 }
@@ -1285,7 +1461,7 @@ const eventOwnAt: Record<string, number> = {};
  * runs unchanged (same sound, same mix at 100 %) through the event's gain.
  */
 export function playEvent(id: string, borrowed: () => void): void {
-  if (custom.has(id)) {
+  if (eventOwned(id)) {
     wake();
     const now = performance.now();
     // Two borrowed layers fired together (hit + coin) must not double the upload.
@@ -1581,6 +1757,7 @@ function probeAudio(bytes: ArrayBuffer, type: string): Promise<boolean> {
 
 export async function replaceCue(key: string, file: File): Promise<string | null> {
   if (!(key in FILES)) return "Tento zvuk sa nedá vymeniť.";
+  if (localPreview) return localPut(key, key, DEFAULT_SET, file, true);
   const limit = cueMaxLabel(key);
   if (file.size > cueMax(key)) return `Súbor je väčší ako ${limit}.`;
   const named = /\.(mp3|wav|ogg|opus|m4a|aac|webm|flac)$/i.test(file.name);
@@ -1627,6 +1804,7 @@ export async function replaceCue(key: string, file: File): Promise<string | null
 
 export async function resetCue(key: string): Promise<string | null> {
   if (!(key in FILES)) return "Tento zvuk sa nedá vrátiť.";
+  if (localPreview) return "V náhľade sa pôvodné nahrávky na serveri nemažú.";
   unlockAudio();
   const res = await adminRpc("sfx_drop", { p_key: key });
   if (!res.ok) {
@@ -1652,6 +1830,7 @@ export async function resetCue(key: string): Promise<string | null> {
 }
 
 export async function resetCues(): Promise<string | null> {
+  if (localPreview) return "V náhľade sa nahrávky na serveri nemažú.";
   const res = await adminRpc("sfx_reset");
   if (!res.ok) {
     const text = await res.text();
@@ -1674,6 +1853,7 @@ export async function resetCues(): Promise<string | null> {
     delete pending[key];
   }
   bankAll = null;
+  if (setupState === "ok") await loadSetup(true);
   await loadBank();
   emitSfx();
   return null;
@@ -1742,9 +1922,9 @@ function releaseOnEnd(src: AudioScheduledSourceNode, ...chain: AudioNode[]): voi
 
 function playBlob(
   name: string,
-  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number },
+  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; src?: string },
 ): { stop: () => void; gain: GainNode } | null {
-  const url = previewUrl[name];
+  const url = previewUrl[opts.src ?? name];
   const bus = voiceBus(scope ?? name);
   if (!ctx || !sfx || !url) return null;
   const el = new Audio(url);
@@ -1831,13 +2011,29 @@ function playBlob(
   return handle;
 }
 
-function playBuf(
-  name: string,
-  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void } = {},
-): { stop: () => void; gain: GainNode } | null {
-  const b = bufs[name];
+type PlayOpts = { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void };
+
+function playBuf(name: string, opts: PlayOpts = {}): { stop: () => void; gain: GainNode } | null {
+  if (!pinned && (!setupLive || rawPlay || !touched.has(name))) return playBufFrom(name, name, opts);
   if (!ctx || !sfx) return null;
-  if (!b) return custom.has(name) ? playBlob(name, opts) : null;
+  let p: Pick | null;
+  if (pinned && slotHead(pinned.bus) === slotHead(name)) p = pinned;
+  // Člen rodiny požičaný iným slotom hrá sám seba, kým ho admin neodstránil.
+  else if (slotMembers(name).length > 1 && !setup.slots[name]?.off) return playBufFrom(name, name, opts);
+  else p = choose(name);
+  if (!p) {
+    if (!slotSilent(name)) return setup.slots[name]?.off ? null : playBufFrom(name, name, opts);
+    if (opts.onEnded) window.setTimeout(opts.onEnded, 0);
+    return { stop: () => {}, gain: ctx.createGain() };
+  }
+  logSound("play", name, p.src);
+  return playBufFrom(p.bus, p.src, opts);
+}
+
+function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => void; gain: GainNode } | null {
+  const b = bufs[from];
+  if (!ctx || !sfx) return null;
+  if (!b) return custom.has(from) ? playBlob(name, from === name ? opts : { ...opts, src: from }) : null;
   const bus = voiceBus(scope ?? name);
   const ac = ctx;
   const fade = voiceFade(scope ?? name);
@@ -2004,7 +2200,7 @@ export function startSpin(): void {
 export function setSpinEnergy(t: number): void {
   if (!ctx || !spinNodes) return;
   const x = Math.max(0, Math.min(1, t));
-  spinNodes.gain.gain.setTargetAtTime((bufs.spin ? 0.62 : 0.07) * x, ctx.currentTime, 0.05);
+  spinNodes.gain.gain.setTargetAtTime(((setupLive ? anyBuf("spin") : bufs.spin) ? 0.62 : 0.07) * x, ctx.currentTime, 0.05);
 }
 
 export function stopSpin(): void {
@@ -2018,6 +2214,8 @@ let lastLand = -1;
 
 export function playLand(col = 0): void {
   const pan = (col / 5) * 1.3 - 0.65;
+  const fam = familyPick("land");
+  if (fam) { withPin(fam, () => withCue(fam.bus, () => playBuf(fam.bus, { gain: 0.38, rate: 0.97 + Math.random() * 0.06, pan }))); return; }
   let pick = Math.floor(Math.random() * LAND_KEYS.length);
   if (pick === lastLand) pick = (pick + 1 + Math.floor(Math.random() * 2)) % LAND_KEYS.length;
   lastLand = pick;
@@ -2099,6 +2297,7 @@ function playSoon(
   fallback?: () => void,
 ): void {
   if (!ctx || !sfx) return;
+  if (setupLive && touched.has(name) && (slotSilent(name) || extraReady(name))) { playBuf(name, opts); return; }
   const owner = scope;
   const asked = performance.now();
   const ev = layer;
@@ -2183,8 +2382,12 @@ export function playThirdScatter(): void {
  */
 export function startAnticipate(cue: AntiCue = "anticipate"): AntiCue | null {
   if (!ctx || !sfx || anticipateNodes) return null;
-  const key = antiFallback(cue, ownCue);
-  withCue(key, () => {
+  const set = rotation.current;
+  const inSet = set === DEFAULT_SET ? null : setAntiSlot(cue, (k) => livePool(k, set).some((p) => srcReady(p.src)));
+  const pin = inSet ? choose(inSet, set) : null;
+  const key = inSet && pin ? (inSet as AntiCue) : antiFallback(cue, ownCue);
+  logSound("anticipate", key, pin ? pin.src : key);
+  withPin(pin, () => withCue(key, () => {
     if (!ctx || !sfx || anticipateNodes) return;
     duckMusic(0.16);
     const t = ctx.currentTime;
@@ -2210,7 +2413,7 @@ export function startAnticipate(cue: AntiCue = "anticipate"): AntiCue | null {
         },
       };
     }
-  });
+  }));
   return anticipateNodes ? key : null;
 }
 
@@ -2310,6 +2513,13 @@ function spekComboSynth(kind: string): void {
 const taxPlayer = createTaxPlayer({
   start: (key, done) => {
     let ms: number | null = null;
+    const fam = familyPick(key);
+    if (fam) {
+      withPin(fam, () => withCue(fam.bus, () => {
+        if (playBuf(fam.bus, { gain: 0.9, onEnded: done })) ms = (bufs[fam.src]?.duration ?? 0) * 1000;
+      }));
+      return ms;
+    }
     withCue(key, () => {
       if (playOwn(key, { gain: 0.9, onEnded: done })) ms = (bufs[key]?.duration ?? 0) * 1000;
     });
@@ -2343,6 +2553,7 @@ export function playFsStart(): void {
 }
 
 export function startLiveBed(): void {
+  inBonus = true;
   const gen = ++loopGen;
   pendingLoop = "bed";
   void ensureMusic().then(() => {
@@ -2384,8 +2595,16 @@ function startCueLoop(key: string): void {
   unlockAudio();
   haltLiveBed();
   pendingLoop = null;
+  let from = key;
+  const set = key === "bed" ? rotation.current : DEFAULT_SET;
+  if (set !== DEFAULT_SET) from = choose(key, set)?.src ?? key;
+  else if (setupLive && touched.has(key)) {
+    if (slotSilent(key)) return;
+    from = choose(key)?.src ?? key;
+  }
+  logSound("bed", key, from);
   loopKey = key;
-  const el = new Audio(cueSrc(key));
+  const el = new Audio(cueSrc(from));
   el.loop = true;
   el.preload = "auto";
   el.setAttribute("playsinline", "true");
@@ -2460,6 +2679,7 @@ function startCueLoop(key: string): void {
 }
 
 export function stopLiveBed(): void {
+  inBonus = false;
   loopGen += 1;
   pendingLoop = null;
   haltLiveBed();
@@ -2537,6 +2757,7 @@ export function bedLatency(): { output: number; base: number } {
 }
 
 function ownCue(key: string): boolean {
+  if (setupLive && !rawPlay && touched.has(key)) return slotSilent(key) || Boolean(anyBuf(key));
   return isRecordedCue(key) && Boolean(bufs[key]);
 }
 
@@ -2581,7 +2802,7 @@ export function setNsSfx(value: number): void {
 }
 
 export function playSoftHit(kind: "hit" | "big" | "riser" | "heart" | "drop" = "hit"): void {
-  if (!layer && custom.has("ev_nocna") && nsSfx > 0.01 && !muted) {
+  if (!layer && eventOwned("ev_nocna") && nsSfx > 0.01 && !muted) {
     unlockAudio();
     playEvent("ev_nocna", () => {});
     return;
@@ -2719,7 +2940,7 @@ export function startHeartbeat(): void {
     });
   };
   beat();
-  const dur = ownCue("zHeart") ? bufs.zHeart.duration : 0;
+  const dur = ownCue("zHeart") ? (anyBuf("zHeart")?.duration ?? 0) : 0;
   const gap = dur > 0.2 ? Math.max(850, Math.round(dur * 1000) + 80) : 850;
   heartTimer = window.setInterval(beat, gap);
 }
@@ -2742,15 +2963,16 @@ export function previewCue(key: string): boolean {
     if (!run) return false;
     return previewLive(() => withEvent(key, run));
   }
-  if (SYNTH_PREVIEW[key] && !ownCue(key)) return previewLive(SYNTH_PREVIEW[key]);
-  if (key === "zHeart" && !ownCue("zHeart")) {
+  const own = (k: string) => isRecordedCue(k) && Boolean(bufs[k]);
+  if (SYNTH_PREVIEW[key] && !own(key)) return previewLive(SYNTH_PREVIEW[key]);
+  if (key === "zHeart" && !own("zHeart")) {
     previewHeartbeat();
     return true;
   }
   if (MUSIC_KEYS.has(key)) return previewLoopEl(key);
   const loop = key === "spin" || key === "anticipate" || key === "anticipation2" || key === "anticipation3";
   // An empty anticipation 2 / 3 previews what the game plays instead (the fallback chain, on that slot's slider).
-  const src = key === "anticipation2" || key === "anticipation3" ? antiFallback(key, ownCue) : key;
+  const src = key === "anticipation2" || key === "anticipation3" ? antiFallback(key, own) : key;
   // An upload not decoded yet: decode first, then play from the buffer (never the <audio> fallback, which can
   // only approximate the fade), unless decoding failed for good.
   if (custom.has(src) && !bufs[src] && !decodeFailed.has(src) && stored[src]) {
@@ -2769,9 +2991,11 @@ let previewToken = 0;
 function previewLive(run: () => void): boolean {
   const got: { stop: () => void }[] = [];
   capture = got;
+  rawPlay = true;
   try {
     run();
   } finally {
+    rawPlay = false;
     capture = null;
   }
   cuePreview = { stop: () => got.forEach((h) => h.stop()) };
@@ -2780,7 +3004,7 @@ function previewLive(run: () => void): boolean {
 
 function startPreview(src: string, loop: boolean): boolean {
   stopCuePreview();
-  const handle = withCue(src, () => playBuf(src, { gain: 0.85, loop }));
+  const handle = withCue(src, () => playBufFrom(src, src, { gain: 0.85, loop }));
   if (!handle) {
     void loadBank();
     return false;
@@ -2801,11 +3025,11 @@ function refreshPreviewEl(): void {
 }
 
 /** Bed / zásah preview: an <audio> like the game's loop, on the same "el:<key>" bus. */
-function previewLoopEl(key: string): boolean {
+function previewLoopEl(key: string, from = key): boolean {
   const gen = ++previewGen;
   void ensureMusic().then(() => {
     if (gen !== previewGen) return;
-    const src = cueSrc(key);
+    const src = cueSrc(from);
     if (!src) return;
     if (!previewEl) {
       previewEl = new Audio();
@@ -2847,7 +3071,7 @@ export function stopCuePreview(): void {
 export function previewHeartbeat(): void {
   withCue("zHeart", () => {
     unlockAudio();
-    if (playOwn("zHeart", { gain: 0.85 })) return;
+    if (isRecordedCue("zHeart") && bufs.zHeart && playBufFrom("zHeart", "zHeart", { gain: 0.85 })) return;
     synthHeartbeat();
   });
 }
@@ -2882,6 +3106,8 @@ function nextZboxScan(): string {
 /** One sound per locker scan. Own upload on that slot, else the Ž-BOX beep. Slot 4 is not in this bag. */
 export function playZboxScan(): void {
   wake();
+  const fam = familyPick("zbox_scan");
+  if (fam) { withPin(fam, () => withCue(fam.bus, () => playBuf(fam.bus, { gain: 0.7 }))); return; }
   const key = nextZboxScan();
   withCue(key, () => {
     if (playOwn(key, { gain: 0.7 })) return;
@@ -2897,7 +3123,7 @@ export function playZboxScan(): void {
  */
 let zboxTailBusyUntil = 0;
 function bufSeconds(key: string): number | null {
-  const b = bufs[key];
+  const b = anyBuf(key);
   return b && b.duration > 0 ? b.duration : null;
 }
 export function playZboxScanTail(): void {
@@ -2968,14 +3194,14 @@ export function playZboxFull(): void {
   withCue("zbox_full", () => {
     stopSpin();
     if (!playBuf("zbox_full", { gain: 0.9 })) playBuf("ticketOk", { gain: 0.8 });
-    if (!isRecordedCue("zbox_full")) playBuf("harp", { gain: 0.5 });
+    if (!recordedNow("zbox_full")) playBuf("harp", { gain: 0.5 });
   });
 }
 
 /** Kuriérsky príplatok: a can lands on the roof — thunder, then the can sound. */
 export function playZboxCan(): void {
   wake();
-  if (custom.has("ev_zbox_can")) return playEvent("ev_zbox_can", playThunder);
+  if (eventOwned("ev_zbox_can")) return playEvent("ev_zbox_can", playThunder);
   withEvent("ev_zbox_can", playThunder);
   window.setTimeout(() => withEvent("ev_zbox_can", playMult), 160);
 }
@@ -2994,6 +3220,8 @@ export function playBigWin(): void {
   playing["tableA"]?.stop();
   playing["tableB"]?.stop();
   playing["bigwin"]?.stop();
+  const fam = familyPick("tableA");
+  if (fam) { withPin(fam, () => withCue(fam.bus, () => playBuf(fam.bus, { gain: 0.82 }))); return; }
   const key = Math.random() < 0.5 ? "tableA" : "tableB";
   withCue(key, () => {
     if (!playBuf(key, { gain: 0.82 })) {
@@ -3003,7 +3231,7 @@ export function playBigWin(): void {
 }
 
 export function playMaxWin(): void {
-  if (custom.has("ev_max_win")) stopSpin();
+  if (eventOwned("ev_max_win")) stopSpin();
   playEvent("ev_max_win", playBigWin);
 }
 
@@ -3069,6 +3297,8 @@ export function pickKolesoCourierVo(rand: () => number = Math.random): string {
 /** Host line; a new line cuts the previous one. Silent when the slot is empty (the banner says it anyway). */
 export function playKolesoVo(line: KolesoVo): void {
   wake();
+  const fam = line === "courier" ? familyPick("koleso_vo_courier") : null;
+  if (fam) { withPin(fam, () => withCue(fam.bus, () => { voPlaying?.stop(); voPlaying = playBuf(fam.bus, { gain: 0.95 }); })); return; }
   const key = line === "courier" ? pickKolesoCourierVo() : `koleso_vo_${line}`;
   withCue(key, () => {
     voPlaying?.stop();
@@ -3112,7 +3342,7 @@ export function playKolesoBankrot(): void {
   wake();
   withCue("koleso_bankrot", () => {
     if (!playBuf("koleso_bankrot", { gain: 0.9 })) playBuf("tableB", { gain: 0.85 });
-    if (!isRecordedCue("koleso_bankrot")) tone("sawtooth", 220, 0.9, 0.06, 55);
+    if (!recordedNow("koleso_bankrot")) tone("sawtooth", 220, 0.9, 0.06, 55);
   });
 }
 
@@ -3122,7 +3352,7 @@ export function playKolesoSolve(): void {
   withCue("koleso_solve", () => {
     stopSpin();
     if (!playBuf("koleso_solve", { gain: 0.9 })) playBuf("ticketOk", { gain: 0.8 });
-    if (!isRecordedCue("koleso_solve")) playBuf("harp", { gain: 0.5 });
+    if (!recordedNow("koleso_solve")) playBuf("harp", { gain: 0.5 });
   });
 }
 
@@ -3250,3 +3480,243 @@ export function playPreplatok(): void {
   });
   void preloadBirds().then(() => withCue("birdsChirp", () => playBuf("birdsChirp", { gain: 0.9 })));
 }
+
+/* ---------- Ovládač: správa zvukov v slote a setov ---------- */
+
+/** Kým server nemá migráciu setov, ovládač ponúkne náhľad len v pamäti tohto zariadenia. */
+let localPreview = false;
+export function isSoundPreview(): boolean { return localPreview; }
+
+async function pullAdminSounds(): Promise<void> {
+  const rows = remotePlan();
+  for (const row of rows) {
+    if (custom.has(row.key)) continue;
+    try { await pullCue(row); } catch { /* skúsi sa znova pri prehratí */ }
+    emitSfx();
+  }
+}
+
+/** Dĺžka súboru bez dekódovania. */
+function measure(bytes: ArrayBuffer, type: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(new Blob([bytes], { type: type || "audio/mpeg" }));
+    const el = new Audio();
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      const d = el.duration;
+      el.onloadedmetadata = el.onerror = null;
+      el.removeAttribute("src");
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(d) && d > 0 ? Math.round(d * 100) / 100 : null);
+    };
+    el.preload = "metadata";
+    el.onloadedmetadata = el.onerror = end;
+    window.setTimeout(end, 8000);
+    el.src = url;
+  });
+}
+
+const fileLabel = (f: File) => f.name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 80);
+
+function forgetLocal(key: string): void {
+  void forgetCue(key);
+  shippedSame.delete(key);
+  custom.delete(key);
+  remoteKeys.delete(key);
+  decodeFailed.delete(key);
+  delete decoding[key];
+  if (previewUrl[key]) URL.revokeObjectURL(previewUrl[key]);
+  delete previewUrl[key];
+  delete stored[key];
+  delete bufs[key];
+  delete pending[key];
+}
+
+const SETUP_ERRORS: [string, string][] = [
+  ["denied", ADMIN_DENIED],
+  ["nobed", "Set potrebuje základnú skladbu, až potom sa dá zapnúť."],
+  ["last", "Aspoň jeden set musí ostať zapnutý."],
+  ["limit", "Dosiahol si najvyšší počet."],
+  ["size", "Súbor je väčší ako 50 MB alebo je úložisko plné."],
+];
+
+async function setupRpc(name: string, body: Record<string, unknown>): Promise<string | null> {
+  const res = await adminRpc(name, body);
+  const text = await res.text().catch(() => "");
+  if (!res.ok) return SETUP_ERRORS.find(([k]) => text.includes(k))?.[1] ?? "Zmenu sa nepodarilo uložiť.";
+  let next: SoundSetup | null = null;
+  try { next = parseSetup(JSON.parse(text)); } catch { /* nižšie */ }
+  if (!next) return "Zmenu sa nepodarilo uložiť.";
+  writeCache(SETUP_CACHE_KEY, next);
+  dropCache(SFX_LIST_CACHE_KEY);
+  applySetup(next);
+  return null;
+}
+
+function localEdit(fn: (s: SoundSetup) => string | void): string | null {
+  const next = structuredClone(setup);
+  const err = fn(next);
+  if (err) return err;
+  for (const s of next.sets) if (s.id !== DEFAULT_SET && s.active && !variantsOf(next, "bed", s.id).length) s.active = false;
+  if (!next.sets.some((s) => s.active)) next.sets[0].active = true;
+  applySetup(next);
+  return null;
+}
+
+async function readSoundFile(slot: string, file: File): Promise<{ bytes: ArrayBuffer; type: string; probe: AudioBuffer | null; dur: number | null } | string> {
+  if (file.size > CUE_MAX) return "Súbor je väčší ako 50 MB.";
+  const named = /\.(mp3|wav|ogg|opus|m4a|aac|webm|flac)$/i.test(file.name);
+  if (file.type && !file.type.startsWith("audio/") && !named) return "To nie je zvuk.";
+  unlockAudio();
+  const bytes = await file.arrayBuffer();
+  const type = mimeFromFile(file, bytes);
+  let probe: AudioBuffer | null = null;
+  if (ctx && !MUSIC_KEYS.has(slot)) {
+    try { probe = await ctx.decodeAudioData(bytes.slice(0)); } catch { probe = null; }
+  }
+  if (!probe && !(await probeAudio(bytes, type))) return "Súbor sa nedá prehrať.";
+  const dur = probe ? Math.round(probe.duration * 100) / 100 : await measure(bytes, type);
+  return { bytes, type, probe, dur };
+}
+
+function keepLocal(key: string, f: { bytes: ArrayBuffer; type: string; probe: AudioBuffer | null }): void {
+  forgetLocal(key);
+  acceptCue(key, f.bytes, f.type);
+  remoteKeys.add(key);
+  if (f.probe) bufs[key] = f.probe;
+}
+
+async function localPut(key: string, slot: string, set: number, file: File, primary = false): Promise<string | null> {
+  const f = await readSoundFile(slot, file);
+  if (typeof f === "string") return f;
+  keepLocal(key, f);
+  localEdit((s) => {
+    if (primary) { s.slots[key] = { off: false, label: fileLabel(file), dur: f.dur }; return; }
+    const old = s.variants.find((v) => v.key === key);
+    if (old) { old.label = fileLabel(file); old.dur = f.dur; }
+    else s.variants.push({ key, slot, set, label: fileLabel(file), dur: f.dur });
+  });
+  emitSfx();
+  return null;
+}
+
+async function putVariant(key: string, slot: string, set: number, file: File): Promise<string | null> {
+  if (localPreview) return localPut(key, slot, set, file);
+  const f = await readSoundFile(slot, file);
+  if (typeof f === "string") return f;
+  const b64 = await fileToB64(new Blob([f.bytes], { type: f.type }));
+  const err = await setupRpc("sfx_variant_put", { p_key: key, p_slot: slot, p_set: set, p_label: fileLabel(file), p_dur: f.dur, p_mime: f.type, p_b64: b64 });
+  if (!err) keepLocal(key, f);
+  emitSfx();
+  return err;
+}
+
+/** Nahradí konkrétny zvuk v slote. */
+export async function replaceSound(src: string, file: File): Promise<string | null> {
+  const v = variantByKey.get(src);
+  if (v) return putVariant(src, v.slot, v.set, file);
+  const err = await replaceCue(src, file);
+  if (err || localPreview || setupState !== "ok") return err;
+  const row = stored[src];
+  const dur = bufs[src] ? Math.round(bufs[src].duration * 100) / 100 : row ? await measure(row.bytes, row.type) : null;
+  const e2 = await setupRpc("sfx_slot_put", { p_key: src, p_off: false, p_label: fileLabel(file), p_dur: dur, p_drop: false });
+  emitSfx();
+  return e2;
+}
+
+/** Pridá ďalší zvuk do slotu. */
+export async function addSound(slot: string, set: number, file: File): Promise<string | null> {
+  const head = slotHead(slot);
+  if (set === DEFAULT_SET) {
+    const free = slotMembers(head).find((k) => setup.slots[k]?.off || !hasPrimarySound(k));
+    if (free) return replaceSound(free, file);
+  }
+  return putVariant(newVariantKey(), head, set, file);
+}
+
+/** Odstráni zvuk zo slotu. Pôvodný zvuk sa dá obnoviť. */
+export async function removeSound(src: string): Promise<string | null> {
+  let err: string | null;
+  if (variantByKey.has(src)) {
+    err = localPreview ? localEdit((s) => { s.variants = s.variants.filter((v) => v.key !== src); }) : await setupRpc("sfx_variant_drop", { p_key: src });
+    if (!err) forgetLocal(src);
+  } else if (localPreview) {
+    err = localEdit((s) => { s.slots[src] = { off: true, label: "", dur: null }; });
+  } else {
+    // Nahrávky zhodné s pribaleným súborom ostávajú, aby obnova vrátila presne dnešný stav.
+    const drop = custom.has(src) || remoteKeys.has(src);
+    err = await setupRpc("sfx_slot_put", { p_key: src, p_off: true, p_label: "", p_dur: null, p_drop: drop });
+    if (!err && drop) { forgetLocal(src); await loadOne(src); }
+  }
+  emitSfx();
+  return err;
+}
+
+/** Vráti slotu pôvodné zvuky. */
+export async function restoreSounds(slot: string): Promise<string | null> {
+  for (const k of slotMembers(slot)) {
+    const off = Boolean(setup.slots[k]?.off);
+    const own = custom.has(k) || remoteKeys.has(k);
+    if (!off && !own) continue;
+    if (localPreview) { localEdit((s) => { delete s.slots[k]; }); continue; }
+    const err = await setupRpc("sfx_slot_put", { p_key: k, p_off: false, p_label: "", p_dur: null, p_drop: own });
+    if (err) { emitSfx(); return err; }
+    if (own) { forgetLocal(k); await loadOne(k); }
+  }
+  emitSfx();
+  return null;
+}
+export function canRestoreSounds(slot: string): boolean {
+  return slotMembers(slot).some((k) => setup.slots[k]?.off || (!localPreview && (custom.has(k) || remoteKeys.has(k))));
+}
+
+export async function createSoundSet(): Promise<string | null> {
+  const err = localPreview ? localEdit((s) => {
+    if (s.sets.length >= 12) return "Dosiahol si najvyšší počet.";
+    const id = Math.max(...s.sets.map((x) => x.id)) + 1;
+    s.sets.push({ id, name: "Set " + id, active: false });
+  }) : await setupRpc("sfx_set_create", { p_name: "" });
+  emitSfx();
+  return err;
+}
+export async function updateSoundSet(id: number, name: string, active: boolean): Promise<string | null> {
+  const err = localPreview ? localEdit((s) => {
+    if (active && id !== DEFAULT_SET && !variantsOf(s, "bed", id).length) return SETUP_ERRORS[1][1];
+    if (!active && !s.sets.some((x) => x.active && x.id !== id)) return SETUP_ERRORS[2][1];
+    const t = s.sets.find((x) => x.id === id);
+    if (t) { t.name = name.trim().slice(0, 40) || t.name; t.active = active; }
+  }) : await setupRpc("sfx_set_put", { p_id: id, p_name: name, p_active: active });
+  emitSfx();
+  return err;
+}
+export async function dropSoundSet(id: number): Promise<string | null> {
+  const keys = setup.variants.filter((v) => v.set === id).map((v) => v.key);
+  const err = localPreview ? localEdit((s) => { s.sets = s.sets.filter((x) => x.id !== id); s.variants = s.variants.filter((v) => v.set !== id); }) : await setupRpc("sfx_set_drop", { p_id: id });
+  if (!err) keys.forEach(forgetLocal);
+  emitSfx();
+  return err;
+}
+
+/** Prehrá presne jeden zvuk zo slotu cez hlasitosť daného slotu. */
+export function previewSound(src: string, bus: string): boolean {
+  if (src in FILES) return previewCue(src);
+  unlockAudio();
+  stopCuePreview();
+  if (!custom.has(src)) { void pullAdminSounds(); return false; }
+  if (MUSIC_KEYS.has(bus)) return previewLoopEl(bus, src);
+  const loop = bus === "spin" || bus.startsWith("anticipat");
+  const token = ++previewToken;
+  void decodeCustom(src).then(() => {
+    if (token !== previewToken) return;
+    const h = withCue(bus, () => playBufFrom(bus, src, { gain: 0.85, loop }));
+    if (!h) return;
+    cuePreview = h;
+    if (loop) cuePreviewTimer = window.setTimeout(stopCuePreview, 5000);
+  });
+  return true;
+}
+export function builtinCueUrl(key: string): string { return (FILES[key] || "").split("?")[0]; }
+export function hasOwnUpload(key: string): boolean { return custom.has(key) || remoteKeys.has(key); }
+export function cueBufDuration(key: string): number | null { return bufs[key]?.duration ?? null; }

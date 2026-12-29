@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Play, Search, SlidersHorizontal, Square, Upload, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Disc3, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHorizontal, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { FADE_MS_MAX, clampFadeMs, clampMaxS, formatSec, isDefaultFade } from "@/lib/slot/cue-fade";
-import { CATALOG, GROUPS, type CatalogCue } from "./catalog";
-import { Card, Danger, Reset, Slider, fold, type Notify } from "./ui";
+import { DEFAULT_SET, MAX_SETS, MAX_VARIANTS, isSetSlot, playableSets, variantsOf, type SoundSet } from "@/lib/slot/sound-sets";
+import { GROUPS } from "./catalog";
+import { BUILTIN_DUR } from "./durations";
+import { BONUS_SLOTS, SLOTS, SYNTH_DUR, cueById, type Slot } from "./slots";
+import { Card, Danger, Slider, Toggle, fold, type Notify } from "./ui";
+import "./sounds.css";
 
 export const pct = (v: number) => Math.round(v * 100);
 export const changedCue = (id: string) => pct(a.getCueLevel(id)) !== 100 || !isDefaultFade(a.getCueFade(id));
-const byId = new Map(CATALOG.map((c) => [c.id, c]));
 const lastAudible: Record<string, number> = {};
 
 export function useAudioTick() {
@@ -33,50 +36,6 @@ export function Master() {
   );
 }
 
-function Row({ c, playing, play, stop, notify }: { c: CatalogCue; playing: boolean; play: () => void; stop: () => void; notify: Notify }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const v = pct(a.getCueLevel(c.id));
-  const f = a.getCueFade(c.id);
-  const own = a.isCustomCue(c.id);
-  const base = c.base ? byId.get(c.base)?.name : "";
-  const canFade = !c.event || own || Boolean(c.base);
-  const act = async (p: Promise<string | null>, ok: string) => { setBusy(true); const e = await p; setBusy(false); notify(e ?? ok, !e); };
-  const mute = () => { if (v > 0) { lastAudible[c.id] = v; a.setCueLevel(c.id, 0); } else a.setCueLevel(c.id, (lastAudible[c.id] ?? 100) / 100); };
-  return (
-    <div className={"pa-cue" + (open ? " open" : "") + (playing ? " playing" : "")} data-cue={c.id}>
-      <div className="pa-cue-r">
-        <button type="button" className="pa-play" aria-label={(playing ? "Zastaviť: " : "Prehrať: ") + c.name} onClick={playing ? stop : play}>{playing ? <Square size={14} fill="currentColor" /> : <Play size={15} fill="currentColor" />}</button>
-        <button type="button" className="pa-cue-n" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <b>{c.name}{own ? <em>vlastný</em> : null}{!isDefaultFade(f) ? <em className="c">strih</em> : null}</b>
-          <span>{c.event && !own ? (base ? `Hrá: ${base} · ` : "Syntéza · ") : ""}{c.when}</span>
-        </button>
-        <div className="pa-cue-s">
-          <button type="button" className="pa-icon" aria-label={(v ? "Stlmiť: " : "Zapnúť: ") + c.name} onClick={mute}>{v ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
-          <Slider value={v} max={200} mark={100} label={c.name} set={(n) => a.setCueLevel(c.id, n / 100)} />
-        </div>
-        <button type="button" className="pa-icon pa-chev" aria-label={"Podrobnosti: " + c.name} onClick={() => setOpen(!open)}><ChevronDown size={17} /></button>
-      </div>
-      {open ? (
-        <div className="pa-cue-d">
-          <p>{c.when}{c.event && !own && base ? ` Kým nenahráš vlastný súbor, hrá „${base}“ a tento posuvník sa násobí s jeho hlasitosťou.` : ""}</p>
-          <div className="pa-cue-f">
-            {a.cueSrc(c.id) ? <div className="pa-stat"><span>Dĺžka</span><b>{formatSec(a.cueDuration(c.id))}</b></div> : null}
-            {canFade && a.cueCanCut(c.id) ? <FadeField label="Max. dĺžka" unit="s" value={f.maxS} set={(t) => a.setCueFade(c.id, { maxS: clampMaxS(t) })} /> : null}
-            {canFade ? <FadeField label="Fade out" unit="ms" value={f.fadeMs || null} hint={`0–${FADE_MS_MAX}`} set={(t) => a.setCueFade(c.id, { fadeMs: clampFadeMs(t) })} /> : null}
-            <div className="pa-grow" />
-            {v !== 100 ? <button type="button" className="pa-btn" onClick={() => a.setCueLevel(c.id, 1)}>100 %</button> : null}
-            {own ? <button type="button" className="pa-btn" disabled={busy} onClick={() => { stop(); void act(a.resetCue(c.id), "Pôvodný zvuk je späť."); }}>Pôvodný</button> : null}
-            <label className={"pa-btn gold" + (busy ? " off" : "")}><Upload size={15} />{busy ? "Ukladám…" : own ? "Vymeniť súbor" : "Nahrať súbor"}
-              <input hidden type="file" disabled={busy} accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.webm,.flac,.opus" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) { stop(); void act(a.replaceCue(c.id, file), "Zvuk je nahraný pre všetkých."); } }} />
-            </label>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function FadeField({ label, unit, value, set, hint = "vyp." }: { label: string; unit: string; value: number | null; set: (t: string) => void; hint?: string }) {
   const show = value === null ? "" : String(value).replace(".", ",");
   const [t, setT] = useState(show);
@@ -84,59 +43,266 @@ function FadeField({ label, unit, value, set, hint = "vyp." }: { label: string; 
   return <label className="pa-field"><span>{label}</span><span className="pa-in"><input inputMode="decimal" placeholder={hint} value={t} onChange={(e) => setT(e.target.value)} onBlur={() => { set(t); setT(show); }} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><i>{unit}</i></span></label>;
 }
 
-export function Sounds({ notify }: { notify: Notify }) {
-  const [q, setQ] = useState("");
-  const [group, setGroup] = useState("");
-  const [filter, setFilter] = useState<"" | "changed" | "new" | "own">("");
-  const [playing, setPlaying] = useState("");
-  const stop = () => { a.stopCuePreview(); setPlaying(""); };
-  useEffect(() => () => a.stopCuePreview(), []);
-  useEffect(() => {
-    if (!playing) return;
-    const d = a.cueDuration(playing);
-    const t = setTimeout(() => setPlaying(""), Math.min(5000, Math.max(900, (d ?? 1.2) * 1000)));
-    return () => clearTimeout(t);
-  }, [playing]);
-  const play = (id: string) => {
-    if (a.previewCue(id)) setPlaying(id);
-    else { setPlaying(""); notify(a.cueSrc(id) ? "Zvuk sa ešte načítava, skús o chvíľu." : "Tento slot je ticho, kým nenahráš súbor.", false); }
+
+const ACCEPT = "audio/*,.mp3,.wav,.ogg,.m4a,.aac,.webm,.flac,.opus";
+
+interface Item { src: string; bus: string; label: string; note: string; dur: number | null; fallback: boolean }
+
+function fileDur(key: string): number | null {
+  if (!a.hasOwnUpload(key)) {
+    const d = BUILTIN_DUR[a.builtinCueUrl(key).slice(5)];
+    if (d) return d;
+  }
+  return a.getSoundSetup().slots[key]?.dur ?? a.cueDuration(key);
+}
+const cut = (d: number | null, bus: string) => {
+  const m = a.getCueFade(bus).maxS;
+  return d !== null && m !== null && m < d ? m : d;
+};
+
+function itemsOf(slot: Slot, set: number): Item[] {
+  const setup = a.getSoundSetup();
+  const out: Item[] = [];
+  if (set === DEFAULT_SET) {
+    slot.members.forEach((k, i) => {
+      const st = setup.slots[k];
+      if (st?.off) return;
+      const c = cueById.get(k)!;
+      if (a.hasPrimarySound(k)) {
+        const own = a.hasOwnUpload(k);
+        out.push({ src: k, bus: k, label: (own && st?.label) || (own ? "Vlastná nahrávka" : slot.members.length > 1 ? `Pôvodný zvuk ${i + 1}` : "Pôvodný zvuk"), note: own ? "Nahraný súbor" : "Zabudovaný v hre", dur: cut(fileDur(k), k), fallback: false });
+      } else if (!variantsOf(setup, slot.id).length) {
+        const base = c.base ? cueById.get(c.base) : undefined;
+        const d = SYNTH_DUR[k] ?? (base ? fileDur(base.id) : null);
+        out.push({ src: k, bus: k, label: "Predvolený zvuk", note: base && !SYNTH_DUR[k] ? `Požičaný: ${base.name}` : "Syntetický zvuk hry", dur: cut(d, k), fallback: true });
+      }
+    });
+  }
+  for (const v of variantsOf(setup, slot.id, set)) out.push({ src: v.key, bus: slot.id, label: v.label || "Vlastná nahrávka", note: "Nahraný súbor", dur: cut(v.dur ?? a.cueDuration(v.key), slot.id), fallback: false });
+  return out;
+}
+
+function span(items: Item[]): string {
+  const d = items.map((i) => i.dur).filter((x): x is number => x !== null && x > 0);
+  if (!d.length) return "—";
+  const lo = formatSec(Math.min(...d)), hi = formatSec(Math.max(...d));
+  if (lo === hi) return lo;
+  const unit = lo.split(" ")[1];
+  return unit && unit === hi.split(" ")[1] ? `${lo.split(" ")[0]}–${hi}` : `${lo}–${hi}`;
+}
+
+function SlotRow({ slot, set, open }: { slot: Slot; set: number; open: () => void }) {
+  return (
+    <button type="button" className="ps-row" data-cue={slot.id} onClick={open}>
+      <span className="ps-name">{slot.name}</span>
+      <span className="ps-dur">{span(itemsOf(slot, set))}</span>
+    </button>
+  );
+}
+
+function FileBtn({ children, label, busy, pick, cls = "pa-btn" }: { children: ReactNode; label: string; busy: boolean; pick: (f: File[]) => void; cls?: string }) {
+  return (
+    <label className={cls + (busy ? " off" : "")} title={label}>
+      {children}
+      <input hidden type="file" aria-label={label} accept={ACCEPT} disabled={busy}
+        onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) pick(f); }} />
+    </label>
+  );
+}
+
+function Remove({ label, busy, run }: { label: string; busy: boolean; run: () => void }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
+  return <button type="button" disabled={busy} className={"pa-btn sm danger ps-del" + (armed ? " armed" : "")} aria-label={armed ? "Potvrdiť odstránenie" : label}
+    onClick={() => { if (armed) { setArmed(false); run(); } else setArmed(true); }}><Trash2 size={14} />{armed ? "Naozaj?" : "Odstrániť"}</button>;
+}
+
+function Level({ id, label }: { id: string; label: string }) {
+  const v = pct(a.getCueLevel(id));
+  const mute = () => { if (v > 0) { lastAudible[id] = v; a.setCueLevel(id, 0); } else a.setCueLevel(id, (lastAudible[id] ?? 100) / 100); };
+  return (
+    <div className="ps-level">
+      <button type="button" className="pa-icon" aria-label={(v ? "Stlmiť: " : "Zapnúť: ") + label} onClick={mute}>{v ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+      <Slider value={v} max={200} mark={100} label={"Hlasitosť: " + label} set={(n) => a.setCueLevel(id, n / 100)} />
+    </div>
+  );
+}
+
+function useAct(notify: Notify) {
+  const [busy, setBusy] = useState(false);
+  const act = async (jobs: (() => Promise<string | null>)[], ok: string) => {
+    setBusy(true);
+    let e: string | null = null;
+    try { for (const j of jobs) { e = await j(); if (e) break; } } catch { e = "Zmenu sa nepodarilo uložiť."; }
+    setBusy(false);
+    notify(e ?? (a.isSoundPreview() ? "Zmenené len v náhľade." : ok), !e);
+    return !e;
   };
-  const needle = fold(q.trim());
-  const list = CATALOG.filter((c) => (!group || c.group === group)
-    && (!needle || fold(`${c.name} ${c.when} ${c.group} ${c.id}`).includes(needle))
-    && (filter !== "changed" || changedCue(c.id)) && (filter !== "new" || c.event) && (filter !== "own" || a.isCustomCue(c.id)));
-  const counts = useMemo(() => Object.fromEntries(GROUPS.map((g) => [g, CATALOG.filter((c) => c.group === g).length])), []);
-  const scale = (g: string, k: number) => CATALOG.filter((c) => c.group === g).forEach((c) => a.setCueLevel(c.id, a.getCueLevel(c.id) * k));
+  return { busy, act };
+}
+
+function Back({ children, go }: { children: ReactNode; go: () => void }) {
+  return <button type="button" className="ps-back" data-back onClick={go}><ArrowLeft size={17} />{children}</button>;
+}
+
+function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: number; back: () => void; backLabel: string; notify: Notify }) {
+  const { busy, act } = useAct(notify);
+  const [playing, setPlaying] = useState("");
+  const timer = useRef(0);
+  const stop = () => { a.stopCuePreview(); clearTimeout(timer.current); setPlaying(""); };
+  useEffect(() => () => { a.stopCuePreview(); clearTimeout(timer.current); }, []);
+  const play = (i: Item) => {
+    stop();
+    if (!a.previewSound(i.src, i.bus)) { notify("Zvuk sa ešte načítava, skús o chvíľu.", false); return; }
+    setPlaying(i.src);
+    timer.current = window.setTimeout(() => setPlaying(""), Math.max(700, (slot.cue.loop ? 5 : Math.min(i.dur ?? 1.2, 60)) * 1000));
+  };
+  const items = itemsOf(slot, set);
+  const ready = a.soundSetupState() === "ok" || a.isSoundPreview();
+  const onlyFallback = items.length === 1 && items[0].fallback;
+  const full = variantsOf(a.getSoundSetup(), slot.id, set).length >= MAX_VARIANTS;
+  const f = a.getCueFade(slot.id);
+  const canFade = !slot.cue.event || Boolean(slot.cue.base) || items.some((i) => !i.fallback);
+  const perItem = slot.members.length > 1;
+  const run = (jobs: (() => Promise<string | null>)[], ok: string) => { stop(); void act(jobs, ok); };
+  const empty = set !== DEFAULT_SET
+    ? (slot.id === "bed" ? "Nahraj základnú skladbu. Bez nej sa set nedá zapnúť." : "Prázdny slot. Hra použije nižší stupeň napätia z tohto setu, a ak žiadny nie je, napätie zo Setu 1.")
+    : "Slot je prázdny a v hre mlčí.";
+  return (
+    <div className="ps-detail" data-detail={slot.id}>
+      <Back go={back}>{backLabel}</Back>
+      <div className="ps-title"><h2>{slot.name}</h2><p>{slot.when.replace(/^Čo robí: (.)/, (_, c: string) => c.toUpperCase())}</p></div>
+      <div className="ps-cols">
+        <Card title={items.length > 1 ? `Zvuky (${items.length})` : "Zvuk"} sub={items.length > 1 ? "Hra pri každom prehratí vyberie jeden náhodne." : onlyFallback ? "Keď pridáš vlastný zvuk, nahradí tento predvolený." : undefined}>
+          <div className="ps-items">
+            {items.map((i) => (
+              <div key={i.src} className={"ps-item" + (playing === i.src ? " playing" : "")} data-src={i.src}>
+                <div className="ps-item-h">
+                  <button type="button" className="pa-play" aria-label={(playing === i.src ? "Zastaviť: " : "Prehrať: ") + i.label} onClick={() => (playing === i.src ? stop() : play(i))}>
+                    {playing === i.src ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                  </button>
+                  <div className="ps-item-n"><b>{i.label}</b><span>{i.note}</span></div>
+                  <span className="ps-dur">{formatSec(i.dur)}</span>
+                </div>
+                {perItem ? <Level id={i.bus} label={i.label} /> : null}
+                <div className="ps-item-a">
+                  <FileBtn cls="pa-btn sm" label={"Nahradiť: " + i.label} busy={busy} pick={([file]) => run([() => a.replaceSound(i.src, file)], "Zvuk je nahradený.")}><RefreshCw size={14} />Nahradiť</FileBtn>
+                  <Remove label={"Odstrániť: " + i.label} busy={busy || !ready} run={() => run([() => a.removeSound(i.src)], "Zvuk je odstránený.")} />
+                </div>
+              </div>
+            ))}
+            {!items.length ? <p className="ps-none">{empty}</p> : null}
+          </div>
+          <div className="ps-add">
+            <FileBtn cls="pa-btn gold" label="Pridať zvuk" busy={busy || !ready || full}
+              pick={(fs) => run(fs.map((file) => () => a.addSound(slot.id, set, file)), fs.length > 1 ? "Zvuky sú pridané." : "Zvuk je pridaný.")}>
+              <Plus size={17} />{busy ? "Ukladám…" : items.length ? "Pridať ďalší zvuk" : "Pridať zvuk"}
+            </FileBtn>
+            {set === DEFAULT_SET && ready && a.canRestoreSounds(slot.id) ? <button type="button" className="pa-btn" disabled={busy} onClick={() => run([() => a.restoreSounds(slot.id)], "Pôvodný zvuk je späť.")}><RotateCcw size={15} />Obnoviť pôvodný</button> : null}
+          </div>
+          <p className="ps-hint">mp3, wav, ogg, m4a, webm alebo FLAC do 50 MB.</p>
+        </Card>
+        <Card title="Hlasitosť a strih" sub={isSetSlot(slot.id) ? "Spoločné pre tento slot vo všetkých setoch." : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú hlasitosť prvého." : undefined}>
+          <div className="ps-mix">
+            {!perItem || !items.some((i) => i.bus === slot.id) ? <Level id={slot.id} label={slot.name} /> : null}
+            {canFade ? <div className="pa-row-a wrap">
+              {a.cueCanCut(slot.id) ? <FadeField label="Max. dĺžka" unit="s" value={f.maxS} set={(t) => slot.members.forEach((k) => a.setCueFade(k, { maxS: clampMaxS(t) }))} /> : null}
+              <FadeField label="Fade out" unit="ms" value={f.fadeMs || null} hint={`0–${FADE_MS_MAX}`} set={(t) => slot.members.forEach((k) => a.setCueFade(k, { fadeMs: clampFadeMs(t) }))} />
+            </div> : null}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function SetName({ s, save }: { s: SoundSet; save: (n: string) => void }) {
+  const [t, setT] = useState(s.name);
+  useEffect(() => setT(s.name), [s.name]);
+  return <input className="pa-input ps-setname" aria-label="Názov setu" maxLength={40} value={t} onChange={(e) => setT(e.target.value)}
+    onBlur={() => { const n = t.trim(); if (n && n !== s.name) save(n); else setT(s.name); }} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+}
+
+function Sets({ open, notify }: { open: (slot: Slot, set: number) => void; notify: Notify }) {
+  const setup = a.getSoundSetup();
+  const { busy, act } = useAct(notify);
+  const [sel, setSel] = useState(DEFAULT_SET);
+  const ready = a.soundSetupState() === "ok" || a.isSoundPreview();
+  const cur = setup.sets.find((s) => s.id === sel) ?? setup.sets[0];
+  const live = playableSets(setup).length;
+  const create = async () => {
+    const before = new Set(setup.sets.map((s) => s.id));
+    if (await act([a.createSoundSet], "Nový set je vytvorený.")) {
+      const n = a.getSoundSetup().sets.find((s) => !before.has(s.id));
+      if (n) setSel(n.id);
+    }
+  };
   return (
     <>
-      <Master />
-      <div className="pa-tools">
-        <label className="pa-search"><Search size={17} /><input placeholder={`Hľadať medzi ${CATALOG.length} zvukmi`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Hľadať zvuk" /></label>
-        <select className="pa-select" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Skupina">
-          <option value="">Všetky skupiny</option>
-          {GROUPS.map((g) => <option key={g} value={g}>{g} ({counts[g]})</option>)}
-        </select>
-        <div className="pa-seg">
-          {([["", "Všetky"], ["new", "Nové"], ["changed", "Upravené"], ["own", "Vlastné"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
-        </div>
+      <p className="ps-lead"><Disc3 size={18} /><span>{live > 1 ? `Zapnuté sety: ${live}. Po každom bonuse hra náhodne vyberie jeden, ktorý hrá pred ďalším bonusom aj počas neho.` : "Hrá jeden set. Keď zapneš viac setov, hra po každom bonuse náhodne vyberie ďalší."}</span></p>
+      <div className="ps-sets" role="tablist" aria-label="Bonusové sety">
+        {setup.sets.map((s) => (
+          <button key={s.id} type="button" role="tab" aria-selected={s.id === cur.id} className={"ps-set" + (s.active ? " on" : "")} onClick={() => setSel(s.id)}>
+            <i />{s.name}
+          </button>
+        ))}
+        <button type="button" className="ps-set new" disabled={busy || !ready || setup.sets.length >= MAX_SETS} onClick={() => void create()}><Plus size={15} />Nový set</button>
       </div>
-      {GROUPS.map((g) => {
-        const rows = list.filter((c) => c.group === g);
-        if (!rows.length) return null;
-        return (
-          <Card key={g} title={g} sub={`${rows.length} ${rows.length === 1 ? "zvuk" : rows.length < 5 ? "zvuky" : "zvukov"}`} className="pa-group"
-            action={<div className="pa-row-a"><button type="button" className="pa-btn sm" title="Celá skupina o 10 % tichšie" onClick={() => scale(g, 0.9)}>−10 %</button><button type="button" className="pa-btn sm" title="Celá skupina o 10 % hlasnejšie" onClick={() => scale(g, 1.1)}>+10 %</button><Reset show={rows.some((c) => pct(a.getCueLevel(c.id)) !== 100)} label="Skupina na 100 %" onClick={() => CATALOG.filter((c) => c.group === g).forEach((c) => a.setCueLevel(c.id, 1))} /></div>}>
-            {rows.map((c) => <Row key={c.id} c={c} playing={playing === c.id} play={() => play(c.id)} stop={stop} notify={notify} />)}
-          </Card>
-        );
-      })}
-      {!list.length ? <div className="pa-empty"><SlidersHorizontal size={26} /><p>Žiadny zvuk nezodpovedá filtru.</p></div> : null}
-      <Card title="Hromadné akcie" sub="Nahrávanie podporuje mp3, wav, ogg, m4a, webm aj FLAC do 50 MB. Nahraný súbor platí hneď.">
-        <div className="pa-row-a wrap">
-          <button type="button" className="pa-btn" onClick={() => a.resetCueLevels()}>Všetky zvuky na 100 %</button>
-          <Danger confirm="Naozaj zmazať všetky nahrávky?" run={() => { stop(); void a.resetCues().then((e) => notify(e ?? "Pôvodné zvuky sú späť.", !e)); }}>Zmazať všetky vlastné zvuky</Danger>
+      <Card className="ps-setcard">
+        <div className="ps-sethead">
+          <div className="grow">
+            {cur.id === DEFAULT_SET ? <><h2>{cur.name}</h2><p className="pa-note">Pôvodné zvuky bonusu</p></> : <SetName s={cur} save={(n) => void act([() => a.updateSoundSet(cur.id, n, cur.active)], "Názov je uložený.")} />}
+          </div>
+          <label className="ps-switch"><span>{cur.active ? "Zapnutý" : "Vypnutý"}</span>
+            <Toggle on={cur.active} label={"Zapnúť " + cur.name} set={(v) => { if (!busy && ready) void act([() => a.updateSoundSet(cur.id, cur.name, v)], v ? "Set je zapnutý." : "Set je vypnutý."); }} />
+          </label>
         </div>
+        <h3 className="ps-cap">Počas bonusu</h3>
+        <SlotRow slot={BONUS_SLOTS[0]} set={cur.id} open={() => open(BONUS_SLOTS[0], cur.id)} />
+        <h3 className="ps-cap">Napätie pred bonusom</h3>
+        {BONUS_SLOTS.slice(1).map((s) => <SlotRow key={s.id} slot={s} set={cur.id} open={() => open(s, cur.id)} />)}
+        {cur.id !== DEFAULT_SET ? <div className="pa-row-a end"><Danger confirm="Naozaj zmazať set aj jeho zvuky?" disabled={busy} run={() => void act([() => a.dropSoundSet(cur.id)], "Set je zmazaný.")}>Zmazať set</Danger></div> : null}
       </Card>
     </>
+  );
+}
+
+export function Sounds({ notify }: { notify: Notify }) {
+  const [tab, setTab] = useState<"slots" | "sets">("slots");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<{ slot: Slot; set: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const main = () => root.current?.closest(".pa-main");
+  const show = (slot: Slot, set: number) => { scroll.current = main()?.scrollTop ?? 0; setOpen({ slot, set }); };
+  useEffect(() => { main()?.scrollTo(0, open ? 0 : scroll.current); }, [open]);
+  const needle = fold(q.trim());
+  const list = SLOTS.filter((s) => !needle || fold(`${s.name} ${s.cue.name} ${s.when} ${s.group}`).includes(needle));
+  const state = a.soundSetupState();
+  const setName = open ? a.getSoundSetup().sets.find((s) => s.id === open.set)?.name : "";
+  return (
+    <div className="ps-root" ref={root}>
+      {a.isSoundPreview() ? <p className="ps-warn">Náhľad: server ešte nemá podporu pre viac zvukov a sety. Zmeny zvukov platia len tu a po zatvorení zmiznú.</p>
+        : state === "down" ? <p className="pa-err">Nastavenie zvukov a setov sa nepodarilo načítať.</p> : null}
+      {open ? <Detail slot={open.slot} set={open.set} notify={notify} back={() => setOpen(null)} backLabel={tab === "sets" ? setName || "Sety" : "Všetky sloty"} /> : null}
+      <div className="ps-root" hidden={Boolean(open)}>
+        <div className="ps-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === "slots"} onClick={() => setTab("slots")}>Sloty</button>
+          <button type="button" role="tab" aria-selected={tab === "sets"} onClick={() => setTab("sets")}>Bonusové sety</button>
+        </div>
+        {tab === "sets" ? <Sets open={show} notify={notify} /> : (
+          <>
+            <label className="pa-search ps-search"><Search size={17} /><input placeholder="Hľadať slot" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Hľadať slot" /></label>
+            <div className="ps-groups">
+              {GROUPS.map((g) => {
+                const rows = list.filter((s) => s.group === g);
+                return rows.length ? <section key={g} className="pa-card ps-group"><h3 className="ps-cap">{g}</h3>{rows.map((s) => <SlotRow key={s.id} slot={s} set={DEFAULT_SET} open={() => show(s, DEFAULT_SET)} />)}</section> : null;
+              })}
+            </div>
+            {!list.length ? <div className="pa-empty"><SlidersHorizontal size={26} /><p>Žiadny taký slot.</p></div> : null}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

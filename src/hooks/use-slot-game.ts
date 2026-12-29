@@ -5527,6 +5527,7 @@ export function useSlotGame() {
         else if (featureTotal > 0 || hitCap) sfx.playBigWin();
         else sfx.playPayout();
         sfx.stopLiveBed();
+        sfx.rerollBonusSet();
         if (!escrow) pauseAutoForCeremony();
         await waitForBanner(escrow ? duelBannerMs("fsTotal") : "click");
         // ULT-36: až po odkliknutí súhrnu 4KA TV sa Kontraband z rámu naraz vysype do kufra (len prezentácia).

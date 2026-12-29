@@ -158,7 +158,7 @@ describe("uploads vs shipped pack files", () => {
 describe("audio.ts: own-sound branches ask isRecordedCue, not custom.has", () => {
   const src = read("src/lib/slot/audio.ts");
   it("ownCue / playOwn", () => {
-    assert.match(src, /function ownCue\(key: string\): boolean \{\s*return isRecordedCue\(key\) && Boolean\(bufs\[key\]\);/);
+    assert.match(src, /function ownCue\(key: string\): boolean \{\s*(?:if \(setupLive[^\n]*\n\s*)?return isRecordedCue\(key\) && Boolean\(bufs\[key\]\);/);
   });
   it("no `!custom.has(\"…\")` layering left on a fixed slot", () => {
     assert.doesNotMatch(src, /!custom\.has\("[a-zA-Z0-9_]+"\)/);
