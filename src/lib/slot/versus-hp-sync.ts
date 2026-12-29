@@ -5,6 +5,7 @@
  */
 import type { HpQueuedSpin, HpQueuedStep } from "./duel.ts";
 import type { SlotMeters } from "./duel-hp.ts";
+import { combatFields, type CombatStep } from "./versus-combat.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
 const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhncG5teGtxdXh6Ymhna3RqaXBhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzMzI1MDgsImV4cCI6MjEwMTkwODUwOH0.KrNERJS8gxc1663oN73CaZ2ZqXZOQTX-AnoMwCmWQUo";
@@ -13,7 +14,7 @@ type SpinMsg = {
   kind: "spin";
   seat: number;
   n: number;
-  steps: { meters: number[]; damage: number }[];
+  steps: ({ meters: number[]; damage: number } & CombatStep)[];
 };
 type HpMsg = { kind: "hp"; seat: number; maxHp: number };
 type HelloMsg = { kind: "hello"; seat: number };
@@ -109,7 +110,7 @@ function publishAll(s: Session): void {
       kind: "spin",
       seat: s.seat,
       n: i + 1,
-      steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage })),
+      steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage, ...combatFields(st) })),
     });
   });
 }
@@ -129,6 +130,7 @@ function handle(s: Session, msg: Msg): void {
     const steps: HpQueuedStep[] = (msg.steps ?? []).map((st) => ({
       meters: (Array.isArray(st.meters) ? st.meters.map((n) => Number(n) || 0) : []) as unknown as SlotMeters,
       damage: Math.max(0, Number(st.damage) || 0),
+      ...combatFields(st),
     }));
     deliverOrderedHpSpin(s, msg.seat, msg.n, { steps }, (seat, n, spin) => s.handlers.onSpin(seat, n, spin));
   }
@@ -212,12 +214,12 @@ export function startHpSync(room: string, seat: number, maxHp: number, handlers:
 export function noteLocalHpSpin(room: string, spin: HpQueuedSpin, round = 1): void {
   const s = session;
   if (!s || s.closed || s.room !== room || s.round !== round) return;
-  s.spins.push({ steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage })) });
+  s.spins.push({ steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage, ...combatFields(st) })) });
   broadcast(s, {
     kind: "spin",
     seat: s.seat,
     n: s.spins.length,
-    steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage })),
+    steps: spin.steps.map((st) => ({ meters: [...st.meters], damage: st.damage, ...combatFields(st) })),
   });
 }
 

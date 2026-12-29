@@ -197,10 +197,9 @@ import { BUILD_ID, dropStaleCaches, hardReload, releaseMatches } from "@/lib/slo
 import {
   DUEL_DEPOSIT_MULT,
   bootDepositReason,
-  canAffordDuel,
+  newEntryFee,
   depositTotal,
   forfeitReason,
-  newDeposit,
   settleOnce,
   takeAppReloadMarker,
   writeAppReloadMarker,
@@ -209,9 +208,11 @@ import {
   type DuelDeposit,
 } from "@/lib/slot/duel-deposit";
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
+import { bindWallet, chargeVersusEntry, dropVersusToken, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
+import { healDropCount, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
 import { noteLocalHpSpin, startHpSync, stopHpSync } from "@/lib/slot/versus-hp-sync";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
-import { calcMachineHp, hitSeverity, stepHpMeters, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
+import { calcMachineHp, combatStep, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
 
 export interface HpHitCue {
   key: number;
@@ -655,6 +656,19 @@ export function useSlotGame() {
     window.addEventListener("parkizmus:deck-drop", on);
     return () => window.removeEventListener("parkizmus:deck-drop", on);
   }, [pushDeckDrop]);
+  /** Len vývoj: CustomEvent "parkizmus:versus-heal" ukáže liečivé symboly a oznámenia. */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const on = (e: Event) => {
+      const kind = (e as CustomEvent<string>).detail;
+      if (kind === "token") return emitVersusFx({ kind: "token", got: 1, total: 4, source: "ticket" });
+      const at: Record<string, number> = { "1-1": 10, "2-3": 25, "3-4": 50 };
+      setGrid((g) => g.map((row, r) => row.map((c, ci) => (at[r + "-" + ci] ? { uid: c.uid, kind: "mult" as const, heal: at[r + "-" + ci] } : c))));
+      if (kind === "heal") emitVersusFx({ kind: "heal", pct: 25, best: 25, queued: false, full: false });
+    };
+    window.addEventListener("parkizmus:versus-heal", on);
+    return () => window.removeEventListener("parkizmus:versus-heal", on);
+  }, []);
   /** Len vývoj: CustomEvent "parkizmus:kontra-can" položí na plochu 2 Kontraband nosiče (overenie vzhľadu v prehliadači, stav hry sa nemení). */
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -1489,6 +1503,7 @@ export function useSlotGame() {
       if (st.burned > 0) noteStat({ t: "duelDeposit", phase: "burned", amount: st.burned, reason: st.reason });
       setDepositNote(st);
       if (!toast) return;
+      if (st.fee) { if (st.refund > 0) setJobToast(`VSTUP SPÄŤ +1 TOKEN · +${formatMoney(st.refund)}`); return; }
       if (st.burned > 0 && st.refund > 0) setJobToast(`VSTUP −${formatMoney(st.burned)} · SPÄŤ +${formatMoney(st.refund)}`);
       else if (st.burned > 0) setJobToast(`VSTUP PREPADOL −${formatMoney(st.burned)}`);
       else if (st.refund > 0) setJobToast(`VSTUP SPÄŤ +${formatMoney(st.refund)}`);
@@ -1510,13 +1525,30 @@ export function useSlotGame() {
     [persistNow, noteStat, setDeposit],
   );
 
+  /** VERSUS vstup: 1 token + n × 10 × max bet tieru. Vracia dôvod odmietnutia alebo "". */
+  const entryBlock = (reserve: number): string => {
+    const q = quoteNow(deckTier(getDeck()).tier.bet);
+    if (q.tokens < 1) return "Nemáš VERSUS token.";
+    if (+(balanceRef.current - reserve).toFixed(2) < q.price)
+      return reserve > 0 ? `Málo kreditu na VERSUS (${formatMoney(q.price)}) + rezervu tiketu ${formatMoney(reserve)}.` : `Málo kreditu na vstup do VERSUS (${formatMoney(q.price)}).`;
+    return "";
+  };
+  const payEntry = (kind: "online" | "hotseat", room: string, started?: boolean) => {
+    const tier = deckTier(getDeck()).tier;
+    const dep = newEntryFee({ kind, room, price: quoteNow(tier.bet).price, day: braDay(serverNow()), now: Date.now(), started });
+    chargeVersusEntry(dep.id, tier.index, kind === "online");
+    payDeposit(dep);
+  };
+
   /** Settle the pending deposit exactly once (refund or burn by reason). */
   const settleDeposit = useCallback(
     (reason: DepositReason, opts?: { burnSeat?: number; burnSeats?: number[]; toast?: boolean }) => {
+      const feeDay = depositRef.current?.feeDay ?? "";
       const res = settleOnce(depositRef.current, reason, { burnSeat: opts?.burnSeat, burnSeats: opts?.burnSeats });
       const st = res.settlement;
       if (!st) return null;
       setDeposit(null);
+      if (st.fee && st.refund > 0) refundVersusEntry(st.id, feeDay);
       if (st.refund > 0) {
         balanceRef.current = +(balanceRef.current + st.refund).toFixed(2);
         setBalance((b) => +(b + st.refund).toFixed(2));
@@ -1556,6 +1588,10 @@ export function useSlotGame() {
       const reason = bootDepositReason(save.duelDeposit, marker, Date.now());
       const dep = reason ? settleOnce(save.duelDeposit, reason).settlement : null;
       bootDeposit = dep;
+      if (dep?.fee && dep.refund > 0) {
+        bindWallet(save.playerId || "");
+        refundVersusEntry(dep.id, save.duelDeposit.feeDay ?? "");
+      }
       return {
         ...save,
         balance: +(save.balance + (dep?.refund ?? 0)).toFixed(2),
@@ -2237,6 +2273,7 @@ export function useSlotGame() {
     sfx.stopHeartbeat();
     sfx.stopChaseBed();
     grantDrop("zasah");
+    if (outcome === "escape") dropVersusToken("zasah");
     let line = "Unikol si len tak-tak";
     if (outcome === "escape") {
       const next = { kind: "bezDane" as const, left: ZASAH.MOD_SPINS };
@@ -2414,6 +2451,7 @@ export function useSlotGame() {
       const profit = ticketProfit(next.payout, gift ? 0 : next.stake);
       noteTicket(profit.won, profit.lost);
       grantDrop("ticket");
+      dropVersusToken("ticket");
       setSpinTape((t) => [{ label: "TIKET", amount: `+${formatMoney(next.payout)}` }, ...t].slice(0, 8));
       setLcdFlash({ job: next, verdict: "ok" });
       setTicketSeal({ job: next, verdict: "ok" });
@@ -3243,6 +3281,7 @@ export function useSlotGame() {
         noteResult(false);
       }
       persistNow();
+      if (outcome.masterSentence.complete) dropVersusToken("zvratene");
       if (hasKontraDrop(outcome.kontraDrops)) {
         playDrop(outcome.kontraDrops);
         pushDeckDrop({ parts: outcome.kontraDrops.parts, tokens: outcome.kontraDrops.tokens, source: "zvratene" });
@@ -3588,6 +3627,7 @@ export function useSlotGame() {
       // (own Math.random stream, so the spin math and its rng are untouched). Never in VERSUS.
       const kontraMark = (g: Cell[][], drops: { r: number; c: number }[]): Cell[][] => {
         const active = Boolean((isFree || inFsRef.current) && !(duelRef.current && duelRef.current.phase !== "done"));
+        if (roundHpRef.current && !(isFree || inFsRef.current)) return markHealCans(g, drops, Math.random);
         return markKontraCans(g, drops, Math.random, active, (cell) => (spinPaint ? paintCan(spinPaint, cell.uid) != null : false)).grid;
       };
       const paintedOf = (cells: { r: number; c: number }[], g: Cell[][]): number[] => {
@@ -3744,7 +3784,9 @@ export function useSlotGame() {
       const canSpin = ++canSpinSeq;
       // UPOMIENKA 4KA TV PLECHOVKY: a ZÁSAH armed by a good yellow can drops cans at the free-spin rate.
       const yellowDrops = Boolean(chasing && spectrumOnRef.current && spectrumRef.current.yellowChase === 1);
-      const landDrop = zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, false);
+      const healMode = roundHpRef.current && !(isFree || inFsRef.current);
+      const hpBudget = newSpinBudget();
+      const landDrop = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, false);
       const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
       const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
       const landN = landDrop > 0 ? landDrop + bonusCan : 0;
@@ -3752,7 +3794,7 @@ export function useSlotGame() {
         setPhase("mult");
         setThrowBolt(true);
         playCanCue("land");
-        setTopLine("RAMPA PÚŠŤA NÁSOBIČE");
+        setTopLine(healMode ? "LIEČENIE" : "RAMPA PÚŠŤA NÁSOBIČE");
         const dropped = zeusDrop(board, rng, landN, isFree || inFsRef.current);
         board = kontraMark(dropped.grid, dropped.drops);
         setGrid(cloneGrid(board));
@@ -3785,17 +3827,22 @@ export function useSlotGame() {
           const curHpDuel = duelRef.current;
           const who = hpSpinSeatRef.current;
           const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
-          const hpStepRaw = stepHpMeters(baseMeters, board, ev.wins, currentBet);
           const dmgMul = liveVersusDamageMultiplier();
-          const hpStep = dmgMul > 1 ? { ...hpStepRaw, damage: +(hpStepRaw.damage * dmgMul).toFixed(2) } : hpStepRaw;
+          const foeMax = curHpDuel.seats.find((s, k) => k !== who && !s.out)?.maxHp ?? 1;
+          const hpStep = combatStep(hpBudget, baseMeters, board, ev.wins, currentBet, foeMax, dmgMul);
           if (dmgMul > 1 && hpStep.damage > 0) flashManager("versus", liveRoleCharacter("versus"));
           hpWorkMetersRef.current = hpStep.meters;
-          hpSpinStepsRef.current = [...hpSpinStepsRef.current, { meters: hpStep.meters, damage: hpStep.damage }];
+          hpSpinStepsRef.current = [...hpSpinStepsRef.current, hpStep.step];
           let updatedDuel = curHpDuel;
           if (hpSpinLiveRef.current) {
-            updatedDuel = applyHpBoardStep(curHpDuel, hpStep.meters, hpStep.damage, who);
+            updatedDuel = applyHpBoardStep(curHpDuel, hpStep.meters, hpStep.damage, who, hpStep.step);
             duelRef.current = updatedDuel;
             setDuel(updatedDuel);
+          }
+          if (hpStep.healPct > 0) {
+            const me = curHpDuel.seats[who];
+            emitVersusFx({ kind: "heal", pct: hpStep.healPct, best: Math.max(...hpStep.heals), queued: !hpSpinLiveRef.current, full: hpSpinLiveRef.current && (me?.hp ?? 0) >= (me?.maxHp ?? 0) });
+            sfx.playWin("spark");
           }
           if (hpStep.added.some((n) => n > 0)) {
             setHpMetersAdded(hpStep.added);
@@ -3942,7 +3989,7 @@ export function useSlotGame() {
         await wait(dur(50), abort.current);
         const scattersBefore = countScatters(board);
         board = tumble(board, tumbleMask, rng, fillAnte, fsNow);
-        const more = zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, true);
+        const more = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, true);
         const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
         const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
         const moreN = more > 0 ? more + bonusCan : 0;
@@ -4274,6 +4321,7 @@ export function useSlotGame() {
         }
         // 4KA TV KONTRABAND NOSIČ: the can fired (win + multiplier), so its piece is collected.
         if (isFree || inFsRef.current) {
+          if (orbs.length && !roundEscrowRef.current && !(duelRef.current && duelRef.current.phase !== "done")) dropVersusToken("katv", orbs.length);
           const kontra = collectKontra(board, true);
           if (kontra.n > 0) {
             playDrop({ parts: kontra.bag, tokens: 0 });
@@ -5921,6 +5969,22 @@ export function useSlotGame() {
   }, [started, playRound, stopReels, closeBanner, dismissJp, finishPick, finishModeStrip, closeFsReveal]);
 
   /** A deposit left pending with no duel or lobby around it (should not happen): refund it before a new one. */
+  useEffect(() => {
+    bindWallet(deviceId, (entryId, msg) => {
+      const d = depositRef.current;
+      if (!d || d.id !== entryId) return;
+      const back = depositTotal(d);
+      setDeposit(null);
+      balanceRef.current = +(balanceRef.current + back).toFixed(2);
+      setBalance((b) => +(b + back).toFixed(2));
+      persistNow();
+      setJobToast(msg);
+      const cur = duelRef.current;
+      if (cur && cur.phase === "play") forfeitSelf(cur);
+      else endDuelRef.current();
+    });
+  }, [deviceId, forfeitSelf, persistNow, setDeposit]);
+
   const clearStaleDeposit = () => {
     const d = depositRef.current;
     if (d) settleDeposit(d.started ? "roomFailure" : "notStarted", { toast: false });
@@ -6018,17 +6082,19 @@ export function useSlotGame() {
       if ((seat.hp ?? 0) <= 0 && cur.hpMatch !== opp) return;
       const bet = cur.bet;
       const rng = Math.random;
-      let board = generateGrid(rng, false);
+      const heal = (g: Cell[][]) => { const d = zeusDrop(g, rng, healDropCount(rng)); return markHealCans(d.grid, d.drops, rng); };
+      const budget = newSpinBudget();
+      let board = heal(generateGrid(rng, false));
       let meters = hpSpinBaseMeters(cur, opp);
       const steps: HpQueuedStep[] = [];
       for (let guard = 0; guard < 24; guard++) {
         const ev = evaluate(board);
-        const step = stepHpMeters(meters, board, ev.wins, bet);
+        const step = combatStep(budget, meters, board, ev.wins, bet, cur.seats[0]?.maxHp ?? 1);
         meters = step.meters;
-        steps.push({ meters: step.meters, damage: step.damage });
+        steps.push(step.step);
         const mask = ev.winMask.map((row, r) => row.map((v, c) => (board[r]![c]!.kind === "scatter" || board[r]![c]!.kind === "park" ? false : v)));
         if (!ev.wins.some((w) => w.payId !== "scatter") || !mask.some((row) => row.some(Boolean))) break;
-        board = tumble(board, mask, rng, false);
+        board = heal(tumble(board, mask, rng, false));
       }
       const next = commitHpSpin(cur, opp, { steps }, false);
       duelRef.current = next;
@@ -6050,13 +6116,13 @@ export function useSlotGame() {
     }
     if (!cur || cur.phase !== "done" || cur.aborted) return;
     if (rematchLockRef.current || settlingRef.current || depositRef.current || roundRunning()) return;
-    const seatsN = cur.kind === "hotseat" ? cur.seats.length : 1;
     const tj = jobRef.current;
     const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
-    if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: cur.bet, need: cur.need, seats: seatsN })) {
+    const noEntry = entryBlock(reserve);
+    if (noEntry) {
       wantRematchRef.current = false;
       pendingRematchRef.current = null;
-      setJobToast(tj ? `Málo kreditu na odvetu + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na odvetu.");
+      setJobToast(noEntry);
       return;
     }
     const startLocal = (round: number, ante: boolean) => {
@@ -6081,9 +6147,9 @@ export function useSlotGame() {
         const nextLink: DuelLink = { ...link, round };
         duelLinkRef.current = nextLink;
         setDuelLink(nextLink);
-        payDeposit(newDeposit({ kind: "online", room: link.room, bet: cur.bet, now: Date.now(), started: true }));
+        payEntry("online", link.room, true);
       } else {
-        payDeposit(newDeposit({ kind: "hotseat", bet: cur.bet, now: Date.now(), seats: cur.seats.length, started: true }));
+        payEntry("hotseat", "", true);
       }
       const hpSnap = (calcMachineHp(getDeck()).maxHp * liveVersusHpMultiplier());
       const next = startDuel({
@@ -6695,8 +6761,8 @@ export function useSlotGame() {
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
       const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
-      if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins }))
-        return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na vstup do VERSUS (20× stávka).";
+      const noEntry = entryBlock(reserve);
+      if (noEntry) return noEntry;
       setBetIndex(i);
       betIndexRef.current = i;
       if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
@@ -6704,7 +6770,7 @@ export function useSlotGame() {
       anteRef.current = anteOn;
       const room = makeRoomCode();
       clearStaleDeposit();
-      payDeposit(newDeposit({ kind: "online", room, bet: BETS[i], now: Date.now() }));
+      payEntry("online", room);
       setDuelLink({
         room,
         role: "host",
@@ -6737,15 +6803,15 @@ export function useSlotGame() {
       const i = BETS.reduce((best, v, idx) => (Math.abs(v - stake) < Math.abs(BETS[best] - stake) ? idx : best), 0);
       const tj = jobRef.current;
       const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
-      if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: 10 }))
-        return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na vstup do VERSUS (20× stávka).";
+      const noEntry = entryBlock(reserve);
+      if (noEntry) return noEntry;
       setBetIndex(i);
       betIndexRef.current = i;
       if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
       setAnte(false);
       anteRef.current = false;
       clearStaleDeposit();
-      payDeposit(newDeposit({ kind: "online", room, bet: BETS[i], now: Date.now() }));
+      payEntry("online", room);
       setDuelLink({
         room,
         role,
@@ -6781,10 +6847,10 @@ export function useSlotGame() {
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
       const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
-      if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins }))
-        return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na vstup do VERSUS (20× stávka).";
+      const noEntry = entryBlock(reserve);
+      if (noEntry) return noEntry;
       clearStaleDeposit();
-      payDeposit(newDeposit({ kind: "online", room, bet: BETS[i], now: Date.now() }));
+      payEntry("online", room);
       setBetIndex(i);
       betIndexRef.current = i;
       if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
@@ -6975,8 +7041,8 @@ export function useSlotGame() {
       // A running ticket keeps a reserve for its locked bet on top of the duel: a lost duel cannot kill it.
       const tj = jobRef.current;
       const reserve = tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0;
-      if (!canAffordDuel(+(balanceRef.current - reserve).toFixed(2), { bet: BETS[i], need: spins, seats: seatsN }))
-        return tj ? `Málo kreditu na VERSUS + rezervu tiketu ${formatMoney(reserve)}.` : "Málo kreditu na vstup do VERSUS (20× stávka).";
+      const noEntry = entryBlock(reserve);
+      if (noEntry) return noEntry;
       setBetIndex(i);
       betIndexRef.current = i;
       if (tj && !ticketPauseRef.current) setTicketPause(pauseTicket(tj, anteRef.current, Date.now()));
@@ -6991,7 +7057,7 @@ export function useSlotGame() {
         seatHp: mode === "hp" ? Array.from({ length: seatsN }, () => hpSnap) : undefined,
       });
       clearStaleDeposit();
-      payDeposit(newDeposit({ kind: "hotseat", bet: BETS[i], now: Date.now(), seats: seatsN }));
+      payEntry("hotseat", "");
       forfeitCauseRef.current = null;
       abortReasonRef.current = "roomFailure";
       duelSettled.current = false;
@@ -7032,6 +7098,11 @@ export function useSlotGame() {
       const cur = duelRef.current;
       const link = duelLinkRef.current;
       if (!cur || cur.kind !== "online" || cur.phase !== "done" || cur.aborted || !link) return;
+      if (vote === "rematch") {
+        const tj = jobRef.current;
+        const noEntry = entryBlock(tj ? ticketReserve(tj, buyXOf(tierRankRef.current)) : 0);
+        if (noEntry) { setJobToast(noEntry); return; }
+      }
       const me = cur.you;
       setDuelVotes((prev) => {
         const next = Array.from({ length: cur.seats.length }, (_, i) => prev[i] ?? null);

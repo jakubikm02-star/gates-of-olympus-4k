@@ -1,4 +1,5 @@
 import { cloneSlotMeters, emptySlotMeters, type SlotMeters } from "./duel-hp.ts";
+import { combatFields, pctOfHp, type CombatStep } from "./versus-combat.ts";
 export type DuelMode = "spins" | "live" | "hp";
 
 export function isHpDuel(d: Pick<Duel, "mode"> | null | undefined): boolean {
@@ -44,7 +45,7 @@ export interface DuelSeat {
 }
 
 /** One finished spin, stored until it becomes a turn. Damage is applied only then. */
-export interface HpQueuedStep {
+export interface HpQueuedStep extends CombatStep {
   meters: SlotMeters;
   damage: number;
 }
@@ -208,22 +209,30 @@ export function hpBattleDone(d: Pick<Duel, "mode" | "kind" | "seats">): boolean 
  * Apply one stopped board's meter update and damage inside a live HP battle spin.
  * Does not increment the spin count yet — call finishHpSpin when the paid spin ends.
  */
-export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: number, seatN?: number): Duel {
+export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: number, seatN?: number, fx?: CombatStep): Duel {
   if (d.mode !== "hp" || d.phase !== "play") return d;
   const who = actor(d, seatN);
   const seats = copySeats(d);
   const cur = seats[who];
   if (!cur) return d;
-  const dmg = Math.max(0, +(damage || 0).toFixed(2));
+  const { dmgPct, healPct } = combatFields(fx);
+  const foe = seats.find((s, i) => i !== who && !s.out);
+  const dmg = dmgPct ? pctOfHp(foe?.maxHp ?? 0, dmgPct) : Math.max(0, +(damage || 0).toFixed(2));
   seats[who] = {
     ...cur,
     score: +(cur.score + dmg).toFixed(2),
     meters: cloneSlotMeters(meters),
   };
+  // Liečenie: najviac po max HP, vyradený automat (0 HP) už neožije.
+  if (healPct && (cur.hp ?? 0) > 0) {
+    const max = cur.maxHp ?? 0;
+    seats[who] = { ...seats[who]!, hp: Math.min(max, +((cur.hp ?? 0) + pctOfHp(max, healPct)).toFixed(2)) };
+  }
   if (dmg > 0) {
     for (let i = 0; i < seats.length; i++) {
       if (i === who || seats[i]!.out) continue;
-      const hp = Math.max(0, +((seats[i]!.hp ?? 0) - dmg).toFixed(2));
+      const hit = dmgPct ? pctOfHp(seats[i]!.maxHp ?? 0, dmgPct) : dmg;
+      const hp = Math.max(0, +((seats[i]!.hp ?? 0) - hit).toFixed(2));
       seats[i] = { ...seats[i]!, hp };
     }
   }
@@ -347,7 +356,7 @@ function applyQueuedTurn(d: Duel, seatN: number): Duel {
   let cur: Duel = { ...d, seats };
   if (spin) {
     for (const step of spin.steps) {
-      cur = applyHpBoardStep(cur, step.meters, step.damage, seatN);
+      cur = applyHpBoardStep(cur, step.meters, step.damage, seatN, step);
     }
   }
   const after = copySeats(cur);
@@ -378,7 +387,7 @@ export function commitHpSpin(d: Duel, seatN: number, spin: HpQueuedSpin, already
   const last = spin.steps.length ? spin.steps[spin.steps.length - 1]!.meters : hpSpinBaseMeters(d, seatN);
   seats[seatN] = {
     ...seat,
-    queue: [...(seat.queue ?? []), { steps: spin.steps.map((st) => ({ meters: cloneSlotMeters(st.meters), damage: st.damage })) }],
+    queue: [...(seat.queue ?? []), { steps: spin.steps.map((st) => ({ meters: cloneSlotMeters(st.meters), damage: st.damage, ...combatFields(st) })) }],
     meterCursor: cloneSlotMeters(last),
   };
   return resolveHpQueue({ ...d, seats });

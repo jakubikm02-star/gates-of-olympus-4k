@@ -105,6 +105,17 @@ export interface DuelDeposit {
   finished: boolean;
   /** Polls/writes to the room kept failing during the duel: a later timeout is the network's fault. */
   netFault: boolean;
+  /** Platený vstup (token + kredit): po dohraní sa nevracia. Chýba pri starej kaucii. */
+  fee?: boolean;
+  /** Deň, v ktorom bol vstup zaplatený. */
+  feeDay?: string;
+}
+
+/** Platený vstup sa vráti len keď súboj nezačal, zlyhala hra alebo odišiel súper (bez odmien). */
+const FEE_REFUND: ReadonlySet<DepositReason> = new Set<DepositReason>(["notStarted", "peerLeft", "bothDropped", "appError", "appReload", "roomFailure"]);
+
+export function newEntryFee(opts: { kind: "hotseat" | "online"; room?: string; price: number; day: string; now: number; started?: boolean }): DuelDeposit {
+  return { ...newDeposit({ kind: opts.kind, room: opts.room, bet: 1, now: opts.now, started: opts.started }), seats: [r2(opts.price)], fee: true, feeDay: opts.day };
 }
 
 export function depositTotal(dep: DuelDeposit | null | undefined): number {
@@ -141,6 +152,7 @@ export interface DepositSettlement {
   reason: DepositReason;
   refund: number;
   burned: number;
+  fee?: boolean;
 }
 
 /**
@@ -153,6 +165,10 @@ export function settleDeposit(
   opts?: { burnSeat?: number; burnSeats?: number[] },
 ): DepositSettlement {
   const total = depositTotal(dep);
+  if (dep.fee) {
+    const back = FEE_REFUND.has(reason) || !dep.started;
+    return { id: dep.id, reason, refund: back ? total : 0, burned: back ? 0 : total, fee: true };
+  }
   if (depositOutcome(reason) === "refund") return { id: dep.id, reason, refund: total, burned: 0 };
   // Hot-seat VERSUS: every seat that folded burns its own deposit, the others come back.
   const list = [...(opts?.burnSeats ?? []), ...(typeof opts?.burnSeat === "number" ? [opts.burnSeat] : [])].filter(
@@ -259,6 +275,7 @@ export function sanitizeDeposit(raw: unknown): DuelDeposit | null {
     started: r.started === true,
     finished: r.finished === true,
     netFault: r.netFault === true,
+    ...(r.fee === true ? { fee: true, feeDay: typeof r.feeDay === "string" ? r.feeDay.slice(0, 10) : "" } : {}),
   };
 }
 

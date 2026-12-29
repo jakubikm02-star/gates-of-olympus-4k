@@ -14,6 +14,9 @@ import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
+import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
+import { healTier } from "@/lib/slot/versus-combat";
+import "./versus-economy.css";
 import { DECK_PARTS } from "@/lib/slot/deck";
 
 const KONTRA_CAN_SRC = "/symbols/can-kontra.webp";
@@ -81,7 +84,7 @@ const SpecPaintContext = createContext<PaintPlan | null>(null);
 
 /** Colour + face of one can: the settled mark wins, else the live paint (colour only). */
 function canSpec(cell: Cell, mark: SpectrumMark | null, paint: PaintPlan | null): { color: number; good: boolean | null; label: string } | null {
-  if (cell.kind !== "mult" || cell.gone) return null;
+  if (cell.kind !== "mult" || cell.gone || cell.heal) return null;
   const hit = mark?.cans?.[cell.uid];
   if (hit) return hit;
   if (!paint) return null;
@@ -142,6 +145,7 @@ const CellView = memo(function CellView({
   const specArt = specOn ? spekCanSrc(specColor) : null;
   // 4KA TV KONTRABAND NOSIČ: own can art (hazard tape plate for the multiplier) + the carried piece.
   const kontra = cell.kind === "mult" && !specOn && cell.kontra ? cell.kontra : null;
+  const heal = cell.kind === "mult" && cell.heal ? cell.heal : 0;
   const fsCell = isFsCell(cell, fsSym);
   const ticketId = cell.ticket ?? "stat";
   const activePotLabel = cell.kind === "park" ? tierPotLabel(deckTier(getDeck()).tier.index, ticketId, ticketLabel(ticketId)) : "";
@@ -164,7 +168,7 @@ const CellView = memo(function CellView({
         fsCell ? "is-fs-sym" : "",
         cell.evidence && !cell.gone && !fsCell ? "is-evidence" : "",
         cell.kind === "park" ? `is-park is-ticket-${cell.ticket ?? "stat"}` : "",
-        cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
+        heal ? `is-heal heal-${healTier(heal)}` : cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
         specOn && specColor >= 0 && specColor < 7 ? `is-spec spec-c${specColor}` : "",
         own?.good === true ? "is-spec-good" : "",
         own?.good === false ? "is-spec-bad" : "",
@@ -176,7 +180,7 @@ const CellView = memo(function CellView({
         ticketLock && cell.kind !== "park" ? "is-dim" : "",
         ticketLock && cell.kind === "park" ? "is-lock" : "",
         hot ? "is-struck" : "",
-        dormant ? "is-dormant" : "",
+        dormant && !heal ? "is-dormant" : "",
         popping && win ? "is-pop" : "",
         tease ? "is-tease" : "",
         slam ? "is-slam" : "",
@@ -191,7 +195,7 @@ const CellView = memo(function CellView({
     >
       {!cell.gone && (
         <img
-          src={specArt ?? (kontra ? KONTRA_CAN_SRC : fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
+          src={heal ? VERSUS_HEAL_ART[healTier(heal)] : specArt ?? (kontra ? KONTRA_CAN_SRC : fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
           alt=""
           draggable={false}
           className="cell-img"
@@ -214,8 +218,9 @@ const CellView = memo(function CellView({
       {!cell.gone && cell.kind === "park" && ticketCustom && (
         <span className="scatter-label">{activePotLabel}</span>
       )}
-      {!cell.gone && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
-      {!cell.gone && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
+      {!cell.gone && heal ? <span className="vheal-val" aria-label={`Liečenie +${heal} % HP`}>+{heal}%</span> : null}
+      {!cell.gone && !heal && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
+      {!cell.gone && !heal && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
       {!cell.gone && kontra ? (
         <span className="kontra-piece" role="img" aria-label={"Kontraband: " + DECK_PARTS[kontra].name + " (zoberieš pri výhre)"} title={"Kontraband: " + DECK_PARTS[kontra].name}>
           <img src={DECK_PARTS[kontra].src} alt="" draggable={false} />

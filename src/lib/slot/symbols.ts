@@ -33,6 +33,8 @@ export interface Cell {
   pin?: boolean;
   /** 4KA TV: this plain can carries one Kontraband piece (collected only when the spin wins). */
   kontra?: PartId;
+  /** VERSUS: liečivý symbol namiesto násobiča (% max HP). */
+  heal?: number;
 }
 
 export interface PaySymbol {

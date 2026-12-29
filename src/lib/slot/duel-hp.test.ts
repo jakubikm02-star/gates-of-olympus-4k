@@ -96,7 +96,7 @@ describe("VERSUS HP: machine HP formula", () => {
 });
 
 describe("VERSUS HP: 9-slot damage meters", () => {
-  it("Martin's exact example: slot 5 (arris) gets 4 + 5 + 7 = 16, then wins 700 -> 16 × 700 = 11 200 damage and resets to 0", () => {
+  it("slot 5 (arris) gets 4 + 5 + 7 = 16, then wins with a ×1.4 multiplier and burns all 16", () => {
     const slot5 = SLOT_PAY_IDS.indexOf("arris");
     assert.equal(slot5, 4);
     let meters = emptySlotMeters();
@@ -126,26 +126,27 @@ describe("VERSUS HP: 9-slot damage meters", () => {
     // Board 4: winning arris with win amount 700 credits (e.g. payX = 3.5 at bet 200)
     const b4 = makeBoard([{ payId: "arris", count: 10 }]);
     const customWin: LineWin[] = [{ payId: "arris", count: 10, payX: 3.5, cells: [] }];
-    const s4 = stepHpMeters(meters, b4, customWin, 200);
-    assert.equal(s4.damage, 11200);
+    const s4 = stepHpMeters(meters, b4, customWin, 200, 10000);
+    assert.equal(s4.hits[0]!.mult, 1.4);
+    assert.equal(s4.damage, +(s4.pct * 100).toFixed(2));
     assert.equal(s4.meters[slot5], 0, "meter resets to 0 and winning symbols are NOT added");
     assert.equal(s4.hits.length, 1);
     assert.equal(s4.hits[0]!.meterBefore, 16);
     assert.equal(s4.hits[0]!.winCredits, 700);
-    assert.equal(s4.hits[0]!.damage, 11200);
+    assert.equal(s4.hits[0]!.damage, s4.damage);
   });
 
-  it("winning with an empty meter (0) deals 0 damage and keeps meter at 0", () => {
+  it("winning with an empty meter (0) hits with ×1 and keeps meter at 0", () => {
     const slot1 = SLOT_PAY_IDS.indexOf("rj45");
     const b = makeBoard([{ payId: "rj45", count: 9 }]);
     const ev = evaluate(b);
     assert.ok(ev.wins.some((w) => w.payId === "rj45"));
     const s = stepHpMeters(emptySlotMeters(), b, ev.wins, 100);
-    assert.equal(s.damage, 0);
+    assert.equal(s.hits[0]!.mult, 1);
     assert.equal(s.meters[slot1], 0);
     assert.equal(s.hits.length, 1);
     assert.equal(s.hits[0]!.meterBefore, 0);
-    assert.equal(s.hits[0]!.damage, 0);
+    assert.ok(s.hits[0]!.damage > 0);
   });
 
   it("counts both initial stopped board and tumble boards of a paid spin, and handles multiple slots on one board", () => {

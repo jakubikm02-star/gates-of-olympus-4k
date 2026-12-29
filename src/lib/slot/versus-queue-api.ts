@@ -47,6 +47,8 @@ async function rpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+export const versusRpc = rpc;
+
 function row<T>(data: T[] | T | null): T | null {
   if (Array.isArray(data)) return data[0] ?? null;
   return data;

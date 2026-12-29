@@ -40,7 +40,8 @@ import { RANKS, RANK_PERKS, REBATE_CAP_BETS, REBATE_WINDOW, anteMulOf, fsSpinsOf
 import { ZASAH, ZASAH_FS_MUL } from "@/lib/slot/zasah";
 import { ZBOX_VIP } from "@/lib/slot/zbox";
 import { KOLESO_VIP } from "@/lib/slot/koleso";
-import { DUEL_DEPOSIT_MULT } from "@/lib/slot/duel-deposit";
+import { HEAL_TABLE, MAX_HIT_PCT, MAX_SLOT_MULT, PIECES_PER_MULT } from "@/lib/slot/versus-combat";
+import { TOKEN_DROPS, TOKEN_SOURCES, VERSUS_TOKEN_MAX } from "@/lib/slot/versus-tokens";
 import { ZboxRules } from "./ZboxRules";
 import { KolesoRules } from "./KolesoRules";
 import "./rp-ui.css";
@@ -560,9 +561,12 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
             rows={[
               ["Dĺžka", "5, 10 alebo 20 točení"],
               ["Skóre", "súčet výhier; víťaz berie celý bank (výhry všetkých). Remíza dvoch hráčov: každý má svoje; remíza na čele pri 3–4 hráčoch: bank sa delí"],
-              ["Vstup", `${DUEL_DEPOSIT_MULT}× stávka; vráti sa po dohraní aj pri remíze, prepadne pri odchode, VZDAŤ a neaktivite`],
+              ["Vstup", "1 VERSUS token + 10× max bet tieru; každý ďalší vstup v ten deň o 10× max bet viac; po dohraní sa nevracia"],
+              ["VERSUS tokeny", `najviac ${VERSUS_TOKEN_MAX}; ` + TOKEN_SOURCES.map((s) => `${TOKEN_DROPS[s].label} ${Math.round(TOKEN_DROPS[s].chance * 100)} %`).join(", ")],
+              ["Damage", `násobič ×1 + 1 za každých ${PIECES_PER_MULT} nazbieraných kusov (max ×${MAX_SLOT_MULT}), jeden zásah najviac ${MAX_HIT_PCT} % HP; po zásahu kusy slotu zhoria`],
+              ["Liečenie", HEAL_TABLE.map((r) => `${r.pct} % HP (${String(r.weight).replace(".", ",")} %)`).join(", ")],
               ["Odmeny", "po normálnom dohraní víťaz dostane 3 náhodné balíčky od lekárnika zadarmo, každý ďalší hráč náhodný kontraband ako z tiketu; pri remíze bez odmien"],
-              ["Chyba hry / odchod súperov", "vstup (20× stávka) sa vráti; pri 3–4 hráčoch kto vzdá, vypadne a jeho výhry ostávajú v banku"],
+              ["Chyba hry / odchod súperov", "token aj kredit za vstup sa vrátia; pri 3–4 hráčoch kto vzdá, vypadne a jeho výhry ostávajú v banku"],
             ]}
           />
           <p className="man-p man-off">

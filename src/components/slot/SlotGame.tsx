@@ -78,6 +78,7 @@ import "./layouts.css";
 import "./reel-lock.css";
 import { LiveHits } from "./LiveHits";
 import { VersusChallenge } from "./VersusMatch";
+import { VersusFxToast } from "./VersusEconomy";
 import { MachineFrame } from "./MachineFrame";
 import { KontraRail } from "./KontraRail";
 import { KontraIcons } from "./KontraIcons";
@@ -1576,6 +1577,7 @@ export function SlotGame() {
           inFs={g.inFs || g.busy}
         />
       ) : null}
+      <VersusFxToast />
       {g.started ? <LiveHits selfId={g.deviceId} on paused={Boolean(g.duel)} /> : null}
       {g.started && !versusMaint ? (
         <VersusChallenge

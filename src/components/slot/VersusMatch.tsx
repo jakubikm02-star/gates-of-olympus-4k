@@ -11,7 +11,8 @@ import {
   type QueueChallenge,
 } from "@/lib/slot/versus-queue-api";
 import { formatHp, type MachineHpBreakdown } from "@/lib/slot/duel-hp";
-import { DUEL_DEPOSIT_MULT, duelEntryCost } from "@/lib/slot/duel-deposit";
+import { VersusChallengePrice, VersusEntryCard, useVersusQuote } from "./VersusEconomy";
+import { bindWallet } from "@/lib/slot/versus-wallet";
 import { VERSUS_WINNER_PACKS } from "@/lib/slot/versus-rewards";
 import { formatMoney } from "@/lib/slot/format";
 import "./live-hit.css";
@@ -67,9 +68,12 @@ export function VersusMatchPanel({
   const searchingRef = useRef(false);
   searchingRef.current = searching;
 
-  const entry = duelEntryCost({ bet, need: 10, seats: 1 }).perSeat;
-  const minCredit = +(entry + ticketReserve).toFixed(2);
-  const short = credit < minCredit;
+  void bet;
+  const quote = useVersusQuote();
+  const minCredit = +(quote.price + ticketReserve).toFixed(2);
+  const noToken = quote.tokens < 1 && !partner;
+  const short = noToken || credit < minCredit;
+  useEffect(() => bindWallet(selfId), [selfId]);
 
   const takePair = (partnerId: string | null, room: string | null, nick: string | null) => {
     if (!partnerId || !room || launched.current) return;
@@ -212,9 +216,11 @@ export function VersusMatchPanel({
             </div>
           ) : null}
 
+          <VersusEntryCard />
+
           <div className="vm-rules-box">
             <span>
-              <b>Vstup {DUEL_DEPOSIT_MULT}× stávka</b> ({formatMoney(entry)}) · <b>točenia zadarmo</b>
+              <b>Točenia zadarmo</b>
             </span>
             <small>
               Víťaz: {VERSUS_WINNER_PACKS}× balíček od lekárnika (otváranie po jednom) · Porazený: náhodný kontraband
@@ -243,7 +249,7 @@ export function VersusMatchPanel({
 
           {block || err || short ? (
             <p className="vm-warn" role="alert">
-              {block || err || `Málo kreditu na vstup · treba ${formatMoney(minCredit)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}`}
+              {block || err || (noToken ? "Na vstup potrebuješ VERSUS token." : "") || `Málo kreditu na vstup · treba ${formatMoney(minCredit)}${ticketReserve > 0 ? " (s rezervou tiketu)" : ""}`}
             </p>
           ) : null}
         </div>
@@ -259,7 +265,7 @@ export function VersusMatchPanel({
             </button>
           ) : (
             <button type="button" className="duel-cta" disabled={short} onClick={search}>
-              HĽADAŤ
+              {noToken ? "CHÝBA TOKEN" : "HĽADAŤ"}
             </button>
           )}
         </footer>
@@ -281,6 +287,8 @@ export function VersusChallenge({
   self = { ...self, id: versusPlayerId(self.id) };
   const [challenge, setChallenge] = useState<QueueChallenge | null>(null);
   const dismissed = useRef<Set<string>>(new Set());
+  const canEnter = useVersusQuote().tokens > 0;
+  enabled = enabled && canEnter;
 
   useEffect(() => {
     if (!enabled || !validId(self.id)) {
@@ -338,6 +346,7 @@ export function VersusChallenge({
       </span>
       <b className="lh-nick">{challenge.nick}</b>
       <span className="vs-challenge-q">hľadá výzvu, prijať?</span>
+      <VersusChallengePrice />
       <span className="vs-challenge-actions">
         <button type="button" className="vs-challenge-accept" onClick={accept}>
           PRIJAŤ

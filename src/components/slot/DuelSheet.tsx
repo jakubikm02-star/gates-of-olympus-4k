@@ -24,7 +24,7 @@ import { formatHp, type MachineHpBreakdown, type SlotMeters } from "@/lib/slot/d
 import type { HpHitCue } from "@/hooks/use-slot-game";
 import { DuelHpArena } from "./DuelHpHud";
 import { BETS } from "@/lib/slot/symbols";
-import { DUEL_DEPOSIT_MULT, depositAmount, duelEntryCost, type DepositSettlement } from "@/lib/slot/duel-deposit";
+import { DUEL_DEPOSIT_MULT, duelEntryCost, type DepositSettlement } from "@/lib/slot/duel-deposit";
 import {
   DECK_PARTS,
   DECK_SYMBOLS,
@@ -41,6 +41,7 @@ import { getDeck, setDeck } from "@/lib/slot/deck-store";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { VERSUS_WINNER_PACKS, packTotals, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { cleanRoomCode, duelSummary } from "@/lib/slot/duel-setup";
+import { VersusChallengePrice } from "./VersusEconomy";
 import { VersusMatchPanel, type MatchedRoom } from "./VersusMatch";
 import { ROOM_NET_FAIL_MS, newRoomSyncState, peerTicksFromSnap, startRoomSync, type RoomSyncState } from "@/lib/slot/duel-sync";
 import artDuel from "@/assets/versus/duel.webp";
@@ -127,10 +128,10 @@ function seatCost(need: number, bet: number): number {
 
 /** Kaucia rules, one line each: shown behind the (i) button instead of a wall of small print. */
 const DEPOSIT_RULES = [
-  `Vstup = ${DUEL_DEPOSIT_MULT}× stávka na točenie, platí každý hráč.`,
-  "Vráti sa po dohraní (aj pri remíze), keď odídu všetci súperi, alebo keď zlyhá hra / spojenie.",
-  "Prepadne, keď odídeš, dáš VZDAŤ alebo prestaneš hrať (neaktivita).",
-  `Min. kredit = vstup (${DUEL_DEPOSIT_MULT}× stávka). Za točenia sa počas súboja neplatí.`,
+  "Vstup = 1 VERSUS token + 10× max bet tvojho tieru. Každý ďalší vstup v ten deň stojí o 10× max bet viac.",
+  "Po dohraní, odchode, VZDAŤ ani neaktivite sa vstup nevracia.",
+  "Token aj kredit sa vrátia, keď súboj nezačne, odíde súper alebo zlyhá hra / spojenie.",
+  "Za točenia sa počas súboja neplatí.",
   `Víťaz normálne dohraného VERSUS dostane ${VERSUS_WINNER_PACKS} náhodné balíčky od lekárnika zadarmo, porazený náhodný kontraband ako z tiketu. Pri remíze bez odmien.`,
   "Vo VERSUS je zamknutá stávka, Ante aj Buy. KONTROLA ani ZÁSAH sa nespúšťajú.",
 ];
@@ -393,6 +394,7 @@ function VersusRewardList({
 
 function depositLine(st: DepositSettlement | null | undefined): string {
   if (!st) return "";
+  if (st.fee) return st.refund > 0 ? `Vstup vrátený: 1 token + ${formatMoney(st.refund)}` : `Vstup zaplatený: 1 token + ${formatMoney(st.burned)}`;
   if (st.burned > 0 && st.refund > 0) return `Vstup (${DUEL_DEPOSIT_MULT}× stávka): prepadlo ${formatMoney(st.burned)} · vrátené ${formatMoney(st.refund)}`;
   if (st.burned > 0) return `Vstup (${DUEL_DEPOSIT_MULT}× stávka) prepadol: ${formatMoney(st.burned)}`;
   return `Vstup (${DUEL_DEPOSIT_MULT}× stávka) vrátený: ${formatMoney(st.refund)}`;
@@ -648,12 +650,8 @@ export function DuelLink({
             </dd>
           </div>
           <div className="is-deposit">
-            <dt>Vstup · {DUEL_DEPOSIT_MULT}× stávka</dt>
-            <dd>{formatMoney(depositAmount(stake))}</dd>
-          </div>
-          <div>
-            <dt>Min. kredit</dt>
-            <dd>{formatMoney(seatCost(need, stake))}</dd>
+            <dt>Vstup</dt>
+            <dd>1 token + kredit</dd>
           </div>
         </dl>
         <p className={`duel-status ${err ? "is-err" : ""}`}>
@@ -968,7 +966,7 @@ export function DuelSheet({
                 ODVETA
               </button>
               <p className="duel-rematch-note">
-                Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`} · vstup znova
+                Rovnaká stávka {formatMoney(duel.bet)} · {hpMode ? "do 0 HP" : `${duel.need} točení`} · <VersusChallengePrice />
               </p>
             </>
           ) : null}

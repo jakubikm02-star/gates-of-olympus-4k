@@ -5,6 +5,7 @@
 import { deckTier, PART_IDS, SLOT_COUNT, SLOT_PAY_IDS, type DeckState } from "./deck.ts";
 import type { LineWin } from "./engine.ts";
 import type { Cell, PayId } from "./symbols.ts";
+import { combatFields, hitPct, pctOfHp, slotMultiplier, spendDamage, spendHeal, takeNewHeals, type CombatStep, type SpinBudget } from "./versus-combat.ts";
 
 /** HP multiplier on top of (total pieces × player's tier bet). */
 export const HP_MULTIPLIER = 10;
@@ -86,7 +87,11 @@ export interface SlotHitEvent {
   winCredits: number;
   /** Meter count collected before this win. */
   meterBefore: number;
-  /** Damage dealt = winCredits × meterBefore (0 when meterBefore is 0). */
+  /** Násobič z nazbieraného počtu (×1 až ×6). */
+  mult: number;
+  /** Damage v % max HP cieľa. */
+  pct: number;
+  /** Damage v HP pre `targetMaxHp` (predvolene 9 × stávka × 10). */
   damage: number;
 }
 
@@ -98,20 +103,23 @@ export interface MeterStepResult {
   hits: SlotHitEvent[];
   /** Total damage dealt on this board step. */
   damage: number;
+  /** Total damage in % of the target's max HP. */
+  pct: number;
 }
 
 /**
  * Process one stopped board (initial reel stop or tumble board) for the 9 slot damage meters:
  * - If a slot's symbol appears (< 8, not winning), add its count to that slot's meter.
- * - If a slot wins (8+), damage = slot's win in credits × meter collected before this win,
- *   then reset that slot's meter to 0. Winning symbols are NOT added to the meter.
- * - If meter before the win is 0, damage is 0.
+ * - If a slot wins (8+), damage = base hit × multiplier from the collected count (versus-combat.ts),
+ *   then the whole collected count of that slot burns. Winning symbols are NOT added to the meter.
+ * - An empty meter still hits, with ×1.
  */
 export function stepHpMeters(
   meters: readonly number[],
   board: readonly (readonly Cell[])[],
   wins: readonly LineWin[],
   bet: number,
+  targetMaxHp = 9 * bet * HP_MULTIPLIER,
 ): MeterStepResult {
   const nextMeters = cloneSlotMeters(meters);
   const added = emptySlotMeters();
@@ -135,6 +143,7 @@ export function stepHpMeters(
   }
 
   let totalDamage = 0;
+  let totalPct = 0;
   for (let i = 0; i < SLOT_COUNT; i++) {
     const payId = SLOT_PAY_IDS[i]!;
     const win = winByPay.get(payId);
@@ -142,7 +151,9 @@ export function stepHpMeters(
     if (win) {
       const meterBefore = nextMeters[i]!;
       const winCredits = +(win.payX * bet).toFixed(2);
-      const damage = meterBefore > 0 ? +(winCredits * meterBefore).toFixed(2) : 0;
+      const pct = hitPct(win.payX, meterBefore);
+      const damage = pctOfHp(targetMaxHp, pct);
+      totalPct = +(totalPct + pct).toFixed(2);
       nextMeters[i] = 0;
       hits.push({
         slotIndex: i,
@@ -150,6 +161,8 @@ export function stepHpMeters(
         count: win.count,
         winCredits,
         meterBefore,
+        mult: slotMultiplier(meterBefore),
+        pct,
         damage,
       });
       totalDamage = +(totalDamage + damage).toFixed(2);
@@ -159,7 +172,28 @@ export function stepHpMeters(
     }
   }
 
-  return { meters: nextMeters, added, hits, damage: totalDamage };
+  return { meters: nextMeters, added, hits, damage: totalDamage, pct: totalPct };
+}
+
+/**
+ * Jeden krok živého HP súboja: metre + damage v % (so stropom na spin) + liečenie z nových symbolov.
+ * `step` ide do fronty ťahov aj súperovi.
+ */
+export function combatStep(
+  budget: SpinBudget,
+  meters: readonly number[],
+  board: readonly (readonly Cell[])[],
+  wins: readonly LineWin[],
+  bet: number,
+  targetMaxHp: number,
+  dmgMul = 1,
+): MeterStepResult & { heals: number[]; healPct: number; step: { meters: SlotMeters; damage: number } & CombatStep } {
+  const res = stepHpMeters(meters, board, wins, bet, targetMaxHp);
+  const pct = spendDamage(budget, res.pct * Math.max(1, dmgMul));
+  const heals = takeNewHeals(board, budget.seen);
+  const healPct = spendHeal(budget, heals.reduce((a, b) => a + b, 0));
+  const damage = pctOfHp(targetMaxHp, pct);
+  return { ...res, pct, damage, heals, healPct, step: { meters: res.meters, damage, ...combatFields({ dmgPct: pct, healPct }) } };
 }
 
 export type HitSeverity = "none" | "hit" | "heavy" | "brutal" | "finish";

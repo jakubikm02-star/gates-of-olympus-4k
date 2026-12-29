@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { SLOT_PAY_IDS, symbolArt, symbolDef } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, type PayId } from "@/lib/slot/symbols";
 import { formatHp, hitCallout, type SlotMeters } from "@/lib/slot/duel-hp";
-import { formatMoney } from "@/lib/slot/format";
+import { formatMult, slotMultiplier } from "@/lib/slot/versus-combat";
 import { hpQueuedCount, type Duel } from "@/lib/slot/duel";
 import type { HpHitCue } from "@/hooks/use-slot-game";
 
@@ -136,10 +136,10 @@ export function DuelMetersGrid({
             <div
               key={icon.payId}
               className={cls}
-              title={"Slot " + (i + 1) + " (" + icon.name + "): nazbieraných " + val + " ks — pri výhre dá " + val + "× výhru ako damage"}
+              title={"Slot " + (i + 1) + " (" + icon.name + "): nazbieraných " + val + " ks — pri výhre damage " + formatMult(slotMultiplier(val)) + " a kusy zhoria"}
             >
               <img src={icon.src} alt={icon.name} className="duel-meter-ico" draggable={false} />
-              <span className="duel-meter-count">×{val}</span>
+              <span className="duel-meter-count">{formatMult(slotMultiplier(val))}</span>
               {inc > 0 ? <em className="duel-meter-plus">+{inc}</em> : null}
             </div>
           );
@@ -294,7 +294,7 @@ export function DuelHitOverlay({
                 <span key={h.slotIndex} className="duel-mk-chip">
                   <img src={icon.src} alt={icon.name} className="duel-mk-chip-ico" draggable={false} />
                   <span>
-                    {h.meterBefore}× {formatMoney(h.winCredits)}
+                    {h.meterBefore} ks → {formatMult(h.mult)}
                   </span>
                 </span>
               );

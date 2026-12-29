@@ -1,0 +1,70 @@
+.vtok-ico { display: inline-block; flex: none; vertical-align: middle; object-fit: contain; }
+
+.ventry {
+  flex: none;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(231, 178, 60, 0.38);
+  background: linear-gradient(160deg, rgba(58, 36, 14, 0.72), rgba(14, 12, 16, 0.92) 60%);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.12);
+  color: #f3ead8;
+  text-align: left;
+}
+.ventry.is-empty { border-color: rgba(255, 90, 90, 0.45); background: linear-gradient(160deg, rgba(70, 18, 22, 0.7), rgba(14, 12, 16, 0.92) 60%); }
+.ventry-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ventry-tokens { display: flex; align-items: center; gap: 8px; }
+.ventry small { display: block; font-size: 10px; letter-spacing: 0.1em; color: #b9ab92; }
+.ventry-top b { display: flex; align-items: center; gap: 4px; font-size: 18px; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ventry-top b i { font-style: normal; font-size: 12px; color: #b9ab92; margin-left: -3px; }
+.ventry-top b em { font-style: normal; font-size: 14px; color: #f0c35a; }
+.ventry-price { text-align: right; }
+.ventry-price b { justify-content: flex-end; color: #ffd978; }
+.ventry-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin: 8px 0 6px; }
+.ventry-pips i { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.ventry-pips i.on { background: linear-gradient(90deg, #c98d22, #ffe08a); }
+.ventry-sub { margin: 0; font-size: 11px; color: #b9ab92; }
+.ventry-more { margin-top: 6px; font-size: 12px; }
+.ventry-more summary { cursor: pointer; color: #f0c35a; font-weight: 600; padding: 2px 0; }
+.ventry-more ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 3px; }
+.ventry-more li { display: flex; justify-content: space-between; gap: 8px; }
+.ventry-more li b { color: #ffd978; }
+.ventry-more p { margin: 6px 0 0; font-size: 11px; line-height: 1.4; color: #b9ab92; }
+.ventry-heals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; text-align: center; }
+.ventry-heals > div { display: grid; justify-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); font-size: 11px; }
+.ventry-heals img { width: 44px; height: 44px; object-fit: contain; }
+.ventry-heals span { color: #7dffa8; }
+.vchal-price { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #ffd978; }
+
+.heal-small { --vh: #6dffa0; }
+.heal-medium { --vh: #3fe0c5; }
+.heal-large { --vh: #ffd45c; }
+.cell.is-heal { container-type: size; }
+.cell.is-heal::before {
+  content: ""; position: absolute; inset: 4%; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--vh) 45%, transparent), transparent 70%);
+  animation: vheal-glow 1.6s ease-in-out infinite alternate;
+}
+.cell.is-heal .cell-img { object-fit: contain; padding: 4% 6% 16%; box-sizing: border-box; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.vheal-val {
+  position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); z-index: 3;
+  padding: 0.12em 0.4em; border-radius: 999px; white-space: nowrap;
+  font-family: var(--font-display, inherit); font-weight: 800; line-height: 1.1;
+  font-size: max(10px, 21cqmin); color: #04150b; background: var(--vh);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 2px 8px color-mix(in srgb, var(--vh) 50%, transparent);
+}
+@keyframes vheal-glow { from { opacity: 0.55; } to { opacity: 1; } }
+
+.vfx {
+  position: fixed; left: 50%; top: max(64px, 12vh); z-index: 2147483000; pointer-events: none;
+  transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 24px); padding: 8px 16px 8px 10px; border-radius: 16px;
+  background: rgba(12, 14, 18, 0.94); border: 1px solid var(--vh, #e7b23c);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 22px color-mix(in srgb, var(--vh, #e7b23c) 30%, transparent);
+  animation: vfx-in 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.vfx.is-heal { top: auto; bottom: 22vh; }
+.vfx img { object-fit: contain; }
+.vfx b { display: block; font-size: 17px; color: var(--vh, #ffd978); white-space: nowrap; }
+.vfx small { display: block; font-size: 12px; color: #d8d8d8; }
+@keyframes vfx-in { from { opacity: 0; transform: translate(-50%, 12px) scale(0.9); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .vfx, .cell.is-heal::before { animation: none; } }
