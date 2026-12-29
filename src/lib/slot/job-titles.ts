@@ -1,4 +1,5 @@
 import { contractCatalog, setContractTitles } from "./spend";
+import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
@@ -64,13 +65,13 @@ export async function loadContractTitles(force = false): Promise<void> {
   }
 }
 
-export async function saveContractTitles(id: string, titles: string[] | null, password: string): Promise<string | null> {
+export async function saveContractTitles(id: string, titles: string[] | null): Promise<string | null> {
   const clean = titles?.map((s) => s.trim()).filter(Boolean) ?? null;
-  if (clean && (clean.length < 1 || clean.some((s) => s.length > 28))) return "Názov má mať 1 až 28 znakov.";
-  const res = await rpc("job_titles_put", { p_pass: password, p_key: id, p_titles: clean });
+  if (clean && (clean.length < 1 || clean.length > 6 || clean.some((s) => s.length > 28))) return "Názov má mať 1 až 28 znakov.";
+  const res = await adminRpc("job_titles_put", { p_key: id, p_titles: clean });
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     if (text.includes("size")) return "Názov má mať 1 až 28 znakov.";
     return "Názvy sa nepodarilo uložiť.";
   }

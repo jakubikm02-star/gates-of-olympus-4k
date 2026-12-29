@@ -28,7 +28,7 @@ import {
   type HighStep,
 } from "@/lib/slot/pack-reveal";
 import { managerVersion, managerArt } from "@/lib/slot/managers";
-import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
+import { eventSfx, playEvent, playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import "./pack3d.css";
@@ -248,16 +248,16 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
         highStepRef.current = "starburst";
         setHighStep("starburst");
         bump();
-        safe(() => playSoftHit("riser"));
+        safe(() => playEvent("ev_pack_charge", () => playSoftHit("riser")));
         laterHigh(() => {
           highStepRef.current = "approach";
           setHighStep("approach");
-          safe(() => playSoftHit("big"));
+          safe(() => playEvent("ev_pack_charge", () => playSoftHit("big")));
         }, HIGH_STARBURST_MS);
         laterHigh(() => {
           highStepRef.current = "flip";
           setHighStep("flip");
-          safe(playZboxOpen);
+          safe(eventSfx("ev_pack_flip", playZboxOpen));
           laterHigh(() => setLensFlare(true), HIGH_FLARE_AT_MS);
           laterHigh(() => setLensFlare(false), HIGH_FLARE_AT_MS + 290);
         }, HIGH_STARBURST_MS + HIGH_APPROACH_MS);
@@ -265,16 +265,16 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
           highStepRef.current = "revealed";
           setHighStep("revealed");
           bump();
-          safe(playCollect);
+          safe(eventSfx("ev_pack_rare", playCollect));
         }, HIGH_STARBURST_MS + HIGH_APPROACH_MS + HIGH_FLIP_MS);
       } else {
         highStepRef.current = "revealed";
         setHighStep("revealed");
         if (choreo === "support") {
-          safe(() => playSoftHit("big"));
-          safe(playCoin);
+          safe(() => playEvent("ev_pack_card", () => playSoftHit("big")));
+          safe(eventSfx("ev_pack_card", playCoin));
         } else {
-          safe(playCoin);
+          safe(eventSfx("ev_pack_card", playCoin));
         }
       }
     },
@@ -290,13 +290,13 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       phaseRef.current = "ripping";
       setPhase("ripping");
       safe(playClick);
-      safe(() => playSoftHit("riser"));
+      safe(() => playEvent("ev_pack_rip", () => playSoftHit("riser")));
 
       // ULT-78: žiadny biely záblesk ani tras — pás odletí, z hrdla stúpa tierové svetlo a karta sa vysúva
       const ripMs = fromDrag ? 120 : 240;
       later(() => {
         setBurstN((n) => n + 1);
-        safe(playZboxOpen);
+        safe(eventSfx("ev_pack_open", playZboxOpen));
       }, ripMs);
 
       later(() => {
@@ -349,7 +349,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       highStepRef.current = "revealed";
       setHighStep("revealed");
       bump();
-      safe(playCollect);
+      safe(eventSfx("ev_pack_rare", playCollect));
       return;
     }
 
@@ -386,7 +386,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     if (bag) {
       setConverted(bag);
       setConfirmDismantle(false);
-      safe(playCollect);
+      safe(eventSfx("ev_pack_convert", playCollect));
     }
   };
 

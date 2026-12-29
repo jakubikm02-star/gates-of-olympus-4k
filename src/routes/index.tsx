@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { AdminNews } from "@/components/slot/AdminNews";
 import { SlotGame } from "@/components/slot/SlotGame";
 import { MovedScreen, useMovedHere } from "@/components/slot/SaveMove";
 import { ManagersPreviewHost } from "@/components/slot/managers/ManagersPreviewHost";
@@ -16,7 +17,12 @@ function Home() {
   if (rig) return <RigHost />;
   // Lokálny náhľad manažérov nad skutočnou hernou obrazovkou. Bez parametra sa nič nemení.
   if (managersPreview) return <ManagersPreviewHost />;
-  return <ManagersLiveHost />;
+  return (
+    <>
+      <ManagersLiveHost />
+      <AdminNews />
+    </>
+  );
 }
 
 /** `/?rig=1` pulls the editor chunk. The player bundle does not include it until then. */

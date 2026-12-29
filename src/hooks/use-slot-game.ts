@@ -24,6 +24,7 @@ import {
 } from "@/lib/slot/symbols";
 import { tierPotAmount, tierPotLabel } from "@/lib/slot/tier-pots";
 import { ticketLabel } from "@/lib/slot/ticket-names";
+import { onGameConfig } from "@/lib/slot/game-config";
 import {
   cloneGrid,
   countScatters,
@@ -486,7 +487,8 @@ export function useSlotGame() {
   const cbDamageKey = useRef(0);
   /** ZLATÝ BONUS (lib/slot/zlaty): saved state, the golden run on screen, its reveal and result. */
   const [zlaty, setZlaty] = useState<ZlatyState>(emptyZlaty);
-  const [goldOn] = useState(() => zlatyEnabled());
+  const [goldOn, setGoldOn] = useState(() => zlatyEnabled());
+  useEffect(() => onGameConfig(() => setGoldOn(zlatyEnabled())), []);
   const [goldDay, setGoldDay] = useState(() => braDay(serverNow()));
   const [goldRun, setGoldRun] = useState<{ mode: BonusModeId; bet: number; stake: number } | null>(null);
   const [goldReveal, setGoldReveal] = useState<{ mode: BonusModeId; key: number } | null>(null);
@@ -930,10 +932,18 @@ export function useSlotGame() {
   const spectrumOnRef = useRef(true);
   /** CASHBACK BONUS: multiplier the running bar bonus pays with (1 = none). Set by runBonus, read by the modes. */
   const barCashbackRef = useRef(1);
-  const [spectrumOn] = useState(() => spectrumEnabled());
+  const [spectrumOn, setSpectrumOn] = useState(() => spectrumEnabled());
   spectrumOnRef.current = spectrumOn;
   const spectrumRef = useRef(emptySpectrum());
   const [specHud, setSpecHud] = useState<SpectrumHud>(() => spectrumHud(emptySpectrum(), false));
+  useEffect(() => onGameConfig(() => {
+    const on = spectrumEnabled();
+    if (on === spectrumOnRef.current) return;
+    spectrumOnRef.current = on;
+    setSpectrumOn(on);
+    if (on) syncSpectrumDay(spectrumRef.current, playerIdRef.current || "hrac", braDay(serverNow()));
+    setSpecHud(spectrumHud(spectrumRef.current, on));
+  }), []);
   const [specMark, setSpecMark] = useState<SpectrumMark | null>(null);
   // CHÉMIA PLECHOVIEK: paint plan of the running Spektrum spin (cans take their colour on the drop).
   const [specPaint, setSpecPaint] = useState<PaintPlan | null>(null);
@@ -1992,7 +2002,7 @@ export function useSlotGame() {
     setTopLine("EXEKÚCIA · " + ex.postTier.name);
     setMessage("Kredit " + formatMoney(ex.bailoutCredit) + " · " + ex.spins + " otočov");
     noteStat({ t: "bust" });
-    sfx.playThunder();
+    sfx.playEvent("ev_exekucia", () => sfx.playThunder());
   }, [bustOpen, noteStat]);
 
   useEffect(() => {
@@ -2432,7 +2442,7 @@ export function useSlotGame() {
         },
         reason: "clock",
       });
-      sfx.playThunder();
+      sfx.playEvent("ev_ticket_fail", () => sfx.playThunder());
     }
   }, [stampDailyJob, noteTicket, noteHeat, noteStat, killAuto, grantDrop]);
 
@@ -2525,7 +2535,7 @@ export function useSlotGame() {
       },
       reason: "parknet",
     });
-    sfx.playThunder();
+    sfx.playEvent("ev_ticket_fail", () => sfx.playThunder());
   }, [stampDailyJob, noteTicket, noteStat, killAuto]);
 
   /**
@@ -2731,7 +2741,7 @@ export function useSlotGame() {
       pickRevealedRef.current = all;
       setPickRevealed(all);
       setPickKillId(id);
-      sfx.playThunder();
+      sfx.playEvent("ev_pick_kill", () => sfx.playThunder());
       window.setTimeout(() => setPickEnded(true), 640);
     } else {
       if (tile.kind === "zlata") goldPickedRef.current = true;
@@ -2748,10 +2758,10 @@ export function useSlotGame() {
         pickEndedRef.current = true;
         pickClearRef.current = true;
         setPickClear(true);
-        sfx.playTicketOk();
+        sfx.playEvent("ev_pick_clear", () => sfx.playTicketOk());
         window.setTimeout(() => setPickEnded(true), 640);
       } else {
-        sfx.playCollect();
+        sfx.playEvent("ev_pick_hit", () => sfx.playCollect());
       }
       setPickTotalX(pickTotalXRef.current);
     }
@@ -2897,7 +2907,7 @@ export function useSlotGame() {
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: pickDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cash, delta: pickDelta });
         playTaxCue(pickDelta, pickMod?.left);
-        sfx.playMult();
+        sfx.playEvent("ev_tax_fly", () => sfx.playMult());
         await wait(260);
       }
       if (!escrow) setBalance((b) => +(b + cash).toFixed(2));
@@ -3771,8 +3781,8 @@ export function useSlotGame() {
             });
             if (hpHitTimer.current != null) window.clearTimeout(hpHitTimer.current);
             hpHitTimer.current = window.setTimeout(() => setHpHit(null), sev === "finish" || sev === "brutal" ? 2400 : 1750);
-            if (sev === "finish" || sev === "brutal" || sev === "heavy") sfx.playThunder();
-            else sfx.playWin("spark");
+            if (sev === "finish" || sev === "brutal" || sev === "heavy") sfx.playEvent("ev_versus_heavy", () => sfx.playThunder());
+            else sfx.playEvent("ev_versus_hit", () => sfx.playWin("spark"));
             if (!reducedMotion()) {
               setShake(true);
               window.setTimeout(() => setShake(false), sev === "finish" || sev === "brutal" ? 560 : 340);
@@ -3803,7 +3813,7 @@ export function useSlotGame() {
         } else if (fsNow && scatterPeak >= FS_RETRIGGER_SCATTERS && !retriggered) {
           retriggered = true;
           extraFsRef.current = FS_RETRIGGER;
-          sfx.playThunder();
+          sfx.playEvent("ev_retrigger", () => sfx.playThunder());
           setShake(true);
           window.setTimeout(() => setShake(false), 520);
           setTopLine(`+${FS_RETRIGGER} 4KA TV`);
@@ -3870,7 +3880,7 @@ export function useSlotGame() {
         await wait(dur(240), abort.current);
         if (pendingFs && !fsNow && !fsAnnounced) {
           fsAnnounced = true;
-          sfx.playThunder();
+          sfx.playEvent("ev_fs_announce", () => sfx.playThunder());
         } else if (tier < 1) sfx.playCoin();
         else sfx.playWin(tier >= 2 ? "full" : "spark");
         await wait(dur(small ? 280 : 480), abort.current);
@@ -4032,7 +4042,7 @@ export function useSlotGame() {
             }
             setTopLine("REŤAZOVKA" + (main && main.payId !== "scatter" ? " " + main.count + "×" : "") + " +" + formatMoney(+(chainX * currentBet).toFixed(2)));
             setSpinWin(+((sequenceX + chainX) * currentBet).toFixed(2));
-            sfx.playCoin();
+            sfx.playEvent("ev_chain", () => sfx.playCoin());
             await wait(dur(fr.kind === "scatter" ? 520 : 620), abort.current);
             if (fr.kind === "scatter") {
               setWinMask(null);
@@ -4060,7 +4070,7 @@ export function useSlotGame() {
           if (chain.fsTrigger && !pendingFs && !specFx.blockBonus) {
             pendingFs = true;
             triggerScatterRef.current = Math.max(triggerScatterRef.current, chain.scatterPeak);
-            sfx.playThunder();
+            sfx.playEvent("ev_fs_announce", () => sfx.playThunder());
             setTopLine(chain.scatterPeak + "× 4KA TV");
           }
         } else if (chain) {
@@ -4080,7 +4090,7 @@ export function useSlotGame() {
               cleanX += fr.winX;
               setTopLine(`${fr.kind === "clean" ? "ČISTIČ · EXTRA TUMBLE" : "ČISTIČ TUMBLE"} +${formatMoney(+(cleanX * currentBet).toFixed(2))}`);
               setSpinWin(+((sequenceX + cleanX) * currentBet).toFixed(2));
-              sfx.playCoin();
+              sfx.playEvent("ev_cistic", () => sfx.playCoin());
             }
             sfx.playPop();
             await wait(dur(fr.kind === "clean" ? 420 : 320), abort.current);
@@ -4416,7 +4426,7 @@ export function useSlotGame() {
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
         playTaxCue(taxDelta, modBeforeStep?.left ?? modRef.current?.left, true);
-        sfx.playMult();
+        sfx.playEvent("ev_tax_fly", () => sfx.playMult());
         await wait(dur(260), abort.current);
       } else if (isFree && cash0 > 0 && Math.abs(taxDelta) >= 0.01) {
         // Inside 4KA TV: a quicker gross → chip → net step on the spin ticker (the bonus meter adds the net).
@@ -4425,7 +4435,7 @@ export function useSlotGame() {
         setTaxKey((k) => k + 1);
         setTaxFly({ kind: taxDelta < 0 ? "danUrad" : "bezDane", gross: cash0, net: cashTax, delta: taxDelta });
         playTaxCue(taxDelta, modBeforeStep?.left ?? modRef.current?.left, true);
-        sfx.playMult();
+        sfx.playEvent("ev_tax_fly", () => sfx.playMult());
       } else if (!isFree && modBeforeStep && modBeforeStep.left <= 1) {
         // Final spin of the 15-spin period without a win: still guarantee at least 1 cue in the period.
         playTaxCue(modBeforeStep.kind === "danUrad" ? -1 : 1, 1, false);
@@ -5022,7 +5032,7 @@ export function useSlotGame() {
           await wait(dur(520), abort.current);
           setTaxKey((k) => k + 1);
           setTaxFly(fsTax);
-          sfx.playMult();
+          sfx.playEvent("ev_tax_fly", () => sfx.playMult());
           await wait(dur(260), abort.current);
         }
         if (fsSucho) {

@@ -4,6 +4,7 @@
  * Všetky odmeny sa riadia tierom hráča v okamihu prevzatia (Martin 24. 12. 2026: „Reward podla tieru“).
  */
 import { plannedTier } from "./tier-plan.ts";
+import { cfgFlag, gameConfig } from "./game-config.ts";
 import { DECK_TIERS, PART_IDS, emptyParts, type PartBag, type PartId } from "./deck.ts";
 
 export const VIANOCE_KEY = "parkizmus.vianoce.v1";
@@ -207,7 +208,7 @@ export function bratislavaDay(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bratislava" }).format(now);
 }
 export function inSeason(day: string): boolean {
-  return day >= VIANOCE_FROM && day <= VIANOCE_TO;
+  return cfgFlag("vianoce", true) && day >= VIANOCE_FROM && day <= (gameConfig().vianoceTo || VIANOCE_TO);
 }
 function addDay(day: string): string {
   const d = new Date(day + "T12:00:00Z");
@@ -217,7 +218,8 @@ function addDay(day: string): string {
 /** Dni, za ktoré patrí denný žreb, do dnešného dňa vrátane (od 25. 12.). Zmeškané dni sa nestrácajú. */
 export function dailyTicketDays(today: string): string[] {
   const out: string[] = [];
-  const end = today < VIANOCE_TO ? today : VIANOCE_TO;
+  const to = gameConfig().vianoceTo || VIANOCE_TO;
+  const end = today < to ? today : to;
   for (let d = TICKET_FROM; d <= end; d = addDay(d)) out.push(d);
   return out;
 }

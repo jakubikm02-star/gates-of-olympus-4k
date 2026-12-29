@@ -253,7 +253,7 @@ describe("KOLESO save, stats, sfx, copy", () => {
   });
   it("sound cues + host lines exist, are listed in Settings and in the migration", () => {
     const keys = cueKeys();
-    const settings = src("../../components/slot/Settings.tsx");
+    const settings = src("../../admin/catalog.ts");
     const all = ["koleso_tick", "koleso_letter", "koleso_miss", "koleso_bankrot", "koleso_solve", ...KOLESO_VO.map((v) => `koleso_vo_${v}`)];
     for (const k of all) {
       assert.ok(keys.includes(k), k);

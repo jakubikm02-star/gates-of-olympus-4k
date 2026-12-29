@@ -1,8 +1,9 @@
+import { onGameConfig } from "@/lib/slot/game-config";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { plannedTier } from "@/lib/slot/tier-plan";
 import { DECK_TIERS } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
-import { playClick, playCoin, playCollect, playZboxOpen } from "@/lib/slot/audio";
+import { playEvent, playClick, playCoin, playCollect, playZboxOpen } from "@/lib/slot/audio";
 import {
   ADVENT_DAYS,
   GIFT_X,
@@ -259,17 +260,19 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
   const [opening, setOpening] = useState(false);
   const reduced = useReduced();
 
+  const [cfgTick, setCfgTick] = useState(() => inSeason(bratislavaDay()));
+  useEffect(() => onGameConfig(() => setCfgTick(inSeason(bratislavaDay()))), []);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     // Nasadené pre všetkých hráčov v sezóne 24. 12. 2026 – 6. 1. 2027; ?vianoce=1 ostáva len ako náhľad mimo sezóny.
-    if (q.get("vianoce") !== "1" && !inSeason(bratislavaDay())) return;
+    if (q.get("vianoce") !== "1" && !inSeason(bratislavaDay())) { setOn(false); return; }
     setOn(true);
     setToday(bratislavaDay());
     const s = loadState();
     stRef.current = s;
     setSt(s);
     if (!s.openedAt) setOpen(true);
-  }, []);
+  }, [cfgTick]);
 
   // Zdroj pravdy je ref, aby sa dva zápisy po sebe (nárok + pripísanie) nikdy navzájom neprepísali.
   const stRef = useRef<VianoceState | null>(null);
@@ -330,7 +333,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
 
   const openGift = () => {
     if (opening) return;
-    playZboxOpen();
+    playEvent("ev_xmas_open", () => playZboxOpen());
     setOpening(true);
     const finish = () => {
       update((s) => (s.openedAt ? s : { ...s, openedAt: new Date().toISOString(), openedTier: tier }));
@@ -348,7 +351,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     update((s) => (s.gift ? s : { ...s, gift: { amount, tier, kontra } }));
     pay("gift", amount);
     grantKontra("gift", kontra);
-    playCoin();
+    playEvent("ev_xmas_prize", () => playCoin());
     setPrizePop({ title: "VIANOČNÝ DARČEK", amount, sub: "Tier " + tierName(tier), kontra });
   };
 
@@ -359,7 +362,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     update((s) => (s.doors[String(d)] ? s : { ...s, doors: { ...s.doors, [String(d)]: { amount, tier, kontra } } }));
     pay("door-" + d, amount);
     grantKontra("door-" + d, kontra);
-    playCollect();
+    playEvent("ev_xmas_door", () => playCollect());
     setPrizePop({ title: "ADVENTNÉ DVIERKA " + d, amount, sub: "Tier " + tierName(tier) + (d === 24 ? " · Štedrý deň" : ""), kontra });
   };
 
@@ -387,7 +390,7 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     grantKontra("ticket-" + id, kontra);
     if (prize > 0) {
       pay("ticket-" + id, prize);
-      playCoin();
+      playEvent("ev_xmas_prize", () => playCoin());
     } else playClick();
     setPrizePop({ title: prize > 0 ? "VÝHRA ZO ŽREBU" : kontraCount(kontra) > 0 ? "KONTRABAND ZO ŽREBU" : "TENTORAZ BEZ VÝHRY", amount: prize, sub: ticketLabel(id) + " · tier " + tierName(ticket.tier), kontra });
   };

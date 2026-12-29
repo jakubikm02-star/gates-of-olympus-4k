@@ -1,3 +1,4 @@
+import { cfgFlag } from "@/lib/slot/game-config";
 import { useEffect, useRef, useState } from "react";
 import { watchPeerRibbons } from "@/lib/slot/ribbon-api";
 import { duelRibbonId } from "@/lib/slot/ribbon-peers";
@@ -59,7 +60,7 @@ export const VERSUS_MAINTENANCE = false;
  * Na produkčnej doméne vždy vráti true (údržba ostáva zapnutá).
  */
 export function isVersusMaintenance(): boolean {
-  if (!VERSUS_MAINTENANCE) return false;
+  if (!VERSUS_MAINTENANCE && cfgFlag("versus", true)) return false;
   if (typeof window === "undefined") return true;
   const host = window.location.hostname;
   const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1";

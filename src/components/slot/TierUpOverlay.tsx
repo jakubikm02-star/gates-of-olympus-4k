@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { type TierDef } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
 import { TierEmblem } from "./TierEmblem";
-import { playCollect, playSoftHit, playThunder } from "@/lib/slot/audio";
+import { eventSfx, playEvent, playCollect, playSoftHit, playThunder } from "@/lib/slot/audio";
 import "./tier-up.css";
 
 export interface TierUpEvent {
@@ -45,7 +45,7 @@ export function TierUpOverlay({ event, onClose }: { event: TierUpEvent | null; o
       setBarFill(100);
       setShownBet(event.toBet);
       setCanClose(true);
-      safe(playCollect);
+      safe(eventSfx("ev_tier_bet", playCollect));
       return;
     }
 
@@ -53,18 +53,18 @@ export function TierUpOverlay({ event, onClose }: { event: TierUpEvent | null; o
     setBarFill(22);
     setShownBet(event.fromBet);
     setCanClose(false);
-    safe(() => playSoftHit("riser"));
+    safe(() => playEvent("ev_tier_charge", () => playSoftHit("riser")));
 
     const tFill = window.setTimeout(() => setBarFill(100), 60);
     const tReveal = window.setTimeout(() => {
       setPhase("reveal");
-      safe(playThunder);
+      safe(eventSfx("ev_tier_reveal", playThunder));
     }, 820);
 
     let raf = 0;
     const tBet = window.setTimeout(() => {
       setPhase("bet");
-      safe(playCollect);
+      safe(eventSfx("ev_tier_bet", playCollect));
       const start = performance.now();
       const dur = 720;
       const from = event.fromBet;

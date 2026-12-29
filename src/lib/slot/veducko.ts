@@ -12,6 +12,7 @@
  * second ticket next to it for free, so the player fills two at once.
  */
 import type { Span } from "./spend.ts";
+import { cfgLines } from "./game-config.ts";
 
 export const VEDUCKO_GAP: Span = [10, 20];
 export const VEDUCKO_FUSE: Span = [1, 25];
@@ -142,7 +143,7 @@ export type VeduckoNote = VeduckoEffect | "done" | "fail";
 const POOLS: Record<VeduckoNote, readonly string[]> = { swap: VEDUCKO_SWAP, gift: VEDUCKO_GIFT, done: VEDUCKO_DONE, fail: VEDUCKO_FAIL };
 
 export function veduckoLine(note: VeduckoNote, rng: () => number, avoid?: string | null): string {
-  const pool = POOLS[note];
+  const pool = cfgLines(note, POOLS[note]);
   const ok = pool.filter((l) => l !== avoid);
   const bag = ok.length ? ok : pool;
   return bag[Math.min(bag.length - 1, Math.floor(rng() * bag.length))] ?? pool[0]!;
@@ -151,7 +152,8 @@ export function veduckoLine(note: VeduckoNote, rng: () => number, avoid?: string
 /** Optional small-talk message before a swap or gift (about 1 in 3). Text only; it changes nothing. */
 export function veduckoLead(rng: () => number): string | null {
   if (rng() >= 0.35) return null;
-  return VEDUCKO_IDLE[Math.min(VEDUCKO_IDLE.length - 1, Math.floor(rng() * VEDUCKO_IDLE.length))] ?? null;
+  const idle = cfgLines("idle", VEDUCKO_IDLE);
+  return idle[Math.min(idle.length - 1, Math.floor(rng() * idle.length))] ?? null;
 }
 
 /** Placeholder in Vedúcko's lines for the player's board nick. */

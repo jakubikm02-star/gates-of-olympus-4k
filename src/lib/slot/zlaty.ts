@@ -13,6 +13,7 @@
  * Tuning and acceptance: scripts/feature-sim/zlaty-sim.ts (EV per mode × rank, RTP at 100/500/1000 spins/day).
  */
 import type { BonusModeId } from "./bonus-mode.ts";
+import { cfgFlag } from "./game-config.ts";
 import { rankPeekIds, type PickTile } from "./pick-bonus.ts";
 
 /** Feature flag: default ON. Off with localStorage park-flag-zlaty = "0" or ?zlaty=0 (dev / emergency). */
@@ -32,7 +33,7 @@ export function zlatyEnabled(): boolean {
   } catch {
     /* storage blocked: default */
   }
-  return ZLATY_FLAG_DEFAULT;
+  return cfgFlag("zlaty", ZLATY_FLAG_DEFAULT);
 }
 
 /** Cap of the golden bonus (× bet), all three modes. */

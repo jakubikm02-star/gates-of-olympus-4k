@@ -56,7 +56,7 @@ export function BonusModeStrip({
     t.push(
       window.setTimeout(() => {
         setLanded(true);
-        sfx.playZboxBeep();
+        sfx.playEvent("ev_strip_land", () => sfx.playZboxBeep());
       }, ms),
     );
     t.push(window.setTimeout(finish, ms + (turbo ? 450 : 900)));

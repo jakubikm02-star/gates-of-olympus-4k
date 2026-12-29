@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { DECK_PARTS, TOKEN, type PartId } from "@/lib/slot/deck";
 import { railDropIds, railLayout, railSlots, railTotals, type RailDrop } from "@/lib/slot/kontra-rail";
-import { playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
+import { playEvent, playCollect, playSoftHit, playZboxSlam } from "@/lib/slot/audio";
 import { getGfxLevel, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { partColor } from "./deck-part-color";
 import { centerBar } from "@/lib/slot/bet-ticket";
@@ -98,7 +98,7 @@ export function KontraRail({
     const slot = Math.min(maxVisible - 1, Math.max(0, slotsNow.length - 1));
     if (reduced) {
       setLandedKey((k) => k + 1);
-      playSoftHit();
+      playEvent("ev_kontra_drop", () => playSoftHit());
       return;
     }
     setFalling({ key, ids, slot });
@@ -109,8 +109,8 @@ export function KontraRail({
       const label = [...counts.entries()].map(([id, n]) => `${nameOf(id)} +${n}`).join(" · ");
       setFx({ key, x, rare, label });
       setLandedKey((k) => k + 1);
-      if (rare) playZboxSlam();
-      else playSoftHit();
+      if (rare) playEvent("ev_kontra_rare", () => playZboxSlam());
+      else playEvent("ev_kontra_drop", () => playSoftHit());
     }, FALL_MS);
     const tClear = window.setTimeout(() => {
       setFalling((cur) => (cur?.key === key ? null : cur));
@@ -131,7 +131,7 @@ export function KontraRail({
     const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
     const cy = r ? r.bottom - 10 : window.innerHeight / 2;
     setSweepView({ key: sweep.key, drops: sweep.drops, tx: t.x - cx, ty: t.y - cy });
-    playCollect();
+    playEvent("ev_kontra_sweep", () => playCollect());
     const trunk = document.querySelector<HTMLElement>("[data-deck-trunk]");
     const tHit = window.setTimeout(() => {
       trunk?.classList.add("is-trunk-hit");

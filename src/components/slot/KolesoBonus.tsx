@@ -457,7 +457,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         setStatus({ t: vowel ? "Vyber si samohlásku" : "Vyber si písmeno", s: vowel ? "Samohláska nič nezarába, len odkrýva." : `${mult(v)} stávky za každé políčko s týmto písmenom.`, tone: "info" });
         setPose("point");
         setPickAsk({ offer, vowel, v, picked: null, by: null, ms, k: i });
-        if (loud()) sfx.playZboxBeep(1.2);
+        if (loud()) sfx.playEvent("ev_koleso_pick", () => sfx.playZboxBeep(1.2));
         // countdown that holds while a sheet (rules) is open; a tap resolves at once, PRESKOČIŤ takes Jožo's tip
         const got = await new Promise<string | null>((resolve) => {
           let rest = ms;
@@ -481,12 +481,12 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           by = "player";
         }
         setPickAsk({ offer, vowel, v, picked: letter, by, ms: 0, k: i });
-        if (loud()) (by === "player" ? sfx.playClick : sfx.playZboxBeep)(1);
+        if (loud()) if (by === "player") sfx.playClick(); else sfx.playEvent("ev_koleso_pick", () => sfx.playZboxBeep(1));
         await wait(by === "player" ? 650 : 1100);
         setPickAsk(null);
       } else {
         setBanner({ kind: vowel ? "vowel" : "val", who: "Jožo Pročkár", title: vowel ? "Samohláska" : "Písmeno", big: letter.toUpperCase() });
-        if (loud()) sfx.playZboxBeep(1.2);
+        if (loud()) sfx.playEvent("ev_koleso_pick", () => sfx.playZboxBeep(1.2));
         await wait(1000);
         setBanner(null);
       }
@@ -520,7 +520,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
             setPose("cheer");
             setStatus({ t: `${st.letter.toUpperCase()} × ${n} = +${eurX(st.gain, bet)}`, s: `Betka Frekvencová otočila ${n} ${pl(n, "políčko", "políčka", "políčok")}.`, tone: "ok" });
             setB(st.bankAfter, "up", `+${eurX(st.gain, bet)}`);
-            if (loud()) sfx.playMult();
+            if (loud()) sfx.playEvent("ev_koleso_gain", () => sfx.playMult());
           } else {
             setPose("sad");
             setMissed(true);
@@ -533,7 +533,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         }
         if (st.bonusKontra) {
           setPose("cheer");
-          if (loud()) sfx.playMult();
+          if (loud()) sfx.playEvent("ev_koleso_gain", () => sfx.playMult());
           setBanner({ kind: "kontra", who: CAST.kontra.who, title: "KONTRABAND!", sub: st.bonusKontra.label, kx: st.bonusKontra });
           setStatus({ t: "KONTRABAND!", s: st.bonusKontra.label, tone: "ok" });
           await wait(1450);
@@ -558,7 +558,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         }
         if (st.bonusKontra) {
           setPose("cheer");
-          if (loud()) sfx.playMult();
+          if (loud()) sfx.playEvent("ev_koleso_gain", () => sfx.playMult());
           setBanner({ kind: "kontra", who: CAST.kontra.who, title: "KONTRABAND!", sub: st.bonusKontra.label, kx: st.bonusKontra });
           setStatus({ t: "KONTRABAND!", s: st.bonusKontra.label, tone: "ok" });
           await wait(1450);
@@ -582,8 +582,8 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
           if (loud()) sfx.playKolesoBankrot();
         } else if (st.kind === "tax" || st.kind === "exek") {
           setFlash({ k: i, tone: "tax" });
-          if (loud()) (st.kind === "tax" ? sfx.playTaxLoss : sfx.playZboxSlam)();
-        } else if (loud()) sfx.playMult();
+          if (loud()) (st.kind === "tax" ? sfx.eventSfx("ev_koleso_tax", sfx.playTaxLoss) : sfx.eventSfx("ev_koleso_exek", sfx.playZboxSlam))();
+        } else if (loud()) sfx.playEvent("ev_koleso_gain", () => sfx.playMult());
         const bannerKx = st.kontra && st.bonusKontra ? mergeKontraDrops(st.kontra, st.bonusKontra) : st.kontra ?? st.bonusKontra;
         setBanner({ kind: st.kind, who: cast.who, title: cast.title, sub, kx: bannerKx, big: st.kind === "kontra" && st.kontra ? "KONTRABAND" : st.kind === "courier" && st.parcel ? `+${eurX(st.parcel, bet)}` : undefined });
         setStatus({ t: cast.title, s: sub, tone: st.kind === "x2" || st.kind === "extra" || st.kind === "kontra" || (st.kind === "courier" && st.parcel > 0) ? "ok" : "gag" });
@@ -635,7 +635,7 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
         setSpinning(true);
         await spinTo(st0.seg, st0.jitter);
         setSpinning(false);
-        if (loud()) sfx.playZboxBeep(0.8);
+        if (loud()) sfx.playEvent("ev_koleso_pick", () => sfx.playZboxBeep(0.8));
         const st = await doStep(st0, i);
         leftL = st.left;
         setLeft(leftL);
@@ -685,9 +685,9 @@ export function KolesoBonus({ play: play0, replay, settle, picks0, onPicks, bet,
       await wait(700);
       setPayStep(5);
       await wait(tax ? 900 : 200);
-      if (tax && loud()) (tax === "danUrad" ? sfx.playTaxLoss : sfx.playMult)();
+      if (tax && loud()) (tax === "danUrad" ? sfx.playTaxLoss : sfx.eventSfx("ev_tax_fly", sfx.playMult))();
       setPayStep(6);
-      sfx.playBigWin();
+      sfx.playEvent("ev_bonus_final", () => sfx.playBigWin());
     };
     void run().catch((err) => {
       console.error("KolesoBonus run failed:", err);

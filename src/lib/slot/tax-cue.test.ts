@@ -54,7 +54,7 @@ describe("tax sound slots: mapping and wiring", () => {
 
   it("every variant ships as an mp3 in public/sfx/pack, is an audio slot, an admin row and fires at every tax chip", () => {
     const audio = read("./audio.ts");
-    const settings = read("../../components/slot/Settings.tsx");
+    const settings = read("../../admin/catalog.ts");
     for (const slot of SLOTS) {
       for (const key of TAX_VARIANTS[slot]) {
         assert.ok(existsSync(new URL(`../../../public/sfx/pack/${key}.mp3`, import.meta.url)), `${key}.mp3 shipped`);

@@ -5,6 +5,7 @@
  * payMult je v Fáze 1 len náhľad, do výplat sa zapojí až vo Fáze 2.
  */
 import { clampPlannedTierIndex, clampVisibleTierIndex, plannedProTierMult } from "./tier-plan.ts";
+import { cfgHidden, onGameConfig } from "./game-config.ts";
 import { CLASSIC_MAX_BET, PAY_SYMBOLS, payForCount, resolveSymbolText, type PayId } from "./symbols.ts";
 
 /* ───────────────────────── Sloty ───────────────────────── */
@@ -1622,7 +1623,12 @@ function countIn(ti: number): number {
 export function packBlueprintPool(packTierIndex: number, subTier: SubTier = 0): SymbolDef[] {
   const table = packTierDropTable(packTierIndex, subTier);
   const tiers = new Set(table.map((e) => e.tierIndex));
-  return DECK_SYMBOLS.filter((s) => tiers.has(s.tierIndex));
+  return DECK_SYMBOLS.filter((s) => tiers.has(s.tierIndex) && droppable(s));
+}
+
+/** Admin môže symbol vyradiť z balíčkov. Vlastnené kusy, slot, tier aj ID ostávajú; v tieri musí ostať aspoň jeden. */
+export function droppable(s: SymbolDef): boolean {
+  return !cfgHidden(s.id) || !DECK_SYMBOLS.some((o) => o.tierIndex === s.tierIndex && !cfgHidden(o.id));
 }
 
 export function rollPackBlueprint(packTierIndex: number, rng: () => number, subTier: SubTier = 0): string | null {
@@ -1637,7 +1643,7 @@ export function rollPackBlueprint(packTierIndex: number, rng: () => number, subT
       break;
     }
   }
-  const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === chosenTier);
+  const pool = DECK_SYMBOLS.filter((s) => s.tierIndex === chosenTier && droppable(s));
   if (!pool.length) return null;
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
 }
@@ -1817,7 +1823,7 @@ export function packDetailInfo(pack: PackDef, subTier: SubTier = 0): PackDetailI
       ink: t.ink,
       pct: e.pct,
       absPct: round(e.weight * pack.blueprintChance * 100, 1),
-      cards: countIn(e.tierIndex),
+      cards: DECK_SYMBOLS.filter((s) => s.tierIndex === e.tierIndex && droppable(s)).length,
     };
   });
   return { pack, blueprintPct: round(pack.blueprintChance * 100, 1), tiers, hasBase: tiers.some((t) => t.tierIndex === 0) };
@@ -2031,7 +2037,8 @@ export const TOKEN_PUNISH_VALUE: number = (() => {
   const pack = DECK_PACKS[0]!;
   const total = PART_IDS.reduce((a, id) => a + DECK_PARTS[id].ticketWeight, 0);
   const avgPart = PART_IDS.reduce((a, id) => a + (DECK_PARTS[id].ticketWeight / total) * partPunishValue(id), 0);
-  const pool = packBlueprintPool(pack.tierIndex);
+  const poolTiers = new Set(packTierDropTable(pack.tierIndex).map((e) => e.tierIndex));
+  const pool = DECK_SYMBOLS.filter((s) => poolTiers.has(s.tierIndex));
   const avgBp = pool.length ? pool.reduce((a, d) => a + bagPunishValue(duplicateParts(d)), 0) / pool.length : 0;
   return round((pack.parts * avgPart + pack.blueprintChance * avgBp) / RX_RANDOM_PRICE, 2);
 })();
@@ -2217,3 +2224,18 @@ export function executeBankruptcy(state: DeckState, rng: () => number = Math.ran
     bailoutCredit: bailoutCredit(punishPoints, postTier.bet),
   };
 }
+
+/* ───────────────────────── Nastavenia z admin ovládača ───────────────────────── */
+
+/** Predvolené šance dropov a hlášky symbolov, pred prepísaním z admin ovládača. */
+export const DROP_DEFAULTS: Readonly<Record<DropSource, { extraChance: number; tokenChance: number }>> = Object.fromEntries(
+  (Object.keys(DROP_RULES) as DropSource[]).map((k) => [k, { extraChance: DROP_RULES[k].extraChance, tokenChance: DROP_RULES[k].tokenChance }]),
+) as Record<DropSource, { extraChance: number; tokenChance: number }>;
+export const QUIP_DEFAULTS: Readonly<Record<string, string>> = Object.fromEntries(DECK_SYMBOLS.map((s) => [s.id, s.quip]));
+onGameConfig((c) => {
+  for (const k of Object.keys(DROP_RULES) as DropSource[]) {
+    DROP_RULES[k].extraChance = c.drops[k]?.extra ?? DROP_DEFAULTS[k].extraChance;
+    DROP_RULES[k].tokenChance = c.drops[k]?.token ?? DROP_DEFAULTS[k].tokenChance;
+  }
+  for (const s of DECK_SYMBOLS) s.quip = c.quips[s.id] ?? QUIP_DEFAULTS[s.id]!;
+});

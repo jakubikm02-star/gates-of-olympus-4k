@@ -35,7 +35,7 @@ import type { DeskDay } from "@/lib/slot/desk-api";
 import { HEAT_MAX } from "@/lib/slot/heat";
 import { MUST_HIT_SPINS, POOL_ELIGIBLE_BET, TIERS } from "@/lib/slot/jackpot";
 import { PICK_BAYS, PITY_GOAL, pityGain } from "@/lib/slot/pick-bonus";
-import { BONUS_MODES } from "@/lib/slot/bonus-mode";
+import { liveBonusModes } from "@/lib/slot/bonus-mode";
 import { RANKS, RANK_PERKS, REBATE_CAP_BETS, REBATE_WINDOW, anteMulOf, fsSpinsOf } from "@/lib/slot/ranks";
 import { ZASAH, ZASAH_FS_MUL } from "@/lib/slot/zasah";
 import { ZBOX_VIP } from "@/lib/slot/zbox";
@@ -195,7 +195,9 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
   const anteRank = RANKS.find((r) => anteMulOf(r.id) < ANTE_COST);
   const peekRanks = RANK_PERKS.filter((p) => p.peekCount > 0);
   const firstVip = RANKS.find((r) => (ZBOX_VIP[r.id] ?? []).length > 0);
-  const modeShare = BONUS_MODES.filter((m) => m.weight > 0);
+  const modeShare = liveBonusModes();
+  const modeTotal = modeShare.reduce((s, m) => s + m.weight, 0);
+  const modeEven = modeShare.every((m) => m.weight === modeShare[0]!.weight);
   const deadAdd = pityGain(0, true);
   const threeAdd = pityGain(3, false);
   const winSpins = (i: number) => ZASAH.WINDOWS.filter((w) => w === i).length;
@@ -441,7 +443,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
         >
           <ul className="man-list">
             <li>
-              Plný bar hneď vylosuje režim {modeShare.map((m) => m.label).join(" alebo ")} (každý {modeShare.length === 3 ? "1/3" : `1/${modeShare.length}`}) a uloží ho; obnovenie stránky
+              Plný bar hneď vylosuje režim {modeShare.map((m) => m.label).join(" alebo ")} ({modeEven ? `každý 1/${modeShare.length}` : modeShare.map((m) => `${m.label} ${Math.round((m.weight / modeTotal) * 100)} %`).join(", ")}) a uloží ho; obnovenie stránky
               ho nezmení. Bar spadne na 0. Kúpiť sa nedá.
             </li>
             <li>Vo 4KA TV a vo VERSUS sa bar neplní. Bonus sa odohrá mimo 4KA TV a VERSUS a platí na stávku, na ktorej sa bar naplnil.</li>
@@ -595,7 +597,7 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
               ],
             ]}
           />
-          <p className="man-p">Hlasitosť jednotlivých zvukov a vlastné zvuky mení len admin (s heslom); platia pre všetkých hráčov.</p>
+          <p className="man-p">Hlasitosť jednotlivých zvukov a vlastné zvuky nastavuje správca hry; platia pre všetkých hráčov.</p>
           <p className="man-p pt-satire">
             Satira. Akákoľvek podobnosť s reálnymi doručovacími službami je zveličená pre zábavu. Všetky balíky, e-shopy a čísla zásielok v hre sú
             fiktívne a doručené včas.

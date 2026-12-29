@@ -27,6 +27,8 @@
  */
 
 import { VIZ } from "./bed-viz.ts";
+import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
+import { SOUND_EVENT_IDS } from "./sound-events.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
@@ -237,6 +239,9 @@ const FILES: Record<string, string> = {
   koleso_vo_none: "/sfx/pack/koleso_vo_none.mp3?v=pack1",
   koleso_vo_end: "/sfx/pack/koleso_vo_end.mp3?v=pack1",
 };
+/** Event slots (lib/slot/sound-events): empty until the admin uploads a file; until then they layer over the borrowed sound. */
+const EVENT_KEYS = new Set<string>(SOUND_EVENT_IDS);
+for (const id of SOUND_EVENT_IDS) FILES[id] = "";
 
 const CUE_MAX = 50 * 1024 * 1024;
 const MUSIC_KEYS = new Set(["bed", "zasah"]);
@@ -792,14 +797,15 @@ function applyLevels(levels: Record<string, number>): void {
  * Global volumes: one cheap public GET at start (public.sfx_volume, a few rows). Missing rows or a
  * failed fetch = 100 %. Applied live (gains glide, nothing restarts).
  */
-async function loadGlobalVolumes(): Promise<void> {
+let freshOk = { vol: false, fade: false };
+async function loadGlobalVolumes(force = false): Promise<void> {
   await Promise.resolve();
   const cached = readCache<Record<string, number>>(SFX_VOL_CACHE_KEY, SFX_META_TTL_MS);
   if (cached?.value && typeof cached.value === "object") {
     savedLevels = cached.value;
     levelsLoaded = true;
     applyLevels(savedLevels);
-    if (cached.fresh) return;
+    if (cached.fresh && !force) return;
   }
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_volume?select=key,level`, {
@@ -807,6 +813,7 @@ async function loadGlobalVolumes(): Promise<void> {
     });
     if (!res.ok) return;
     savedLevels = parseGlobalLevels(await res.json(), new Set(Object.keys(FILES)));
+    freshOk.vol = true;
     levelsLoaded = true;
     writeCache(SFX_VOL_CACHE_KEY, savedLevels);
     applyLevels(savedLevels);
@@ -836,18 +843,17 @@ export function volumesLoaded(): boolean {
 }
 
 /** Admin: save the master + every per-sound level for all players (admin password, like sfx_put). */
-export async function saveVolumes(password: string): Promise<string | null> {
-  if (!password.trim()) return "Zadaj heslo.";
+export async function saveVolumes(): Promise<string | null> {
   const levels = globalLevelsPayload(volume, cueLevels, Object.keys(FILES));
   let res: Response;
   try {
-    res = await sfxRpc("sfx_volume_put", { p_pass: password, p_levels: levels });
+    res = await adminRpc("sfx_volume_put", { p_levels: levels });
   } catch {
     return "Hlasitosť sa nepodarilo uložiť.";
   }
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     return "Hlasitosť sa nepodarilo uložiť.";
   }
   savedLevels = levels;
@@ -895,7 +901,7 @@ function writeLocalFades(fades: Record<string, CueFade>): void {
  * Global fades: the localStorage copy first (instant, and the only source while public.sfx_fade does not exist),
  * then one public GET (public.sfx_fade, a few rows). A successful fetch wins and refreshes the local copy.
  */
-async function loadGlobalFades(): Promise<void> {
+async function loadGlobalFades(force = false): Promise<void> {
   await Promise.resolve();
   const local = readLocalFades();
   const synced = readCache<boolean>(SFX_FADE_SYNC_KEY, SFX_META_TTL_MS);
@@ -904,7 +910,7 @@ async function loadGlobalFades(): Promise<void> {
     cueFades = { ...local };
     fadesFrom = synced?.fresh ? "server" : "local";
     emitVolume();
-    if (synced?.fresh) return;
+    if (synced?.fresh && !force) return;
   }
   try {
     const res = await fetch(`${SUPA_URL}/rest/v1/sfx_fade?select=key,max_s,fade_ms`, {
@@ -912,6 +918,7 @@ async function loadGlobalFades(): Promise<void> {
     });
     if (!res.ok) return;
     savedFades = parseFadeRows(await res.json(), new Set(Object.keys(FILES)));
+    freshOk.fade = true;
     cueFades = { ...savedFades };
     fadesFrom = "server";
     writeLocalFades(savedFades);
@@ -924,6 +931,15 @@ async function loadGlobalFades(): Promise<void> {
 
 /** Settles once the global fades answered (or failed). */
 export const fadesReady: Promise<void> = typeof window !== "undefined" ? loadGlobalFades() : Promise.resolve();
+
+/** Admin app: skip the 6 h device cache and read the current server state. */
+export async function reloadAdminAudio(): Promise<boolean> {
+  await Promise.all([volumesReady, fadesReady]);
+  freshOk = { vol: false, fade: false };
+  await Promise.all([loadGlobalVolumes(true), loadGlobalFades(true), listCues(true)]);
+  emitSfx();
+  return freshOk.vol && freshOk.fade;
+}
 
 /** Cut-off + fade of one slot (off / 0 ms by default). */
 export function getCueFade(key: string): CueFade {
@@ -964,14 +980,13 @@ export function fadesSource(): "default" | "local" | "server" {
  * no sfx_fade_put yet (migration 20261004_sfx_fade.sql not applied) or is unreachable, they are kept in this
  * device's localStorage instead and `localOnly` says so.
  */
-export async function saveFades(password: string): Promise<{ error: string | null; localOnly: boolean }> {
-  if (!password.trim()) return { error: "Zadaj heslo.", localOnly: false };
+export async function saveFades(): Promise<{ error: string | null; localOnly: boolean }> {
   const keys = Object.keys(FILES);
   const payload = fadePayload(cueFades, keys);
   const next = parseFadeRows(payloadRows(payload), new Set(keys));
   let res: Response | null = null;
   try {
-    res = await sfxRpc("sfx_fade_put", { p_pass: password, p_fades: payload });
+    res = await adminRpc("sfx_fade_put", { p_fades: payload });
   } catch {
     res = null;
   }
@@ -980,12 +995,13 @@ export async function saveFades(password: string): Promise<{ error: string | nul
     cueFades = { ...next };
     fadesFrom = "server";
     writeLocalFades(next);
+    writeCache(SFX_FADE_SYNC_KEY, true);
     emitVolume();
     return { error: null, localOnly: false };
   }
   if (res) {
     const text = await res.text().catch(() => "");
-    if (text.includes("denied")) return { error: "Zlé heslo.", localOnly: false };
+    if (text.includes("denied")) return { error: ADMIN_DENIED, localOnly: false };
     const missing = res.status === 404 || text.includes("PGRST202") || text.includes("sfx_fade");
     if (!missing) return { error: "Orezanie a fade sa nepodarilo uložiť.", localOnly: false };
   }
@@ -1135,7 +1151,9 @@ export function getCueLevel(key: string): number {
 function applyCueLevel(key: string): void {
   const v = getCueLevel(key);
   if (ctx) {
-    for (const id of ["fx:" + key, "el:" + key]) {
+    const ids = ["fx:" + key, "el:" + key];
+    if (EVENT_KEYS.has(key)) for (const id of cueBuses.keys()) if (id.startsWith("ev:" + key + ">")) ids.push(id);
+    for (const id of ids) {
       const g = cueBuses.get(id);
       if (!g) continue;
       g.gain.cancelScheduledValues(ctx.currentTime);
@@ -1190,6 +1208,69 @@ function cueBus(key: string, element = false): AudioNode | null {
   return g;
 }
 
+/** Event slot whose borrowed sound is starting right now: its slider multiplies the borrowed slot's. */
+let layer: string | null = null;
+let capture: { stop: () => void }[] | null = null;
+
+/** Bus for one voice: the slot's bus, behind the event's own gain while an event borrows the sound. */
+function voiceBus(key: string): AudioNode | null {
+  const base = cueBus(key);
+  if (!base || !ctx || !layer || layer === key) return base;
+  const id = "ev:" + layer + ">" + key;
+  let g = cueBuses.get(id);
+  if (!g) {
+    g = ctx.createGain();
+    g.gain.value = getCueLevel(layer);
+    g.connect(base);
+    cueBuses.set(id, g);
+  }
+  return g;
+}
+
+function voiceFade(key: string): CueFade {
+  const own = layer ? getCueFade(layer) : null;
+  return own && !isDefaultFade(own) ? own : getCueFade(key);
+}
+
+const eventOwnAt: Record<string, number> = {};
+
+/**
+ * Play a game event on its own slider. With an uploaded file only that file plays; otherwise `borrowed`
+ * runs unchanged (same sound, same mix at 100 %) through the event's gain.
+ */
+export function playEvent(id: string, borrowed: () => void): void {
+  if (custom.has(id)) {
+    wake();
+    const now = performance.now();
+    // Two borrowed layers fired together (hit + coin) must not double the upload.
+    if (now - (eventOwnAt[id] ?? -1e9) < 120) return;
+    eventOwnAt[id] = now;
+    const prev = scope;
+    scope = id;
+    try {
+      if (playBuf(id, { gain: 0.85 })) return;
+    } finally {
+      scope = prev;
+    }
+  }
+  withEvent(id, borrowed);
+}
+
+/** playEvent bound to one sound, for call sites that pass a function. */
+export function eventSfx(id: string, borrowed: () => void): () => void {
+  return () => playEvent(id, borrowed);
+}
+
+function withEvent(id: string, fn: () => void): void {
+  const prev = layer;
+  layer = prev ?? id;
+  try {
+    fn();
+  } finally {
+    layer = prev;
+  }
+}
+
 /** Run `fn` with its sounds on `key`'s slider. An outer scope wins (fallback chains keep the event's slot). */
 function withCue<T>(key: string, fn: () => T): T {
   const prev = scope;
@@ -1203,7 +1284,7 @@ function withCue<T>(key: string, fn: () => T): T {
 
 /** Where synth fallbacks connect: the current slot's bus, else the plain sfx bus. */
 function synthOut(): AudioNode | null {
-  return (scope && cueBus(scope)) || sfx;
+  return (scope && voiceBus(scope)) || (layer && cueBus(layer)) || sfx;
 }
 
 export function subscribeVolume(fn: () => void): () => void {
@@ -1447,9 +1528,8 @@ function probeAudio(bytes: ArrayBuffer, type: string): Promise<boolean> {
   });
 }
 
-export async function replaceCue(key: string, file: File, password: string): Promise<string | null> {
+export async function replaceCue(key: string, file: File): Promise<string | null> {
   if (!(key in FILES)) return "Tento zvuk sa nedá vymeniť.";
-  if (!password.trim()) return "Zadaj heslo.";
   const limit = cueMaxLabel(key);
   if (file.size > cueMax(key)) return `Súbor je väčší ako ${limit}.`;
   const named = /\.(mp3|wav|ogg|opus|m4a|aac|webm|flac)$/i.test(file.name);
@@ -1471,11 +1551,11 @@ export async function replaceCue(key: string, file: File, password: string): Pro
     return "Súbor sa nedá prehrať.";
   }
   const b64 = await fileToB64(new Blob([bytes], { type }));
-  const res = await sfxRpc("sfx_put", { p_pass: password, p_key: key, p_mime: type, p_b64: b64 });
+  const res = await adminRpc("sfx_put", { p_key: key, p_mime: type, p_b64: b64 });
   if (res.ok) dropCache(SFX_LIST_CACHE_KEY);
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     if (text.includes("size")) return `Súbor je väčší ako ${limit}.`;
     return "Zvuk sa nepodarilo uložiť.";
   }
@@ -1494,14 +1574,13 @@ export async function replaceCue(key: string, file: File, password: string): Pro
   return null;
 }
 
-export async function resetCue(key: string, password: string): Promise<string | null> {
+export async function resetCue(key: string): Promise<string | null> {
   if (!(key in FILES)) return "Tento zvuk sa nedá vrátiť.";
-  if (!password.trim()) return "Zadaj heslo.";
   unlockAudio();
-  const res = await sfxRpc("sfx_drop", { p_pass: password, p_key: key });
+  const res = await adminRpc("sfx_drop", { p_key: key });
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     return "Zvuk sa nepodarilo vrátiť.";
   }
   await hydrateCustoms();
@@ -1521,12 +1600,11 @@ export async function resetCue(key: string, password: string): Promise<string | 
   return null;
 }
 
-export async function resetCues(password: string): Promise<string | null> {
-  if (!password.trim()) return "Zadaj heslo.";
-  const res = await sfxRpc("sfx_reset", { p_pass: password });
+export async function resetCues(): Promise<string | null> {
+  const res = await adminRpc("sfx_reset");
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     return "Pôvodné zvuky sa nepodarilo vrátiť.";
   }
   await hydrateCustoms();
@@ -1616,7 +1694,7 @@ function playBlob(
   opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number },
 ): { stop: () => void; gain: GainNode } | null {
   const url = previewUrl[name];
-  const bus = cueBus(scope ?? name);
+  const bus = voiceBus(scope ?? name);
   if (!ctx || !sfx || !url) return null;
   const el = new Audio(url);
   el.loop = !!opts.loop;
@@ -1632,7 +1710,7 @@ function playBlob(
   }
   elSources.set(el, node);
   const ac = ctx;
-  const fade = getCueFade(scope ?? name);
+  const fade = voiceFade(scope ?? name);
   const g = ctx.createGain();
   const t = opts.when ?? ctx.currentTime;
   g.gain.setValueAtTime(opts.gain ?? 0.85, t);
@@ -1694,6 +1772,7 @@ function playBlob(
       window.setTimeout(teardown, Math.max(0, stopAt - ac.currentTime) * 1000 + 30);
     },
   };
+  capture?.push(handle);
   if (CUT_PREV.has(name)) {
     playing[name]?.stop();
     playing[name] = handle;
@@ -1708,9 +1787,9 @@ function playBuf(
   const b = bufs[name];
   if (!ctx || !sfx) return null;
   if (!b) return custom.has(name) ? playBlob(name, opts) : null;
-  const bus = cueBus(scope ?? name);
+  const bus = voiceBus(scope ?? name);
   const ac = ctx;
-  const fade = getCueFade(scope ?? name);
+  const fade = voiceFade(scope ?? name);
   const rate = opts.rate ?? 1;
   const t = opts.when ?? ctx.currentTime;
   const src = ctx.createBufferSource();
@@ -1748,6 +1827,7 @@ function playBuf(
       rampOut(fader.gain, src, Math.max(ac.currentTime, t), stopFadeSec(fade));
     },
   };
+  capture?.push(handle);
   if (CUT_PREV.has(name)) {
     playing[name]?.stop();
     playing[name] = handle;
@@ -2031,8 +2111,10 @@ export function playScatterLand(n: number, delayMs = 0, thunder = false): void {
 
 /** +5 4KA TV announcement (retrigger): the old cue minus the harp (harp is only the exact-3 settle cue now). */
 export function playRetrigger(): void {
-  playBuf("collect", { gain: 0.55 });
-  playThunder();
+  playEvent("ev_retrigger", () => {
+    playBuf("collect", { gain: 0.55 });
+    playThunder();
+  });
 }
 
 /** Third scatter: the settled final board has exactly 3 scatters (never on 4+). Harp + Zber, as the old 3rd-land cue. */
@@ -2125,6 +2207,10 @@ export function playCanLightning(key: string): boolean {
  * brighter for every extra coloured can. Synth on the can bus, so the master volume and mute apply.
  */
 export function playSpekLand(n = 1): void {
+  playEvent("ev_spek_land", () => spekLandSynth(n));
+}
+
+function spekLandSynth(n = 1): void {
   withCue("can", () => {
     const k = Math.min(4, Math.max(1, n));
     tone("sine", 150, 0.22, 0.16, 46);
@@ -2135,6 +2221,11 @@ export function playSpekLand(n = 1): void {
 
 /** Combo stinger: zap for a good reaction / fusion, crackle-boom for SKRAT, buzz for a backfire. */
 export function playSpekCombo(kind: string): void {
+  const id = kind === "clash" ? "ev_spek_clash" : kind === "backfire" || kind === "bad" ? "ev_spek_bad" : "ev_spek_good";
+  playEvent(id, () => spekComboSynth(kind));
+}
+
+function spekComboSynth(kind: string): void {
   withCue("can", () => {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -2437,6 +2528,11 @@ export function setNsSfx(value: number): void {
 }
 
 export function playSoftHit(kind: "hit" | "big" | "riser" | "heart" | "drop" = "hit"): void {
+  if (!layer && custom.has("ev_nocna") && nsSfx > 0.01 && !muted) {
+    unlockAudio();
+    playEvent("ev_nocna", () => {});
+    return;
+  }
   unlockAudio();
   if (!ctx || !sfx || nsSfx <= 0.01 || muted) return;
   const now = ctx.currentTime;
@@ -2460,7 +2556,7 @@ export function playSoftHit(kind: "hit" | "big" | "riser" | "heart" | "drop" = "
   if (kind === "drop") duckMusic(0.28);
   osc.connect(filter);
   filter.connect(gain);
-  gain.connect(sfx);
+  gain.connect(cueBus(layer ?? "ev_nocna") ?? sfx);
   osc.start(now);
   osc.stop(now + dur + 0.02);
   releaseOnEnd(osc, filter, gain);
@@ -2588,6 +2684,12 @@ export function previewCue(key: string): boolean {
   unlockAudio();
   stopCuePreview();
   if (!(key in FILES)) return false;
+  if (EVENT_KEYS.has(key) && !custom.has(key)) {
+    const run = EVENT_PREVIEW[key];
+    if (!run) return false;
+    return previewLive(() => withEvent(key, run));
+  }
+  if (SYNTH_PREVIEW[key] && !ownCue(key)) return previewLive(SYNTH_PREVIEW[key]);
   if (key === "zHeart" && !ownCue("zHeart")) {
     previewHeartbeat();
     return true;
@@ -2609,6 +2711,19 @@ export function previewCue(key: string): boolean {
 }
 
 let previewToken = 0;
+
+/** Preview of a sound that is not one plain file: the game's own play function, stoppable. */
+function previewLive(run: () => void): boolean {
+  const got: { stop: () => void }[] = [];
+  capture = got;
+  try {
+    run();
+  } finally {
+    capture = null;
+  }
+  cuePreview = { stop: () => got.forEach((h) => h.stop()) };
+  return true;
+}
 
 function startPreview(src: string, loop: boolean): boolean {
   stopCuePreview();
@@ -2753,6 +2868,10 @@ export function playZboxScanTail(): void {
 /** Mode strip tick (quiet beep while the tiles pass). */
 export function playStripTick(): void {
   wake();
+  playEvent("ev_strip_tick", stripTickSound);
+}
+
+function stripTickSound(): void {
   withCue("zbox_beep", () => {
     if (playOwn("zbox_beep", { gain: 0.25, rate: 1.5 })) return;
     tone("square", 2400, 0.025, 0.025);
@@ -2803,8 +2922,9 @@ export function playZboxFull(): void {
 /** Kuriérsky príplatok: a can lands on the roof — thunder, then the can sound. */
 export function playZboxCan(): void {
   wake();
-  playThunder();
-  window.setTimeout(() => playMult(), 160);
+  if (custom.has("ev_zbox_can")) return playEvent("ev_zbox_can", playThunder);
+  withEvent("ev_zbox_can", playThunder);
+  window.setTimeout(() => withEvent("ev_zbox_can", playMult), 160);
 }
 
 export function playPickStart(): void {
@@ -2830,7 +2950,8 @@ export function playBigWin(): void {
 }
 
 export function playMaxWin(): void {
-  playBigWin();
+  if (custom.has("ev_max_win")) stopSpin();
+  playEvent("ev_max_win", playBigWin);
 }
 
 /** MASÍVNA VÝHRA. Own upload if the admin set one, else the existing big-win fanfare. */
@@ -2954,6 +3075,10 @@ export function playKolesoSolve(): void {
 
 /** ZLATÁ SIM: crack lines run around the chip (dry metal creak + ticks). Rides the goldEnvelope bus. */
 export function playGoldCrack(): void {
+  playEvent("ev_gold_crack", goldCrackSynth);
+}
+
+function goldCrackSynth(): void {
   withCue("goldEnvelope", () => {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -2964,6 +3089,10 @@ export function playGoldCrack(): void {
 
 /** ZLATÝ BONUS: the SIM chip snaps out (click) and the golden light rises (bright arpeggio + shimmer). Synth only (ASSETS.md: goldEnvelope). */
 export function playGoldEnvelope(): void {
+  playEvent("goldEnvelope", goldEnvelopeSynth);
+}
+
+function goldEnvelopeSynth(): void {
   withCue("goldEnvelope", () => {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -2975,6 +3104,10 @@ export function playGoldEnvelope(): void {
 
 /** ZLATÝ BONUS: the golden result card (warm fanfare). ASSETS.md: goldWin. */
 export function playGoldWin(): void {
+  playEvent("goldWin", goldWinSynth);
+}
+
+function goldWinSynth(): void {
   withCue("goldWin", () => {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -2985,3 +3118,68 @@ export function playGoldWin(): void {
     noise("white", 0.6, 0.02, 6000, 12000, t + 0.3);
   });
 }
+
+const SYNTH_PREVIEW: Record<string, () => void> = {
+  zbox_miss: () => playZboxMiss(),
+  koleso_tick: () => playKolesoTick(),
+  koleso_letter: () => playKolesoLetter(),
+  koleso_miss: () => playKolesoMiss(),
+};
+
+const EVENT_PREVIEW: Record<string, () => void> = {
+  ev_retrigger: () => { playBuf("collect", { gain: 0.55 }); playThunder(); },
+  ev_fs_announce: playThunder,
+  ev_max_win: playBigWin,
+  ev_chain: playCoin,
+  ev_cistic: playCoin,
+  ev_exekucia: playThunder,
+  ev_tax_fly: playMult,
+  ev_bonus_final: playBigWin,
+  ev_strip_tick: () => { if (playOwn("zbox_beep", { gain: 0.25, rate: 1.5 })) return; tone("square", 2400, 0.025, 0.025); },
+  ev_strip_land: playZboxBeep,
+  ev_pick_hit: playCollect,
+  ev_pick_clear: playTicketOk,
+  ev_pick_kill: playThunder,
+  ev_ticket_fail: playThunder,
+  ev_ticket_fx: playCoin,
+  ev_versus_heavy: playThunder,
+  ev_versus_hit: () => playWin("spark"),
+  ev_pack_rip: () => playSoftHit("riser"),
+  ev_pack_open: playZboxOpen,
+  ev_pack_charge: () => { playSoftHit("riser"); window.setTimeout(() => withEvent("ev_pack_charge", () => playSoftHit("big")), 450); },
+  ev_pack_flip: playZboxOpen,
+  ev_pack_rare: playCollect,
+  ev_pack_card: playCoin,
+  ev_pack_convert: playCollect,
+  ev_tier_charge: () => playSoftHit("riser"),
+  ev_tier_reveal: playThunder,
+  ev_tier_bet: playCollect,
+  ev_kontra_drop: () => playSoftHit(),
+  ev_kontra_rare: playZboxSlam,
+  ev_kontra_sweep: playCollect,
+  ev_spek_land: () => spekLandSynth(1),
+  ev_spek_good: () => spekComboSynth("good"),
+  ev_spek_clash: () => spekComboSynth("clash"),
+  ev_spek_bad: () => spekComboSynth("bad"),
+  ev_zvr_hint: () => playWin("spark"),
+  ev_zvr_exact: () => playWin("spark"),
+  ev_zvr_partial: () => playWin("spark"),
+  ev_zvr_mod: () => playWin("full"),
+  ev_zvr_final: () => playWin("full"),
+  ev_zvr_crack: playBigWin,
+  ev_gold_crack: goldCrackSynth,
+  goldEnvelope: goldEnvelopeSynth,
+  goldWin: goldWinSynth,
+  ev_xmas_open: playZboxOpen,
+  ev_xmas_door: playCollect,
+  ev_xmas_prize: playCoin,
+  ev_zbox_can: () => { playThunder(); window.setTimeout(() => withEvent("ev_zbox_can", playMult), 160); },
+  ev_zbox_kontra: playMult,
+  ev_zbox_mod: playMult,
+  ev_zbox_mult: playMult,
+  ev_koleso_pick: () => playZboxBeep(1.2),
+  ev_koleso_gain: playMult,
+  ev_koleso_tax: playTaxLoss,
+  ev_koleso_exek: playZboxSlam,
+  ev_nocna: () => playSoftHit("big"),
+};

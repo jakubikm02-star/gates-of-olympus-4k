@@ -19,7 +19,7 @@ describe("KOLESO: hlášky KURIÉRA", () => {
       assert.ok(id3 || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0), `${f} is mp3`);
     }
     assert.ok(existsSync(new URL("../../../public/sfx/koleso/vo-courier-vola.mp3", import.meta.url)));
-    const settings = read("../../components/slot/Settings.tsx");
+    const settings = read("../../admin/catalog.ts");
     assert.match(settings, /id: "koleso_vo_courier_vola", name:/);
     assert.match(settings, /id: "koleso_vo_courier", name: "Hláška: kuriér"/);
   });

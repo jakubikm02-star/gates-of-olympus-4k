@@ -6,6 +6,7 @@
  * the draw. Three modes, 1/3 each: KONTROLA, Ž-BOX, KOLESO NEŠŤASTIA.
  */
 import type { ChaseModKind } from "./zasah.ts";
+import { cfgModeWeight } from "./game-config.ts";
 import { sanitizeGoldRun, type GoldRun } from "./zlaty.ts";
 
 export type BonusModeId = "kontrola" | "zbox" | "koleso" | "zvratene";
@@ -45,9 +46,14 @@ export function seededMode(id: BonusModeId): boolean {
   return id === "zbox" || id === "koleso" || id === "zvratene";
 }
 
+/** Modes in the draw with the weights from the admin app. A pending bonus keeps its mode (sanitizePendingBonus). */
+export function liveBonusModes(): BonusModeDef[] {
+  return BONUS_MODES.filter((m) => m.weight > 0).map((m) => ({ ...m, weight: cfgModeWeight(m.id, m.weight) })).filter((m) => m.weight > 0);
+}
+
 /** Draw a mode by weight (the same rng source the game deals KONTROLA with). */
 export function drawBonusMode(rng: () => number): BonusModeId {
-  const live = BONUS_MODES.filter((m) => m.weight > 0);
+  const live = liveBonusModes();
   const total = live.reduce((s, m) => s + m.weight, 0);
   let r = rng() * total;
   for (const m of live) {

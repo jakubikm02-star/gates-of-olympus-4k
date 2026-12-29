@@ -386,7 +386,7 @@ export function PharmacyShop({ deck, tierIndex, subTier = 0, userName, onBuyPack
       <p className="dmb-src-note">
         <b>Predpisy</b> padajú z hrania: splnený tiket {Math.round(DROP_RULES.ticket.tokenChance * 100)} %, Kontrola{" "}
         {Math.round(DROP_RULES.kontrola.tokenChance * 100)} %, Koleso nešťastia {Math.round(DROP_RULES.koleso.tokenChance * 100)} %, Z-BOX{" "}
-        {Math.round(DROP_RULES.zbox.tokenChance * 100)} %, ZÁSAH vždy.
+        {Math.round(DROP_RULES.zbox.tokenChance * 100)} %, ZÁSAH {DROP_RULES.zasah.tokenChance >= 1 ? "vždy" : `${Math.round(DROP_RULES.zasah.tokenChance * 100)} %`}.
       </p>
 
       {/* ─── LEKÁRENSKÝ REGÁL (9 LIEKOVÝCH BALÍKOV OD PARALENU PO MORFIUM) ─── */}

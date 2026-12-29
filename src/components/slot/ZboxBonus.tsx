@@ -361,7 +361,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       if (p.kontraOnly && p.kontra) {
         setStatus({ t: "KONTRABAND V SCHRÁNKE!", s: p.kontra.label, tone: "ok" });
         setBanner({ kind: "kontra", title: "KONTRABAND!", sub: p.kontra.label, kx: p.kontra });
-        if (loud()) sfx.playMult();
+        if (loud()) sfx.playEvent("ev_zbox_kontra", () => sfx.playMult());
         await wait(1350);
         setBanner(null);
         await wait(140);
@@ -372,7 +372,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       if (p.bundledKontra) {
         setStatus({ t: "PRIBALENÝ KONTRABAND!", s: p.bundledKontra.label, tone: "ok" });
         setBanner({ kind: "kontra", title: "PRIBALENÝ KONTRABAND!", sub: p.bundledKontra.label, kx: p.bundledKontra });
-        if (loud()) sfx.playMult();
+        if (loud()) sfx.playEvent("ev_zbox_kontra", () => sfx.playMult());
         await wait(1250);
         setBanner(null);
       }
@@ -394,7 +394,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       if (!f.tick) {
         setBanner({ kind: "mod", mod: f.mod, title: m.name, sub });
         setStatus({ t: `${m.name}!`, s: sub, tone: "mod" });
-        if (loud()) sfx.playMult();
+        if (loud()) sfx.playEvent("ev_zbox_mod", () => sfx.playMult());
         await wait(1500);
         setBanner(null);
         await coach({ id: "mod", anchor: "cell", cell: f.by, text: "Špeciálny balík! Mení hodnoty ostatných balíkov v stene. Prehľad nájdeš v (i)." });
@@ -419,7 +419,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
         nextTags[x.id] = { t, tone: f.mod === "sklad" ? "down" : "up", k: ++tagK.current };
       }
       setTags((o) => ({ ...o, ...nextTags }));
-      if (loud()) (f.mod === "sklad" ? sfx.playZboxMiss : sfx.playMult)();
+      if (loud()) (f.mod === "sklad" ? sfx.playZboxMiss : sfx.eventSfx("ev_zbox_mod", sfx.playMult))();
       await wait(450);
       land(+(delta * bet).toFixed(2));
       await wait(700);
@@ -536,7 +536,7 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
           await fly("can", can, multRef.current, `×${r.can}`, canSrc(r.can));
           setCanBank((v) => v + r.can);
           setStamp((n) => n + 1);
-          if (loud()) sfx.playMult();
+          if (loud()) sfx.playEvent("ev_zbox_mult", () => sfx.playMult());
           await wait(900);
         }
         if (r.windows > 0 && i < play.rounds.length - 1) await wait(1300, true);
@@ -575,12 +575,12 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       await wait(800);
       if (play.canSum) {
         setMultStep(2);
-        if (loud()) sfx.playMult();
+        if (loud()) sfx.playEvent("ev_zbox_mult", () => sfx.playMult());
         await wait(900);
       }
       if (play.full) {
         setMultStep(3);
-        if (loud()) sfx.playMult();
+        if (loud()) sfx.playEvent("ev_zbox_mult", () => sfx.playMult());
         await wait(900);
       }
       setMultStep(4);
@@ -593,9 +593,9 @@ export function ZboxBonus({ play, bet, gross, net, tax, turbo, reduced, onDone }
       await wait(play.full || play.capped ? 700 : 250);
       setPayStep(3);
       await wait(tax ? 900 : 200);
-      if (tax && loud()) (tax === "danUrad" ? sfx.playTaxLoss : sfx.playMult)();
+      if (tax && loud()) (tax === "danUrad" ? sfx.playTaxLoss : sfx.eventSfx("ev_tax_fly", sfx.playMult))();
       setPayStep(4);
-      if (loud() || fastRef.current) sfx.playBigWin();
+      if (loud() || fastRef.current) sfx.playEvent("ev_bonus_final", () => sfx.playBigWin());
     };
     void run();
     return () => {

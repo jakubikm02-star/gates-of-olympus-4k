@@ -26,6 +26,7 @@
  * Only colours and their colour combos exist (12. 12. 2026: ČIERNA DIERA and ŽIVÁ VODA were removed).
  */
 
+import { cfgFlag } from "./game-config.ts";
 import { cloneGrid, createRng, countScatters, evaluate, tumble, withoutScatterPay } from "./engine.ts";
 import { FS_TRIGGER_SCATTERS, MAX_WIN_X, ORB_TABLE, PAY_SYMBOLS, payForCount, scatterPay, type Cell } from "./symbols.ts";
 import { CASHBACK_CAP, CASHBACK_STEP, addCashback, cutCashback, sanitizeCashback } from "./cashback.ts";
@@ -47,7 +48,7 @@ export function spectrumEnabled(): boolean {
   } catch {
     /* storage blocked: default */
   }
-  return SPECTRUM_FLAG_DEFAULT;
+  return cfgFlag("spektrum", SPECTRUM_FLAG_DEFAULT);
 }
 
 export function spectrumActive(opts: {

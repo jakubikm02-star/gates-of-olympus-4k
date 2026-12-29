@@ -10,6 +10,7 @@ import assets from "virtual:park-public-assets";
 import * as sfx from "./audio";
 import { contractTitlesReady } from "./job-titles";
 import { ticketNamesReady } from "./ticket-names";
+import { gameConfigReady } from "./game-config-api";
 import { holdImage } from "./predecode";
 import type { CueRow } from "./sfx-cache";
 import {
@@ -233,6 +234,7 @@ export class BootPreloader {
       { id: "fades", run: () => sfx.fadesReady },
       { id: "job-titles", run: () => contractTitlesReady },
       { id: "ticket-names", run: () => ticketNamesReady },
+      { id: "game-config", run: () => gameConfigReady.then(() => undefined) },
       ...this.data,
     ];
     for (const d of data) {

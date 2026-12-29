@@ -106,7 +106,7 @@ describe("audio.ts: can_lightning slot and dedupe wiring", () => {
 
 describe("wiring: settings slot and no double play", () => {
   it("settings list Blesk do plechovky (with its per-sound slider, generated from SOUND_CUES)", () => {
-    const s = src("../../components/slot/Settings.tsx");
+    const s = src("../../admin/catalog.ts");
     assert.match(s, /\{ id: "can_lightning", name: "Blesk do plechovky", when: "[^"]+" \}/);
   });
 

@@ -91,8 +91,8 @@ export function TicketFx({
     }
     const timers = [window.setTimeout(() => doneRef.current(), DUR[fx.kind])];
     // Optional sound hooks: existing cues only (no new sfx keys).
-    if (fx.kind === "pay") timers.push(window.setTimeout(() => sfx.playCoin(), 520));
-    else timers.push(window.setTimeout(() => sfx.playCoin(), 1050), window.setTimeout(() => sfx.playCoin(), 1180));
+    if (fx.kind === "pay") timers.push(window.setTimeout(() => sfx.playEvent("ev_ticket_fx", () => sfx.playCoin()), 520));
+    else timers.push(window.setTimeout(() => sfx.playEvent("ev_ticket_fx", () => sfx.playCoin()), 1050), window.setTimeout(() => sfx.playEvent("ev_ticket_fx", () => sfx.playCoin()), 1180));
     // Payout amount counts up over 0.15–0.75 s (text only).
     if (fx.kind === "payout") {
       const t0 = frameNow();

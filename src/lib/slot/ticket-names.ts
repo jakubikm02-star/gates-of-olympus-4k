@@ -1,4 +1,5 @@
 import type { TicketId } from "./symbols";
+import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { readCache, writeCache } from "./local-cache.ts";
 
 const SUPA_URL = "https://xgpnmxkquxzbhgktjipa.supabase.co";
@@ -51,6 +52,10 @@ export function ticketLabel(id: TicketId): string {
   return names[id] || FALLBACK[id];
 }
 
+export function defaultTicketLabel(id: TicketId): string {
+  return FALLBACK[id];
+}
+
 export function ticketNameMap(): Record<TicketId, string> {
   return { ...names };
 }
@@ -84,24 +89,14 @@ export async function loadTicketNames(force = false): Promise<void> {
   }
 }
 
-export async function adminOk(password: string): Promise<"ok" | "denied" | "down"> {
-  try {
-    const res = await rpc("admin_ok", { p_pass: password });
-    if (!res.ok) return "down";
-    return (await res.json()) === true ? "ok" : "denied";
-  } catch {
-    return "down";
-  }
-}
-
-export async function renameTicket(id: TicketId, label: string, password: string): Promise<string | null> {
+export async function renameTicket(id: TicketId, label: string): Promise<string | null> {
   const clean = label.trim();
   if (!clean) return "Názov nesmie byť prázdny.";
   if (clean.length > 16) return "Najviac 16 znakov.";
-  const res = await rpc("ticket_rename", { p_pass: password, p_key: id, p_name: clean });
+  const res = await adminRpc("ticket_rename", { p_key: id, p_name: clean });
   if (!res.ok) {
     const text = await res.text();
-    if (text.includes("denied")) return "Zlé heslo.";
+    if (text.includes("denied")) return ADMIN_DENIED;
     if (text.includes("size")) return "Najviac 16 znakov.";
     return "Názov sa nepodarilo uložiť.";
   }

@@ -564,7 +564,7 @@ export function ZvrateneBonus({
       window.setTimeout(() => setHintError(false), 900);
       return;
     }
-    sfx.playWin("spark");
+    sfx.playEvent("ev_zvr_hint", () => sfx.playWin("spark"));
     setRevealedHints((prev) => {
       const next = [...prev];
       next[slot] = true;
@@ -582,16 +582,16 @@ export function ZvrateneBonus({
     const rr = nextOut.rounds[nextPicks.length - 1];
 
     if (rr?.isFinal) {
-      if (nextOut.cracked) sfx.playBigWin();
-      else if (nextOut.finalExact >= 2) sfx.playWin("full");
+      if (nextOut.cracked) sfx.playEvent("ev_zvr_crack", () => sfx.playBigWin());
+      else if (nextOut.finalExact >= 2) sfx.playEvent("ev_zvr_final", () => sfx.playWin("full"));
       else sfx.playClick();
     } else if (rr) {
       if (rr.modTriggers.overloadLocked.length > 0 || rr.modTriggers.scannerRevealed.length > 0) {
-        sfx.playWin("full");
+        sfx.playEvent("ev_zvr_mod", () => sfx.playWin("full"));
       } else if (rr.feedback.exact >= 1) {
-        sfx.playWin("spark");
+        sfx.playEvent("ev_zvr_exact", () => sfx.playWin("spark"));
       } else if (rr.feedback.partial >= 1 || rr.judgeBonuses.marcipanX > 0 || rr.judgeBonuses.lekarnikX > 0) {
-        sfx.playWin("spark");
+        sfx.playEvent("ev_zvr_partial", () => sfx.playWin("spark"));
       } else {
         sfx.playClick();
       }
