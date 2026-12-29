@@ -1,4 +1,5 @@
 import { flashManager, liveContrabandBonus, liveRoleCharacter, liveMoneyMultiplier, liveBonusWinMultiplier, liveProDoubleChance, liveTicketExtra, liveSeparCancelChance, liveVersusHpMultiplier, liveVersusDamageMultiplier } from "@/lib/slot/manager-live";
+import { grantManagerFromPack, withManagerReveal } from "@/lib/slot/managers";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bootPreloader, type BootSnapshot } from "@/lib/slot/preloader";
 import { tiketBuyEstimate, tiketNeedsBuy, tiketSpinDecide, tiketSpinReason } from "@/lib/slot/tiket-spin";
@@ -2923,7 +2924,7 @@ export function useSlotGame() {
       let granted: { pack: PackDef; items: RevealItem[] } | null = null;
       updateDeck((st) => {
         const res = grantFreePack(st, deckTier(st).tier.index, Math.random);
-        granted = { pack: res.pack, items: packRevealItems(res.loot, st.owned, st.blueprints) };
+        granted = { pack: res.pack, items: withManagerReveal(packRevealItems(res.loot, st.owned, st.blueprints), grantManagerFromPack(res.pack.tierIndex, deckTier(st).subTier)) };
         return res.state;
       });
       if (granted) {

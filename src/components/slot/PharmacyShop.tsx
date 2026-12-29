@@ -15,6 +15,7 @@ import {
   type DeckState,
   type PackDef,
   type PartId,
+  type SubTier,
 } from "@/lib/slot/deck";
 import "./pharmacy-shop.css";
 import { PackDetailSheet, type PackDetailTarget } from "./PackDetailSheet";
@@ -122,6 +123,8 @@ function PharmacistHost({ pose, onPoke }: { pose: PharmacistPose; onPoke: () => 
 interface Props {
   deck: DeckState;
   tierIndex: number;
+  /** Pod-tier hráča 0 / + / ++ (posun šancí RNG výdaja). */
+  subTier?: SubTier;
   userName?: string;
   onBuyPack: (packId: string) => void;
   onBuyRandomRx: () => PackDef | null;
@@ -129,7 +132,7 @@ interface Props {
   onSellMixed: () => boolean;
 }
 
-export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandomRx, onSellPart, onSellMixed }: Props) {
+export function PharmacyShop({ deck, tierIndex, subTier = 0, userName, onBuyPack, onBuyRandomRx, onSellPart, onSellMixed }: Props) {
   const cleanName = (userName ?? "").trim() || "pacient";
   const [pose, setPose] = useState<PharmacistPose>("greet");
   const [cursor, setCursor] = useState(() => Math.floor(Math.random() * 8));
@@ -482,7 +485,7 @@ export function PharmacyShop({ deck, tierIndex, userName, onBuyPack, onBuyRandom
         </div>
       </section>
 
-      <PackDetailSheet target={detail} tierIndex={tierIndex} onClose={closeDetail} />
+      <PackDetailSheet target={detail} tierIndex={tierIndex} subTier={subTier} onClose={closeDetail} />
     </div>
   );
 }

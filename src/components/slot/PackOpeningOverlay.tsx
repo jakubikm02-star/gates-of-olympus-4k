@@ -27,6 +27,7 @@ import {
   remainingCount,
   type HighStep,
 } from "@/lib/slot/pack-reveal";
+import { managerVersion, managerArt } from "@/lib/slot/managers";
 import { playClick, playCoin, playCollect, playSoftHit, playZboxOpen } from "@/lib/slot/audio";
 import "./pack-premium.css";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
@@ -107,6 +108,10 @@ interface Props {
 }
 
 function itemAccent(item: RevealItem, packTier: TierDef): string {
+  if (item.kind === "manager") {
+    const v = managerVersion(item.id);
+    return (v ? DECK_TIERS[v.tierIndex] : undefined)?.color ?? packTier.color;
+  }
   if (item.kind === "blueprint") {
     const def = symbolDef(item.id);
     if (def) return (DECK_TIERS[def.tierIndex] ?? packTier).color;
@@ -116,6 +121,18 @@ function itemAccent(item: RevealItem, packTier: TierDef): string {
 }
 
 function itemMeta(item: RevealItem, packTier: TierDef) {
+  if (item.kind === "manager") {
+    const v = managerVersion(item.id);
+    const t = (v ? DECK_TIERS[v.tierIndex] : undefined) ?? packTier;
+    return {
+      tierLabel: "MANAŽÉR · " + t.name,
+      qty: item.duplicate ? "DUPL." : "NOVÝ",
+      img: v ? managerArt(v) : TOKEN.src,
+      name: v?.name ?? item.id,
+      sub: item.duplicate ? "Support postava · duplikát" : "Support postava · nová v zbierke",
+      accent: t.color,
+    };
+  }
   if (item.kind === "blueprint") {
     const def = symbolDef(item.id);
     const t = def ? DECK_TIERS[def.tierIndex] ?? packTier : packTier;
@@ -482,7 +499,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     phase === "summary"
       ? "Odhalené: " +
         items
-          .map((i) => (i.kind === "part" ? DECK_PARTS[i.id].name + " ×" + i.n : "Blueprint " + (symbolDef(i.id)?.name ?? "")))
+          .map((i) => (i.kind === "part" ? DECK_PARTS[i.id].name + " ×" + i.n : i.kind === "manager" ? "Manažér " + (managerVersion(i.id)?.name ?? "") : "Blueprint " + (symbolDef(i.id)?.name ?? "")))
           .join(", ")
       : phase === "reveal" && currentItem
         ? itemMeta(currentItem, tier).name

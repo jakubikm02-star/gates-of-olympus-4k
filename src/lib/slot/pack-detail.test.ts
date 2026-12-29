@@ -13,13 +13,19 @@ describe("detail balíčka", () => {
       expect(info.hasBase).toBe(info.tiers.some((t) => t.tierIndex === 0));
     }
   });
-  it("RNG výdaj: súčet 100 % a klesajúce šance", () => {
+  it("RNG výdaj: súčet 100 %, na nízkych tieroch klesajúce šance, na najvyššom rastúce (ULT-185)", () => {
     for (let m = 0; m < DECK_PACKS.length; m++) {
       const t = rxRandomPackTable(m);
       expect(t.length).toBe(m + 1);
       expect(Math.abs(t.reduce((a, x) => a + x.weight, 0) - 1)).toBeLessThan(1e-9);
+    }
+    for (let m = 1; m <= 4; m++) {
+      const t = rxRandomPackTable(m);
       for (let i = 1; i < t.length; i++) expect(t[i]!.weight).toBeLessThan(t[i - 1]!.weight);
     }
+    const top = rxRandomPackTable(8);
+    for (let i = 1; i < top.length; i++) expect(top[i]!.weight).toBeGreaterThan(top[i - 1]!.weight);
+    for (let m = 1; m < DECK_PACKS.length; m++) expect(rxRandomPackTable(m)[0]!.weight).toBeLessThan(rxRandomPackTable(m - 1)[0]!.weight);
   });
   it("openRandomRxPack ťahá podľa rxRandomPackTable", () => {
     const s = { ...starterDeck(), tokens: 5 };

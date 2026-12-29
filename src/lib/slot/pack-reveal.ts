@@ -9,6 +9,7 @@ import {
   type RevealItem,
   type TierDef,
 } from "./deck.ts";
+import { managerVersion } from "./managers.ts";
 
 /**
  * ULT-50: Pure logika pre sekvenčné otváranie balíčkov (WWE SuperCard choreografia).
@@ -25,6 +26,7 @@ export const TAP_MAX_PX = 12;
 
 export function classifyReveal(item: RevealItem): RevealChoreo {
   if (item.kind === "blueprint") return "high";
+  if (item.kind === "manager") return "support";
   const r = DECK_PARTS[item.id].rarity;
   if (r === "najvzácnejší") return "high";
   if (r === "stredný" || r === "vzácny") return "support";
@@ -61,6 +63,7 @@ export function highRarityBadge(item: RevealItem): CardBadge {
     }
     return { text: "DUPLICITA", kind: "dupe" };
   }
+  if (item.kind === "manager") return { text: item.duplicate ? "DUPLICITA" : "NOVÝ", kind: item.duplicate ? "dupe" : "new" };
   return { text: "+" + item.n, kind: "count" };
 }
 
@@ -82,6 +85,14 @@ export function cardStats(item: RevealItem, packTier: TierDef): CardStatRow[] {
       { label: "SLOT", value: "Slot " + def.slot },
       { label: "SILA", value: String(symbolDisplayPower(def, 1)) },
       { label: "VÝPLATA", value: "×" + mult },
+    ];
+  }
+  if (item.kind === "manager") {
+    const v = managerVersion(item.id);
+    return [
+      { label: "TYP", value: "MANAŽÉR" },
+      { label: "TIER", value: v ? (DECK_TIERS[v.tierIndex]?.name ?? packTier.name) : packTier.name },
+      { label: "STAV", value: item.duplicate ? "DUPLICITA" : "NOVÝ" },
     ];
   }
   const part = DECK_PARTS[item.id];

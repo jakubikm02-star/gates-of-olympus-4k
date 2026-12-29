@@ -1,4 +1,5 @@
 import { flashManager, liveContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
+import { grantManagerFromPack, withManagerReveal } from "./managers.ts";
 /**
  * VERSUS rewards (2026-12-25). Pure rules, no React, no storage.
  *
@@ -19,6 +20,7 @@ import {
   packRevealItems,
   rollDrop,
   rollFreeRxPack,
+  deckTier,
   type DeckDrop,
   type DeckState,
   type PackDef,
@@ -70,7 +72,10 @@ export function grantVersusRewards(d: Duel, deck: DeckState, rng: () => number):
       const packs: { pack: PackDef; loot: PackLoot; items: RevealItem[] }[] = [];
       for (let i = 0; i < VERSUS_WINNER_PACKS; i++) {
         const r = rollFreeRxPack(state, rng);
-        const items = packRevealItems(r.loot, state.owned, state.blueprints);
+        const items = withManagerReveal(
+          packRevealItems(r.loot, state.owned, state.blueprints),
+          grantManagerFromPack(r.pack.tierIndex, deckTier(state).subTier),
+        );
         state = r.state;
         packs.push({ pack: r.pack, loot: r.loot, items });
       }

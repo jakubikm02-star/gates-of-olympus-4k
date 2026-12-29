@@ -81,6 +81,7 @@ import {
 import { formatMoney } from "@/lib/slot/format";
 import { PartChips, PartIcon, PartNeed } from "./DeckParts";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
+import { grantManagerFromPack, withManagerReveal } from "@/lib/slot/managers";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx } from "@/lib/slot/gfx-quality";
 import { tierPotTheme } from "@/lib/slot/tier-pots";
@@ -252,7 +253,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
     const res = openPack(deck, id, Math.random);
     if (!res.ok) return say(res.reason, false);
     const pack = DECK_PACKS.find((p) => p.id === id)!;
-    const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
+    const items = withManagerReveal(packRevealItems(res.loot, deck.owned, deck.blueprints), grantManagerFromPack(pack.tierIndex, info.subTier));
     setDeck(res.state);
     onDrMaxAction?.({ type: "buy", packId: id });
     setPackFx({ key: Date.now(), pack, loot: res.loot, items });
@@ -263,7 +264,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
       say(res.reason, false);
       return null;
     }
-    const items = packRevealItems(res.loot, deck.owned, deck.blueprints);
+    const items = withManagerReveal(packRevealItems(res.loot, deck.owned, deck.blueprints), grantManagerFromPack(res.pack.tierIndex, info.subTier));
     setDeck(res.state);
     onDrMaxAction?.({ type: "rx" });
     setPackFx({ key: Date.now(), pack: res.pack, loot: res.loot, items });
@@ -393,7 +394,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   />
                 </div>
               ) : tab === "balicky" ? (
-                <PharmacyShop deck={deck} tierIndex={tier.index} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
+                <PharmacyShop deck={deck} tierIndex={tier.index} subTier={info.subTier} userName={userName} onBuyPack={buyPack} onBuyRandomRx={buyRandomRx} onSellPart={sellPart} onSellMixed={sellMixed} />
               ) : (
                 <TierView power={deckDisplayPower(deck)} tierIndex={tier.index} subTier={info.subTier} displayName={info.displayName} deck={deck} />
               )}

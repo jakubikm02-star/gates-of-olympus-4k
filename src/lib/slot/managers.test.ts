@@ -122,24 +122,27 @@ describe("manažéri: katalóg", () => {
 describe("manažéri: drop", () => {
   const subs: SubTier[] = [0, 1, 2];
 
-  it("váhy tierov sčítajú 1 a presne kopírujú váhy tierov symbolov z packTierDropTable", () => {
+  it("ULT-185: váhy tierov sčítajú 1 a pokrývajú všetkých 9 tierov manažérov", () => {
     for (let p = 0; p < 9; p++) {
       for (const st of subs) {
         const mine = managerTierDropTable(p, st);
-        const sym = packTierDropTable(p, st);
-        assert.deepEqual(mine, sym, "pack " + p + " sub " + st);
         const sum = mine.reduce((a, e) => a + e.weight, 0);
         assert.ok(Math.abs(sum - 1) < 1e-12, "súčet " + sum);
+        assert.ok(mine.some((e) => e.tierIndex === p && e.weight > 0), "vlastný tier " + p);
+        for (const e of mine) assert.ok(e.tierIndex <= p + 1, "najviac o tier vyššie");
       }
     }
+    const top = new Set<number>();
+    for (let p = 0; p < 9; p++) for (const e of managerTierDropTable(p, 0)) if (e.weight > 0) top.add(e.tierIndex);
+    assert.equal(top.size, 9, "všetky tiery manažérov dosiahnuteľné");
   });
 
-  it("rozdelenie verzií sčíta 1 a tier má rovnakú váhu ako tier symbolov", () => {
+  it("rozdelenie verzií sčíta 1 a tier má rovnakú váhu ako v tabuľke manažérov", () => {
     for (let p = 0; p < 9; p++) {
       const dist = managerDropDistribution(p);
       const sum = dist.reduce((a, e) => a + e.weight, 0);
       assert.ok(Math.abs(sum - 1) < 1e-12);
-      for (const e of packTierDropTable(p)) {
+      for (const e of managerTierDropTable(p)) {
         const tierSum = dist.filter((d) => d.tierIndex === e.tierIndex).reduce((a, d) => a + d.weight, 0);
         assert.ok(Math.abs(tierSum - e.weight) < 1e-12);
         assert.equal(dist.filter((d) => d.tierIndex === e.tierIndex).length, 15);
@@ -153,7 +156,7 @@ describe("manažéri: drop", () => {
     assert.equal(managerDropChance(8), 0.52);
   });
 
-  it("hod vracia len platné verzie a nikdy tier bez symbolov", () => {
+  it("hod vracia len platné verzie manažérov", () => {
     let seed = 12345;
     const rng = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -167,7 +170,7 @@ describe("manažéri: drop", () => {
       hits++;
       const v = managerVersion(id);
       assert.ok(v, id);
-      assert.ok(populated.has(v!.tierIndex), "tier bez symbolov " + v!.tierIndex);
+      assert.ok(v!.tierIndex >= 0 && v!.tierIndex < 9);
     }
     assert.ok(hits > 3000 && hits < 12000, "zásahy " + hits);
     assert.equal(rollManagerDrop(3, () => 0.99), null);
@@ -455,10 +458,8 @@ describe("manažéri: nové pravidlá percent, duplikátov a zásahu", () => {
     assert.equal(applyTicketExtraStep(1, 3, false), 1);
   });
 
-  it("drop tierov bez kariet symbolov ostáva s váhou 0", () => {
-    const table = managerTierDropTable(0, 0);
-    for (const e of table) {
-      if (e.tierIndex >= 6) assert.equal(e.weight, 0);
-    }
+  it("ULT-185: vysoký balíček môže dať manažéra tieru 5G NA DOMA, NEKONEČNO aj 4-FTTB", () => {
+    const table = managerTierDropTable(8, 0);
+    for (const ti of [6, 7, 8]) assert.ok((table.find((e) => e.tierIndex === ti)?.weight ?? 0) > 0, "tier " + ti);
   });
 });

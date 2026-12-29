@@ -1711,7 +1711,8 @@ export function rollFreeRxPack(state: DeckState, rng: () => number): { state: De
 }
 
 function rollRxPackInto(state: DeckState, rng: () => number): { state: DeckState; pack: PackDef; loot: PackLoot } {
-  const table = rxRandomPackTable(deckTier(state).tier.index);
+  const tierNow = deckTier(state);
+  const table = rxRandomPackTable(tierNow.tier.index, tierNow.subTier);
   let r = Math.min(Math.max(rng(), 0), 0.999999999);
   let picked = table[0]!.pack;
   for (const e of table) {
@@ -1745,11 +1746,30 @@ export interface RxPackOdds {
   pct: number;
 }
 
-/** Šanca na konkrétny balíček pri RNG výdaji na 1 Predpis (balíčky Tier 1..maxTier+1, váha 0,38^i). */
-export function rxRandomPackTable(maxTierIndex: number): RxPackOdds[] {
+/**
+ * ULT-185: posun šancí balíčkov s tierom hráča.
+ * Váha balíčka i (0 = Paralen) je exp(k × i), kde sklon k plynule rastie s postupom hráča
+ * p = tier + pod-tier/3 (0 … 8): k = RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP − RX_PACK_TILT_BASE) × p / 8.
+ * Na KREDITE je k = ln 0,38, teda pôvodná krivka 0,38^i (nízke balíčky najčastejšie).
+ * Na najvyššom tieri je k kladné, takže najvyššie balíčky sú najčastejšie a Paralen vzácny.
+ */
+export const RX_PACK_TILT_BASE = Math.log(0.38);
+export const RX_PACK_TILT_TOP = 0.45;
+
+export function rxPackTilt(maxTierIndex: number, subTier: SubTier = 0): number {
+  const max = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(maxTierIndex) ? maxTierIndex : 0)));
+  const st = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
+  const top = DECK_PACKS.length - 1;
+  const p = Math.min(top, max + st / 3);
+  return RX_PACK_TILT_BASE + (RX_PACK_TILT_TOP - RX_PACK_TILT_BASE) * (p / top);
+}
+
+/** Šanca na konkrétny balíček pri RNG výdaji na 1 Predpis (balíčky Tier 1..maxTier+1, posun podľa tieru a pod-tieru hráča). */
+export function rxRandomPackTable(maxTierIndex: number, subTier: SubTier = 0): RxPackOdds[] {
   const max = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(maxTierIndex) ? maxTierIndex : 0)));
   const unlocked = DECK_PACKS.slice(0, max + 1);
-  const raw = unlocked.map((_, i) => Math.pow(0.38, i));
+  const k = rxPackTilt(max, subTier);
+  const raw = unlocked.map((_, i) => Math.exp(k * i));
   const total = raw.reduce((a, b) => a + b, 0) || 1;
   return unlocked.map((pack, i) => ({ pack, weight: raw[i]! / total, pct: round((raw[i]! / total) * 100, 1) }));
 }
@@ -1800,7 +1820,9 @@ export function packDetailInfo(pack: PackDef, subTier: SubTier = 0): PackDetailI
 
 export type RevealItem =
   | { kind: "part"; id: PartId; n: number }
-  | { kind: "blueprint"; id: string; duplicate: boolean; unlockStage?: ProRank };
+  | { kind: "blueprint"; id: string; duplicate: boolean; unlockStage?: ProRank }
+  /** ULT-185: manažér (support postava) vytiahnutý z balíčka. */
+  | { kind: "manager"; id: string; duplicate: boolean };
 
 /** Dieliky v poradí PART_IDS (od najčastejšieho po najvzácnejší), nulové vynechá. */
 export function bagEntries(bag: PartBag): { id: PartId; n: number }[] {

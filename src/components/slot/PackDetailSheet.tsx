@@ -10,6 +10,7 @@ import {
   rxPackPartCount,
   rxRandomPackTable,
   type PackDef,
+  type SubTier,
 } from "@/lib/slot/deck";
 import "./pack-detail.css";
 
@@ -18,6 +19,7 @@ export type PackDetailTarget = { kind: "pack"; pack: PackDef } | { kind: "rx" };
 interface Props {
   target: PackDetailTarget | null;
   tierIndex: number;
+  subTier?: SubTier;
   onClose: () => void;
 }
 
@@ -25,7 +27,7 @@ function fmtPct(n: number): string {
   return n.toLocaleString("sk-SK", { minimumFractionDigits: n < 10 ? 1 : 0, maximumFractionDigits: 1 }) + " %";
 }
 
-export function PackDetailSheet({ target, tierIndex, onClose }: Props) {
+export function PackDetailSheet({ target, tierIndex, subTier = 0, onClose }: Props) {
   useEffect(() => {
     if (!target) return;
     const onKey = (e: KeyboardEvent) => {
@@ -53,7 +55,7 @@ export function PackDetailSheet({ target, tierIndex, onClose }: Props) {
         <button type="button" className="pkd-close" aria-label="Zavrieť" onClick={onClose}>
           <X size={18} />
         </button>
-        {target.kind === "pack" ? <PackBody pack={target.pack} tierIndex={tierIndex} /> : <RxBody tierIndex={tierIndex} />}
+        {target.kind === "pack" ? <PackBody pack={target.pack} tierIndex={tierIndex} /> : <RxBody tierIndex={tierIndex} subTier={subTier} />}
       </div>
     </div>,
     document.body,
@@ -147,8 +149,8 @@ function PackBody({ pack, tierIndex }: { pack: PackDef; tierIndex: number }) {
   );
 }
 
-function RxBody({ tierIndex }: { tierIndex: number }) {
-  const table = rxRandomPackTable(tierIndex);
+function RxBody({ tierIndex, subTier }: { tierIndex: number; subTier: SubTier }) {
+  const table = rxRandomPackTable(tierIndex, subTier);
   const max = Math.max(...table.map((x) => x.pct), 1);
   return (
     <>

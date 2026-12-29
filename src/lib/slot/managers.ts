@@ -16,7 +16,6 @@ import {
   GAME_TIER_MAX,
   TOKEN,
   emptyParts,
-  packTierDropTable,
   rollTicketPart,
   type PartBag,
   type PartId,
@@ -188,22 +187,29 @@ export function managerArt(def: ManagerVersionDef, tierArtExists = true): string
 /* ───────────────────────── Drop ───────────────────────── */
 
 /**
- * Váhy tierov manažéra = presne váhy tierov symbolov z balíčka.
- * Zdroj: src/lib/slot/deck.ts
- * - packTierDropTable, riadky 1525–1552 (vzorec váh: vlastný tier [1, 1.08, 1.16] podľa pod-tieru,
- *   nižšie tiery 1.25 + 0.1 × (ownTi − ti) + 0.02 × n, vyšší chase [0.3, 0.4, 0.5]; normalizácia na súčet 1),
- * - rollPackBlueprint, riadky 1567–1582 (výber tieru podľa váh, potom rovnomerne jedna karta z tieru).
- * packTierDropTable je exportovaná, preto sa volá priamo a vzorec sa nekopíruje.
- * Dôsledok: tiery bez kariet symbolov (dnes 5G NA DOMA, NEKONEČNO, 4-FTTB) majú váhu 0 aj pre manažérov,
- * rovnako ako pre symboly. Existujúce šance symbolov sa nemenia.
+ * ULT-185: váhy tierov manažéra. Rovnaký tvar ako tabuľka symbolov z balíčka (vlastný tier [1, 1.08, 1.16]
+ * podľa pod-tieru, nižšie tiery 1.25 + 0.1 × (own − ti) + 0.02 × n, vyšší chase [0.3, 0.4, 0.5]),
+ * ale nad všetkými 9 tiermi manažérov. Symbolová tabuľka vynecháva tiery bez kariet symbolov
+ * (5G NA DOMA, NEKONEČNO, 4-FTTB), manažéri však majú verzie vo všetkých 9 tieroch.
+ * Vlastný tier = tier balíčka (KREDIT balíček → KREDIT manažér), vyšší tier balíčka posúva manažérov vyššie.
  */
 export function managerTierDropTable(packTierIndex: number, subTier: SubTier = 0): TierDropEntry[] {
-  return packTierDropTable(packTierIndex, subTier).map((e) => ({ ...e }));
+  const st: SubTier = subTier === 2 ? 2 : subTier === 1 ? 1 : 0;
+  const own = Math.max(0, Math.min(TIER_COUNT - 1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 0)));
+  const weights = new Map<number, number>();
+  weights.set(own, [1, 1.08, 1.16][st]!);
+  const n = own;
+  for (let ti = 0; ti < own; ti++) weights.set(ti, 1.25 + 0.1 * (own - ti) + 0.02 * n);
+  if (own + 1 < TIER_COUNT) weights.set(own + 1, [0.3, 0.4, 0.5][st]!);
+  const total = Array.from(weights.values()).reduce((a, b) => a + b, 0) || 1;
+  return Array.from(weights.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([tierIndex, w]) => ({ tierIndex, weight: w / total, pct: Math.round((w / total) * 1000) / 10 }));
 }
 
 /**
- * NÁHĽADOVÝ PREDPOKLAD: šanca, že nezávislý hod manažéra vôbec niečo dá, je rovnaká ako šanca balíčka
- * na blueprint symbolu (deck.ts riadok 1492: blueprintChance = round(0.2 + 0.04 × tier, 2), teda 20 % … 52 %).
+ * Šanca, že balíček dá manažéra: rovnaká ako šanca balíčka na blueprint symbolu
+ * (blueprintChance = round(0.2 + 0.04 × tier, 2), teda 20 % … 52 %). Nezávislý hod.
  */
 export function managerDropChance(packTierIndex: number): number {
   const idx = Math.max(0, Math.min(DECK_PACKS.length - 1, Math.floor(Number.isFinite(packTierIndex) ? packTierIndex : 0)));
@@ -239,7 +245,8 @@ export function managerDropDistribution(packTierIndex: number, subTier: SubTier 
 /**
  * Dodatočný nezávislý hod manažéra pri otvorení balíčka daného tieru. Vracia id verzie alebo null.
  * Rovnaký postup ako rollPackBlueprint (deck.ts 1567–1582), len pool sú manažéri tieru.
- * Nie je zapojený do živého dropu; volajúci mu má dať vlastný rng, aby nezmenil poradie hodov symbolov.
+ * ULT-185: zapojený do živého otvárania balíčkov cez grantManagerFromPack s vlastným rng,
+ * aby sa nezmenilo poradie hodov symbolov.
  */
 export function rollManagerDrop(packTierIndex: number, rng: () => number, subTier: SubTier = 0): string | null {
   if (!(rng() < managerDropChance(packTierIndex))) return null;
@@ -257,6 +264,30 @@ export function rollManagerDrop(packTierIndex: number, rng: () => number, subTie
   const pool = managersInTier(chosenTier);
   if (!pool.length) return null;
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))]?.id ?? null;
+}
+
+export interface ManagerPackDrop {
+  id: string;
+  /** Hráč už túto verziu vlastnil, takže kus je duplikát. */
+  duplicate: boolean;
+}
+
+/**
+ * ULT-185: živý drop manažéra pri otvorení balíčka. Hodí manažéra podľa tieru balíčka a pod-tieru hráča,
+ * uloží ho do parkizmus.managers.v1 a vráti ho na zobrazenie v otváraní balíčka (null = nič nepadlo).
+ */
+export function grantManagerFromPack(packTierIndex: number, subTier: SubTier = 0, rng: () => number = Math.random, s?: KV | null): ManagerPackDrop | null {
+  const id = rollManagerDrop(packTierIndex, rng, subTier);
+  if (!id) return null;
+  const before = loadManagers(s);
+  const duplicate = ownedCount(before, id) > 0;
+  saveManagers(addManager(before, id, 1, rng), s);
+  return { id, duplicate };
+}
+
+/** Pridá vytiahnutého manažéra na koniec položiek otvárania balíčka. */
+export function withManagerReveal<T extends { kind: string }>(items: readonly T[], drop: ManagerPackDrop | null): (T | { kind: "manager"; id: string; duplicate: boolean })[] {
+  return drop ? [...items, { kind: "manager", id: drop.id, duplicate: drop.duplicate }] : [...items];
 }
 
 /* ───────────────────────── Vlastníctvo ───────────────────────── */
