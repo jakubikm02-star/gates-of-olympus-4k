@@ -30,7 +30,7 @@ test("sound sets: RLS, token, variants, sets, versioning", async () => {
   const rev = async () => Number(await j("select sets from live_rev"));
   await db.exec("set role anon");
 
-  assert.deepEqual(await j("select sfx_setup()"), { sets: [{ id: 1, name: "Set 1", active: true }], variants: [], slots: [] });
+  assert.deepEqual(await j("select sfx_setup()"), { sets: [{ id: 1, name: "Set 1", active: true, gain: 1 }], variants: [], slots: [] });
   for (const q of ["update sfx_set set active=false", "delete from sfx_variant", "insert into sfx_slot_state(key) values ('a')", "select park_admin.sfx_guard()"]) await assert.rejects(j(q), /permission denied/);
   assert.equal((await put("xv_aaaaaaaa", "coin", 1, bad)).message, "denied");
   assert.equal((await j("select park_admin_sfx_set_create($1,'')", [bad])).message, "denied");
@@ -43,6 +43,22 @@ test("sound sets: RLS, token, variants, sets, versioning", async () => {
   await put("xv_aaaaaaaa", "coin", 1);
   await assert.rejects(put("xv_aaaaaaaa", "win", 1), /key/);
   await assert.rejects(put("coin", "coin", 1), /key/);
+  const gain = (o, t = tok) => j("select park_admin_sfx_gain_put($1,$2)", [t, JSON.stringify(o)]);
+  assert.equal((await gain({}, bad)).message, "denied");
+  const r1 = await rev();
+  s = await gain({ sets: { 1: 9, 50: 0.5 }, files: { xv_aaaaaaaa: 1.4, xv_zzzzzzzz: 1, land: 0.5, win: 7 } });
+  assert.ok((await rev()) > r1);
+  assert.equal(s.sets[0].gain, 1.5);
+  assert.equal(s.variants[0].gain, 1.4);
+  assert.deepEqual(s.slots.map((x) => [x.key, x.gain]), [["land", 0.5], ["win", 2]]);
+  await assert.rejects(gain({ files: { land: "x" } }), /bad gain/);
+  await assert.rejects(gain([]), /bad gains/);
+  s = await j("select park_admin_sfx_set_put($1,1,'',true)", [tok]);
+  assert.equal(s.sets[0].gain, 1.5);
+  s = await gain({ sets: { 1: 1 }, files: { land: 1, win: 1 } });
+  assert.equal(s.slots.length, 0);
+  s = await put("xv_aaaaaaaa", "coin", 1);
+  assert.equal(s.variants[0].gain, 1);
   for (let i = 1; i < 12; i++) await put("xv_bbbbbbb" + String(i).padStart(2, "0"), "coin", 1);
   await assert.rejects(put("xv_cccccccc", "coin", 1), /limit/);
 
@@ -53,7 +69,7 @@ test("sound sets: RLS, token, variants, sets, versioning", async () => {
 
   await assert.rejects(j("select park_admin_sfx_set_put($1,1,'',false)", [tok]), /last/);
   s = await j("select park_admin_sfx_set_create($1,'')", [tok]);
-  assert.deepEqual(s.sets[1], { id: 2, name: "Set 2", active: false });
+  assert.deepEqual(s.sets[1], { id: 2, name: "Set 2", active: false, gain: 1 });
   await assert.rejects(j("select park_admin_sfx_set_put($1,2,'',true)", [tok]), /nobed/);
   await assert.rejects(put("xv_dddddddd", "coin", 2), /set/);
   await put("xv_dddddddd", "bed", 2);

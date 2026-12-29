@@ -41,3 +41,6 @@
 .ps-setcard .ps-cap{margin-top:20px}.ps-setcard .end{padding:0 12px 6px}
 @media (max-width:1100px){.ps-cols{grid-template-columns:1fr}}
 @media (max-width:560px){.ps-tabs{align-self:stretch}.ps-tabs button{flex:1;padding:0 8px}.ps-group{padding:14px 6px 6px}.ps-title h2{font-size:23px}.ps-item{padding:12px}.ps-item-a .pa-btn{flex:1}.ps-add .pa-btn{flex:1 1 auto}}
+.ps-gain{display:flex;flex-direction:column;gap:4px}.ps-gain>.pa-slider{flex:none}.ps-gain>.pa-lbl{margin:0}
+.ps-setgain{margin:16px 12px 0;padding:12px 14px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid var(--ln)}.ps-setgain .ps-hint{margin-top:6px}
+.ps-cap-note{font-size:12.5px;color:#ffb38a}

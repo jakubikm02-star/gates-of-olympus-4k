@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Disc3, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHorizontal, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { FADE_MS_MAX, clampFadeMs, clampMaxS, formatSec, isDefaultFade } from "@/lib/slot/cue-fade";
-import { DEFAULT_SET, MAX_SETS, MAX_VARIANTS, isSetSlot, playableSets, variantsOf, type SoundSet } from "@/lib/slot/sound-sets";
+import { DEFAULT_SET, FILE_GAIN_MAX, SET_GAIN_MAX, MAX_SETS, MAX_VARIANTS, isSetSlot, playableSets, variantsOf, type SoundSet } from "@/lib/slot/sound-sets";
 import { GROUPS } from "./catalog";
 import { BUILTIN_DUR } from "./durations";
 import { BONUS_SLOTS, SLOTS, SYNTH_DUR, cueById, type Slot } from "./slots";
@@ -128,6 +128,15 @@ function Level({ id, label }: { id: string; label: string }) {
   );
 }
 
+function Gain({ title, label, value, max, set }: { title: string; label: string; value: number; max: number; set: (v: number) => void }) {
+  return (
+    <div className="ps-gain">
+      <span className="pa-lbl">{title}</span>
+      <Slider value={pct(value)} max={pct(max)} mark={100} label={label} set={(n) => set(n / 100)} />
+    </div>
+  );
+}
+
 function useAct(notify: Notify) {
   const [busy, setBusy] = useState(false);
   const act = async (jobs: (() => Promise<string | null>)[], ok: string) => {
@@ -153,11 +162,12 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
   useEffect(() => () => { a.stopCuePreview(); clearTimeout(timer.current); }, []);
   const play = (i: Item) => {
     stop();
-    if (!a.previewSound(i.src, i.bus)) { notify("Zvuk sa ešte načítava, skús o chvíľu.", false); return; }
+    if (!a.previewSound(i.src, i.bus, gs)) { notify("Zvuk sa ešte načítava, skús o chvíľu.", false); return; }
     setPlaying(i.src);
     timer.current = window.setTimeout(() => setPlaying(""), Math.max(700, (slot.cue.loop ? 5 : Math.min(i.dur ?? 1.2, 60)) * 1000));
   };
   const items = itemsOf(slot, set);
+  const gs = isSetSlot(slot.id) ? set : 0;
   const ready = a.soundSetupState() === "ok" || a.isSoundPreview();
   const onlyFallback = items.length === 1 && items[0].fallback;
   const full = variantsOf(a.getSoundSetup(), slot.id, set).length >= MAX_VARIANTS;
@@ -184,7 +194,8 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
                   <div className="ps-item-n"><b>{i.label}</b><span>{i.note}</span></div>
                   <span className="ps-dur">{formatSec(i.dur)}</span>
                 </div>
-                {perItem ? <Level id={i.bus} label={i.label} /> : null}
+                {ready && !i.fallback ? <Gain title="Hlasitosť súboru" label={"Hlasitosť súboru: " + i.label} value={a.getFileGain(i.src)} max={FILE_GAIN_MAX} set={(v) => a.setFileGain(i.src, v)} /> : null}
+                {a.gainCapped(i.src, i.bus, gs) ? <p className="ps-cap-note">Zosilnenie je na strope. Spolu s hlasitosťou slotu môže byť najviac 200 %.</p> : null}
                 <div className="ps-item-a">
                   <FileBtn cls="pa-btn sm" label={"Nahradiť: " + i.label} busy={busy} pick={([file]) => run([() => a.replaceSound(i.src, file)], "Zvuk je nahradený.")}><RefreshCw size={14} />Nahradiť</FileBtn>
                   <Remove label={"Odstrániť: " + i.label} busy={busy || !ready} run={() => run([() => a.removeSound(i.src)], "Zvuk je odstránený.")} />
@@ -202,9 +213,9 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
           </div>
           <p className="ps-hint">mp3, wav, ogg, m4a, webm alebo FLAC do 50 MB.</p>
         </Card>
-        <Card title="Hlasitosť a strih" sub={isSetSlot(slot.id) ? "Spoločné pre tento slot vo všetkých setoch." : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú hlasitosť prvého." : undefined}>
+        <Card title="Hlasitosť a strih" sub={gs ? `Spoločné pre tento slot vo všetkých setoch. Násobí sa s hlasitosťou setu (${pct(a.getSetGain(gs))} %) a súboru.` : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú základ prvého." : "Násobí sa s hlasitosťou súboru."}>
           <div className="ps-mix">
-            {!perItem || !items.some((i) => i.bus === slot.id) ? <Level id={slot.id} label={slot.name} /> : null}
+            {perItem ? slot.members.map((k, n) => <div key={k} className="ps-gain"><span className="pa-lbl">Základ {n + 1}{n === 0 ? " a pridané zvuky" : ""}</span><Level id={k} label={slot.name + " " + (n + 1)} /></div>) : <div className="ps-gain"><span className="pa-lbl">Hlasitosť slotu</span><Level id={slot.id} label={slot.name} /></div>}
             {canFade ? <div className="pa-row-a wrap">
               {a.cueCanCut(slot.id) ? <FadeField label="Max. dĺžka" unit="s" value={f.maxS} set={(t) => slot.members.forEach((k) => a.setCueFade(k, { maxS: clampMaxS(t) }))} /> : null}
               <FadeField label="Fade out" unit="ms" value={f.fadeMs || null} hint={`0–${FADE_MS_MAX}`} set={(t) => slot.members.forEach((k) => a.setCueFade(k, { fadeMs: clampFadeMs(t) }))} />
@@ -257,6 +268,7 @@ function Sets({ open, notify }: { open: (slot: Slot, set: number) => void; notif
             <Toggle on={cur.active} label={"Zapnúť " + cur.name} set={(v) => { if (!busy && ready) void act([() => a.updateSoundSet(cur.id, cur.name, v)], v ? "Set je zapnutý." : "Set je vypnutý."); }} />
           </label>
         </div>
+        {ready ? <div className="ps-setgain"><Gain title="Hlasitosť setu" label={"Hlasitosť setu: " + cur.name} value={a.getSetGain(cur.id)} max={SET_GAIN_MAX} set={(v) => a.setSetGain(cur.id, v)} /><p className="ps-hint">Platí pre skladbu aj napätie tohto setu.</p></div> : null}
         <h3 className="ps-cap">Počas bonusu</h3>
         <SlotRow slot={BONUS_SLOTS[0]} set={cur.id} open={() => open(BONUS_SLOTS[0], cur.id)} />
         <h3 className="ps-cap">Napätie pred bonusom</h3>

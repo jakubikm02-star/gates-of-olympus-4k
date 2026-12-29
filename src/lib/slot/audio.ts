@@ -30,7 +30,7 @@ import { VIZ } from "./bed-viz.ts";
 import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
 import { SOUND_EVENT_IDS } from "./sound-events.ts";
 import { revPlan, revs } from "./live-rev.ts";
-import { DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
+import { FILE_GAIN_MAX, SET_GAIN_MAX, clampGain, fileGain, setGain, trimGain, DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
@@ -509,8 +509,56 @@ function applySetup(next: SoundSetup): void {
   }
   for (const k of Object.keys(FILES)) if (slotTouched(next, k)) touched.add(k);
   setupLive = touched.size > 0;
+  syncTrims();
   // Rozohraný bonus dohrá so svojím setom, pokiaľ ten set ešte existuje.
   if (!(inBonus && next.sets.some((s) => s.id === rotation.current))) rotation.update(playableSets(next));
+}
+
+
+/* Hlasitosť setu × hlasitosť súboru. Pri 100 % sa do grafu nič nepridáva. */
+interface Trim { src: string; set: number; bus: string; node?: GainNode }
+const gainDraft = { sets: new Map<number, number>(), files: new Map<string, number>() };
+let trimLive = false;
+let trimBoost = false;
+/** Set, v ktorého mene sa práve spúšťa zvuk (0 = mimo setu). */
+let trimSet = 0;
+const liveTrims = new Set<Trim>();
+const elTrim = new WeakMap<HTMLMediaElement, Trim>();
+
+export function getSetGain(id: number): number { return gainDraft.sets.get(id) ?? setGain(setup, id); }
+export function getFileGain(src: string): number { return gainDraft.files.get(src) ?? fileGain(setup, src); }
+const trimOf = (t: Trim): number => trimGain(getCueLevel(t.bus), t.set ? getSetGain(t.set) : 1, getFileGain(t.src));
+function makeTrim(src: string, bus: string, set: number): Trim | null {
+  if (!trimLive && !adminMode) return null;
+  const t = { src, set, bus };
+  return adminMode || trimOf(t) !== 1 ? t : null;
+}
+function trimNode(t: Trim, dest: AudioNode): GainNode {
+  const g = ctx!.createGain();
+  g.gain.value = trimOf(t);
+  g.connect(dest);
+  t.node = g;
+  liveTrims.add(t);
+  return g;
+}
+function syncTrims(): void {
+  const all = [...setup.sets.map((s) => getSetGain(s.id)), ...setup.variants.map((v) => getFileGain(v.key)), ...Object.keys(setup.slots).map(getFileGain), ...gainDraft.files.values()];
+  trimLive = all.some((g) => g !== 1);
+  const boost = all.some((g) => g > 1);
+  if (boost !== trimBoost) { trimBoost = boost; if (ctx) tuneLimiter(ctx.currentTime); }
+  if (ctx) for (const t of liveTrims) t.node?.gain.setTargetAtTime(trimOf(t), ctx.currentTime, 0.03);
+}
+function elVolume(el: HTMLMediaElement, level: number, cue: string): number {
+  const t = elTrim.get(el);
+  if (!t || elSources.has(el)) return elementVolume(el, level, cue);
+  return elementVolume(el, level * trimOf(t), cue);
+}
+/** Kam vedie zdroj elementu: zbernica slotu, pri úprave hlasitosti cez vlastný stupeň. */
+function elDest(el: HTMLMediaElement, cue: string): AudioNode | null {
+  const t = elTrim.get(el);
+  if (t?.node) return t.node;
+  const bus = cueBus(cue, true);
+  return t && bus ? trimNode(t, bus) : bus;
 }
 
 export function getSoundSetup(): SoundSetup { return setup; }
@@ -1277,7 +1325,7 @@ function fadeElement(el: HTMLMediaElement, sec: number, done: () => void): () =>
   }
   const node = elSources.get(el);
   const route = elRoute.get(el);
-  const dest = node && route !== undefined ? cueBus(route, true) : null;
+  const dest = node && route !== undefined ? elDest(el, route) : null;
   if (ctx && node && dest && ctx.state === "running") {
     const ac = ctx;
     const g = ac.createGain();
@@ -1344,7 +1392,7 @@ function fadeElement(el: HTMLMediaElement, sec: number, done: () => void): () =>
 /** Soft limiter: transparent up to 100 %, a fast brick-wall-ish knee above it so 200 % does not clip. */
 function tuneLimiter(when: number): void {
   if (!limiter) return;
-  const hot = volume > 1.001;
+  const hot = volume > 1.001 || trimBoost;
   limiter.threshold.setValueAtTime(hot ? -3 : 0, when);
   limiter.knee.setValueAtTime(hot ? 4 : 0, when);
   limiter.ratio.setValueAtTime(hot ? 14 : 1, when);
@@ -1390,6 +1438,7 @@ export function setCueLevel(key: string, next: number): void {
   if (v === getCueLevel(key)) return;
   cueLevels[key] = v;
   applyCueLevel(key);
+  if (liveTrims.size) syncTrims();
   liveBed?.duck(liveDuck);
   refreshPreviewEl();
   for (const fn of volumeListeners) fn();
@@ -1551,9 +1600,16 @@ export function mediaSource(el: HTMLMediaElement, cue = ""): MediaElementAudioSo
     const was = elRoute.get(el);
     // Elements from playBlob() are wired by hand (was === undefined): leave them.
     if (was === undefined || was === cue) return known;
-    const from = cueBus(was, true);
+    const from = elDest(el, was);
     const to = cueBus(cue, true);
     if (!to) return known;
+    const tr = elTrim.get(el);
+    if (tr?.node) {
+      tr.node.disconnect();
+      tr.node.connect(to);
+      elRoute.set(el, cue);
+      return known;
+    }
     try {
       if (from) known.disconnect(from);
     } catch {
@@ -1566,7 +1622,7 @@ export function mediaSource(el: HTMLMediaElement, cue = ""): MediaElementAudioSo
   if (!ctx || !out || ctx.state !== "running") return null;
   try {
     const node = ctx.createMediaElementSource(el);
-    node.connect(cueBus(cue, true) ?? out);
+    node.connect(elDest(el, cue) ?? out);
     elSources.set(el, node);
     elRoute.set(el, cue);
     return node;
@@ -1922,7 +1978,7 @@ function releaseOnEnd(src: AudioScheduledSourceNode, ...chain: AudioNode[]): voi
 
 function playBlob(
   name: string,
-  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; src?: string },
+  opts: { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; src?: string; trim?: Trim | null },
 ): { stop: () => void; gain: GainNode } | null {
   const url = previewUrl[opts.src ?? name];
   const bus = voiceBus(scope ?? name);
@@ -1952,12 +2008,13 @@ function playBlob(
   node.connect(p);
   p.connect(g);
   g.connect(fader);
-  fader.connect(bus ?? sfx);
+  fader.connect(opts.trim ? trimNode(opts.trim, bus ?? sfx) : bus ?? sfx);
   let stopped = false;
   let cutTimer = 0;
   const teardown = () => {
     window.clearTimeout(cutTimer);
     el.pause();
+    if (opts.trim?.node) { opts.trim.node.disconnect(); liveTrims.delete(opts.trim); }
     for (const n of [node, p, g, fader]) {
       try {
         n.disconnect();
@@ -2033,7 +2090,8 @@ function playBuf(name: string, opts: PlayOpts = {}): { stop: () => void; gain: G
 function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => void; gain: GainNode } | null {
   const b = bufs[from];
   if (!ctx || !sfx) return null;
-  if (!b) return custom.has(from) ? playBlob(name, from === name ? opts : { ...opts, src: from }) : null;
+  const trim = trimLive || adminMode ? makeTrim(from, scope ?? name, trimSet) : null;
+  if (!b) return custom.has(from) ? playBlob(name, from === name && !trim ? opts : { ...opts, src: from, trim }) : null;
   const bus = voiceBus(scope ?? name);
   const ac = ctx;
   const fade = voiceFade(scope ?? name);
@@ -2053,10 +2111,11 @@ function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => 
   src.connect(p);
   p.connect(g);
   g.connect(fader);
-  fader.connect(bus ?? sfx);
+  fader.connect(trim ? trimNode(trim, bus ?? sfx) : bus ?? sfx);
   // Visualizer reads the voice gain, i.e. before the per-sound and master volume.
   const tapped = VIZ_KEYS.has(name) && tapNode(g);
   releaseOnEnd(src, p, g, fader);
+  if (trim) { releaseOnEnd(src, trim.node!); src.addEventListener("ended", () => liveTrims.delete(trim), { once: true }); }
   if (opts.onEnded) src.addEventListener("ended", opts.onEnded, { once: true });
   src.start(t);
   // Cut at Max. dĺžka, or fade into the natural end when only Fade out is set (cue-fade endPlan).
@@ -2387,6 +2446,7 @@ export function startAnticipate(cue: AntiCue = "anticipate"): AntiCue | null {
   const pin = inSet ? choose(inSet, set) : null;
   const key = inSet && pin ? (inSet as AntiCue) : antiFallback(cue, ownCue);
   logSound("anticipate", key, pin ? pin.src : key);
+  trimSet = set;
   withPin(pin, () => withCue(key, () => {
     if (!ctx || !sfx || anticipateNodes) return;
     duckMusic(0.16);
@@ -2414,6 +2474,7 @@ export function startAnticipate(cue: AntiCue = "anticipate"): AntiCue | null {
       };
     }
   }));
+  trimSet = 0;
   return anticipateNodes ? key : null;
 }
 
@@ -2605,13 +2666,15 @@ function startCueLoop(key: string): void {
   logSound("bed", key, from);
   loopKey = key;
   const el = new Audio(cueSrc(from));
+  const trim = makeTrim(from, key, key === "bed" ? set : 0);
+  if (trim) elTrim.set(el, trim);
   el.loop = true;
   el.preload = "auto";
   el.setAttribute("playsinline", "true");
   el.muted = muted;
   liveDuck = 1;
   const vol = () => {
-    el.volume = muted ? 0 : elementVolume(el, LIVE_VOL * Math.max(0.18, Math.min(1, liveDuck)), key);
+    el.volume = muted ? 0 : elVolume(el, LIVE_VOL * Math.max(0.18, Math.min(1, liveDuck)), key);
   };
   vol();
   const playSafe = () => {
@@ -2670,6 +2733,7 @@ function startCueLoop(key: string): void {
         // the rest of the session (one more per bed ↔ zásah switch).
         try {
           elSources.get(el)?.disconnect();
+          if (trim) { trim.node?.disconnect(); liveTrims.delete(trim); }
         } catch {
           /* not connected */
         }
@@ -2977,8 +3041,9 @@ export function previewCue(key: string): boolean {
   // only approximate the fade), unless decoding failed for good.
   if (custom.has(src) && !bufs[src] && !decodeFailed.has(src) && stored[src]) {
     const token = ++previewToken;
+    const inSetNow = trimSet;
     void decodeCustom(src).then(() => {
-      if (token === previewToken) startPreview(src, loop);
+      if (token === previewToken) { trimSet = inSetNow; startPreview(src, loop); trimSet = 0; }
     });
     return true;
   }
@@ -3021,11 +3086,12 @@ let previewFadeCancel: () => void = () => {};
 
 /** Keep a direct-playing preview element in step with the sliders (routed ones follow the graph). */
 function refreshPreviewEl(): void {
-  if (previewEl && previewKey && !previewEl.paused) previewEl.volume = muted ? 0 : elementVolume(previewEl, LIVE_VOL, previewKey);
+  if (previewEl && previewKey && !previewEl.paused) previewEl.volume = muted ? 0 : elVolume(previewEl, LIVE_VOL, previewKey);
 }
 
 /** Bed / zásah preview: an <audio> like the game's loop, on the same "el:<key>" bus. */
 function previewLoopEl(key: string, from = key): boolean {
+  const inSetNow = trimSet;
   const gen = ++previewGen;
   void ensureMusic().then(() => {
     if (gen !== previewGen) return;
@@ -3039,13 +3105,16 @@ function previewLoopEl(key: string, from = key): boolean {
     const el = previewEl;
     previewKey = key;
     previewFadeCancel();
+    const prevTrim = elTrim.get(el);
+    if (prevTrim) { prevTrim.src = from; prevTrim.bus = key; prevTrim.set = inSetNow; if (prevTrim.node) { prevTrim.node.gain.cancelScheduledValues(0); prevTrim.node.gain.value = trimOf(prevTrim); } }
+    else if (!elSources.has(el)) { const t = makeTrim(from, key, inSetNow); if (t) elTrim.set(el, t); }
     el.pause();
     el.loop = true;
     el.src = src;
     void (ctx?.state === "suspended" ? ctx.resume() : Promise.resolve()).then(() => {
       if (gen !== previewGen) return;
       mediaSource(el, key);
-      el.volume = muted ? 0 : elementVolume(el, LIVE_VOL, key);
+      el.volume = muted ? 0 : elVolume(el, LIVE_VOL, key);
       void el.play().catch(() => {});
     });
     cuePreview = {
@@ -3521,6 +3590,7 @@ function measure(bytes: ArrayBuffer, type: string): Promise<number | null> {
 const fileLabel = (f: File) => f.name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 80);
 
 function forgetLocal(key: string): void {
+  gainDraft.files.delete(key);
   void forgetCue(key);
   shippedSame.delete(key);
   custom.delete(key);
@@ -3593,10 +3663,10 @@ async function localPut(key: string, slot: string, set: number, file: File, prim
   if (typeof f === "string") return f;
   keepLocal(key, f);
   localEdit((s) => {
-    if (primary) { s.slots[key] = { off: false, label: fileLabel(file), dur: f.dur }; return; }
+    if (primary) { s.slots[key] = { off: false, label: fileLabel(file), dur: f.dur, gain: 1 }; return; }
     const old = s.variants.find((v) => v.key === key);
-    if (old) { old.label = fileLabel(file); old.dur = f.dur; }
-    else s.variants.push({ key, slot, set, label: fileLabel(file), dur: f.dur });
+    if (old) { old.label = fileLabel(file); old.dur = f.dur; old.gain = 1; }
+    else s.variants.push({ key, slot, set, label: fileLabel(file), dur: f.dur, gain: 1 });
   });
   emitSfx();
   return null;
@@ -3643,7 +3713,7 @@ export async function removeSound(src: string): Promise<string | null> {
     err = localPreview ? localEdit((s) => { s.variants = s.variants.filter((v) => v.key !== src); }) : await setupRpc("sfx_variant_drop", { p_key: src });
     if (!err) forgetLocal(src);
   } else if (localPreview) {
-    err = localEdit((s) => { s.slots[src] = { off: true, label: "", dur: null }; });
+    err = localEdit((s) => { s.slots[src] = { off: true, label: "", dur: null, gain: 1 }; });
   } else {
     // Nahrávky zhodné s pribaleným súborom ostávajú, aby obnova vrátila presne dnešný stav.
     const drop = custom.has(src) || remoteKeys.has(src);
@@ -3660,6 +3730,7 @@ export async function restoreSounds(slot: string): Promise<string | null> {
     const off = Boolean(setup.slots[k]?.off);
     const own = custom.has(k) || remoteKeys.has(k);
     if (!off && !own) continue;
+    gainDraft.files.delete(k);
     if (localPreview) { localEdit((s) => { delete s.slots[k]; }); continue; }
     const err = await setupRpc("sfx_slot_put", { p_key: k, p_off: false, p_label: "", p_dur: null, p_drop: own });
     if (err) { emitSfx(); return err; }
@@ -3676,7 +3747,7 @@ export async function createSoundSet(): Promise<string | null> {
   const err = localPreview ? localEdit((s) => {
     if (s.sets.length >= 12) return "Dosiahol si najvyšší počet.";
     const id = Math.max(...s.sets.map((x) => x.id)) + 1;
-    s.sets.push({ id, name: "Set " + id, active: false });
+    s.sets.push({ id, name: "Set " + id, active: false, gain: 1 });
   }) : await setupRpc("sfx_set_create", { p_name: "" });
   emitSfx();
   return err;
@@ -3700,7 +3771,11 @@ export async function dropSoundSet(id: number): Promise<string | null> {
 }
 
 /** Prehrá presne jeden zvuk zo slotu cez hlasitosť daného slotu. */
-export function previewSound(src: string, bus: string): boolean {
+export function previewSound(src: string, bus: string, set = 0): boolean {
+  trimSet = set;
+  try { return previewSoundNow(src, bus, set); } finally { trimSet = 0; }
+}
+function previewSoundNow(src: string, bus: string, set: number): boolean {
   if (src in FILES) return previewCue(src);
   unlockAudio();
   stopCuePreview();
@@ -3710,7 +3785,9 @@ export function previewSound(src: string, bus: string): boolean {
   const token = ++previewToken;
   void decodeCustom(src).then(() => {
     if (token !== previewToken) return;
+    trimSet = set;
     const h = withCue(bus, () => playBufFrom(bus, src, { gain: 0.85, loop }));
+    trimSet = 0;
     if (!h) return;
     cuePreview = h;
     if (loop) cuePreviewTimer = window.setTimeout(stopCuePreview, 5000);
@@ -3720,3 +3797,38 @@ export function previewSound(src: string, bus: string): boolean {
 export function builtinCueUrl(key: string): string { return (FILES[key] || "").split("?")[0]; }
 export function hasOwnUpload(key: string): boolean { return custom.has(key) || remoteKeys.has(key); }
 export function cueBufDuration(key: string): number | null { return bufs[key]?.duration ?? null; }
+
+function gainsMoved(): void { syncTrims(); refreshPreviewEl(); emitVolume(); }
+export function setSetGain(id: number, v: number): void {
+  const g = clampGain(v, SET_GAIN_MAX);
+  if (g === setGain(setup, id)) gainDraft.sets.delete(id); else gainDraft.sets.set(id, g);
+  gainsMoved();
+}
+export function setFileGain(src: string, v: number): void {
+  const g = clampGain(v, FILE_GAIN_MAX);
+  if (g === fileGain(setup, src)) gainDraft.files.delete(src); else gainDraft.files.set(src, g);
+  gainsMoved();
+}
+/** Zosilnenie narazilo na spoločný strop. */
+export function gainCapped(src: string, bus: string, set: number): boolean {
+  const want = (set ? getSetGain(set) : 1) * getFileGain(src);
+  return trimGain(getCueLevel(bus), set ? getSetGain(set) : 1, getFileGain(src)) < want - 0.005;
+}
+export function gainsDirty(): boolean {
+  for (const k of gainDraft.sets.keys()) if (!setup.sets.some((s) => s.id === k)) gainDraft.sets.delete(k);
+  return gainDraft.sets.size + gainDraft.files.size > 0;
+}
+export function revertGains(): void { gainDraft.sets.clear(); gainDraft.files.clear(); gainsMoved(); }
+export async function saveGains(): Promise<string | null> {
+  const sets = Object.fromEntries(gainDraft.sets), files = Object.fromEntries(gainDraft.files);
+  const err = localPreview ? localEdit((s) => {
+    for (const x of s.sets) if (sets[x.id] !== undefined) x.gain = sets[x.id];
+    for (const [k, g] of Object.entries(files)) {
+      const v = s.variants.find((x) => x.key === k);
+      if (v) v.gain = g;
+      else if (k in FILES) s.slots[k] = { ...(s.slots[k] ?? { off: false, label: "", dur: null }), gain: g };
+    }
+  }) : await setupRpc("sfx_gain_put", { p_gains: { sets, files } });
+  if (!err) revertGains();
+  return err;
+}

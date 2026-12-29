@@ -34,6 +34,11 @@ create table if not exists public.sfx_slot_state (
   updated_at timestamptz not null default now()
 );
 
+-- Hlasitosť setu (0–150 %) a jednotlivých súborov (0–200 %). 1 = bez zmeny.
+alter table public.sfx_set add column if not exists gain real not null default 1 check (gain >= 0 and gain <= 1.5);
+alter table public.sfx_variant add column if not exists gain real not null default 1 check (gain >= 0 and gain <= 2);
+alter table public.sfx_slot_state add column if not exists gain real not null default 1 check (gain >= 0 and gain <= 2);
+
 do $$
 declare t text;
 begin
@@ -61,9 +66,9 @@ end $$;
 -- Celé nastavenie jedným volaním (len metadáta, bez zvukových dát).
 create or replace function public.sfx_setup() returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
-    'sets', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'active', s.active) order by s.id) from public.sfx_set s), '[]'::jsonb),
-    'variants', coalesce((select jsonb_agg(jsonb_build_object('key', v.key, 'slot', v.slot, 'set', v.set_id, 'label', v.label, 'dur', v.dur) order by v.created_at, v.key) from public.sfx_variant v), '[]'::jsonb),
-    'slots', coalesce((select jsonb_agg(jsonb_build_object('key', t.key, 'off', t.off, 'label', t.label, 'dur', t.dur) order by t.key) from public.sfx_slot_state t), '[]'::jsonb)
+    'sets', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'active', s.active, 'gain', s.gain) order by s.id) from public.sfx_set s), '[]'::jsonb),
+    'variants', coalesce((select jsonb_agg(jsonb_build_object('key', v.key, 'slot', v.slot, 'set', v.set_id, 'label', v.label, 'dur', v.dur, 'gain', v.gain) order by v.created_at, v.key) from public.sfx_variant v), '[]'::jsonb),
+    'slots', coalesce((select jsonb_agg(jsonb_build_object('key', t.key, 'off', t.off, 'label', t.label, 'dur', t.dur, 'gain', t.gain) order by t.key) from public.sfx_slot_state t), '[]'::jsonb)
   )
 $$;
 revoke all on function public.sfx_setup() from public;
@@ -109,7 +114,7 @@ begin
   on conflict (key) do update set mime = excluded.mime, bytes = excluded.bytes, updated_at = now();
   insert into public.sfx_variant as v (key, slot, set_id, label, dur)
   values (p_key, p_slot, sid, left(btrim(coalesce(p_label, '')), 80), park_admin.sfx_dur(p_dur))
-  on conflict (key) do update set label = excluded.label, dur = excluded.dur;
+  on conflict (key) do update set label = excluded.label, dur = excluded.dur, gain = 1;
   perform park_admin.log('sfx_variant', p_slot || case when sid <> 1 then ' · set ' || sid else '' end);
   return public.sfx_setup();
 end
@@ -145,9 +150,47 @@ begin
   else
     if not exists (select 1 from public.sfx_slot_state where key = p_key) and (select count(*) from public.sfx_slot_state) >= 600 then raise exception 'size'; end if;
     insert into public.sfx_slot_state as t (key, off, label, dur) values (p_key, o, l, d)
-    on conflict (key) do update set off = excluded.off, label = excluded.label, dur = excluded.dur, updated_at = now();
+    on conflict (key) do update set off = excluded.off, label = excluded.label, dur = excluded.dur, gain = 1, updated_at = now();
   end if;
   perform park_admin.log(case when o then 'sfx_drop' else 'sfx_slot' end, p_key);
+  return public.sfx_setup();
+end
+$fn$;
+
+-- Hromadné uloženie hlasitostí: {"sets": {"2": 0.8}, "files": {"xv_…": 1.2, "land": 0.9}}.
+-- Medzitým zmazané sety a súbory sa preskočia.
+create or replace function public.park_admin_sfx_gain_put(p_token text, p_gains jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' set statement_timeout = '10s' as $fn$
+declare deny jsonb := park_admin.check_token(p_token);
+  k text;
+  v jsonb;
+  g real;
+  st jsonb := coalesce(p_gains -> 'sets', '{}'::jsonb);
+  fl jsonb := coalesce(p_gains -> 'files', '{}'::jsonb);
+begin
+  if deny is not null then return deny; end if;
+  if p_gains is null or jsonb_typeof(p_gains) <> 'object' or jsonb_typeof(st) <> 'object' or jsonb_typeof(fl) <> 'object' then raise exception 'bad gains'; end if;
+  if (select count(*) from jsonb_object_keys(st)) + (select count(*) from jsonb_object_keys(fl)) > 800 then raise exception 'size'; end if;
+  for k, v in select * from jsonb_each(st) loop
+    if k !~ '^[0-9]{1,2}$' or jsonb_typeof(v) <> 'number' then raise exception 'bad gain'; end if;
+    g := greatest(0, least(1.5, round((v #>> '{}')::numeric, 2)))::real;
+    update public.sfx_set set gain = g, updated_at = now() where id = k::integer;
+  end loop;
+  for k, v in select * from jsonb_each(fl) loop
+    if k !~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' or jsonb_typeof(v) <> 'number' then raise exception 'bad gain'; end if;
+    g := greatest(0, least(2, round((v #>> '{}')::numeric, 2)))::real;
+    if k like 'xv\_%' then
+      update public.sfx_variant set gain = g where key = k;
+    elsif g = 1 then
+      update public.sfx_slot_state set gain = 1, updated_at = now() where key = k;
+      delete from public.sfx_slot_state where key = k and not off and label = '' and dur is null;
+    else
+      if not exists (select 1 from public.sfx_slot_state where key = k) and (select count(*) from public.sfx_slot_state) >= 600 then raise exception 'size'; end if;
+      insert into public.sfx_slot_state as t (key, gain) values (k, g)
+      on conflict (key) do update set gain = excluded.gain, updated_at = now();
+    end if;
+  end loop;
+  perform park_admin.log('sfx_gain');
   return public.sfx_setup();
 end
 $fn$;

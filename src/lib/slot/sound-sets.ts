@@ -25,12 +25,27 @@ export const slotHead = (key: string): string => familyOf.get(key)?.[0] ?? key;
 export const isSetSlot = (key: string): key is SetSlot => (SET_SLOTS as readonly string[]).includes(key);
 export const isVariantKey = (key: string): boolean => /^xv_[a-z0-9]{8,32}$/.test(key);
 
-export interface SoundSet { id: number; name: string; active: boolean }
-export interface Variant { key: string; slot: string; set: number; label: string; dur: number | null }
-export interface SlotState { off: boolean; label: string; dur: number | null }
+export const SET_GAIN_MAX = 1.5;
+export const FILE_GAIN_MAX = 2;
+/** Strop súčinu hlasitosti slotu × setu × súboru (rovnaký ako najvyššia hlasitosť slotu). */
+export const TRIM_CEILING = 2;
+export function clampGain(v: unknown, max: number): number {
+  const n = typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) ? Math.max(0, Math.min(max, Math.round(n * 100) / 100)) : 1;
+}
+/** Násobok pre jeden hlas: set × súbor. Zosilnenie neprekročí strop spolu s hlasitosťou slotu. */
+export function trimGain(cue: number, set: number, file: number): number {
+  const t = clampGain(set, SET_GAIN_MAX) * clampGain(file, FILE_GAIN_MAX);
+  if (t <= 1) return t;
+  return Math.min(t, Math.max(1, TRIM_CEILING / Math.max(cue, 0.01)));
+}
+
+export interface SoundSet { id: number; name: string; active: boolean; gain: number }
+export interface Variant { key: string; slot: string; set: number; label: string; dur: number | null; gain: number }
+export interface SlotState { off: boolean; label: string; dur: number | null; gain: number }
 export interface SoundSetup { sets: SoundSet[]; variants: Variant[]; slots: Record<string, SlotState> }
 
-export const emptySetup = (): SoundSetup => ({ sets: [{ id: DEFAULT_SET, name: "Set 1", active: true }], variants: [], slots: {} });
+export const emptySetup = (): SoundSetup => ({ sets: [{ id: DEFAULT_SET, name: "Set 1", active: true, gain: 1 }], variants: [], slots: {} });
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -46,25 +61,28 @@ export function parseSetup(raw: unknown): SoundSetup | null {
   for (const x of r.sets.map(obj)) {
     const id = Number(x.id);
     if (!Number.isInteger(id) || id < 1 || id > 99 || sets.some((s) => s.id === id)) continue;
-    sets.push({ id, name: str(x.name, 40) || "Set " + id, active: x.active === true });
+    sets.push({ id, name: str(x.name, 40) || "Set " + id, active: x.active === true, gain: clampGain(x.gain, SET_GAIN_MAX) });
   }
-  if (!sets.some((s) => s.id === DEFAULT_SET)) sets.push({ id: DEFAULT_SET, name: "Set 1", active: true });
+  if (!sets.some((s) => s.id === DEFAULT_SET)) sets.push({ id: DEFAULT_SET, name: "Set 1", active: true, gain: 1 });
   sets.sort((a, b) => a.id - b.id);
   const variants: Variant[] = [];
   for (const x of r.variants.map(obj)) {
     const key = str(x.key, 40), slot = str(x.slot, 40), set = Number(x.set ?? 1);
     if (!isVariantKey(key) || !KEY.test(slot) || !sets.some((s) => s.id === set)) continue;
     if (set !== DEFAULT_SET && !isSetSlot(slot)) continue;
-    variants.push({ key, slot: slotHead(slot), set, label: str(x.label, 80), dur: dur(x.dur) });
+    variants.push({ key, slot: slotHead(slot), set, label: str(x.label, 80), dur: dur(x.dur), gain: clampGain(x.gain, FILE_GAIN_MAX) });
   }
   const slots: Record<string, SlotState> = {};
   const rows = Array.isArray(r.slots) ? r.slots.map(obj) : Object.entries(obj(r.slots)).map(([key, v]) => ({ key, ...obj(v) }));
   for (const x of rows as Record<string, unknown>[]) {
     const key = str(x.key, 40);
-    if (KEY.test(key)) slots[key] = { off: x.off === true, label: str(x.label, 80), dur: dur(x.dur) };
+    if (KEY.test(key)) slots[key] = { off: x.off === true, label: str(x.label, 80), dur: dur(x.dur), gain: clampGain(x.gain, FILE_GAIN_MAX) };
   }
   return { sets, variants, slots };
 }
+
+export const setGain = (s: SoundSetup, id: number): number => s.sets.find((x) => x.id === id)?.gain ?? 1;
+export const fileGain = (s: SoundSetup, key: string): number => (isVariantKey(key) ? s.variants.find((v) => v.key === key)?.gain : s.slots[key]?.gain) ?? 1;
 
 export const variantsOf = (s: SoundSetup, slot: string, set = DEFAULT_SET): Variant[] => {
   const head = slotHead(slot);

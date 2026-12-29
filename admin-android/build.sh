@@ -14,7 +14,7 @@ JAR="$SDK/platforms/android-35/android.jar"
 SEC="${PARK_SECRETS:-/workspace/ult184-admin/keystore}"
 OUT="$(realpath -m "${1:-$HERE/dist/Parkizmus-Ovladac.apk}")"
 CODE="${PARK_VERSION_CODE:-$(( ($(date +%s) - 1767225600) / 60 ))}"
-NAME="${PARK_VERSION_NAME:-1.2}"
+NAME="${PARK_VERSION_NAME:-1.2.1}"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

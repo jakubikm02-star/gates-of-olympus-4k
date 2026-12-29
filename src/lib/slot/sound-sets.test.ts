@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, rollSet, setAntiSlot, slotPool, slotTouched } from "./sound-sets.ts";
+import { fileGain, setGain, trimGain, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, rollSet, setAntiSlot, slotPool, slotTouched } from "./sound-sets.ts";
 
 const v = (key: string, slot: string, set = 1) => ({ key, slot, set, label: "", dur: 3 });
 const two = parseSetup({ sets: [{ id: 1, name: "Set 1", active: true }, { id: 2, name: "Set 2", active: true }, { id: 3, name: "Set 3", active: true }, { id: 4, name: "Set 4", active: false }],
@@ -43,4 +43,17 @@ test("pick and anticipation chain", () => {
   assert.equal(pickFrom([], undefined), null);
   assert.equal(setAntiSlot("anticipation3", (k) => k === "anticipate"), "anticipate");
   assert.equal(setAntiSlot("anticipate", (k) => k === "anticipation2"), null);
+});
+
+test("set and file gain", () => {
+  assert.equal(trimGain(0.69, 1, 1), 1);
+  assert.equal(trimGain(2, 1, 1), 1);
+  assert.ok(Math.abs(trimGain(0.5, 0.5, 1.5) - 0.75) < 1e-9);
+  assert.equal(trimGain(0.5, 1.5, 2), 3);
+  assert.equal(trimGain(1, 1.5, 2), 2);
+  assert.equal(trimGain(2, 1.5, 1), 1);
+  assert.equal(trimGain(1, 1, 0), 0);
+  const s = parseSetup({ sets: [{ id: 1, active: true, gain: 5 }], variants: [{ ...v("xv_aaaaaaaa", "coin"), gain: 0.4 }], slots: [{ key: "win", gain: 1.2 }] })!;
+  assert.deepEqual([setGain(s, 1), setGain(s, 9), fileGain(s, "xv_aaaaaaaa"), fileGain(s, "win"), fileGain(s, "coin")], [1.5, 1, 0.4, 1.2, 1]);
+  assert.equal(slotTouched(s, "win"), false);
 });

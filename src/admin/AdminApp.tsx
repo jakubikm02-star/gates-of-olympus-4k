@@ -73,18 +73,19 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   }, []);
   const edit = useCallback((fn: (c: GameConfig) => void) => setCfg((c) => { const n = structuredClone(c); fn(n); return n; }), []);
   const cfgDirty = !same(cfg, saved);
-  const dirty = cfgDirty || a.volumesDirty() || a.fadesDirty();
+  const dirty = cfgDirty || a.volumesDirty() || a.fadesDirty() || a.gainsDirty();
   useEffect(() => { if (!dirty) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", f); return () => removeEventListener("beforeunload", f); }, [dirty]);
   const save = async () => {
     setBusy(true);
     let err: string | null = null;
     if (a.volumesDirty()) err = await a.saveVolumes();
+    if (!err && a.gainsDirty()) err = await a.saveGains();
     if (!err && a.fadesDirty()) { const r = await a.saveFades(); err = r.error ?? (r.localOnly ? "Strih a fade sa neuložili na server." : null); }
     if (!err && cfgDirty) { const r = await saveGameConfig(cfg, rev); err = r.error; if (!err) { const c = sanitizeConfig(cfg); setRev(r.rev); setSaved(c); setCfg(c); } }
     setBusy(false);
     notify(err ?? "Uložené pre všetkých hráčov.", !err);
   };
-  const discard = () => { a.revertVolumes(); a.revertFades(); setCfg(saved); };
+  const discard = () => { a.revertGains(); a.revertVolumes(); a.revertFades(); setCfg(saved); };
   const go = (p: Page) => { location.hash = p; };
   const title = NAV.find((n) => n.id === page)!.name;
   const cp = { cfg, edit };
@@ -180,7 +181,7 @@ function Tickets({ notify }: { notify: Notify }) {
   );
 }
 
-const ACTIONS: Record<string, string> = { token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", sfx_variant: "Pridaný zvuk", sfx_slot: "Úprava slotu", sfx_set: "Bonusový set", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
+const ACTIONS: Record<string, string> = { token: "Nový kľúč aplikácie", revoke: "Kľúč aplikácie zrušený", volume: "Hlasitosť", fade: "Strih a fade", sfx_put: "Nahraný zvuk", sfx_drop: "Odstránený zvuk", sfx_reset: "Zmazané vlastné zvuky", sfx_variant: "Pridaný zvuk", sfx_slot: "Úprava slotu", sfx_set: "Bonusový set", sfx_gain: "Hlasitosť setov a súborov", titles: "Názvy kontraktu", jackpot: "Názov jackpotu", config: "Nastavenia hry" };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava", dateStyle: "medium", timeStyle: "short" }) : "—");
 
 function Account({ me, refresh, notify, cfg, load }: { me: Me; refresh: () => Promise<void>; notify: Notify; cfg: GameConfig; load: (c: GameConfig) => void }) {
