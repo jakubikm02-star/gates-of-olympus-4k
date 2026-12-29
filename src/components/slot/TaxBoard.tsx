@@ -178,7 +178,7 @@ function LedRow({ row, lit, tone, strip = 0 }: { row: TaxBoardRow; lit: boolean;
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const cols = strip ? ledStripCell(row, strip).cols : LED_COLS;
+    const cols = strip ? (row.full ? Math.max(strip, textWidth(row.full) + 4) : ledStripCell(row, strip).cols) : LED_COLS;
     const p = Math.min(w / cols, h / LED_ROWS);
     const grid = strip ? Math.max(cols, Math.floor(w / p)) : cols;
     const ox = (w - p * grid) / 2;
