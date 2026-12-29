@@ -117,6 +117,15 @@ export function simulateManagerTrigger(
       detail: hit ? "Manažér pridal jeden krok tiketu." : "Krok tiketu ostal bez zásahu manažéra.",
     };
   }
+  if (character === "magda") {
+    const hit = roll < chance;
+    return {
+      hit,
+      character,
+      title: hit ? "MANAŽÉR ZASIAHOL" : "MANAŽÉR NEZASIAHOL",
+      detail: hit ? "Magda od vedľa zmenila negatívnu plechovku na kladnú." : "Magda sa práve nepozerala cez kukátko. Plechovka ostala negatívna.",
+    };
+  }
   if (role === "kontraband") {
     const hit = roll < chance;
     return {

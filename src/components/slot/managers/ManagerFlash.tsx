@@ -65,6 +65,7 @@ export function flashTargets(role: FlashRole, character: string): { els: HTMLEle
     case "peniaze":
       return { els: first([".win-stack", ".win-line"]), part: "penazna-vyhra" };
     case "kontraband": {
+      if (character === "magda") return { els: first([".cell.is-magda-good", ".reel-window"]), part: "plechovka" };
       // Miesto dropu kontrabandu: spodný rám / polička pod valcami (kr-shelf), kde sa kontraband ukladá.
       const shelf = first([".kr .kr-shelf"]);
       if (shelf.length) return { els: shelf, part: "drop-kontrabandu" };

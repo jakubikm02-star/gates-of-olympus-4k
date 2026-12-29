@@ -1,6 +1,7 @@
 /** Live manager modifiers from the player's stored collection. */
 import {
   loadManagers,
+  magdaFlipChance,
   moneyMultiplier,
   contrabandDropChanceBonus,
   proDoubleChance,
@@ -26,6 +27,11 @@ function activeCharacter(role: ManagerRole): string {
 
 export function liveMoneyMultiplier(): number {
   return moneyMultiplier(loadManagers());
+}
+
+/** Šanca aktívnej Magdy od vedľa premeniť negatívnu plechovku. */
+export function liveMagdaFlipChance(): number {
+  return magdaFlipChance(loadManagers());
 }
 
 export function liveContrabandBonus(): number {

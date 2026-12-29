@@ -17,6 +17,7 @@ import { CanFx, CanValue } from "./Can";
 import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
 import { healTier, shortHp } from "@/lib/slot/versus-combat";
 import "./versus-economy.css";
+import "./magda-flip.css";
 import { TaxPhaseStrip, TaxZeroShine, type TaxZeroFx } from "./TaxFx";
 import type { ChaseMod } from "@/lib/slot/zasah";
 import { DECK_PARTS } from "@/lib/slot/deck";
@@ -87,7 +88,7 @@ const SpecMarkContext = createContext<SpectrumMark | null>(null);
 const SpecPaintContext = createContext<PaintPlan | null>(null);
 
 /** Colour + face of one can: the settled mark wins, else the live paint (colour only). */
-function canSpec(cell: Cell, mark: SpectrumMark | null, paint: PaintPlan | null): { color: number; good: boolean | null; label: string } | null {
+function canSpec(cell: Cell, mark: SpectrumMark | null, paint: PaintPlan | null): SpectrumMark["cans"][number] | null {
   if (cell.kind !== "mult" || cell.gone || cell.heal) return null;
   const hit = mark?.cans?.[cell.uid];
   if (hit) return hit;
@@ -177,6 +178,7 @@ const CellView = memo(function CellView({
         own?.good === true ? "is-spec-good" : "",
         own?.good === false ? "is-spec-bad" : "",
         crushed ? "is-spec-crush" : "",
+        own?.flip ? `is-magda-${own.flip}` : "",
         boosted ? "is-spec-boost" : "",
         morphed ? "is-spec-morph" : "",
         specArt ? "has-spec-art" : "",
@@ -231,6 +233,13 @@ const CellView = memo(function CellView({
         </span>
       ) : null}
       {specOn ? <span className="spec-aura" aria-hidden="true" /> : null}
+      {own?.flip ? (
+        <span key={own.flip} className={`magda-fx is-${own.flip}`} aria-hidden="true">
+          <i className="magda-ring" />
+          <i className="magda-scan" />
+          <i className="magda-burst" />
+        </span>
+      ) : null}
       {boosted ? <span className="spec-boost" aria-hidden="true">+25 %</span> : null}
       {morphed ? <span className="spec-morph" aria-hidden="true" /> : null}
       {specLabel ? <span className={`spec-tag${own?.good === false ? " is-bad" : " is-good"}`}>{specLabel}</span> : null}
@@ -1015,9 +1024,13 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
     }
   }
   const tone = combo ? (combo.kind === "clash" ? "volt" : combo.good ? "good" : "bad") : mark.tone === "bad" ? "bad" : "good";
+  const flip = mark.flip;
+  // Banner premeny uhne plechovke, aby ju nezakryl.
+  const flipRow = flip ? grid.findIndex((cells) => cells.some((cell) => mark.cans?.[cell.uid]?.flip)) : -1;
+  const flipPos = flipRow < 0 ? "" : flipRow < (ROWS - 1) / 2 ? " is-low" : flipRow === (ROWS - 1) / 2 ? " is-edge" : "";
   const showBanner = Boolean(combo) || Object.keys(mark.cans ?? {}).length > 0 || Boolean(mark.explain) || mark.tumbleCut < 1;
   return (
-    <div className={`spec-chem is-${tone}`} aria-hidden={!showBanner}>
+    <div className={`spec-chem is-${flip ? flip.phase : tone}`} aria-hidden={!showBanner}>
       {pts.length > 1 ? (
         <svg className="spec-links" viewBox={`0 0 ${COLS} ${ROWS}`} preserveAspectRatio="none">
           {pts.slice(1).map((p, i) => {
@@ -1043,7 +1056,25 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
         </svg>
       ) : null}
       {mark.sweep ? <span className="spec-sweep" /> : null}
-      {showBanner ? (
+      {flip ? (
+        <div key={flip.phase} className={`magda-banner is-${flip.phase}${flipPos}`} role="status">
+          {flip.phase === "bad" ? (
+            <>
+              <em>▼ HROZBA NÁJDENÁ</em>
+              <b>{mark.label}</b>
+            </>
+          ) : (
+            <>
+              <em>▲ MAGDA OD VEDĽA</em>
+              <b>
+                <s>{flip.from}</s> <span aria-hidden="true">→</span> <strong>{flip.to}</strong>
+              </b>
+              <small>„{flip.quip}“</small>
+              {mark.explain ? <small className="magda-more">{mark.explain}</small> : null}
+            </>
+          )}
+        </div>
+      ) : showBanner ? (
         <div className={`spec-banner${mark.explain ? " has-sub" : ""}`} role="status">
           <b>{mark.label}</b>
           {mark.explain ? <small className="spec-banner-sub">{mark.explain}</small> : null}

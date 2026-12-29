@@ -75,11 +75,11 @@ function own(ids: Record<string, number>): ManagersState {
 }
 
 describe("manažéri: katalóg", () => {
-  it("15 postáv × 9 tierov = 135 verzií so stabilnými id", () => {
-    assert.equal(MANAGER_CHARACTERS.length, 15);
+  it("každá postava × 9 tierov so stabilnými id", () => {
+    assert.ok(MANAGER_CHARACTERS.length >= 16);
     assert.equal(DECK_TIERS.length, 9);
-    assert.equal(MANAGER_VERSIONS.length, 135);
-    assert.equal(new Set(MANAGER_VERSIONS.map((v) => v.id)).size, 135);
+    assert.equal(MANAGER_VERSIONS.length, MANAGER_CHARACTERS.length * 9);
+    assert.equal(new Set(MANAGER_VERSIONS.map((v) => v.id)).size, MANAGER_VERSIONS.length);
     assert.ok(managerVersion("mgr-inkasak-t1"));
     assert.ok(managerVersion("mgr-anjel-t9"));
     assert.equal(managerVersion("mgr-inkasak-t0"), undefined);
@@ -101,7 +101,8 @@ describe("manažéri: katalóg", () => {
         assert.equal(v.fallbackArt, "/managers/separ.png");
       } else {
         assert.equal(v.art, "/managers/" + v.character + "-t" + v.tier + ".webp");
-        assert.ok(v.fallbackArt.startsWith("/nocna/"));
+        if (v.character === "magda") assert.equal(v.fallbackArt, "/managers/magda.webp");
+        else assert.ok(v.fallbackArt.startsWith("/nocna/"));
       }
       assert.equal(managerArt(v), v.art);
       assert.equal(managerArt(v, false), v.fallbackArt);
@@ -114,8 +115,8 @@ describe("manažéri: katalóg", () => {
     assert.equal(MANAGER_ROLES.length, 7);
     for (const role of MANAGER_ROLES) assert.ok(managersForRole(role).length >= 1, role);
     const counts = Object.fromEntries(MANAGER_ROLES.map((r) => [r, managersForRole(r).length]));
-    assert.deepEqual(counts, { peniaze: 3, kontraband: 2, pro_zber: 2, tikety: 3, bonusy: 2, versus: 2, zasah: 1 });
-    assert.equal(MANAGER_ROLES.reduce((a, r) => a + managersForRole(r).length, 0), 15);
+    assert.deepEqual(counts, { peniaze: 3, kontraband: 3, pro_zber: 2, tikety: 3, bonusy: 2, versus: 2, zasah: 1 });
+    assert.equal(MANAGER_ROLES.reduce((a, r) => a + managersForRole(r).length, 0), MANAGER_CHARACTERS.length);
   });
 });
 
@@ -145,7 +146,7 @@ describe("manažéri: drop", () => {
       for (const e of managerTierDropTable(p)) {
         const tierSum = dist.filter((d) => d.tierIndex === e.tierIndex).reduce((a, d) => a + d.weight, 0);
         assert.ok(Math.abs(tierSum - e.weight) < 1e-12);
-        assert.equal(dist.filter((d) => d.tierIndex === e.tierIndex).length, 15);
+        assert.equal(dist.filter((d) => d.tierIndex === e.tierIndex).length, MANAGER_CHARACTERS.length);
       }
     }
   });

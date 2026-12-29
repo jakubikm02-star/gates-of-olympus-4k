@@ -82,6 +82,7 @@ export const LOCAL_MANAGERS: readonly ManagerDef[] = [
   { id: "anjel", name: "Anjel exekúcie", role: "versus", fallbackArt: "/nocna/bosses/boss-3-anjel-exekucie.webp", trait: "Súperovi zoberie aj to posledné.", bonus: (t) => `+${pct(2, 0.5, t)} % HP · +${pct(5, 1.25, t)} % Damage` },
   // Separ: časť ZÁSAH. 4 % na KREDITE, +1 za vyšší tier.
   { id: "separ", name: "Separ", role: "zasah", fallbackArt: "/managers/separ.png", trait: "Šanca zastaviť hit Finančnej správy a anulovať 1 hit.", bonus: (t) => `${pct(4, 1, t)} % šanca zastaviť hit Finančnej správy a anulovať 1 hit` },
+  { id: "magda", name: "Magda od vedľa", role: "kontraband", fallbackArt: "/managers/magda.webp", trait: "Cez kukátko vidí každú zlú plechovku a na všetko má antivírus z roku 2003. Platí pre farebné plechovky Spektra v základnej hre.", bonus: (t) => `${pct(8, 2, t)} % šanca zmeniť negatívnu plechovku na kladnú` },
 ];
 
 export function managerArtPath(id: string, tier: number): string {

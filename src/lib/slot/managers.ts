@@ -42,6 +42,7 @@ export const MANAGER_ROLE_NAMES: Readonly<Record<ManagerRole, string>> = {
 };
 
 export type ManagerCharacterId =
+  | "magda"
   | "neplatic"
   | "pokutomat"
   | "ozran"
@@ -105,6 +106,9 @@ export const MANAGER_CHARACTERS: readonly ManagerCharacterDef[] = [
     sourceArt: "/managers/separ.png",
     sharedArt: "/managers/separ.png",
   },
+  // Magda od vedľa (Martin 29. 12. 2026): šanca zmeniť negatívnu Spektrum plechovku na kladnú.
+  // Patrí do časti Kontraband („plechovky a kontraband“), ale do bonusu na drop kontrabandu sa nezapočítava.
+  { id: "magda", name: "Magda od vedľa", role: "kontraband", sourceArt: "/managers/magda.webp" },
 ];
 
 export const MANAGER_CHARACTER_COUNT = MANAGER_CHARACTERS.length;
@@ -727,6 +731,9 @@ export const MANAGER_PERCENTS: Readonly<Partial<Record<ManagerCharacterId, Manag
   motorka: { base: 4, step: 1, damageBase: 2, damageStep: 0.5 },
   anjel: { base: 2, step: 0.5, damageBase: 5, damageStep: 1.25 },
   separ: { base: 4, step: 1 },
+  // Magda: 8 % na KREDITE, +2 za tier (24 % na 4-FTTB). Kalibrované v scripts/feature-sim/magda-sim.ts
+  // (2 M spinov): +2,4 % až +7,1 % k výplate základnej hry, teda v rozpätí peňažných manažérov (1,5–3 % → 5,5–11 %).
+  magda: { base: 8, step: 2 },
 };
 
 export const MANAGER_BONUS_BASE = 0.02;
@@ -818,6 +825,7 @@ export function managerBonusText(character: ManagerCharacterId, tierIndex: numbe
     case "peniaze":
       return `+${p} % k peňažným výhram`;
     case "kontraband":
+      if (character === "magda") return `${p} % šanca zmeniť negatívnu plechovku na kladnú`;
       return `+${p} % šanca na drop kontrabandu`;
     case "pro_zber":
       return `${p} % šanca, že výhra symbolom sa do postupu na PRO započíta 2×`;
@@ -864,7 +872,8 @@ export function passiveBonusManagers(state: ManagersState): ManagerVersionDef[] 
 export function roleContributions(state: ManagersState, role: ManagerRole, now = Date.now()): ManagerContribution[] {
   const source = role === "bonusy" ? passiveBonusManagers(state) : activeManagers(state, now).filter((v) => v.role === role);
   return source
-    .filter((v) => v.role === role)
+    // Magda má vlastnú schopnosť (magdaFlipChance), do spoločného bonusu časti sa nesčítava.
+    .filter((v) => v.role === role && v.character !== "magda")
     .map((version) => {
       const power = powerOfOwned(state, version);
       return { version, bonus: power.percent, damage: power.damage, rank: power.rank, passive: role === "bonusy" };
@@ -877,6 +886,12 @@ export function roleBonus(state: ManagersState, role: ManagerRole, now = Date.no
 
 export function moneyMultiplier(state: ManagersState, now = Date.now()): number {
   return round4(1 + roleBonus(state, "peniaze", now));
+}
+
+/** Šanca aktívnej Magdy od vedľa zmeniť negatívnu plechovku na kladnú. 0, keď nie je aktívna. */
+export function magdaFlipChance(state: ManagersState, now = Date.now()): number {
+  const v = activeManagers(state, now).find((m) => m.character === "magda");
+  return v ? Math.min(1, powerOfOwned(state, v).percent) : 0;
 }
 
 export function contrabandDropChanceBonus(state: ManagersState, now = Date.now()): number {

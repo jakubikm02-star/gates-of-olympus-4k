@@ -71,6 +71,8 @@ import {
   type ZlatyState,
 } from "@/lib/slot/zlaty";
 import { braDay, msToReset, serverNow, syncServerClock } from "@/lib/slot/server-day";
+import { liveMagdaFlipChance } from "@/lib/slot/manager-live";
+import { MAGDA_BAD_MS, MAGDA_GOOD_MS, MAGDA_NAME, magdaFlip, magdaHooks } from "@/lib/slot/magda";
 import {
   applySpectrum,
   emptySpectrum,
@@ -3870,6 +3872,21 @@ export function useSlotGame() {
         const dev = (window as unknown as { __devCluster?: PayId }).__devCluster;
         if (dev) next = next.map((row, r) => row.map((c, i) => ((r * 6 + i) % 3 === 0 && r * 6 + i < 27 ? { uid: c.uid, kind: "pay" as const, payId: dev } : c)));
       }
+      // Len vývoj: window.__devMagda = { hit, color, hold } vynúti zlú plechovku a premenu alebo neúspech Magdy.
+      const devMagda = import.meta.env.DEV && specLive ? (window as unknown as { __devMagda?: { hit: boolean; color: number; hold?: number } }).__devMagda : undefined;
+      if (devMagda && spinPaint) {
+        const ids = PAY_SYMBOLS.map((p) => p.id);
+        let uid = nextUid();
+        while (paintCan(spinPaint, uid) !== devMagda.color) uid = nextUid();
+        next = next.map((row, r) => row.map((_, c) => (r === 4 && c === 2
+          ? { uid, kind: "mult" as const, mult: 10 }
+          : { uid: nextUid(), kind: "pay" as const, payId: r < 2 && c < 5 ? ids[0]! : ids[1 + ((r * 6 + c) % (ids.length - 1))]! })));
+        spectrumRef.current.lit = spectrumRef.current.lit.map(() => 0);
+        spectrumRef.current.echo = spectrumRef.current.echo.map(() => 0);
+        spectrumRef.current.lock = null;
+        spectrumRef.current.carry = 0;
+        spectrumRef.current.mirror = 0;
+      }
       // ZÁSAH sticky: EVIDENCE targets and FS cells held after an all-miss spin stay on their spots.
       if (chasing && chaseRef.current?.sticky?.length) next = applySticky(next, chaseRef.current.sticky, nextUid);
       if (spunTicket) next = plantTicket(next, spunTicket, rng);
@@ -3952,7 +3969,7 @@ export function useSlotGame() {
       const landDrop = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, false);
       const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
       const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
-      const landN = landDrop > 0 ? landDrop + bonusCan : 0;
+      const landN = landDrop > 0 && !devMagda ? landDrop + bonusCan : 0;
       if (landN > 0) {
         setPhase("mult");
         setThrowBolt(true);
@@ -4163,7 +4180,7 @@ export function useSlotGame() {
         const more = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, true);
         const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
         const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
-        const moreN = more > 0 ? more + bonusCan : 0;
+        const moreN = more > 0 && !devMagda ? more + bonusCan : 0;
         if (moreN > 0) {
           setThrowBolt(true);
           playCanCue("tumble");
@@ -4223,6 +4240,10 @@ export function useSlotGame() {
         const basePaidX = sequenceX > 0 && boardOrbSum > 0 ? sequenceX * boardOrbSum : sequenceX;
         const day = braDay(serverNow());
         const side = createRng(hash32(`${playerIdRef.current}|${spectrumRef.current.n}|${day}|sp`));
+        // Magda od vedľa: vlastný prúd, bez nej sa Spektrum nemení.
+        const magdaRng = createRng(hash32(`${playerIdRef.current}|${spectrumRef.current.n}|${day}|magda`));
+        const magdaChance = liveMagdaFlipChance();
+        const specHooks = devMagda && magdaChance > 0 ? { forceFace: "bad" as const, rescue: () => devMagda.hit } : magdaHooks(magdaChance, magdaRng);
         specFx = applySpectrum(
           spectrumRef.current,
           {
@@ -4240,7 +4261,15 @@ export function useSlotGame() {
           },
           side,
           { day, playerId: playerIdRef.current || "hrac" },
+          specHooks,
         );
+        const flip = magdaFlip(specFx);
+        if (flip) {
+          // Najprv zlá strana, potom ju Magda premení na kladnú.
+          setSpecMark(flip.before);
+          sfx.playSpekCombo("bad");
+          await wait(devMagda?.hold ?? (turboRef.current ? 320 : dur(MAGDA_BAD_MS)), abort.current);
+        }
         if (specFx.ulicaX > 0) {
           // The ripped-out win goes into the 1-FTTB pot to the cent: parked + paid cash = the whole spin win.
           ripSplit = splitUlica(specFx.paidX, specFx.ulicaX, currentBet);
@@ -4253,8 +4282,9 @@ export function useSlotGame() {
           setMirrorFx({ id, amount, base: +(total - amount).toFixed(2), total, used: specFx.mirrorUsed });
           window.setTimeout(() => setMirrorFx((cur) => (cur?.id === id ? null : cur)), MIRROR_MS);
         }
-        setSpecMark(spectrumMark(specFx));
-        if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });
+        setSpecMark(flip ? flip.after : spectrumMark(specFx));
+        if (flip) setSpecLast({ name: MAGDA_NAME, text: [flip.summary, specFx.explain].filter(Boolean).join(" · "), good: true });
+        else if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });
         else if (specFx.echo && specFx.explain) setSpecLast({ name: specFx.echo.text, text: specFx.explain, good: false });
         else if (specFx.mirrorUsed > 0 && specFx.explain) setSpecLast({ name: `ZRKADLO +${specFx.mirrorUsed}×`, text: specFx.explain, good: true });
         // SOLIDARITA bad: 4KA TV cannot start from this spin.
@@ -4281,10 +4311,10 @@ export function useSlotGame() {
         // Chemistry beat: tags, beams and the combo banner land before the multiplier count.
         if (specFx.touched && specFx.cans.length + specFx.carryUsed > 0) {
           const combo = specFx.combo;
-          sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" ? "bad" : "good");
+          sfx.playSpekCombo(combo ? combo.kind : specFx.tone === "bad" && !flip ? "bad" : "good");
           // A combo / ECHO / ZRKADLO banner carries a one-line explanation: keep it up long enough to read.
           const long = combo != null || specFx.echo != null || specFx.mirrorUsed > 0;
-          await wait(long ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560), abort.current);
+          await wait(devMagda?.hold ?? (flip && !long ? (turboRef.current ? 800 : dur(MAGDA_GOOD_MS)) : long ? (turboRef.current ? 900 : dur(2300)) : turboRef.current ? 220 : dur(560)), abort.current);
         }
         // REŤAZOVKA: the swapped board is evaluated again. A new 8+ cluster lights up, pays, pops and tumbles,
         // and the chain goes on until the board has no win (its win is already inside specFx.paidX).

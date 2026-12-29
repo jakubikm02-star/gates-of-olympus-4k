@@ -522,6 +522,11 @@ export interface SpectrumHooks {
   forceClash?: boolean;
   /** Kept for old callers: with forceColor every can is coloured anyway. */
   forceColored?: boolean;
+  /**
+   * Manažérka Magda od vedľa: called once for every BAD face roll (one roll per FÚZIA / SPÄTNÝ ÚDER group).
+   * true = the face turns into the GOOD face of the same colour. Must use its own RNG stream.
+   */
+  rescue?: () => boolean;
 }
 
 export type ComboKind = "fusion" | "reaction" | "backfire" | "clash";
@@ -547,6 +552,8 @@ export interface SpectrumCan {
   /** Printed value before / after the chemistry. */
   mult: number;
   val: number;
+  /** Rolled BAD and was turned GOOD by hooks.rescue. Absent otherwise. */
+  rescued?: boolean;
 }
 
 export interface SpectrumFx {
@@ -1334,6 +1341,12 @@ export function applySpectrum(
   for (const c of painted) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
 
   let combo: SpectrumCombo | null = null;
+  /** hooks.rescue: a bad roll may still turn good. */
+  let rescuedNow = false;
+  const save = (good: boolean): boolean => {
+    rescuedNow = !good && hooks?.rescue != null && hooks.rescue();
+    return good || rescuedNow;
+  };
   const allUids = painted.map((c) => c.uid);
   const boardClash = distinct.find((id) => distinct.includes(COLORS[id].opposite));
   const ringClash = ringReady ? distinct.find((id) => COLORS[id].opposite >= 0 && prevLit[COLORS[id].opposite] > 0 && !distinct.includes(COLORS[id].opposite)) : undefined;
@@ -1367,7 +1380,8 @@ export function applySpectrum(
   } else if (distinct.length === 2 && boardClash == null) {
     // REAKCIA: two non-opposite colours on one board.
     const [x, y] = distinct;
-    const good = hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P);
+    const good = save(hooks?.forceFace ? hooks.forceFace === "good" : rng() < (tune.reactP ?? REACT_P));
+    if (rescuedNow) for (const c of painted) c.rescued = true;
     const name = pairName(x, y);
     for (const id of [x, y]) {
       const lead = painted.filter((c) => c.color === id).sort((p, q) => q.val - p.val)[0];
@@ -1386,8 +1400,9 @@ export function applySpectrum(
   } else if (distinct.length === 1 && (counts.get(distinct[0]) ?? 0) >= 2) {
     // FÚZIA: same colour twice or more. One face for the whole group, ×1,5 on the fused cans.
     const id = distinct[0];
-    const good = rollFace(id, rng, tune, hooks);
+    const good = save(rollFace(id, rng, tune, hooks));
     const group = painted.filter((c) => c.color === id);
+    if (rescuedNow) for (const c of group) c.rescued = true;
     const lead = group.slice().sort((p, q) => q.val - p.val)[0];
     if (good) for (const c of group) c.val *= 1.35;
     const label = applyFace(id, good, lead, bag, amp * 1.2);
@@ -1408,7 +1423,8 @@ export function applySpectrum(
     // Ring: a lit neighbour colour from an earlier spin. The can rolls its OWN face normally (50 / 50); the lamp never
     // pushes it negative. Only a good face reacts with the lamp (REAKCIA); a bad one is just a bad face.
     const can = painted[0];
-    const good = rollFace(can.color, rng, tune, hooks);
+    const good = save(rollFace(can.color, rng, tune, hooks));
+    if (rescuedNow) can.rescued = true;
     can.good = good;
     can.label = applyFace(can.color, good, can, bag, good ? amp * 1.2 : amp);
     if (good) {
@@ -1419,7 +1435,8 @@ export function applySpectrum(
     }
   } else {
     for (const can of painted) {
-      const good = rollFace(can.color, rng, tune, hooks);
+      const good = save(rollFace(can.color, rng, tune, hooks));
+      if (rescuedNow) can.rescued = true;
       can.good = good;
       can.label = applyFace(can.color, good, can, bag, amp);
     }
@@ -1602,7 +1619,9 @@ export interface SpectrumMark {
   hex: string;
   hue: number;
   /** Per-can colour, face and tag (uid → can). */
-  cans: Record<number, { color: number; good: boolean | null; label: string }>;
+  cans: Record<number, { color: number; good: boolean | null; label: string; flip?: "bad" | "good" }>;
+  /** Manažérka Magda od vedľa: the conversion shown on the board. */
+  flip?: { phase: "bad" | "good"; from: string; to: string; quip: string };
   combo: SpectrumCombo | null;
   tone: SpectrumFx["tone"];
   /** ČISTIČ extra fall happened: the board shows a sweep. */
@@ -1620,7 +1639,7 @@ export interface SpectrumMark {
 export function spectrumMark(fx: SpectrumFx): SpectrumMark | null {
   if (fx.color == null || !fx.label) return null;
   const cans: SpectrumMark["cans"] = {};
-  for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label };
+  for (const c of fx.cans) cans[c.uid] = { color: c.color, good: c.good, label: c.good == null ? "" : c.label, ...(c.rescued ? { flip: "good" as const } : {}) };
   const base = { cans, combo: fx.combo, tone: fx.tone, sweep: fx.extraSteps > 0, boost: fx.boost, morph: fx.morph, blockBonus: fx.blockBonus, tumbleCut: fx.tumbleCut, explain: fx.explain };
   const c = COLORS[fx.color];
   if (!c) return null;
