@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
+import { PREVIEW_BUILD } from "@/lib/slot/admin-rpc";
+import type { EditorJob, Target } from "./editor/AudioEditor";
 import { ArrowLeft, Disc3, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHorizontal, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { FADE_MS_MAX, clampFadeMs, clampMaxS, formatSec, isDefaultFade } from "@/lib/slot/cue-fade";
@@ -8,6 +10,8 @@ import { BUILTIN_DUR } from "./durations";
 import { BONUS_SLOTS, SLOTS, SYNTH_DUR, cueById, type Slot } from "./slots";
 import { Card, Danger, Slider, Toggle, fold, type Notify } from "./ui";
 import "./sounds.css";
+
+const AudioEditor = lazy(() => import("./editor/AudioEditor"));
 
 export const pct = (v: number) => Math.round(v * 100);
 export const changedCue = (id: string) => pct(a.getCueLevel(id)) !== 100 || !isDefaultFade(a.getCueFade(id));
@@ -100,7 +104,42 @@ function SlotRow({ slot, set, open }: { slot: Slot; set: number; open: () => voi
   );
 }
 
-function FileBtn({ children, label, busy, pick, cls = "pa-btn" }: { children: ReactNode; label: string; busy: boolean; pick: (f: File[]) => void; cls?: string }) {
+const hasNativeAudio = () => typeof window !== "undefined" && Boolean((window as unknown as { ParkAudio?: unknown }).ParkAudio);
+
+/** Cieľová hlasitosť: zvuky tohto slotu, inak pôvodný či požičaný zvuk, inak podobné sloty v hre. */
+async function loudTarget(slot: Slot, set: number, replace: string | null, measure: (b: ArrayBuffer, short: boolean) => Promise<number | null>): Promise<Target | null> {
+  const [{ targetLufs }, { BUILTIN_LUFS }] = await Promise.all([import("./editor/edl"), import("./editor/loudness-table")]);
+  const short = !slot.cue.loop;
+  const table = (k: string) => BUILTIN_LUFS[a.builtinCueUrl(k).slice(5)]?.[short ? 1 : 0] ?? null;
+  const dest = a.getCueLevel(replace && slot.members.includes(replace) ? replace : a.nextSoundKey(slot.id, set) || slot.id);
+  const one = async (i: Item) => {
+    let lufs: number | null = a.hasOwnUpload(i.src) ? null : table(i.src);
+    if (lufs === null) { try { const b = await a.cueBytes(i.src); if (b) lufs = await measure(b, short); } catch { lufs = null; } }
+    return lufs === null ? null : { lufs, cue: a.getCueLevel(i.bus), file: a.getFileGain(i.src) };
+  };
+  const from = async (list: Item[], label: string) => {
+    const refs = (await Promise.all(list.filter((i) => !i.fallback).slice(0, 4).map(one))).filter((r) => r !== null);
+    const t = targetLufs(refs, dest);
+    return t === null ? null : { lufs: t, from: label };
+  };
+  const here = itemsOf(slot, set);
+  const own = (replace ? await from(here.filter((i) => i.src === replace), "zvuk, ktorý nahrádzaš") : null)
+    ?? (await from(here, "zvuky v tomto slote"))
+    ?? (set !== DEFAULT_SET ? await from(itemsOf(slot, DEFAULT_SET), "rovnaký slot v Sete 1") : null);
+  if (own) return own;
+  const ref = (k: string, bus = k) => { const l = table(k); return l === null ? [] : [{ lufs: l, cue: a.getCueLevel(bus), file: 1 }]; };
+  const base = slot.cue.base;
+  if (base) { const t = targetLufs(ref(base), dest); if (t !== null) return { lufs: t, from: "požičaný zvuk " + (cueById.get(base)?.name ?? "") }; }
+  const orig = targetLufs(slot.members.flatMap((k) => ref(k)), dest);
+  if (orig !== null) return { lufs: orig, from: "pôvodný zvuk slotu" };
+  const others = (same: boolean) => SLOTS.filter((s) => s.id !== slot.id && Boolean(s.cue.loop) === Boolean(slot.cue.loop) && (!same || s.group === slot.group)).flatMap((s) => s.members.flatMap((k) => ref(k))).filter((r) => r.cue > 0);
+  const near = others(true);
+  const t = targetLufs(near.length >= 3 ? near : others(false), dest);
+  return t === null ? null : { lufs: t, from: near.length >= 3 ? "podobné zvuky v skupine " + slot.group : "ostatné zvuky v hre" };
+}
+
+function FileBtn({ children, label, busy, pick, native, cls = "pa-btn" }: { children: ReactNode; label: string; busy: boolean; pick: (f: File[]) => void; native?: () => void; cls?: string }) {
+  if (native && hasNativeAudio()) return <button type="button" className={cls} title={label} aria-label={label} disabled={busy} onClick={native}>{children}</button>;
   return (
     <label className={cls + (busy ? " off" : "")} title={label}>
       {children}
@@ -175,6 +214,30 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
   const canFade = !slot.cue.event || Boolean(slot.cue.base) || items.some((i) => !i.fallback);
   const perItem = slot.members.length > 1;
   const run = (jobs: (() => Promise<string | null>)[], ok: string) => { stop(); void act(jobs, ok); };
+  const [job, setJob] = useState<EditorJob | null>(null);
+  const editSound = async (replace: Item | null, file?: File) => {
+    stop();
+    try {
+      const m = await import("./editor/backend");
+      const be = file ? m.webBackend(file) : await m.pickNative();
+      if (!be) return;
+      let ref = replace ? [replace] : items;
+      if (!ref.some((i) => i.dur) && set !== DEFAULT_SET) ref = itemsOf(slot, DEFAULT_SET);
+      let ds = ref.map((i) => i.dur).filter((x): x is number => x !== null && x > 0);
+      if (!ds.length) ds = slot.members.map((k) => BUILTIN_DUR[a.builtinCueUrl(k).slice(5)]).filter(Boolean);
+      const lo = ds.length ? Math.min(...ds) : null, hi = ds.length ? Math.max(...ds) : null;
+      const music = slot.id === "bed" || slot.id === "zasah";
+      setJob({
+        be, slot: slot.name, when: slot.when.replace(/^Čo robí: (.)/, (_, c: string) => c.toUpperCase()), replace: replace?.label ?? null,
+        lo, hi, expect: lo === null ? "dĺžka voľná" : "čaká " + (formatSec(lo) === formatSec(hi) ? formatSec(lo) : formatSec(lo) + " – " + formatSec(hi)),
+        loop: Boolean(slot.cue.loop), music, maxS: a.cueCanCut(slot.id) ? f.maxS : null,
+        room: (replace ? 1 : 0) + (ready ? a.freeSoundSlots(slot.id, set) : 0), preview: a.isSoundPreview(),
+        target: () => loudTarget(slot, set, replace?.src ?? null, (b, s) => be.measure(b, s)),
+        save: (out, i) => (replace && i === 0 ? a.replaceSound(replace.src, out) : a.addSound(slot.id, set, out)),
+        done: (t) => { setJob(null); if (t) notify(t); },
+      });
+    } catch { notify("Súbor sa nepodarilo otvoriť.", false); }
+  };
   const empty = set !== DEFAULT_SET
     ? (slot.id === "bed" ? "Nahraj základnú skladbu. Bez nej sa set nedá zapnúť." : "Prázdny slot. Hra použije nižší stupeň napätia z tohto setu, a ak žiadny nie je, napätie zo Setu 1.")
     : "Slot je prázdny a v hre mlčí.";
@@ -197,7 +260,7 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
                 {ready && !i.fallback ? <Gain title="Hlasitosť súboru" label={"Hlasitosť súboru: " + i.label} value={a.getFileGain(i.src)} max={FILE_GAIN_MAX} set={(v) => a.setFileGain(i.src, v)} /> : null}
                 {a.gainCapped(i.src, i.bus, gs) ? <p className="ps-cap-note">Zosilnenie je na strope. Spolu s hlasitosťou slotu môže byť najviac 200 %.</p> : null}
                 <div className="ps-item-a">
-                  <FileBtn cls="pa-btn sm" label={"Nahradiť: " + i.label} busy={busy} pick={([file]) => run([() => a.replaceSound(i.src, file)], "Zvuk je nahradený.")}><RefreshCw size={14} />Nahradiť</FileBtn>
+                  <FileBtn cls="pa-btn sm" label={"Nahradiť: " + i.label} busy={busy} pick={([file]) => void editSound(i, file)} native={() => void editSound(i)}><RefreshCw size={14} />Nahradiť</FileBtn>
                   <Remove label={"Odstrániť: " + i.label} busy={busy || !ready} run={() => run([() => a.removeSound(i.src)], "Zvuk je odstránený.")} />
                 </div>
               </div>
@@ -206,12 +269,13 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
           </div>
           <div className="ps-add">
             <FileBtn cls="pa-btn gold" label="Pridať zvuk" busy={busy || !ready || full}
-              pick={(fs) => run(fs.map((file) => () => a.addSound(slot.id, set, file)), fs.length > 1 ? "Zvuky sú pridané." : "Zvuk je pridaný.")}>
+              pick={([file]) => void editSound(null, file)} native={() => void editSound(null)}>
               <Plus size={17} />{busy ? "Ukladám…" : items.length ? "Pridať ďalší zvuk" : "Pridať zvuk"}
             </FileBtn>
             {set === DEFAULT_SET && ready && a.canRestoreSounds(slot.id) ? <button type="button" className="pa-btn" disabled={busy} onClick={() => run([() => a.restoreSounds(slot.id)], "Pôvodný zvuk je späť.")}><RotateCcw size={15} />Obnoviť pôvodný</button> : null}
           </div>
-          <p className="ps-hint">mp3, wav, ogg, m4a, webm alebo FLAC do 50 MB.</p>
+          <p className="ps-hint">mp3, wav, ogg, m4a, webm alebo FLAC. Pred uložením sa otvorí editor, kde zvuk upravíš alebo ho nahráš bez úprav. Uložený súbor môže mať do 50 MB.</p>
+          {job ? <Suspense fallback={null}><AudioEditor job={job} /></Suspense> : null}
         </Card>
         <Card title="Hlasitosť a strih" sub={gs ? `Spoločné pre tento slot vo všetkých setoch. Násobí sa s hlasitosťou setu (${pct(a.getSetGain(gs))} %) a súboru.` : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú základ prvého." : "Násobí sa s hlasitosťou súboru."}>
           <div className="ps-mix">
@@ -294,7 +358,7 @@ export function Sounds({ notify }: { notify: Notify }) {
   const setName = open ? a.getSoundSetup().sets.find((s) => s.id === open.set)?.name : "";
   return (
     <div className="ps-root" ref={root}>
-      {a.isSoundPreview() ? <p className="ps-warn">Náhľad: server ešte nemá podporu pre viac zvukov a sety. Zmeny zvukov platia len tu a po zatvorení zmiznú.</p>
+      {a.isSoundPreview() && !PREVIEW_BUILD ? <p className="ps-warn">Náhľad: server ešte nemá podporu pre viac zvukov a sety. Zmeny zvukov platia len tu a po zatvorení zmiznú.</p>
         : state === "down" ? <p className="pa-err">Nastavenie zvukov a setov sa nepodarilo načítať.</p> : null}
       {open ? <Detail slot={open.slot} set={open.set} notify={notify} back={() => setOpen(null)} backLabel={tab === "sets" ? setName || "Sety" : "Všetky sloty"} /> : null}
       <div className="ps-root" hidden={Boolean(open)}>

@@ -15,6 +15,7 @@ export default tseslint.config(
       ".nitro/**",
       "node_modules/**",
       "desktop/**",
+      "admin-android/third_party/**",
       "src/routeTree.gen.ts",
     ],
   },

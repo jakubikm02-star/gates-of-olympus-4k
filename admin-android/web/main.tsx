@@ -4,10 +4,11 @@ import { AdminApp } from "../../src/admin/AdminApp";
 import { holdBuiltinMusic, stopCuePreview } from "../../src/lib/slot/audio";
 import "./android.css";
 
-const w = window as unknown as { parkBack: () => string; parkPause: () => void };
+const w = window as unknown as { parkBack: () => string; parkPause: () => void; parkEditor?: { back: () => void; pause: () => void } };
 
 /** Systémové Späť: zavrie okno, vráti sa o krok, inak nechá aplikáciu odísť. */
 w.parkBack = () => {
+  if (w.parkEditor) { w.parkEditor.back(); return "handled"; }
   const modal = document.querySelector<HTMLElement>(".pa-modal");
   if (modal) { modal.click(); return "handled"; }
   const back = document.querySelector<HTMLElement>("[data-back]");
@@ -15,7 +16,7 @@ w.parkBack = () => {
   if (document.querySelector(".pa-shell") && location.hash && location.hash !== "#home") { location.replace("#home"); return "handled"; }
   return document.querySelector(".pa-save") ? "dirty" : "exit";
 };
-w.parkPause = () => stopCuePreview();
+w.parkPause = () => { w.parkEditor?.pause(); stopCuePreview(); };
 
 let tallest = innerHeight, width = innerWidth;
 addEventListener("resize", () => {

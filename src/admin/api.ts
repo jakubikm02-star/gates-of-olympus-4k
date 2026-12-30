@@ -1,4 +1,4 @@
-import { ADMIN_DENIED, setAdminTransport } from "@/lib/slot/admin-rpc";
+import { ADMIN_DENIED, PREVIEW_BUILD, previewAllows, setAdminTransport } from "@/lib/slot/admin-rpc";
 import { SUPA_ANON, SUPA_URL } from "@/lib/slot/game-config-api";
 import { native } from "./native";
 
@@ -10,6 +10,7 @@ let onDenied: () => void = () => {};
 export const setOnDenied = (fn: () => void) => { onDenied = fn; };
 
 export async function call(name: string, body: Record<string, unknown> = {}): Promise<Response> {
+  if (PREVIEW_BUILD && !previewAllows(name)) return new Response('{"message":"preview"}', { status: 400 });
   const res = await fetch(`${SUPA_URL}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: SUPA_ANON, Authorization: `Bearer ${SUPA_ANON}`, "Content-Type": "application/json" },

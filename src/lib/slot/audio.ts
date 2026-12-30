@@ -27,7 +27,7 @@
  */
 
 import { VIZ } from "./bed-viz.ts";
-import { ADMIN_DENIED, adminRpc } from "./admin-rpc.ts";
+import { ADMIN_DENIED, PREVIEW_BUILD, adminRpc } from "./admin-rpc.ts";
 import { SOUND_EVENT_IDS } from "./sound-events.ts";
 import { revPlan, revs } from "./live-rev.ts";
 import { FILE_GAIN_MAX, SET_GAIN_MAX, clampGain, fileGain, setGain, trimGain, DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
@@ -3553,7 +3553,7 @@ export function playPreplatok(): void {
 /* ---------- Ovládač: správa zvukov v slote a setov ---------- */
 
 /** Kým server nemá migráciu setov, ovládač ponúkne náhľad len v pamäti tohto zariadenia. */
-let localPreview = false;
+let localPreview = PREVIEW_BUILD;
 export function isSoundPreview(): boolean { return localPreview; }
 
 async function pullAdminSounds(): Promise<void> {
@@ -3793,6 +3793,27 @@ function previewSoundNow(src: string, bus: string, set: number): boolean {
     if (loop) cuePreviewTimer = window.setTimeout(stopCuePreview, 5000);
   });
   return true;
+}
+/** Editor: už dekódovaný zvuk alebo jeho bajty. */
+export function cueBuffer(key: string): AudioBuffer | null { return bufs[key] ?? null; }
+export async function cueBytes(key: string): Promise<ArrayBuffer | null> {
+  if (!stored[key] && remoteKeys.has(key)) {
+    const row = remotePlan().find((r) => r.key === key);
+    if (row) try { await pullCue(row); } catch { return null; }
+  }
+  if (stored[key]) return stored[key].bytes;
+  if (remoteKeys.has(key) || !FILES[key]) return null;
+  try { return await fetchBuiltin(FILES[key]); } catch { return null; }
+}
+/** Kľúč, pod ktorý addSound uloží ďalší zvuk ("" = nový variant). */
+export function nextSoundKey(slot: string, set: number): string {
+  const head = slotHead(slot);
+  return set === DEFAULT_SET ? slotMembers(head).find((k) => setup.slots[k]?.off || !hasPrimarySound(k)) ?? "" : "";
+}
+export function freeSoundSlots(slot: string, set: number): number {
+  const head = slotHead(slot);
+  const free = set === DEFAULT_SET ? slotMembers(head).filter((k) => setup.slots[k]?.off || !hasPrimarySound(k)).length : 0;
+  return free + Math.max(0, 12 - variantsOf(setup, head, set).length);
 }
 export function builtinCueUrl(key: string): string { return (FILES[key] || "").split("?")[0]; }
 export function hasOwnUpload(key: string): boolean { return custom.has(key) || remoteKeys.has(key); }
