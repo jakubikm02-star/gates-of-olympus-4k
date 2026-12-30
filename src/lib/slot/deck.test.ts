@@ -381,7 +381,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4 + 1 + 1);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -401,7 +401,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4 + 1 + 1, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA + Khokooo + Myšička varila babičku");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA + Khokooo + Myšička varila babičku + Ice Scream");
     assert.equal(MAX_SYMBOL_TIER, 6, "najvyšší tier s kartami je 5G NA DOMA");
   });
 
@@ -1116,7 +1116,7 @@ describe("2 nové symboly 17. 12. 2026: BROKOLNICA a 3-FTTHAF", () => {
     }
   });
   it("zaplnili len voľné miesta OPTIKA, slot 1 má BROKOLNICU a slot 3 má 3-FTTHAF", () => {
-    assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica", "rj45-skibidi-toilet"]);
+    assert.deepEqual(symbolsForSlot(1).map((d) => d.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica", "rj45-skibidi-toilet", "rj45-ice-scream"]);
     assert.equal(DECK_TIERS[4]!.name, "OPTIKA");
   });
 });
@@ -1409,7 +1409,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
     ["nadrz-anna", "case-nadrz-anna", 6, "case", "Nádrž Anna", 2.68, [4.02, 5.36, 32.16], [5.53, 7.38, 44.26]],
   ];
   it("obsadili voľné miesta 5G NA DOMA (slot 8, 7, 3, 6), priehľadný WebP 512×512 s verziou v adrese", () => {
-    assert.deepEqual(DRIVE_SYMBOLS.slice(-6, -2).map((d) => d.id), NEW.map((n) => n[1]));
+    assert.deepEqual(DRIVE_SYMBOLS.slice(-7, -3).map((d) => d.id), NEW.map((n) => n[1]));
     for (const [slug, id, slot, payId, name] of NEW) {
       const d = symbolDef(id)!;
       assert.ok(d, id);
@@ -1464,7 +1464,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
       const pool = packBlueprintPool(t);
       for (const id of ids) assert.ok(pool.some((x) => x.id === id), id + " v balíčku " + t);
       const tierCards = DECK_SYMBOLS.filter((x) => x.tierIndex === 6).map((x) => x.id).sort();
-      assert.deepEqual(tierCards, [...ids, "arris-khokooo", "router-varila-mysicka-babicku"].sort(), "tier 5G NA DOMA má štyri pôvodné karty, Khokooo a Myšička varila babičku");
+      assert.deepEqual(tierCards, [...ids, "arris-khokooo", "router-varila-mysicka-babicku", "rj45-ice-scream"].sort(), "tier 5G NA DOMA má štyri pôvodné karty, Khokooo, Myšička varila babičku a Ice Scream");
     }
     const rng = createRng(3012);
     const hits: Record<string, number> = {};
@@ -1566,6 +1566,49 @@ describe("nový symbol 30. 12. 2026: Myšička varila babičku (5G NA DOMA, slot
   });
   it("padá ako bežný blueprint 5G NA DOMA z balíčkov od DUO vyššie", () => {
     const id = "router-varila-mysicka-babicku";
+    for (let t = 0; t < 5; t++) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
+    for (let t = 5; t < 9; t++) assert.ok(packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
+  });
+});
+
+describe("nový symbol 30. 12. 2026: Ice Scream (5G NA DOMA, slot 1)", () => {
+  it("obsadil voľné miesto 5G NA DOMA slot 1, priehľadný WebP 512×512", () => {
+    const d = symbolDef("rj45-ice-scream")!;
+    assert.ok(d);
+    assert.deepEqual([d.slot, d.payId, d.tierIndex, d.name], [1, "rj45", 6, "Ice Scream"]);
+    assert.equal(DECK_TIERS[d.tierIndex]!.name, "5G NA DOMA");
+    assert.ok(d.src.startsWith("/deck/symbols/ice-scream.webp?v="), d.src);
+    assert.ok(d.quip.length > 0);
+    const buf = readFileSync(new URL("../../../public" + d.src.split("?")[0], import.meta.url));
+    assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X");
+    assert.ok((buf[20]! & 0x10) !== 0);
+    assert.deepEqual([buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1], [512, 512]);
+    assert.equal(DECK_SYMBOLS.filter((x) => x.slot === 1 && x.tierIndex === 6).length, 1);
+  });
+  it("drží štandardnú krivku tieru a staršie karty slotu 1 ostali", () => {
+    const d = symbolDef("rj45-ice-scream")!;
+    const st = T.tierStats(1, 6);
+    assert.deepEqual([d.basePower, d.powerStep, d.basePayMult, d.payStep], [st.basePower, st.powerStep, st.basePayMult, st.payStep]);
+    assert.equal(T.symbolPayMult(d, 1), 1.6);
+    assert.deepEqual(T.symbolTierPayouts(d, 1, 4000).rows.map((r) => r.x), [0.4, 1.2, 3.2]);
+    assert.deepEqual(T.symbolTierPayouts(d, 10, 4000).rows.map((r) => +r.x.toFixed(2)), [0.49, 1.47, 3.92]);
+    assert.deepEqual(symbolsForSlot(1).map((x) => x.id), ["rj45", "rj45-t2", "rj45-dr-fetker", "rj45-sc-patchcord", "rj45-brokolnica", "rj45-skibidi-toilet", "rj45-ice-scream"]);
+  });
+  it("odomkne sa blueprintom a nasadí len do slotu 1", () => {
+    const id = "rj45-ice-scream";
+    const u = applyUnlockBlueprint({ ...starterDeck(), blueprints: { [id]: 1 } }, id, RICH);
+    assert.ok(u.ok);
+    assert.equal(swapSlotSymbol(u.state, 2, id).ok, false);
+    const w = swapSlotSymbol(u.state, 1, id);
+    assert.ok(w.ok);
+    assert.equal(sanitizeDeckState(JSON.parse(JSON.stringify(w.state))).equipped[0], id);
+    assert.equal(T.deckPayBoost(w.state).rj45, 1.6);
+    assert.equal(T.deckPayNames(w.state).rj45, "Ice Scream");
+    assert.equal(T.deckReelArt(w.state).rj45, symbolDef(id)!.src);
+  });
+  it("padá ako bežný blueprint 5G NA DOMA z balíčkov od DUO vyššie", () => {
+    const id = "rj45-ice-scream";
     for (let t = 0; t < 5; t++) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
     for (let t = 5; t < 9; t++) assert.ok(packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
   });

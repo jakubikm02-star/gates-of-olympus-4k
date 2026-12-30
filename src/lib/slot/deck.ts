@@ -392,6 +392,8 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["khokooo", 5, 6, "arris-khokooo", "Khokooo"],
   // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 2; žiadny starý symbol sa nemení.
   ["varila-mysicka-babicku", 2, 6, "router-varila-mysicka-babicku", "Myšička varila babičku"],
+  // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 1; žiadny starý symbol sa nemení.
+  ["ice-scream", 1, 6, "rj45-ice-scream", "Ice Scream"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -416,6 +418,7 @@ export function driveSymbolSrc(slug: string): string {
   if (slug === "nadrz-anna") return "/deck/symbols/nadrz-anna.webp?v=20261230n";
   if (slug === "khokooo") return "/deck/symbols/khokooo.webp?v=20261230k";
   if (slug === "varila-mysicka-babicku") return "/deck/symbols/varila-mysicka-babicku.webp?v=20261230v";
+  if (slug === "ice-scream") return "/deck/symbols/ice-scream.webp?v=20261230i";
   return "/deck/symbols/" + slug + ".webp";
 }
 
@@ -467,6 +470,7 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "nadrz-anna": "Priemyselná rezerva bez dna. Stačí otvoriť ventil a tečie z nej kredit.",
   khokooo: "Kokos v čokoláde. Sladká výplata, ktorá sa neroztopí ani v daždi.",
   "varila-mysicka-babicku": "Myšička varí, babička sa kúpe v hrnci. Výplata je horúca.",
+  "ice-scream": "Zmrzlina, ktorá kričí hlasnejšie než reklamácia. Studená výplata, horúci krik.",
 };
 
 function buildSymbols(): SymbolDef[] {
