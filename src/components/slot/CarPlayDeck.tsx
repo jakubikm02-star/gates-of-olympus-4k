@@ -93,6 +93,7 @@ import { ManagersPanel } from "./managers/ManagersPanel";
 import { applyDrop } from "@/lib/slot/deck";
 import type { ManagerContrabandOffer } from "@/lib/slot/managers";
 import { getDeck, getMuteUpgrades, getServerDeck, getServerMuteUpgrades, setDeck, setMuteUpgrades, subscribeDeck, subscribeMuteUpgrades } from "@/lib/slot/deck-store";
+import { dropVersusTokenForPredpis } from "@/lib/slot/versus-wallet";
 
 /* ───────── Store (localStorage parkizmus.deck.v1, zdieľaný medzi SlotGame a CarPlayDeck) ───────── */
 
@@ -393,7 +394,10 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                     onClose={() => go("zostava")}
                     onOffer={(offer: ManagerContrabandOffer) => {
                       const parts = offer.parts as PartBag;
-                      setDeck(applyDrop(getDeck(), { parts, tokens: offer.tokens }));
+                      const before = getDeck();
+                      const after = applyDrop(before, { parts, tokens: offer.tokens });
+                      setDeck(after);
+                      dropVersusTokenForPredpis(after.tokens - before.tokens);
                     }}
                   />
                 </div>

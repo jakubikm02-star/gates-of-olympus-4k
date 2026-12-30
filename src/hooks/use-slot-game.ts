@@ -213,7 +213,7 @@ import {
   type DuelDeposit,
 } from "@/lib/slot/duel-deposit";
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
-import { bindWallet, chargeVersusEntry, dropVersusToken, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
+import { bindWallet, chargeVersusEntry, dropVersusTokenForPredpis, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
 import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
 import { calcMachineHp, combatStep, deckSlotPower, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
@@ -549,7 +549,9 @@ export function useSlotGame() {
   /** Kontraband z hrania: pripíše sa do zostavy a ráta sa úlohám DR. MAX BET „získaj z hrania“. */
   const gainRef = useRef<((parts: PartBag) => void) | null>(null);
   const playDrop = useCallback((d: { parts: PartBag; tokens: number }) => {
-    updateDeck((st) => applyDrop(st, d));
+    const before = getDeck().tokens;
+    const after = updateDeck((st) => applyDrop(st, d));
+    dropVersusTokenForPredpis(after.tokens - before);
     if (Object.values(d.parts).some((n) => n > 0)) gainRef.current?.(d.parts);
   }, []);
   const maxBetIndex = maxBetIndexFor(BETS, tierInfo.tier.bet);
@@ -663,8 +665,11 @@ export function useSlotGame() {
     const bonus = liveContrabandBonus();
     const d = rollDrop(source, Math.random, bonus, tokenOverride);
     // Odmena za splnený tiket sa do zberu neráta (a beží uprostred vyhodnotenia tiketu).
-    if (source === "ticket") updateDeck((st) => applyDrop(st, d));
-    else playDrop(d);
+    if (source === "ticket") {
+      const before = getDeck().tokens;
+      const after = updateDeck((st) => applyDrop(st, d));
+      dropVersusTokenForPredpis(after.tokens - before);
+    } else playDrop(d);
     // ULT-36: tiket splnený počas 4KA TV tiež odloží svoj Kontraband na rám (pripísaný je hneď, ako doteraz).
     if (inFsRef.current) parkOnRail(d);
     else pushDeckDrop(d);
@@ -687,7 +692,7 @@ export function useSlotGame() {
     if (!import.meta.env.DEV) return;
     const on = (e: Event) => {
       const kind = (e as CustomEvent<string>).detail;
-      if (kind === "token") return emitVersusFx({ kind: "token", got: 1, total: 6, source: "ticket" });
+      if (kind === "token") return emitVersusFx({ kind: "token", got: 1, total: 6, source: "predpis" });
       const at: Record<string, number> = { "1-1": 10, "2-3": 25, "3-4": 50 };
       const demoHp = calcMachineHp(getDeck()).maxHp;
       setGrid((g) => g.map((row, r) => row.map((c, ci) => (at[r + "-" + ci] ? { uid: c.uid, kind: "mult" as const, heal: at[r + "-" + ci], healHp: healHp(demoHp, at[r + "-" + ci]!) } : c))));
@@ -2376,7 +2381,6 @@ export function useSlotGame() {
     sfx.stopHeartbeat();
     sfx.stopChaseBed();
     grantDrop("zasah", zasahPredpisy(outcome));
-    if (outcome === "escape") dropVersusToken("zasah");
     // Nové obdobie prepíše bežiaci Daňový Bonus: už splnený Preplatok sa vyplatí.
     if (outcome !== "neutral" && modRef.current?.kind === "bezDane" && settleTaxBonus(modRef.current).preplatok) settleTaxBonusPeriod(modRef.current);
     let line = "Unikol si len tak-tak";
@@ -2605,7 +2609,6 @@ export function useSlotGame() {
       const profit = ticketProfit(next.payout, gift ? 0 : next.stake);
       noteTicket(profit.won, profit.lost);
       grantDrop("ticket");
-      dropVersusToken("ticket");
       setSpinTape((t) => [{ label: "TIKET", amount: `+${formatMoney(next.payout)}` }, ...t].slice(0, 8));
       setLcdFlash({ job: next, verdict: "ok" });
       setTicketSeal({ job: next, verdict: "ok" });
@@ -3456,7 +3459,6 @@ export function useSlotGame() {
         noteResult(false);
       }
       persistNow();
-      if (outcome.masterSentence.complete) dropVersusToken("zvratene");
       if (hasKontraDrop(outcome.kontraDrops)) {
         playDrop(outcome.kontraDrops);
         pushDeckDrop({ parts: outcome.kontraDrops.parts, tokens: outcome.kontraDrops.tokens, source: "zvratene" });
@@ -4551,7 +4553,6 @@ export function useSlotGame() {
         }
         // 4KA TV KONTRABAND NOSIČ: the can fired (win + multiplier), so its piece is collected.
         if (isFree || inFsRef.current) {
-          if (orbs.length && !roundEscrowRef.current && !(duelRef.current && duelRef.current.phase !== "done")) dropVersusToken("katv", orbs.length);
           const kontra = collectKontra(board, true);
           if (kontra.n > 0) {
             playDrop({ parts: kontra.bag, tokens: 0 });
@@ -5140,9 +5141,11 @@ export function useSlotGame() {
       );
     }
     // VERSUS rewards, once per duel and seat (this function already ran its exactly-once guard above).
+    const predpisyBefore = getDeck().tokens;
     const granted = grantVersusRewards(d, getDeck(), Math.random);
     if (granted.rewards.seats.length) {
       setDeck(granted.deck);
+      dropVersusTokenForPredpis(granted.deck.tokens - predpisyBefore);
       setDuelRewards(granted.rewards);
     } else setDuelRewards(null);
     if (isLiveHp(d)) {

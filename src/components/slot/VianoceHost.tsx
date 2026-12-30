@@ -31,7 +31,8 @@ import {
 } from "@/lib/slot/vianoce";
 import { KontraIcons } from "./KontraIcons";
 import { applyDrop, formatKontraDrop } from "@/lib/slot/deck";
-import { updateDeck } from "@/lib/slot/deck-store";
+import { getDeck, updateDeck } from "@/lib/slot/deck-store";
+import { dropVersusTokenForPredpis } from "@/lib/slot/versus-wallet";
 import { KONTRA_DOORS, KONTRA_TICKETS, addKontra, doorKontra, emptyKontra, giftKontra, kontraCount, ticketKontra, type KontraGift } from "@/lib/slot/vianoce";
 import "./vianoce.css";
 
@@ -358,7 +359,9 @@ export function VianoceHost({ tierIndex, started, onCredit }: { tierIndex: numbe
     const cur = stRef.current ?? loadState();
     const key = "kontra-" + id;
     if (cur.paid.includes(key)) return;
-    updateDeck((d) => applyDrop(d, k));
+    const before = getDeck().tokens;
+    const after = updateDeck((d) => applyDrop(d, k));
+    dropVersusTokenForPredpis(after.tokens - before);
     commit({ ...cur, paid: [...cur.paid, key] });
   };
 

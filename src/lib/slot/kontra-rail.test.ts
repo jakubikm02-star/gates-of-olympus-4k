@@ -77,10 +77,10 @@ describe("ULT-36 Kontraband na ráme", () => {
   it("hook pripisuje kusy rovnako ako predtým a polica je len prezentácia", () => {
     const src = readFileSync(new URL("../../hooks/use-slot-game.ts", import.meta.url), "utf8");
     // nosič: updateDeck + applyDrop ostáva, mení sa len pushDeckDrop → parkOnRail
-    assert.match(src, /const playDrop = useCallback\([^\n]*\n\s*updateDeck\(\(st\) => applyDrop\(st, d\)\);/);
+    assert.match(src, /const playDrop = useCallback\([^\n]*\n(?:\s*const before = getDeck\(\)\.tokens;\n\s*const after = )?\s*updateDeck\(\(st\) => applyDrop\(st, d\)\);/);
     assert.match(src, /playDrop\(\{ parts: kontra\.bag, tokens: 0 \}\);\s*\/\/[^\n]*\n\s*parkOnRail\(/);
     // tiket: updateDeck ostáva pred rozhodnutím o prezentácii
-    assert.match(src, /updateDeck\(\(st\) => applyDrop\(st, d\)\);\s*else playDrop\(d\);\s*\/\/[^\n]*\n\s*if \(inFsRef\.current\) parkOnRail\(d\);\s*else pushDeckDrop\(d\);/);
+    assert.match(src, /updateDeck\(\(st\) => applyDrop\(st, d\)\);\s*dropVersusTokenForPredpis\(after\.tokens - before\);\s*\}\s*else playDrop\(d\);\s*\/\/[^\n]*\n\s*if \(inFsRef\.current\) parkOnRail\(d\);\s*else pushDeckDrop\(d\);/);
     // zber na konci bonusu nevolá updateDeck ani applyDrop
     const sweep = src.slice(src.indexOf("const sweepRail = useCallback"), src.indexOf("const endSweep"));
     assert.ok(!/updateDeck|applyDrop|setDeck/.test(sweep), "sweepRail nesmie meniť Zostavu");

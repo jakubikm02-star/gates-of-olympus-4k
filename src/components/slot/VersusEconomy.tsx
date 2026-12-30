@@ -60,6 +60,7 @@ export function VersusEntryCard() {
         <ul>
           {TOKEN_SOURCES.map((s) => <li key={s}><span>{TOKEN_DROPS[s].label}</span><b>{pct(TOKEN_DROPS[s].chance * 100)}</b></li>)}
         </ul>
+        <p>Každý spadnutý Predpis dá 50 % šancu na VERSUS token. V priemere tak padne 1 token na každé 2 Predpisy.</p>
         <p>Každý ďalší vstup v ten deň stojí o {VERSUS_ENTRY_STEP}× max bet viac, bez stropu. O polnoci sa cena vráti na {VERSUS_ENTRY_STEP}×. Vstup sa po dohraní nevracia.</p>
         <p>HP rastie s veľkosťou zbierky a damage so silou karty. Stávka HP ani damage neovplyvňuje.</p>
         <p>Každý nazbieraný symbol pridá +0,1× damage bez stropu: 9 kusov = +0,9×, 30 kusov = +3×. Pri zásahu všetky zhoria. Liečivé symboly len dopĺňajú HP a nič nenásobia.</p>

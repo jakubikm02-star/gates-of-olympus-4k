@@ -81,6 +81,16 @@ export function bindWallet(id: string, reject?: (entryId: string, msg: string) =
   call("versus_token_state", {});
 }
 
+/** K spadnutým Predpisom: za každý jeden hod na VERSUS token. */
+export function dropVersusTokenForPredpis(predpisy: number): void {
+  let left = Number.isFinite(predpisy) ? Math.floor(predpisy) : 0;
+  while (left > 0) {
+    const n = Math.min(MAX_ROLLS, left);
+    dropVersusToken("predpis", n);
+    left -= n;
+  }
+}
+
 export function dropVersusToken(source: TokenSource, rolls = 1): void {
   const n = Math.min(MAX_ROLLS, Math.floor(rolls));
   if (n < 1 || getWallet().tokens >= VERSUS_TOKEN_MAX) return;

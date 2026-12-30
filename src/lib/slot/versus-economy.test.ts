@@ -64,7 +64,8 @@ describe("VERSUS tokeny", () => {
     }
   });
   it("server má rovnaké šance a rebríček stávok", () => {
-    for (const s of TOKEN_SOURCES) assert.ok(SQL.includes(`('${s}', ${TOKEN_DROPS[s].chance.toFixed(2)}`), s);
+    const dropSql = readFileSync(new URL("../../../supabase/migrations/20261230_ult207_versus_tokens_predpis.sql", import.meta.url), "utf8");
+    for (const s of TOKEN_SOURCES) assert.ok(dropSql.includes(`('${s}', ${TOKEN_DROPS[s].chance.toFixed(2)}`), s);
     assert.ok(SQL.includes(`array[${DECK_TIERS.map((t) => t.bet).join(", ")}]`));
   });
   it("vstup sa po dohraní nevracia, pri chybe áno", () => {

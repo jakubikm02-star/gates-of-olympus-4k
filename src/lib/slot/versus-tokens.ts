@@ -1,6 +1,6 @@
 /**
  * VERSUS tokeny a cena vstupu. Čisté pravidlá. Rovnaké čísla drží server
- * (supabase/migrations/20261229_ult191_versus_tokens.sql).
+ * (supabase/migrations/20261230_ult207_versus_tokens_predpis.sql).
  */
 
 export const VERSUS_TOKEN_MAX = 10;
@@ -9,17 +9,15 @@ export const VERSUS_TOKEN_START = 5;
 /** n-tý vstup dňa stojí n × 10 × max bet tieru + 1 token, bez stropu. Deň sa láme o polnoci Europe/Bratislava ako denný rebríček. */
 export const VERSUS_ENTRY_STEP = 10;
 
-export type TokenSource = "ticket" | "katv" | "zasah" | "zvratene";
+export type TokenSource = "predpis";
 
+/** Každý spadnutý Predpis dá nezávislý hod 50 % na VERSUS token: priemerne 1 token na 2 Predpisy. */
 export const TOKEN_DROPS: Readonly<Record<TokenSource, { chance: number; label: string }>> = {
-  ticket: { chance: 0.25, label: "Úspešný tiket" },
-  katv: { chance: 0.1, label: "Vystrelená plechovka v 4KA TV" },
-  zasah: { chance: 0.4, label: "Úspešný Zásah" },
-  zvratene: { chance: 0.5, label: "Plná Master veta" },
+  predpis: { chance: 0.5, label: "Každý spadnutý Predpis" },
 };
 export const TOKEN_SOURCES = Object.keys(TOKEN_DROPS) as TokenSource[];
-/** Najviac hodov z jedného spinu 4KA TV. */
-export const MAX_ROLLS = 5;
+/** Najviac hodov v jednom volaní servera; väčší drop sa rozdelí na viac volaní. */
+export const MAX_ROLLS = 20;
 
 export interface TokenWallet {
   tokens: number;
