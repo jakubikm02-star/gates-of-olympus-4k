@@ -1,3 +1,4 @@
+import { VERSUS_T } from "./versus-timing.ts";
 /**
  * VERSUS transport for one online HP match (fight + post-match lobby).
  * Fast path: Supabase Realtime broadcast with acks (only missing spins are resent, in one batch).
@@ -87,7 +88,7 @@ export class VersusNet {
     this.topic = `realtime:versus-live-${room}-r${round}`;
     this.connect();
     void this.sync();
-    this.timer = setInterval(() => this.tick(), 1500);
+    this.timer = setInterval(() => this.tick(), VERSUS_T.sync);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.wake);
     if (typeof window !== "undefined") window.addEventListener("online", this.wake);
   }
@@ -266,7 +267,7 @@ export class VersusNet {
       this.beat();
     }
     const healthy = this.joined && now - this.peerSeen < 4000;
-    if (!healthy || this.stored < this.spins.length || this.tickN % 3 === 0) void this.sync();
+    if (!healthy || this.stored < this.spins.length || this.tickN % VERSUS_T.durableEvery === 0) void this.sync();
     this.h.onChange();
   }
 

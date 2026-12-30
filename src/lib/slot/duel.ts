@@ -1,5 +1,6 @@
 import { cloneSlotMeters, emptySlotMeters, hpFromPieces, type SlotMeters } from "./duel-hp.ts";
 import { combatFields, healHp, type CombatStep } from "./versus-combat.ts";
+import { VERSUS_T } from "./versus-timing.ts";
 export type DuelMode = "spins" | "live" | "hp";
 
 export function isHpDuel(d: Pick<Duel, "mode"> | null | undefined): boolean {
@@ -739,9 +740,9 @@ export function peerFrozen(opts: {
 
 /** How long a win banner stays inside a duel round. Never "wait for a tap": a duel round must not stall. */
 export function duelBannerMs(kind: string | null | undefined): number {
-  if (kind === "massive" || kind === "max") return 6000;
-  if (kind === "fsTotal") return 4000;
-  return 2800;
+  if (kind === "massive" || kind === "max") return VERSUS_T.bannerBig;
+  if (kind === "fsTotal") return VERSUS_T.bannerFs;
+  return VERSUS_T.banner;
 }
 
 /**

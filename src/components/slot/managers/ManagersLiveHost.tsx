@@ -1,3 +1,4 @@
+import { versusTimingActive } from "@/lib/slot/versus-timing";
 /**
  * MANAŽÉRI v bežnej hre. Zbierka sa otvára z palubovky (menu MANAŽÉRI v docku). Zbierka ukazuje skutočné vlastníctvo z parkizmus.managers.v1.
  * Zásah manažéra je krátky záblesk na ovplyvnenej časti hry, bez okna.
@@ -14,6 +15,7 @@ interface FlashState {
   key: number;
   role: FlashRole;
   character: string;
+  versus: boolean;
 }
 
 export function ManagersLiveHost() {
@@ -30,7 +32,7 @@ export function ManagersLiveHost() {
       const d = (e as CustomEvent<{ role?: string; character?: string }>).detail ?? {};
       if (!d.character) return;
       seq.current += 1;
-      setFlash({ key: seq.current, role: normalizeRole(d.role ?? "peniaze"), character: d.character });
+      setFlash({ key: seq.current, role: normalizeRole(d.role ?? "peniaze"), character: d.character, versus: versusTimingActive() });
     };
     window.addEventListener(MANAGER_FLASH_EVENT, onFlash);
     return () => {
@@ -43,7 +45,7 @@ export function ManagersLiveHost() {
     <div className="mgr-preview-host">
       <SlotGame />
       <CustomManagerHost />
-      {flash ? <ManagerFlash key={flash.key} role={flash.role} character={flash.character} reduced={reduced} onDone={() => setFlash(null)} /> : null}
+      {flash ? <ManagerFlash key={flash.key} role={flash.role} character={flash.character} reduced={reduced} versus={flash.versus} onDone={() => setFlash(null)} /> : null}
     </div>
   );
 }

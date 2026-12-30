@@ -1,3 +1,4 @@
+import { VERSUS_T } from "@/lib/slot/versus-timing";
 /**
  * MANAŽÉRI · záblesk zásahu (Martin 25. 12. 2026: „Nie take okno. Ked zaberie manazer nech tam je iba
  * záblesk v ovplyvnené časti hry“). Namiesto okna s portrétom sa pri zásahu krátko rozžiari iba tá časť
@@ -128,6 +129,7 @@ function toBox(el: HTMLElement, part: string, role: FlashRole): FlashBox {
 }
 
 export function ManagerFlash({
+  versus = false,
   role,
   character,
   reduced,
@@ -137,6 +139,7 @@ export function ManagerFlash({
   role: FlashRole;
   character: string;
   reduced: boolean;
+  versus?: boolean;
   onDone: () => void;
   onBoxes?: (boxes: FlashBox[]) => void;
 }) {
@@ -151,7 +154,7 @@ export function ManagerFlash({
   }, [role, character]);
 
   useEffect(() => {
-    const t = window.setTimeout(onDone, reduced ? FLASH_REDUCED_MS : FLASH_MS);
+    const t = window.setTimeout(onDone, versus ? VERSUS_T.managerFlash : reduced ? FLASH_REDUCED_MS : FLASH_MS);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
@@ -163,7 +166,7 @@ export function ManagerFlash({
           key={i}
           className={"mgr-flash" + (reduced ? " is-reduced" : "")}
           data-part={b.part}
-          style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+          style={{ left: b.x, top: b.y, width: b.w, height: b.h, ...(versus && !reduced ? { animationDuration: VERSUS_T.managerFlash + "ms" } : {}) }}
         />
       ))}
     </div>

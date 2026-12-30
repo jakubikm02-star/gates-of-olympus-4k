@@ -5,6 +5,7 @@ import { formatHp, hitCallout, type SlotMeters } from "@/lib/slot/duel-hp";
 import { formatMult, formatMultBonus, slotMultiplier } from "@/lib/slot/versus-combat";
 import { hpQueuedCount, type Duel } from "@/lib/slot/duel";
 import type { HpHitCue } from "@/hooks/use-slot-game";
+import { VERSUS_T } from "@/lib/slot/versus-timing";
 
 function slotIconSrc(slotIndex: number, deckEquipped?: readonly string[]): { src: string; name: string; payId: PayId } {
   const payId = SLOT_PAY_IDS[slotIndex]!;
@@ -47,7 +48,7 @@ function HpBarTrack({
       setGhostPct(pct);
       return;
     }
-    const t = window.setTimeout(() => setGhostPct(pct), 420);
+    const t = window.setTimeout(() => setGhostPct(pct), VERSUS_T.hpGhostDelay);
     return () => window.clearTimeout(t);
   }, [pct, ghostPct]);
 

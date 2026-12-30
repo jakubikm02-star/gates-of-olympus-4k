@@ -1,3 +1,4 @@
+import { VERSUS_T } from "@/lib/slot/versus-timing";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { deckTier } from "@/lib/slot/deck";
 import { calcMachineHp, formatHp } from "@/lib/slot/duel-hp";
@@ -96,7 +97,7 @@ export function VersusFxToast() {
     const off = subscribeVersusFx((e) => {
       window.clearTimeout(t);
       setFx({ ...e, key: ++key });
-      t = window.setTimeout(() => setFx(null), e.kind === "token" ? 3200 : 1900);
+      t = window.setTimeout(() => setFx(null), e.kind === "token" ? 3200 : VERSUS_T.heal);
     });
     return () => { off(); window.clearTimeout(t); };
   }, []);

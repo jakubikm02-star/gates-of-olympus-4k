@@ -22,8 +22,8 @@ body:has(.vh-layer) .vx-fab, body:has(.vl-card) .vx-fab { visibility: hidden; }
 .vh-bar.is-turn .vh-track { border-color: #ffe08a; }
 .vh-ghost, .vh-fill { position: absolute; top: 0; bottom: 0; left: 0; }
 .vh-bar.is-r .vh-ghost, .vh-bar.is-r .vh-fill { left: auto; right: 0; }
-.vh-ghost { background: #ff3b2f; transition: width .7s ease .45s; }
-.vh-fill { background: linear-gradient(180deg, #c8ff7a 0, #6fd12a 38%, #3c8f12 62%, #5cb81f 100%); box-shadow: inset -2px 0 0 #f2ffd0; transition: width .18s ease-out; }
+.vh-ghost { background: #ff3b2f; transition: width var(--vt-ghost, .518s) ease var(--vt-ghost-delay, .259s); }
+.vh-fill { background: linear-gradient(180deg, #c8ff7a 0, #6fd12a 38%, #3c8f12 62%, #5cb81f 100%); box-shadow: inset -2px 0 0 #f2ffd0; transition: width var(--vt-fill, .155s) ease-out; }
 .vh-bar.is-r .vh-fill { box-shadow: inset 2px 0 0 #f2ffd0; }
 .vh-bar.is-low .vh-fill { background: linear-gradient(180deg, #ffd27a, #f08a1c 40%, #a84a08 65%, #e07a18); animation: vh-pulse 1s ease-in-out infinite; }
 .vh-name, .vh-hp { font-weight: 700; text-transform: uppercase; color: #fff; line-height: 1; white-space: nowrap;
@@ -38,8 +38,8 @@ body:has(.vh-layer) .vx-fab, body:has(.vl-card) .vx-fab { visibility: hidden; }
 .vh-bar.is-l .vh-who { color: var(--me); } .vh-bar.is-r .vh-who { color: var(--foe); }
 .vh-total { color: #cbbfae; } .vh-total b { font-size: 1.15em; }
 .is-dealt.vh-total b { color: var(--dealt); } .is-taken.vh-total b { color: var(--taken); }
-.vh-bar.is-hit .vh-track { animation: vh-shake .35s; }
-.vh-pop { position: absolute; top: -14px; left: 50%; z-index: 3; font-size: 20px; color: #fff; padding: 0 6px; border-radius: 4px; background: #c4141f; text-shadow: 0 1px 2px #000; animation: vh-pop 1.6s ease-out forwards; pointer-events: none; }
+.vh-bar.is-hit .vh-track { animation: vh-shake var(--vt-shake, .259s); }
+.vh-pop { position: absolute; top: -14px; left: 50%; z-index: 3; font-size: 20px; color: #fff; padding: 0 6px; border-radius: 4px; background: #c4141f; text-shadow: 0 1px 2px #000; animation: vh-pop var(--vt-delta, .776s) ease-out forwards; pointer-events: none; }
 .vh-pop.is-heal { background: #1d8a45; }
 
 /* ---- strip ---- */

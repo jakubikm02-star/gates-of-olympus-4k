@@ -5,6 +5,7 @@ import { buildStrip, LOBBY_AWAY_MS, turnsDone, type StripCell, type TurnRec } fr
 import { useVersusUi } from "@/lib/slot/versus-store";
 import type { HpHitCue } from "@/hooks/use-slot-game";
 import { DuelMetersGrid } from "./DuelHpHud";
+import { VERSUS_T, versusCssVars, versusHitMs } from "@/lib/slot/versus-timing";
 import emblem from "@/assets/versus/mk-emblem.webp";
 import "./versus-hud.css";
 
@@ -123,7 +124,7 @@ function useDelta(hp: number, max: number) {
   }, [hp, max]);
   useEffect(() => {
     if (!d) return;
-    const t = window.setTimeout(() => setD(null), 1600);
+    const t = window.setTimeout(() => setD(null), VERSUS_T.hpDelta);
     return () => window.clearTimeout(t);
   }, [d]);
   return d;
@@ -252,7 +253,7 @@ export function VersusHud({
   );
   const recent: TurnRec[] = ui.log.filter((t) => t.dmg > 0).slice(-3).reverse();
   return (
-    <div ref={ref} className={"vh-layer is-" + mode}>
+    <div ref={ref} className={"vh-layer is-" + mode} style={versusCssVars() as CSSProperties}>
       {geo ? (
         <>
           <div className="vh-bars" style={{ ...at(geo.bars), ["--vh-h" as string]: geo.bars.h + "px", ["--vh-w" as string]: geo.bars.w + "px" }}>
@@ -315,7 +316,7 @@ export function VersusHit({ hit, duel }: { hit: HpHitCue | null; duel: Duel | nu
   const pct = hit.targetMaxHp > 0 ? Math.round((hit.damage / hit.targetMaxHp) * 100) : 0;
   const big = hit.severity === "heavy" || hit.severity === "brutal" || hit.severity === "finish";
   return (
-    <div key={hit.key} className={`vh-hit ${taken ? "is-taken" : "is-dealt"} is-${hit.severity}`} role="status" aria-live="assertive">
+    <div key={hit.key} style={{ animationDuration: (hit.durationMs ?? versusHitMs(hit.severity)) + "ms" }} className={`vh-hit ${taken ? "is-taken" : "is-dealt"} is-${hit.severity}`} role="status" aria-live="assertive">
       <div className="vh-hit-card">
         <small>{taken ? "◀ DOSTAL SI ZÁSAH" : "ZASIAHOL SI SÚPERA ▶"}</small>
         <strong>−{dmgText(hit.damage)}</strong>

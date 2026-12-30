@@ -3,7 +3,7 @@ import { VianoceHost } from "./VianoceHost";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
 import { isFxStill, isPerfLite, pinPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { getGfxChoice, readDeviceSignals, gfxSnapshot, subscribeGfx, syncGfxClasses } from "@/lib/slot/gfx-quality";
-import { RefreshCw, Menu, LayoutGrid } from "lucide-react";
+import { Lock, RefreshCw, Menu, LayoutGrid } from "lucide-react";
 import { CarPlayDeck, useDeckState, useMuteUpgradeDots } from "./CarPlayDeck";
 import { deckBadgeCount, deckPayNames, deckReelArt, deckTier } from "@/lib/slot/deck";
 import { PAY_SYMBOLS, FS_SYMBOL, canSrc, canTier, equippedPayName, equippedPaySrc, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
@@ -230,7 +230,7 @@ function HoldSpin({
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       held.current = true;
-      g.setTurbo(true);
+      if (!g.speedLocked) g.setTurbo(true);
       void g.spin();
     }, 420);
   };
@@ -877,8 +877,8 @@ export function SlotGame() {
               )}
             </span>
             <div className="ls-spin">
-              <HoldSpin g={g} spinning={spinning} className={`spin-btn ls-hold ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.turbo ? "is-turbo" : ""}`} label={g.turbo ? "Turbo točenie" : "Točiť · drž pre turbo"} />
-              <span>{g.turbo ? "TURBO" : "DRŽ PRE TURBO"}</span>
+              <HoldSpin g={g} spinning={spinning} className={`spin-btn ls-hold ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.turbo ? "is-turbo" : ""}`} label={g.speedLocked ? "Točiť · Versus: pevne QUICK" : g.turbo ? "Turbo točenie" : "Točiť · drž pre turbo"} />
+              <span>{g.speedLocked ? "QUICK" : g.turbo ? "TURBO" : "DRŽ PRE TURBO"}</span>
             </div>
           </aside>
         {/* ULT-57: PC – daňová LED tabuľa vpravo pod 1-FTTB potom (absolútne v .table, mimo overflow .ramp-col). */}
@@ -1006,26 +1006,41 @@ export function SlotGame() {
         </footer>
 
         <div className="extra-row">
-          <button
-            type="button"
-            className={`chip-btn ${g.quick ? "on" : ""}`}
-            onClick={() => {
-              g.setQuick(!g.quick);
-              if (!g.quick) g.setTurbo(false);
-            }}
-          >
-            QUICK
-          </button>
-          <button
-            type="button"
-            className={`chip-btn ${g.turbo ? "on" : ""}`}
-            onClick={() => {
-              g.setTurbo(!g.turbo);
-              if (!g.turbo) g.setQuick(false);
-            }}
-          >
-            TURBO
-          </button>
+            {g.speedLocked ? (
+              <button
+                type="button"
+                className="chip-btn on versus-speed-lock"
+                disabled
+                title="Versus: pevne QUICK. Po odchode z Versus sa vráti tvoja rýchlosť."
+                aria-label="Versus: pevne QUICK"
+              >
+                <Lock size={13} aria-hidden="true" />
+                <span>Versus: pevne QUICK</span>
+              </button>
+            ) : (
+              <>
+            <button
+              type="button"
+              className={`chip-btn ${g.quick ? "on" : ""}`}
+              onClick={() => {
+                g.setQuick(!g.quick);
+                if (!g.quick) g.setTurbo(false);
+              }}
+            >
+              QUICK
+            </button>
+            <button
+              type="button"
+              className={`chip-btn ${g.turbo ? "on" : ""}`}
+              onClick={() => {
+                g.setTurbo(!g.turbo);
+                if (!g.turbo) g.setQuick(false);
+              }}
+            >
+              TURBO
+            </button>
+              </>
+            )}
           {g.surplus && !g.inFs && !g.duel && (
             <button type="button" className="chip-btn gold" onClick={g.openSpend} disabled={g.busy}>
               TIKETY

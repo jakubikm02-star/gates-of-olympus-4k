@@ -1,3 +1,4 @@
+import { VERSUS_T } from "@/lib/slot/versus-timing";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useBackStep } from "@/lib/slot/back-step";
 import { RankFrame } from "./RankFrame";
@@ -431,7 +432,7 @@ export function StatsSheet({
           <Row name="Vstup (20×) zaplatený" value={`${money(cget(s, "duel.dep.paid"))} (${num(cget(s, "duel.dep.paid.n"))}×)`} />
           <Row name="Vstup (20×) vrátený" value={`${money(cget(s, "duel.dep.returned"))} (${num(cget(s, "duel.dep.returned.n"))}×)`} />
           <Row name="Vstup (20×) prepadnutý" value={`${money(cget(s, "duel.dep.burned"))} (${num(cget(s, "duel.dep.burned.n"))}×)`} />
-          <Row name="Prepadnuté ťahy (20 s)" value={num(cget(s, "blank"))} />
+          <Row name={"Prepadnuté ťahy (" + VERSUS_T.turnTimeout / 1000 + " s)"} value={num(cget(s, "blank"))} />
         </>
       );
     }
