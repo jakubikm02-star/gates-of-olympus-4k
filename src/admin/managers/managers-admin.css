@@ -108,3 +108,26 @@
 @media (max-height:500px){.cma-bar,.cma-bar.pa-save{padding:6px 6px 6px 12px;bottom:6px}}
 
 .cma-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* Hlášky: úprava v bežnom režime (1.4.1) */
+.cma-quips{display:flex;flex-direction:column;gap:10px}
+.cma-quip{padding:8px 10px 10px 14px;border-radius:14px;border:1px solid var(--ln);background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012));transition:border-color .15s,box-shadow .15s}
+.cma-quip:focus-within{border-color:rgba(233,196,106,.65);box-shadow:0 0 0 3px rgba(233,196,106,.1),inset 0 1px 0 rgba(255,255,255,.04)}
+.cma-quip-h{display:flex;align-items:center;gap:10px;margin-bottom:4px;font-size:11.5px;font-weight:600;letter-spacing:.04em}
+.cma-quip-h>span{flex:1;color:#e9c46a;text-transform:uppercase;font-family:Oswald,sans-serif;font-size:12px;letter-spacing:.08em}
+.cma-quip-h i{font:500 11.5px "IBM Plex Mono",monospace;font-style:normal;color:var(--mu);letter-spacing:0}
+.cma-quip-h i[data-max="1"]{color:#ffd59a}
+.cma-quip-del{display:grid;place-items:center;flex:none;width:36px;height:32px;margin-right:-4px;border-radius:10px;border:1px solid transparent;background:transparent;color:#a9adb7;transition:background .15s,color .15s}
+.cma-quip-del:hover,.cma-quip-del:focus-visible{color:#ffb4b4;background:rgba(255,100,100,.1);border-color:rgba(255,100,100,.2)}
+.cma-quip-input,.cma-quip-input:focus{display:block;width:100%;min-height:28px;padding:0 4px 0 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;resize:none;overflow:hidden;color:#f4f1e8;font-size:15px;line-height:1.45}
+.cma-quip-add{width:100%;justify-content:center;border-style:dashed;border-color:rgba(233,196,106,.4);color:#f0d995;min-height:44px}
+.cma-quip-add small{font-size:12px;opacity:.65;margin-left:4px}
+.cma-quips .cma-quips-note{font-size:12.5px}
+.cma-quips-link{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:16px;text-align:left;color:#e9c46a;border:1px solid rgba(233,196,106,.28);background:linear-gradient(120deg,rgba(233,196,106,.12),rgba(233,196,106,.02));transition:border-color .15s}
+.cma-quips-link:hover{border-color:rgba(233,196,106,.55)}
+.cma-quips-link-i{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:rgba(233,196,106,.12);border:1px solid rgba(233,196,106,.22)}
+.cma-quips-link b{display:block;color:#fff1bf;font-size:15px}.cma-quips-link small{display:block;color:#b3ae9f;font-size:12.5px;margin-top:2px}
+@media (prefers-reduced-motion:reduce){.cma-quip,.cma-quip-del,.cma-quips-link{transition:none}}
+
+.cma-quip textarea.pa-input.cma-quip-input,.cma-quip textarea.pa-input.cma-quip-input:focus{display:block;width:100%;min-height:28px;padding:0 2px 0 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;resize:none;overflow:hidden;color:#f4f1e8;font-size:16px;line-height:1.45}
+.cma-quips-set .pa-pill span{display:inline}

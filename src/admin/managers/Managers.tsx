@@ -1,6 +1,6 @@
 /** Sekcia Manažéri: tvorba vlastných manažérov a sloty na dizajn. */
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
-import { Camera, ChevronLeft, CircleCheck, Coins, Crop, FileUp, FlaskConical, ImagePlus, Images, Lock, Paintbrush, Pencil, Plus, Power, Shield, Sparkles, Ticket, Trash2, TriangleAlert, UserRound, X, Car, Zap, Package, Gift } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, CircleCheck, Coins, Crop, FileUp, FlaskConical, ImagePlus, Images, Lock, Paintbrush, Pencil, Plus, Power, Shield, Sparkles, Ticket, Trash2, TriangleAlert, UserRound, X, Car, Zap, Package, Gift } from "lucide-react";
 import { ART_MAIN, CURRENCIES, LIMITS, REQUIRED_ART, ROLES, TEMPLATES, TIERS, TIER_SLOTS, artSpec, awaitingDesign, blankManager, customImpact, customPayload, customPercent, customVersus, effectText, fmt, missingArt, newCustomId, sanitizeCustom, templateOf, type ArtSlot, type CurrencyId, type CustomManager, type CustomStatus, type TemplateId } from "@/lib/slot/custom-managers";
 import { Card, Modal, Toggle, type Notify } from "../ui";
 import { Cropper, loadSource, type Source } from "./Cropper";
@@ -63,7 +63,7 @@ export function Managers({ notify }: { notify: Notify }) {
     <>
       {banner}
       <section className="cma-hero">
-        <div><h2 className="cma-hold" {...hold}>Dielňa manažérov</h2><p>Mechaniku a texty dostaneš pripravené. Ty dodáš dizajn do slotov a manažéra zapneš. Hráči ho dostanú bez novej verzie hry.</p></div>
+        <div><h2 className="cma-hold" {...hold}>Dielňa manažérov</h2><p>Mechaniku dostaneš pripravenú. Ty dodáš dizajn do slotov, podľa seba upravíš hlášky a manažéra zapneš. Hráči ho dostanú bez novej verzie hry.</p></div>
         <div className="cma-hero-n"><span><b>{waiting}</b>čaká na dizajn</span><span><b>{list.filter((m) => m.status === "on").length}</b>v hre</span></div>
         {admin ? <div className="pa-row-a wrap">
           <span className="pa-pill">Režim správcu</span>
@@ -136,7 +136,7 @@ function Editor({ store, init, fresh, admin, setAdmin, setList, notify, close }:
   const art = { ...saved?.art };
   for (const [s, u] of Object.entries(pend) as [ArtSlot, string | null][]) { if (u) { src[s] = u; art[s] = "new"; } else { delete src[s]; delete art[s]; } }
   const cur: CustomManager = { ...m, art, status: saved?.status ?? "draft" };
-  const dirty = !saved || sig(m) !== sig(saved) || Object.keys(pend).length > 0;
+  const dirty = !saved || sig(m) !== sig(saved) || Object.keys(pend).length > 0 || JSON.stringify(m.quips) !== JSON.stringify(saved.quips);
   const miss = missingArt(cur);
   const risky = worst(cur) > LIMITS.rtpWarn;
 
@@ -147,7 +147,14 @@ function Editor({ store, init, fresh, admin, setAdmin, setList, notify, close }:
   };
   const sync = (l: CustomManager[]) => { setList(l); const n = l.find((x) => x.id === m.id) ?? null; setSaved(n); return n; };
   const persist = async () => {
-    let n = saved && sig(m) === sig(saved) ? saved : sync(await store.put(m));
+    let n: CustomManager | null;
+    if (saved && sig(m) === sig(saved)) n = saved;
+    else if (saved && locked) {
+      if (m.quips.length > LIMITS.quips) { setTab("text"); throw new Error(`Manažér môže mať najviac ${LIMITS.quips} hlášok.`); }
+      const quips = m.quips.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean);
+      if (quips.some((q) => q.length > LIMITS.quip)) { setTab("text"); throw new Error(`Hláška môže mať najviac ${LIMITS.quip} znakov.`); }
+      n = JSON.stringify(quips) === JSON.stringify(saved.quips) ? saved : sync(await store.quips(m.id, quips, saved.quips));
+    } else n = sync(await store.put(m));
     for (const [s, u] of Object.entries(pend) as [ArtSlot, string | null][]) {
       n = sync(await store.art(m.id, s, u));
       setPend((p) => { const r = { ...p }; delete r[s]; return r; });
@@ -169,8 +176,9 @@ function Editor({ store, init, fresh, admin, setAdmin, setList, notify, close }:
       <div className="cma-cols">
         <div className={"cma-col" + (tab === "preview" ? " hide-m" : "")}>
           {tab === "design" || tab === "preview" ? <Design m={cur} src={src} notify={notify} put={(s, u) => setPend((p) => { const r = { ...p }; if (!u && !saved?.art[s]) delete r[s]; else r[s] = u; return r; })} /> : null}
+          {tab === "design" ? <button type="button" className="cma-quips-link" onClick={() => { setTab("text"); top(); }}><span className="cma-quips-link-i"><Pencil size={17} /></span><span className="grow"><b>Upraviť hlášky</b><small>{m.quips.length}/{LIMITS.quips} hlášok · napíš, čo manažér povie pri zásahu</small></span><ChevronRight size={18} /></button> : null}
           {tab === "mech" ? <>{lock}<Mech m={cur} set={set} locked={locked} /></> : null}
-          {tab === "text" ? <>{lock}<Texts m={cur} set={set} locked={locked} /></> : null}
+          {tab === "text" ? <>{locked ? <div className="cma-lock"><Pencil size={16} /><span>Hlášky môžeš upraviť, pridať alebo odstrániť. Meno, popis, nadpis oznamu a zadanie pre dizajn sú iba na čítanie.</span></div> : lock}<Texts m={cur} set={set} locked={locked} busy={busy} /></> : null}
         </div>
         <div className={"cma-col side" + (tab === "preview" ? "" : " hide-m")}><Card title="Náhľad v hre"><Preview m={cur} src={src} /></Card></div>
       </div>
@@ -316,8 +324,34 @@ function Mech({ m, set, locked }: { m: CustomManager; set: (p: Partial<CustomMan
 function Field({ label, n, max, children }: { label: string; n: number; max: number; children: ReactNode }) {
   return <label className="pa-field"><span className="cma-fl">{label}<i>{n}/{max}</i></span>{children}</label>;
 }
-function Texts({ m, set, locked }: { m: CustomManager; set: (p: Partial<CustomManager>) => void; locked: boolean }) {
-  return (
+function Texts({ m, set, locked, busy }: { m: CustomManager; set: (p: Partial<CustomManager>) => void; locked: boolean; busy: boolean }) {
+  const list = useRef<HTMLDivElement>(null);
+  const add = () => {
+    if (m.quips.length >= LIMITS.quips) return;
+    set({ quips: [...m.quips, ""] });
+    requestAnimationFrame(() => {
+      const all = list.current?.querySelectorAll<HTMLTextAreaElement>("textarea");
+      all?.[all.length - 1]?.focus();
+    });
+  };
+  const quips = (
+    <fieldset disabled={busy} className="cma-quips-set">
+      <Card title="Hlášky" sub={m.status === "on" ? "Pri zásahu sa v ozname ukáže náhodná. Po uložení sa zmena prejaví aj v hre." : "Pri zásahu sa v ozname ukáže náhodná. Uprav ich podľa seba a ulož."} action={<span className="pa-pill">{m.quips.length}/{LIMITS.quips}</span>}>
+        <div className="cma-quips" ref={list}>
+          {m.quips.map((q, i) => <div key={i} className="cma-quip">
+            <div className="cma-quip-h"><span>Hláška {i + 1}</span><i data-max={q.length >= LIMITS.quip ? 1 : 0}>{q.length}/{LIMITS.quip}</i>
+              <button type="button" className="cma-quip-del" aria-label={`Odstrániť hlášku ${i + 1}`} title="Odstrániť hlášku" onClick={() => set({ quips: m.quips.filter((_, j) => j !== i) })}><Trash2 size={15} /></button></div>
+            <AutoQuip label={`Hláška ${i + 1}`} value={q} set={(v) => set({ quips: m.quips.map((x, j) => (j === i ? v : x)) })} />
+          </div>)}
+          {!m.quips.length ? <p className="pa-note">Bez hlášok.</p> : null}
+          <button type="button" className="pa-btn ghost cma-quip-add" disabled={m.quips.length >= LIMITS.quips} onClick={add}><Plus size={15} />Pridať hlášku <small>{m.quips.length}/{LIMITS.quips}</small></button>
+          {m.quips.length >= LIMITS.quips ? <p className="pa-note cma-quips-note">Dosiahol si maximum {LIMITS.quips} hlášok. Existujúce môžeš prepísať, alebo niektorú odstrániť a pridať novú.</p> : null}
+          {m.quips.some((q) => !q.trim()) ? <p className="pa-note cma-quips-note">Prázdne hlášky sa pri uložení odstránia.</p> : null}
+        </div>
+      </Card>
+    </fieldset>
+  );
+  const character = (
     <fieldset disabled={locked}>
       <Card title="Postava">
         <div className="cma-form">
@@ -327,13 +361,22 @@ function Texts({ m, set, locked }: { m: CustomManager; set: (p: Partial<CustomMa
           <Field label="Zadanie pre dizajn (hráči nevidia)" n={m.brief.length} max={LIMITS.brief}><textarea className="pa-input" rows={2} maxLength={LIMITS.brief} value={m.brief} onChange={(e) => set({ brief: e.target.value })} /></Field>
         </div>
       </Card>
-      <Card title="Hlášky" sub="Pri zásahu sa v ozname ukáže náhodná.">
-        <div className="cma-form">
-          {m.quips.map((q, i) => <div key={i} className="pa-row-a"><input className="pa-input grow" aria-label={`Hláška ${i + 1}`} maxLength={LIMITS.quip} value={q} onChange={(e) => set({ quips: m.quips.map((x, j) => (j === i ? e.target.value : x)) })} />
-            {locked ? null : <button type="button" className="pa-icon" aria-label="Odstrániť hlášku" onClick={() => set({ quips: m.quips.filter((_, j) => j !== i) })}><Trash2 size={15} /></button>}</div>)}
-          {locked ? (m.quips.length ? null : <p className="pa-note">Bez hlášok.</p>) : <button type="button" className="pa-btn ghost" disabled={m.quips.length >= LIMITS.quips} onClick={() => set({ quips: [...m.quips, ""] })}><Plus size={15} />Pridať hlášku <small>{m.quips.length}/{LIMITS.quips}</small></button>}
-        </div>
-      </Card>
     </fieldset>
   );
+  return <>{locked ? <>{quips}{character}</> : <>{character}{quips}</>}</>;
+}
+
+function AutoQuip({ label, value, set }: { label: string; value: string; set: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => { el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [value]);
+  return <textarea ref={ref} className="pa-input cma-quip-input" rows={1} aria-label={label} placeholder="Napíš hlášku…" maxLength={LIMITS.quip} enterKeyHint="done" value={value}
+    onChange={(e) => set(e.target.value.replace(/[\r\n]+/g, " ").slice(0, LIMITS.quip))}
+    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />;
 }

@@ -22,6 +22,8 @@ test("custom managers: RLS, token, design gate, limits", async () => {
   const sql = await mig("20261229_ult204_custom_managers.sql");
   await db.exec(sql);
   await db.exec(sql);
+  await db.exec(await mig("20261230_ult204_custom_manager_quips.sql"));
+  await db.exec(await mig("20261230_ult204_custom_manager_quips.sql"));
   const j = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] ?? {})[0];
   const tok = randomBytes(32).toString("hex"), bad = randomBytes(32).toString("hex");
   await j("select park_admin.set_token_hash($1)", [createHash("sha256").update(tok).digest("hex")]);
@@ -47,7 +49,28 @@ test("custom managers: RLS, token, design gate, limits", async () => {
   assert.deepEqual(l[0].quips, ["Ahoj"]);
   assert.equal(l[0].brief, "tajné zadanie");
 
-  await assert.rejects(st("on"), /design/);
+    const setQuips = (q, t = tok, id = ID, prev = null) => j("select park_admin_mgr_quips($1,$2,$3,$4)", [t, id, q === null ? null : JSON.stringify(q), prev === null ? null : JSON.stringify(prev)]);
+  const row = async () => { await db.exec("reset role"); try { return await j("select to_jsonb(m) from mgr_custom m where id=$1", [ID]); } finally { await db.exec("set role anon"); } };
+  assert.equal((await setQuips(["x"], bad)).message, "denied");
+  await assert.rejects(setQuips(["x"], tok, "cmmissing0001"), /missing/);
+  for (const badQ of [null, {}, [1], [null], Array(9).fill("x"), ["x".repeat(91)]]) await assert.rejects(setQuips(badQ), /bad quip/);
+
+  const checkQuips = async (status) => {
+    const before = await row();
+    assert.equal(before.status, status);
+    const res = await setQuips(["  Nová   hláška ", " ", "x".repeat(90)], tok, ID, before.data.quips);
+    assert.deepEqual(res[0].quips, ["Nová hláška", "x".repeat(90)]);
+    const after = await row();
+    assert.deepEqual(after.data, { ...before.data, quips: ["Nová hláška", "x".repeat(90)] });
+    assert.equal(after.status, status);
+    assert.equal(after.brief, before.brief);
+    assert.equal((after.data.quips).length, 2);
+    await assert.rejects(setQuips(["Iná"], tok, ID, before.data.quips), /quips_conflict/);
+    assert.deepEqual((await setQuips([]))[0].quips, []);
+  };
+  await checkQuips("draft");
+
+await assert.rejects(st("on"), /design/);
   await assert.rejects(put({ cap: 51 }), /bad cap/);
   await assert.rejects(put({ base: "5" }), /bad base/);
   await assert.rejects(put({ vsHp: 21 }), /bad vsHp/);
@@ -75,7 +98,9 @@ test("custom managers: RLS, token, design gate, limits", async () => {
   await art("t3", null);
   l = await put({ cap: 40 });
   assert.equal(l[0].status, "on");
+  await checkQuips("on");
   await st("off");
+  await checkQuips("off");
   assert.deepEqual(await j("select mgr_setup()"), []);
   await db.exec("reset role");
   await j("select park_admin.mgr_prepare($1,$2)", [ID, JSON.stringify({ ...data, name: "Nový" })]);

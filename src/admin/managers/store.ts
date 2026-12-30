@@ -3,7 +3,7 @@ import { ADMIN_DENIED } from "@/lib/slot/admin-rpc";
 import { ApiError, call } from "../api";
 import { LIMITS, customPayload, missingArt, sanitizeCustom, type ArtSlot, type CustomManager, type CustomStatus } from "@/lib/slot/custom-managers";
 
-const ERR: [string, string][] = [["design", "Najprv doplň všetky tri hlavné sloty dizajnu."], ["limit", "Najviac 40 vlastných manažérov."], ["size", "Obrázok je príliš veľký."], ["mime", "Nepodporovaný formát obrázka."], ["missing", "Manažér už neexistuje."]];
+const ERR: [string, string][] = [["design", "Najprv doplň všetky tri hlavné sloty dizajnu."], ["limit", "Najviac 40 vlastných manažérov."], ["size", "Obrázok je príliš veľký."], ["mime", "Nepodporovaný formát obrázka."], ["missing", "Manažér už neexistuje."], ["quips_conflict", "Hlášky sa medzitým zmenili. Vráť sa na zoznam a otvor manažéra znova."], ["bad quip", "Najviac 8 hlášok, každá najviac 90 znakov."]];
 class NotDeployed extends Error {}
 
 async function rpc<T>(op: string, body: Record<string, unknown> = {}): Promise<T> {
@@ -21,6 +21,7 @@ export interface Store {
   local: boolean;
   list(): Promise<CustomManager[]>;
   put(m: CustomManager): Promise<CustomManager[]>;
+  quips(id: string, quips: string[], prev: string[]): Promise<CustomManager[]>;
   status(id: string, s: CustomStatus): Promise<CustomManager[]>;
   drop(id: string): Promise<CustomManager[]>;
   art(id: string, slot: ArtSlot, dataUrl: string | null): Promise<CustomManager[]>;
@@ -31,6 +32,7 @@ const cache = new Map<string, Promise<string>>();
 const server: Store = {
   local: false,
   list: async () => parse(await rpc("list")),
+  quips: async (id, quips, prev) => parse(await rpc("quips", { p_id: id, p_quips: quips, p_prev: prev })),
   put: async (m) => parse(await rpc("put", { p_id: m.id, p_data: customPayload(m) })),
   status: async (id, s) => parse(await rpc("status", { p_id: id, p_status: s })),
   drop: async (id) => parse(await rpc("drop", { p_id: id })),
@@ -79,6 +81,11 @@ function localStore(): Promise<Store> {
           const n = { ...sanitizeCustom(m)!, status: old?.status ?? "draft", art: old?.art ?? {}, updatedAt: new Date().toISOString() };
           return save(old ? l.map((x) => (x.id === m.id ? n : x)) : [...l, n]);
         },
+        quips: (id, quips, prev) => edit(id, (m) => {
+          if (JSON.stringify(m.quips) !== JSON.stringify(prev)) throw new ApiError(ERR.find(([k]) => k === "quips_conflict")![1]);
+          if (quips.length > LIMITS.quips || quips.some((q) => q.replace(/\s+/g, " ").trim().length > LIMITS.quip)) throw new ApiError("Najviac 8 hlášok, každá najviac 90 znakov.");
+          return { ...m, quips: quips.map((q) => q.replace(/\s+/g, " ").trim()).filter(Boolean) };
+        }),
         status: (id, s) => edit(id, (m) => { if (s === "on" && missingArt(m).length) throw new ApiError(ERR[0]![1]); return { ...m, status: s }; }),
         drop: async (id) => { const l = await list(); for (const k of Object.values(l.find((m) => m.id === id)?.art ?? {})) await op("readwrite", (s) => s.delete(k!)); return save(l.filter((m) => m.id !== id)); },
         art: async (id, slot, url) => {
