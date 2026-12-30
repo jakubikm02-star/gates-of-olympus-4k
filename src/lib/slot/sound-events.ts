@@ -23,6 +23,7 @@ export const SOUND_EVENTS: readonly SoundEvent[] = [
   { id: "ev_ticket_fx", group: "Tikety", name: "Mince pri tikete", when: "Animácia vkladu a výplaty tiketu.", base: "coin" },
   { id: "ev_versus_heavy", group: "Versus", name: "Versus · ťažký úder", when: "Ťažký, brutálny alebo finálny zásah v súboji.", base: "thunder" },
   { id: "ev_versus_hit", group: "Versus", name: "Versus · ľahký úder", when: "Bežný zásah v súboji.", base: "win" },
+  { id: "ev_versus_crit", group: "Versus", name: "Versus · kritický zásah", when: "Kritický zásah (×1,5) v súboji Versus.", base: "thunder" },
   { id: "ev_versus_fx_trigger", group: "Versus", name: "Versus · 4KA bonus efekt", when: "Spustenie náhodného efektu zo 4KA bonusu vo Versus.", base: "thunder" },
   { id: "ev_versus_fx_double", group: "Versus", name: "Versus · efekt 2× damage", when: "Aktivácia a zásah počas 15 spinov 2× damage.", base: "thunder" },
   { id: "ev_versus_fx_pack", group: "Versus", name: "Versus · efekt extra balík", when: "Získanie bonusu Extra balík pri výhre kola.", base: "collect" },

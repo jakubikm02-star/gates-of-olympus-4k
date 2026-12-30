@@ -218,6 +218,8 @@ import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/v
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpSpinBaseFx, hpQueuedCount, hpQueueFull, MAX_VS_QUEUE, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
 import { classifyQueueKind, effectToCode, markToluenCans, queueKindSoundEvent, rollVersusEffect, toluenDropCount, VERSUS_FX_META, type VersusEffectId } from "@/lib/slot/versus-effects";
 import { calcMachineHp, combatStep, deckSlotPower, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
+import { deckPower } from "@/lib/slot/deck";
+import { liveVersusManagerPassives } from "@/lib/slot/versus-managers";
 
 export interface VsEffectCue {
   key: number;
@@ -235,6 +237,9 @@ export interface HpHitCue {
   hits: SlotHitEvent[];
   targetHpAfter: number;
   targetMaxHp: number;
+  crit?: boolean;
+  lastBreath?: boolean;
+  towed?: boolean;
 }
 import { adoptResult, beginTurn, cancelSettle, closeVersus, commitTurn, isLiveHp, liveNet, openVersus, settleVersus, sharePacks, watchTurns, noteRoomLobby } from "@/lib/slot/versus-session";
 import { makeHpResult, type HpResult } from "@/lib/slot/versus-live";
@@ -4137,8 +4142,22 @@ export function useSlotGame() {
           const who = hpSpinSeatRef.current;
           const baseMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curHpDuel, who);
           const dmgMul = liveVersusDamageMultiplier();
-          const hpStep = combatStep(hpBudget, baseMeters, board, ev.wins, currentBet, hpPower, dmgMul);
-          if (dmgMul > 1 && hpStep.damage > 0) flashManager("versus", liveRoleCharacter("versus"));
+          const whoSeat = curHpDuel.seats[who];
+          const oppIdx = who === 0 ? 1 : 0;
+          const oppSeatInfo = curHpDuel.seats[oppIdx];
+          const vsPassives = liveVersusManagerPassives();
+          const myDeckPow = deckPower(getDeck());
+          const hpStep = combatStep(hpBudget, baseMeters, board, ev.wins, currentBet, hpPower, dmgMul, {
+            deckPower: myDeckPow,
+            opponentDeckPower: oppSeatInfo?.deckPower ?? myDeckPow,
+            attackerHp: whoSeat?.hp,
+            attackerMaxHp: whoSeat?.maxHp,
+            passives: vsPassives,
+            isFirstHitInSpin: hpSpinStepsRef.current.length === 0,
+          });
+          if (hpStep.damage > 0 && (hpStep.managerFlash || dmgMul > 1)) {
+            flashManager("versus", hpStep.managerFlash || liveRoleCharacter("versus"));
+          }
           hpWorkMetersRef.current = hpStep.meters;
           hpSpinStepsRef.current = [...hpSpinStepsRef.current, hpStep.step];
           let updatedDuel = curHpDuel;
@@ -4186,8 +4205,12 @@ export function useSlotGame() {
               hits: hpStep.hits.filter((h) => h.damage > 0),
               targetHpAfter: tHp,
               targetMaxHp: tMax,
+              crit: hpStep.crit,
+              lastBreath: hpStep.lastBreath,
+              towed: Boolean(hpStep.towed),
             });
-            if (sev === "finish" || sev === "brutal" || sev === "heavy") sfx.playEvent("ev_versus_heavy", () => sfx.playThunder());
+            if (hpStep.crit) sfx.playEvent("ev_versus_crit", () => sfx.playThunder());
+            else if (sev === "finish" || sev === "brutal" || sev === "heavy") sfx.playEvent("ev_versus_heavy", () => sfx.playThunder());
             else sfx.playEvent("ev_versus_hit", () => sfx.playWin("spark"));
             if (!reducedMotion()) {
               setShake(true);
@@ -6580,12 +6603,20 @@ export function useSlotGame() {
       const heal = (g: Cell[][]) => { const d = zeusDrop(g, rng, healDropCount(rng)); return markHealCans(d.grid, d.drops, rng); };
       const budget = newSpinBudget();
       const power = deckSlotPower(getDeck());
+      const oppDeckPow = seat.deckPower ?? deckPower(getDeck());
+      const mySeatPow = cur.seats[cur.you]?.deckPower ?? deckPower(getDeck());
       let board = heal(generateGrid(rng, false));
       let meters = hpSpinBaseMeters(cur, opp);
       const steps: HpQueuedStep[] = [];
       for (let guard = 0; guard < 24; guard++) {
         const ev = evaluate(board);
-        const step = combatStep(budget, meters, board, ev.wins, bet, power);
+        const step = combatStep(budget, meters, board, ev.wins, bet, power, 1, {
+          deckPower: oppDeckPow,
+          opponentDeckPower: mySeatPow,
+          attackerHp: seat.hp,
+          attackerMaxHp: seat.maxHp,
+          isFirstHitInSpin: guard === 0,
+        });
         meters = step.meters;
         steps.push(step.step);
         const mask = ev.winMask.map((row, r) => row.map((v, c) => (board[r]![c]!.kind === "scatter" || board[r]![c]!.kind === "park" ? false : v)));
@@ -6658,6 +6689,7 @@ export function useSlotGame() {
         need: cur.need,
         round: cur.kind === "online" ? round : undefined,
         seatHp: cur.mode === "hp" ? cur.seats.map((s) => s.maxHp ?? hpSnap) : undefined,
+        seatPower: cur.mode === "hp" ? cur.seats.map((s) => s.deckPower ?? deckPower(getDeck())) : undefined,
       });
       duelRef.current = next;
       setDuel(next);
@@ -7410,6 +7442,7 @@ export function useSlotGame() {
         need: spins,
         round: matchRound,
         seatHp: info.mode === "hp" ? names.map(() => hpSnap) : undefined,
+        seatPower: info.mode === "hp" ? names.map(() => deckPower(getDeck())) : undefined,
       });
       duelSettled.current = false;
       duelBlanks.current = 0;
@@ -7580,6 +7613,7 @@ export function useSlotGame() {
         bet: BETS[i],
         need: spins,
         seatHp: mode === "hp" ? Array.from({ length: seatsN }, () => hpSnap) : undefined,
+        seatPower: mode === "hp" ? Array.from({ length: seatsN }, () => deckPower(getDeck())) : undefined,
       });
       clearStaleDeposit();
       payEntry("hotseat", "");

@@ -50,6 +50,8 @@ export interface DuelSeat {
   hp?: number;
   /** HP battle mode: starting max machine HP. */
   maxHp?: number;
+  /** HP battle mode: celková sila zostavy (pre strop pomeru damage 2,5×). */
+  deckPower?: number;
   /** HP battle mode: 9 slot damage meters (indexed 0..8 via SLOT_PAY_IDS). */
   meters?: SlotMeters;
   /** HP battle: finished spins that are not yet resolved as turns (waiting for the alternating order). */
@@ -161,6 +163,8 @@ export function startDuel(opts: {
   round?: number;
   /** HP battle mode: starting max HP per seat (defaults to 9 pieces = 2400). */
   seatHp?: readonly number[];
+  /** HP battle mode: celková sila zostavy na sedadlo (predvolene 9 000). */
+  seatPower?: readonly number[];
 }): Duel {
   const need = opts.need && opts.need > 0 ? Math.round(opts.need) : opts.mode === "live" ? 1 : 10;
   const list = opts.names && opts.names.length >= 2 ? opts.names.slice(0, MAX_SEATS) : [opts.a ?? "", opts.b ?? ""];
@@ -171,7 +175,9 @@ export function startDuel(opts: {
     if (opts.mode !== "hp") return base;
     const rawHp = opts.seatHp?.[i] ?? opts.seatHp?.[0] ?? defaultHp;
     const maxHp = Math.max(1, Math.round(rawHp * 100) / 100);
-    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters(), fx: emptySeatFx() };
+    const rawPw = opts.seatPower?.[i] ?? opts.seatPower?.[0] ?? 9000;
+    const deckPower = Math.max(1, Math.round(rawPw));
+    return { ...base, hp: maxHp, maxHp, deckPower, meters: emptySlotMeters(), fx: emptySeatFx() };
   });
   return {
     kind: opts.kind ?? "hotseat",
@@ -241,7 +247,7 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   const seats = copySeats(d);
   const cur = seats[who];
   if (!cur) return d;
-  const { healPct, fxId, toluen } = combatFields(fx);
+  const { healPct, fxId, toluen, towed } = combatFields(fx);
   const ownFx = cloneSeatFx(cur.fx);
 
   // 4KA bonus náhodný efekt sa aktivuje hneď na doske, kde padol.
@@ -270,6 +276,23 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   if (healPct && (cur.hp ?? 0) > 0) {
     const max = cur.maxHp ?? 0;
     seats[who] = { ...seats[who]!, hp: Math.min(max, +((cur.hp ?? 0) + healHp(max, healPct)).toFixed(2)) };
+  }
+
+  // PIKER PARKER pasív: odtiahne súperovi 1 kus z najplnšieho metra.
+  if (towed && towed > 0) {
+    for (let i = 0; i < seats.length; i++) {
+      if (i === who || seats[i]!.out) continue;
+      const om = cloneSlotMeters(seats[i]!.meters);
+      let bestIdx = -1;
+      let bestVal = 0;
+      for (let k = 0; k < om.length; k++) {
+        if (om[k]! > bestVal) { bestVal = om[k]!; bestIdx = k; }
+      }
+      if (bestIdx >= 0) {
+        om[bestIdx] = Math.max(0, om[bestIdx]! - towed);
+        seats[i] = { ...seats[i]!, meters: om };
+      }
+    }
   }
 
   if (effDmg > 0) {

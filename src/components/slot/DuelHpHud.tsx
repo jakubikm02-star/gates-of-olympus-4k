@@ -70,6 +70,7 @@ function HpBarTrack({
         <span className="duel-hp-name">
           {name}
           {you ? <em className="duel-hp-you">TY</em> : null}
+          {low && !ko ? <em className="duel-hp-lb-tag">POSLEDNÝ DYCH +15 %</em> : null}
           {ko ? <em className="duel-hp-ko-tag">K.O.</em> : null}
         </span>
         <span className="duel-hp-val">
@@ -272,11 +273,11 @@ export function DuelHitOverlay({
 }) {
   if (!hit || !duel || hit.damage <= 0) return null;
   const targetName = duel.seats[hit.target]?.name ?? "SÚPER";
-  const callout = hitCallout(hit.severity);
+  const callout = hit.crit ? "KRITICKÝ ZÁSAH!" : hitCallout(hit.severity);
   return (
     <div
       key={hit.key}
-      className={"duel-mk-overlay is-" + hit.severity}
+      className={"duel-mk-overlay is-" + hit.severity + (hit.crit ? " is-crit" : "")}
       role="status"
       aria-live="assertive"
       aria-label={callout + " -" + formatHp(hit.damage) + " HP pre " + targetName}
@@ -287,6 +288,12 @@ export function DuelHitOverlay({
         <span className="duel-mk-callout">{callout}</span>
         <strong className="duel-mk-dmg">-{formatHp(hit.damage)} HP</strong>
         <span className="duel-mk-target">{targetName}</span>
+        {hit.lastBreath || hit.towed ? (
+          <div className="duel-mk-tags">
+            {hit.lastBreath ? <span className="duel-mk-tag is-lb">POSLEDNÝ DYCH +15 %</span> : null}
+            {hit.towed ? <span className="duel-mk-tag is-tow">PIKER ODTIAHOL −1 ks</span> : null}
+          </div>
+        ) : null}
         {hit.hits.length > 0 ? (
           <div className="duel-mk-chips">
             {hit.hits.map((h) => {

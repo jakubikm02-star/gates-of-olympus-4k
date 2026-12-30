@@ -125,9 +125,9 @@ describe("VERSUS HP: 9-slot damage meters", () => {
     // Board 4: winning arris with win amount 700 credits (e.g. payX = 3.5 at bet 200)
     const b4 = makeBoard([{ payId: "arris", count: 10 }]);
     const customWin: LineWin[] = [{ payId: "arris", count: 10, payX: 3.5, cells: [] }];
-    const s4 = stepHpMeters(meters, b4, customWin, 200);
+    const s4 = stepHpMeters(meters, b4, customWin, 200, undefined, { rng: () => 0.99 });
     assert.equal(s4.hits[0]!.mult, 2.6);
-    assert.equal(s4.damage, 260);
+    assert.equal(s4.damage, 249.6);
     assert.equal(s4.meters[slot5], 0, "meter resets to 0 and winning symbols are NOT added");
     assert.equal(s4.hits.length, 1);
     assert.equal(s4.hits[0]!.meterBefore, 16);

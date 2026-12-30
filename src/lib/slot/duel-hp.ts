@@ -5,7 +5,8 @@
 import { deckTier, equippedDefs, levelOf, PART_IDS, proRankOf, SLOT_COUNT, SLOT_PAY_IDS, symbolPower, type DeckState } from "./deck.ts";
 import type { LineWin } from "./engine.ts";
 import type { Cell, PayId } from "./symbols.ts";
-import { combatFields, hitDamage, slotMultiplier, spendHeal, takeNewHeals, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
+import { combatFields, computeSlotHitDamage, CRIT_CHANCE, isLastBreath, slotMultiplier, spendHeal, STARTER_DECK_POWER, takeNewHeals, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
+import { emptyVersusPassives, type AggregatedVersusPassives } from "./versus-managers.ts";
 import { takeNewToluenCans } from "./versus-effects.ts";
 
 /** HP = 800 × √(kusy zbierky). Nezávisí od stávky ani tieru. */
@@ -101,6 +102,25 @@ export interface SlotHitEvent {
   power: number;
   /** Damage v HP. */
   damage: number;
+  /** Či tento zásah bol kritický (×1,5). */
+  crit?: boolean;
+}
+
+export interface CombatContext {
+  /** Celková sila útočníkovej zostavy (súčet 9 kariet). Ak chýba, dopočíta sa zo SlotPower × 1000. */
+  deckPower?: number;
+  /** Celková sila súperovej zostavy (pre strop pomeru 2,5×). */
+  opponentDeckPower?: number;
+  /** Aktuálne HP útočníka (pre posledný dych <25 % HP). */
+  attackerHp?: number;
+  /** Max HP útočníka (pre posledný dych <25 % HP). */
+  attackerMaxHp?: number;
+  /** Zastropované pasívy aktívnych manažérov vo Versus. */
+  passives?: AggregatedVersusPassives;
+  /** Voliteľný RNG pre deterministické testy a simulácie. */
+  rng?: () => number;
+  /** Či už v tomto spine padol zásah (pre pasív „prvý zásah v spine“). */
+  isFirstHitInSpin?: boolean;
 }
 
 export interface MeterStepResult {
@@ -111,6 +131,14 @@ export interface MeterStepResult {
   hits: SlotHitEvent[];
   /** Total damage dealt on this board step. */
   damage: number;
+  /** Či na doske padol aspoň jeden kritický zásah. */
+  crit?: boolean;
+  /** Či bol útočník v poslednom dychu (<25 % HP). */
+  lastBreath?: boolean;
+  /** Počet kusov odtiahnutých súperovi (PIKER PARKER). */
+  towed?: number;
+  /** ID manažéra pre krátky flash, ak jeho pasív prispel k zásahu. */
+  managerFlash?: string;
 }
 
 /**
@@ -126,6 +154,7 @@ export function stepHpMeters(
   wins: readonly LineWin[],
   bet: number,
   power?: SlotPower,
+  ctx?: CombatContext,
 ): MeterStepResult {
   const nextMeters = cloneSlotMeters(meters);
   const added = emptySlotMeters();
@@ -148,7 +177,19 @@ export function stepHpMeters(
     if (w.payId !== "scatter") winByPay.set(w.payId, w);
   }
 
+  const pSum = power && power.length === SLOT_COUNT ? power.reduce((a, b) => a + (b > 0 ? b : 1), 0) * 1000 : STARTER_DECK_POWER;
+  const ownDeckPower = ctx?.deckPower && ctx.deckPower > 0 ? ctx.deckPower : pSum;
+  const oppDeckPower = ctx?.opponentDeckPower && ctx.opponentDeckPower > 0 ? ctx.opponentDeckPower : undefined;
+  const lb = isLastBreath(ctx?.attackerHp, ctx?.attackerMaxHp);
+  const pas = ctx?.passives ?? emptyVersusPassives();
+  const rng = ctx?.rng ?? Math.random;
+  let firstHitLeft = ctx?.isFirstHitInSpin ?? true;
+
   let totalDamage = 0;
+  let anyCrit = false;
+  let towed = 0;
+  let managerFlash = "";
+
   for (let i = 0; i < SLOT_COUNT; i++) {
     const payId = SLOT_PAY_IDS[i]!;
     const win = winByPay.get(payId);
@@ -157,7 +198,34 @@ export function stepHpMeters(
       const meterBefore = nextMeters[i]!;
       const winCredits = +(win.payX * bet).toFixed(2);
       const pw = power?.[i] ?? 1;
-      const damage = hitDamage(meterBefore, pw);
+      let passiveBonus = pas.flatDmg;
+      if (meterBefore === 0 && pas.zeroPieceDmg > 0) passiveBonus += pas.zeroPieceDmg;
+      if (i <= 3 && pas.lowSlotDmg > 0) passiveBonus += pas.lowSlotDmg;
+      if (i >= 4 && pas.highSlotDmg > 0) passiveBonus += pas.highSlotDmg;
+      if (lb && pas.lastBreathDmg > 0) passiveBonus += pas.lastBreathDmg;
+      if (meterBefore >= 5 && pas.midMeterDmg > 0) passiveBonus += pas.midMeterDmg;
+      if (meterBefore >= 10 && pas.highMeterDmg > 0) passiveBonus += pas.highMeterDmg;
+      if (firstHitLeft && pas.firstHitDmg > 0) passiveBonus += pas.firstHitDmg;
+      firstHitLeft = false;
+
+      const hitCalc = computeSlotHitDamage({
+        collected: meterBefore,
+        cardPower: pw * 1000,
+        deckPower: ownDeckPower,
+        opponentDeckPower: oppDeckPower,
+        lastBreath: lb,
+        critChance: CRIT_CHANCE + pas.critBonus,
+        extraDmgMul: 1 + passiveBonus,
+        rng,
+      });
+      if (hitCalc.crit) anyCrit = true;
+      if ((passiveBonus > 0 || (hitCalc.crit && pas.critBonus > 0)) && !managerFlash) {
+        managerFlash = pas.leadCharacter;
+      }
+      if (pas.towChance > 0 && towed === 0 && rng() < pas.towChance) {
+        towed = 1;
+        managerFlash = pas.towCharacter || pas.leadCharacter;
+      }
       nextMeters[i] = 0;
       hits.push({
         slotIndex: i,
@@ -167,16 +235,26 @@ export function stepHpMeters(
         meterBefore,
         mult: slotMultiplier(meterBefore),
         power: pw,
-        damage,
+        damage: hitCalc.damage,
+        ...(hitCalc.crit ? { crit: true } : {}),
       });
-      totalDamage = +(totalDamage + damage).toFixed(2);
+      totalDamage = +(totalDamage + hitCalc.damage).toFixed(2);
     } else if (count > 0 && count < 8) {
       nextMeters[i] = nextMeters[i]! + count;
       added[i] = count;
     }
   }
 
-  return { meters: nextMeters, added, hits, damage: totalDamage };
+  return {
+    meters: nextMeters,
+    added,
+    hits,
+    damage: totalDamage,
+    ...(anyCrit ? { crit: true } : {}),
+    ...(lb && totalDamage > 0 ? { lastBreath: true } : {}),
+    ...(towed > 0 ? { towed } : {}),
+    ...(managerFlash ? { managerFlash } : {}),
+  };
 }
 
 /**
@@ -190,15 +268,27 @@ export function combatStep(
   wins: readonly LineWin[],
   bet: number,
   power?: SlotPower,
-  /** Percentuálny bonus manažéra na damage (×1 = bez bonusu). */
+  /** Percentuálny bonus manažéra na damage (×1 = bez bonusu, zastropovaný). */
   dmgMul = 1,
+  ctx?: CombatContext,
 ): MeterStepResult & { heals: number[]; healPct: number; toluen: number; step: { meters: SlotMeters; damage: number } & CombatStep } {
-  const res = stepHpMeters(meters, board, wins, bet, power);
+  const res = stepHpMeters(meters, board, wins, bet, power, ctx);
   const heals = takeNewHeals(board, budget.seen);
-  const healPct = spendHeal(budget, heals.reduce((a, b) => a + b, 0));
+  const healBonus = ctx?.passives?.healBonus ?? 0;
+  const rawHeal = heals.reduce((a, b) => a + b, 0) * (1 + Math.min(0.15, Math.max(0, healBonus)));
+  const healPct = Math.round(spendHeal(budget, rawHeal) * 100) / 100;
   const toluen = takeNewToluenCans(board, budget.seen);
-  const damage = Math.round(res.damage * Math.max(1, dmgMul) * 100) / 100;
-  return { ...res, damage, heals, healPct, toluen, step: { meters: res.meters, damage, ...combatFields({ healPct, toluen }) } };
+  // Zastropovaný bonus manažérov (max +8 % ak nebol započítaný v pasívoch).
+  const safeMul = ctx?.passives ? 1 : Math.min(1.08, Math.max(1, dmgMul));
+  const damage = Math.round(res.damage * safeMul * 100) / 100;
+  const stepFx: CombatStep = {
+    healPct,
+    toluen,
+    ...(res.crit ? { crit: 1 as const } : {}),
+    ...(res.lastBreath ? { lastBreath: 1 as const } : {}),
+    ...(res.towed ? { towed: res.towed } : {}),
+  };
+  return { ...res, damage, heals, healPct, toluen, step: { meters: res.meters, damage, ...combatFields(stepFx) } };
 }
 
 export type HitSeverity = "none" | "hit" | "heavy" | "brutal" | "finish";

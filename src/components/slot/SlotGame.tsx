@@ -97,6 +97,7 @@ import { isHpDuel } from "@/lib/slot/duel";
 import { VersusEffectBanner, VersusHit, VersusHud, VersusQueueClock, type HudMode } from "./VersusHud";
 import { Settings } from "./Settings";
 import { SaveNotice } from "./SavePort";
+import { UpdateNoticeModal } from "./UpdateNoticeModal";
 import { MoveTargetLayer, OldLinkLayer } from "./SaveMove";
 import { noticeDismissed } from "@/lib/slot/save-port";
 import { DebugOverlay } from "./DebugOverlay";
@@ -1451,6 +1452,7 @@ export function SlotGame() {
         playerId={g.deviceId}
         onClose={() => setPortOpen(false)}
       />
+      <UpdateNoticeModal suppressed={Boolean(portOpen || g.stale)} />
       <DebugOverlay busy={g.busy} perfLite={perfLite} reduced={reducedMotion} />
       {g.freePackFx ? (
         <PackOpeningOverlay

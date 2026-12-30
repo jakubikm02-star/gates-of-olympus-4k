@@ -9,8 +9,24 @@
 import type { Cell } from "./symbols.ts";
 import type { HealTier } from "./versus-assets.ts";
 
-/** Základný zásah karty so silou 1 000 (v HP). */
-export const DAMAGE_SCALE = 100;
+/** Základný zásah štartovacej zostavy (sila 9 000) v HP. S kritickým zásahom (8 % ×1,5) dáva priemer ~100 HP ako doteraz. */
+export const DAMAGE_SCALE = 96;
+/** Referenčná sila štartovacej zostavy (9 × 1 000). */
+export const STARTER_DECK_POWER = 9000;
+/** Exponent krivky sily zostavy (tier krok ≈ +13,8 %, PRO ≈ +23,3 %, fortify ≈ +3/+6/+9 %). */
+export const POWER_EXPONENT = 0.65;
+/** Exponent „mám symbol“ pocitu: (sila karty / priemer zostavy)^0,5. */
+export const SYMBOL_EXPONENT = 0.5;
+/** Základná šanca na kritický zásah (8 %). */
+export const CRIT_CHANCE = 0.08;
+/** Násobič kritického zásahu (×1,5). */
+export const CRIT_MULT = 1.5;
+/** Strop pomeru základného damage silnejšieho hráča voči slabšiemu (2,5×). */
+export const POWER_RATIO_CAP = 2.5;
+/** Hranica posledného dychu: pod 25 % HP. */
+export const LAST_BREATH_HP_RATIO = 0.25;
+/** Bonus damage pri poslednom dychu (+15 %). */
+export const LAST_BREATH_BONUS = 0.15;
 /** Prírastok násobiča za každý nazbieraný kus. Bez stropu. */
 export const MULT_PER_PIECE = 0.1;
 
@@ -22,12 +38,71 @@ export function slotMultiplier(collected: number): number {
   return (10 + n) / 10;
 }
 
-/** Sila útočníka: násobič výplaty každej karty (= zobrazená sila / 1000), index 0..8. */
+/** Sila útočníka: sila každej karty / 1 000, index 0..8. */
 export type SlotPower = readonly number[];
 
-/** Zásah v HP: sila karty × násobič z nazbieraných kusov. */
+/** Základný damage z celkovej sily zostavy, zastropovaný na 2,5× základu súpera. */
+export function baseDeckDamage(deckPower: number, opponentDeckPower?: number): { base: number; capped: boolean } {
+  const ownP = Number.isFinite(deckPower) && deckPower > 0 ? deckPower : STARTER_DECK_POWER;
+  const rawOwn = DAMAGE_SCALE * Math.pow(ownP / STARTER_DECK_POWER, POWER_EXPONENT);
+  if (opponentDeckPower && Number.isFinite(opponentDeckPower) && opponentDeckPower > 0) {
+    const rawOpp = DAMAGE_SCALE * Math.pow(opponentDeckPower / STARTER_DECK_POWER, POWER_EXPONENT);
+    const limit = rawOpp * POWER_RATIO_CAP;
+    if (rawOwn > limit) return { base: limit, capped: true };
+  }
+  return { base: rawOwn, capped: false };
+}
+
+/** „Mám symbol“ násobič: (sila karty / priemerná sila karty v zostave)^0,5. */
+export function symbolFeelMultiplier(cardPower: number, avgCardPower: number): number {
+  if (!(cardPower > 0) || !(avgCardPower > 0)) return 1;
+  return Math.pow(cardPower / avgCardPower, SYMBOL_EXPONENT);
+}
+
+/** Posledný dych: pod 25 % HP (a stále nažive) dáva hráč +15 % damage. */
+export function isLastBreath(hp?: number, maxHp?: number): boolean {
+  return typeof hp === "number" && typeof maxHp === "number" && maxHp > 0 && hp > 0 && hp / maxHp < LAST_BREATH_HP_RATIO;
+}
+
+/** Zásah v HP (zjednodušený vstup bez kontextu zostavy). */
 export function hitDamage(collected: number, power = 1): number {
-  return r2(DAMAGE_SCALE * Math.sqrt(power > 0 ? power : 1) * slotMultiplier(collected));
+  const p = Number.isFinite(power) && power > 0 ? power : 1;
+  return r2(DAMAGE_SCALE * Math.pow(p, POWER_EXPONENT) * slotMultiplier(collected));
+}
+
+export interface SlotHitCalcInput {
+  collected: number;
+  cardPower: number;
+  deckPower: number;
+  opponentDeckPower?: number;
+  lastBreath?: boolean;
+  critChance?: number;
+  extraDmgMul?: number;
+  rng?: () => number;
+}
+
+export interface SlotHitCalcResult {
+  damage: number;
+  crit: boolean;
+  lastBreath: boolean;
+  symMul: number;
+  capped: boolean;
+}
+
+/** Plný výpočet zásahu jedného symbolu podľa nového Versus modelu. */
+export function computeSlotHitDamage(input: SlotHitCalcInput): SlotHitCalcResult {
+  const { base, capped } = baseDeckDamage(input.deckPower, input.opponentDeckPower);
+  const avgPower = input.deckPower > 0 ? input.deckPower / 9 : 1000;
+  const symMul = symbolFeelMultiplier(input.cardPower, avgPower);
+  const lb = Boolean(input.lastBreath);
+  const lbMul = lb ? 1 + LAST_BREATH_BONUS : 1;
+  const chance = Math.max(0, Math.min(0.5, input.critChance ?? CRIT_CHANCE));
+  const roll = input.rng ? input.rng() : Math.random();
+  const crit = roll < chance;
+  const critMul = crit ? CRIT_MULT : 1;
+  const extra = Number.isFinite(input.extraDmgMul) && (input.extraDmgMul ?? 1) > 0 ? input.extraDmgMul! : 1;
+  const damage = r2(base * symMul * slotMultiplier(input.collected) * lbMul * critMul * extra);
+  return { damage, crit, lastBreath: lb, symMul, capped };
 }
 
 const dec = (m: number) => (Math.round(m * 10) / 10).toFixed(1).replace(".", ",");
@@ -134,6 +209,12 @@ export interface CombatStep {
   fxId?: number;
   /** Počet nových plechoviek Toluén zozbieraných na tejto doske počas Poison. */
   toluen?: number;
+  /** 1 = na tejto doske padol kritický zásah (×1,5). */
+  crit?: 1;
+  /** 1 = útočník udrel v poslednom dychu (<25 % HP, +15 %). */
+  lastBreath?: 1;
+  /** Počet kusov odtiahnutých súperovi z najplnšieho metra (PIKER PARKER). */
+  towed?: number;
 }
 
 export function combatFields(st: CombatStep | null | undefined): CombatStep {
@@ -144,6 +225,10 @@ export function combatFields(st: CombatStep | null | undefined): CombatStep {
   if (Number.isInteger(fx) && fx >= 1 && fx <= 4) out.fxId = fx;
   const tol = Number(st?.toluen);
   if (Number.isFinite(tol) && tol > 0) out.toluen = Math.min(30, Math.floor(tol));
+  if (st?.crit === 1) out.crit = 1;
+  if (st?.lastBreath === 1) out.lastBreath = 1;
+  const tow = Number(st?.towed);
+  if (Number.isFinite(tow) && tow > 0) out.towed = Math.min(3, Math.floor(tow));
   return out;
 }
 

@@ -3510,6 +3510,7 @@ const EVENT_PREVIEW: Record<string, () => void> = {
   ev_ticket_fx: playCoin,
   ev_versus_heavy: playThunder,
   ev_versus_hit: () => playWin("spark"),
+  ev_versus_crit: playThunder,
   ev_pack_rip: () => playSoftHit("riser"),
   ev_pack_open: playZboxOpen,
   ev_pack_charge: () => { playSoftHit("riser"); window.setTimeout(() => withEvent("ev_pack_charge", () => playSoftHit("big")), 450); },

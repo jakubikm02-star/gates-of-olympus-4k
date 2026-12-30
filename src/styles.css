@@ -14243,3 +14243,95 @@ PAAS dostane užší stĺpec pri pravom okraji (postava sa zmenší). Mobil a la
   .ticket-banner .jp-pack-reward i { animation: none; }
 }
 .man-pots .man-pot-pack { color: #fcd34d; font-size: 0.72rem; }
+
+
+/* ULT-217: Jednorazový oznam pre hráčov o novej sile a Versus */
+.un-back {
+  z-index: 95;
+}
+.un-card {
+  max-width: 470px;
+  border: 1px solid rgb(245 197 66 / 0.45);
+  background: linear-gradient(175deg, rgb(24 27 40 / 0.98), rgb(11 13 21 / 0.99));
+  box-shadow: 0 22px 60px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 215 110 / 0.12) inset;
+}
+.un-head {
+  align-items: flex-start;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  padding-bottom: 10px;
+}
+.un-kicker {
+  margin: 0 0 3px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #f5c542;
+}
+.un-head h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #fff6de;
+}
+.un-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 12px 0 16px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: #d8deec;
+}
+.un-lead {
+  margin: 0;
+  color: #eef2fa;
+}
+.un-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.un-list strong {
+  color: #ffe399;
+}
+.un-apology {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgb(217 119 6 / 0.15), rgb(185 28 28 / 0.14));
+  border: 1px solid rgb(245 158 11 / 0.35);
+}
+.un-apology strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: #ffd98a;
+}
+.un-apology p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #ece4d4;
+}
+.un-cta {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgb(255 218 117 / 0.65);
+  background: linear-gradient(180deg, #f3be3c, #c88719);
+  color: #161106;
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.un-cta:hover {
+  filter: brightness(1.06);
+}
+@media (prefers-reduced-motion: reduce) {
+  .un-back,
+  .un-card,
+  .un-cta {
+    animation: none !important;
+    transition: none !important;
+  }
+}

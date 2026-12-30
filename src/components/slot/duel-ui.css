@@ -3114,3 +3114,59 @@
 .stage.is-land .extra-row .chip-btn.versus-speed-lock {
   grid-column: 1 / -1;
 }
+
+
+/* ULT-217: Kritický zásah, posledný dych a pasív PIKER PARKER vo Versus */
+.duel-hp-lb-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff2d6;
+  background: linear-gradient(135deg, #c92a2a, #e8590c);
+  box-shadow: 0 0 8px rgb(232 89 12 / 0.55);
+}
+.duel-mk-overlay.is-crit .duel-mk-card {
+  border-color: #ffd43b;
+  box-shadow: 0 0 28px rgb(255 212 59 / 0.55), 0 0 12px rgb(255 82 59 / 0.5);
+}
+.duel-mk-overlay.is-crit .duel-mk-callout {
+  color: #ffe066;
+  text-shadow: 0 0 14px rgb(255 212 59 / 0.85), 0 2px 6px rgb(0 0 0 / 0.85);
+}
+.duel-mk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+.duel-mk-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgb(20 22 30 / 0.88);
+  border: 1px solid rgb(255 212 59 / 0.5);
+  color: #ffe8a3;
+}
+.duel-mk-tag.is-lb {
+  border-color: rgb(255 107 61 / 0.7);
+  color: #ffd8c2;
+}
+.duel-mk-tag.is-tow {
+  border-color: rgb(110 198 255 / 0.7);
+  color: #d8f2ff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-hp-lb-tag,
+  .duel-mk-overlay.is-crit .duel-mk-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
