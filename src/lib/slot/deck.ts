@@ -390,6 +390,8 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["nadrz-anna", 6, 6, "case-nadrz-anna", "Nádrž Anna"],
   // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 5 (snack, kategória arris); žiadny starý symbol sa nemení.
   ["khokooo", 5, 6, "arris-khokooo", "Khokooo"],
+  // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 2; žiadny starý symbol sa nemení.
+  ["varila-mysicka-babicku", 2, 6, "router-varila-mysicka-babicku", "Myšička varila babičku"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -413,6 +415,7 @@ export function driveSymbolSrc(slug: string): string {
   if (slug === "firewall-intense") return "/deck/symbols/firewall-intense.webp?v=20261230f";
   if (slug === "nadrz-anna") return "/deck/symbols/nadrz-anna.webp?v=20261230n";
   if (slug === "khokooo") return "/deck/symbols/khokooo.webp?v=20261230k";
+  if (slug === "varila-mysicka-babicku") return "/deck/symbols/varila-mysicka-babicku.webp?v=20261230v";
   return "/deck/symbols/" + slug + ".webp";
 }
 
@@ -463,6 +466,7 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "firewall-intense": "Hrubý dezén pre jazdu v hlbokých výtlkoch. Cez tento port neprejde nič.",
   "nadrz-anna": "Priemyselná rezerva bez dna. Stačí otvoriť ventil a tečie z nej kredit.",
   khokooo: "Kokos v čokoláde. Sladká výplata, ktorá sa neroztopí ani v daždi.",
+  "varila-mysicka-babicku": "Myšička varí, babička sa kúpe v hrnci. Výplata je horúca.",
 };
 
 function buildSymbols(): SymbolDef[] {

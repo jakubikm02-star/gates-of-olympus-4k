@@ -2006,3 +2006,21 @@ html:not(.gfx-low):not(.gfx-med) .cpd-art.pro-4 .cpd-art-probg {
   top: auto;
   bottom: 22%;
 }
+
+/* Myšička varila babičku: dlhý názov sa zalomí alebo zmestí, nikdy sa neskráti na „…“. */
+.cpd-tile-name,
+.cpd-swap-meta b,
+.cpd-bp-meta b,
+.dismantle-modal-sym-meta b {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  line-height: 1.15;
+}
+.cpd-tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: unset;
+  text-align: center;
+}
