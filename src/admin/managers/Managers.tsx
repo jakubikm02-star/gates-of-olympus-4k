@@ -13,6 +13,17 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : "Niečo sa nepodar
 const worst = (m: CustomManager) => customImpact(m, customPercent(m, 8, 4)).rtp ?? 0;
 const top = () => document.querySelector(".pa-main")?.scrollTo(0, 0);
 
+/** Skrytý prepínač pre správcu: dlhé podržanie (1,2 s) nadpisu. Martin robí iba dizajn, mechaniku a texty pripravuje správca. */
+function useHold(fn: () => void) {
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = () => { if (t.current) clearTimeout(t.current); t.current = null; };
+  return {
+    onPointerDown: () => { stop(); t.current = setTimeout(() => { t.current = null; fn(); }, 1200); },
+    onPointerUp: stop, onPointerLeave: stop, onPointerCancel: stop,
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+  };
+}
+
 function State({ m }: { m: CustomManager }) {
   const [c, t] = awaitingDesign(m) ? ["wait", "Čaká na dizajn"] : m.status === "on" ? ["on", "Zapnutý"] : m.status === "off" ? ["off", "Vypnutý"] : ["draft", "Koncept"];
   return <span className={"cma-state " + c}>{t}</span>;
@@ -37,25 +48,28 @@ export function Managers({ notify }: { notify: Notify }) {
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<{ m: CustomManager; fresh: boolean } | null>(null);
   const [imp, setImp] = useState(false);
+  const [admin, setAdmin] = useState(false);
+  const hold = useHold(() => { setAdmin((a) => !a); notify(admin ? "Režim správcu vypnutý." : "Režim správcu: mechanika a texty sa dajú upraviť."); });
   const load = () => { setErr(""); openStore().then((r) => { setStore(r.store); setList(r.list); }, (e) => setErr(msg(e))); };
   useEffect(load, []);
   const go = (o: typeof open) => { setOpen(o); top(); };
   if (err) return <p className="pa-err">{err} <button type="button" className="pa-link" onClick={load}>Skúsiť znova</button></p>;
   if (!store) return <div className="cma-loading"><div className="pa-spin" /></div>;
   const banner = store.local ? <p className="cma-info"><FlaskConical size={16} /><span><b>Skúšobný režim.</b> Server ešte nemá úložisko pre manažérov. Všetko ostáva len v tomto zariadení a do hry sa nedostane.</span></p> : null;
-  if (open) return <>{banner}<Editor key={open.m.id} store={store} init={open.m} fresh={open.fresh} setList={setList} notify={notify} close={() => go(null)} /></>;
+  if (open) return <>{banner}<Editor key={open.m.id} store={store} init={open.m} fresh={open.fresh} admin={admin} setAdmin={setAdmin} setList={setList} notify={notify} close={() => go(null)} /></>;
   const order = (m: CustomManager) => (awaitingDesign(m) ? 0 : m.status === "on" ? 1 : m.status === "draft" ? 2 : 3);
   const waiting = list.filter(awaitingDesign).length;
   return (
     <>
       {banner}
       <section className="cma-hero">
-        <div><h2>Dielňa manažérov</h2><p>Mechaniku a texty dostaneš pripravené. Ty dodáš dizajn do slotov a manažéra zapneš. Hráči ho dostanú bez novej verzie hry.</p></div>
+        <div><h2 className="cma-hold" {...hold}>Dielňa manažérov</h2><p>Mechaniku a texty dostaneš pripravené. Ty dodáš dizajn do slotov a manažéra zapneš. Hráči ho dostanú bez novej verzie hry.</p></div>
         <div className="cma-hero-n"><span><b>{waiting}</b>čaká na dizajn</span><span><b>{list.filter((m) => m.status === "on").length}</b>v hre</span></div>
-        <div className="pa-row-a wrap">
+        {admin ? <div className="pa-row-a wrap">
+          <span className="pa-pill">Režim správcu</span>
           <button type="button" className="pa-btn gold" disabled={list.length >= LIMITS.total} onClick={() => go({ m: blankManager(), fresh: true })}><Plus size={16} />Nový manažér</button>
           <button type="button" className="pa-btn" onClick={() => setImp(true)}><FileUp size={16} />Vložiť pripraveného</button>
-        </div>
+        </div> : null}
       </section>
       {list.length ? <div className="cma-list">{[...list].sort((a, b) => order(a) - order(b)).map((m) => <Row key={m.id} m={m} store={store} open={() => go({ m, fresh: false })} />)}</div>
         : <Card><p className="pa-note">Zatiaľ tu nie je žiadny vlastný manažér. Vstavaní manažéri ostávajú bez zmeny.</p></Card>}
@@ -107,12 +121,13 @@ type Tab = "design" | "mech" | "text" | "preview";
 const TABS: [Tab, string][] = [["design", "Dizajn"], ["mech", "Mechanika"], ["text", "Texty"], ["preview", "Náhľad"]];
 const sig = (m: CustomManager) => JSON.stringify(m.name.trim() ? customPayload(m) : m);
 
-function Editor({ store, init, fresh, setList, notify, close }: { store: Store; init: CustomManager; fresh: boolean; setList: (l: CustomManager[]) => void; notify: Notify; close: () => void }) {
+function Editor({ store, init, fresh, admin, setAdmin, setList, notify, close }: { store: Store; init: CustomManager; fresh: boolean; admin: boolean; setAdmin: (f: (a: boolean) => boolean) => void; setList: (l: CustomManager[]) => void; notify: Notify; close: () => void }) {
   const [m, setM] = useState(init);
   const [saved, setSaved] = useState<CustomManager | null>(fresh ? null : init);
   const [pend, setPend] = useState<Partial<Record<ArtSlot, string | null>>>({});
-  const [tab, setTab] = useState<Tab>(fresh && !init.prepared ? "text" : "design");
-  const [locked, setLocked] = useState(init.prepared);
+  const [tab, setTab] = useState<Tab>(fresh && !init.prepared && admin ? "text" : "design");
+  const locked = !admin;
+  const hold = useHold(() => { setAdmin((a) => !a); notify(admin ? "Režim správcu vypnutý." : "Režim správcu: mechanika a texty sa dajú upraviť."); });
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<"drop" | "leave" | "on" | null>(null);
   const remote = useSrcs(store, saved);
@@ -126,7 +141,7 @@ function Editor({ store, init, fresh, setList, notify, close }: { store: Store; 
   const risky = worst(cur) > LIMITS.rtpWarn;
 
   const run = async (f: () => Promise<void>, ok: string) => {
-    if (!m.name.trim()) { setTab("text"); setLocked(false); notify("Doplň meno manažéra.", false); return; }
+    if (!m.name.trim()) { if (admin) setTab("text"); notify("Doplň meno manažéra.", false); return; }
     setBusy(true);
     try { await f(); notify(ok); } catch (e) { notify(msg(e), false); } finally { setBusy(false); }
   };
@@ -141,13 +156,13 @@ function Editor({ store, init, fresh, setList, notify, close }: { store: Store; 
   };
   const status = (s: CustomStatus) => run(async () => { await persist(); sync(await store.status(m.id, s)); }, s === "on" ? (store.local ? "Zapnuté v skúšobnom režime." : "Manažér je v hre.") : s === "off" ? "Manažér je vypnutý." : "Uložené ako koncept.");
   const leave = () => (dirty && (saved || m.name || Object.keys(pend).length) ? setAsk("leave") : close());
-  const lock = locked ? <div className="cma-lock"><Lock size={16} /><span>Pripravené za teba. Stačí doplniť dizajn.</span><button type="button" className="pa-btn sm" onClick={() => setLocked(false)}><Pencil size={14} />Upraviť</button></div> : null;
+  const lock = locked ? <div className="cma-lock"><Lock size={16} /><span>Pripravené za teba, iba na čítanie. Ty dodáš dizajn v záložke Dizajn.</span></div> : <div className="cma-lock"><Pencil size={16} /><span>Režim správcu: mechanika a texty sa dajú upraviť.</span></div>;
 
   return (
     <div className="cma-ed">
       <div className="cma-ed-h">
         <button type="button" className="pa-icon" data-back aria-label="Späť na zoznam" onClick={leave}><ChevronLeft size={22} /></button>
-        <div className="grow"><h2>{m.name || "Nový manažér"}</h2><State m={cur} /></div>
+        <div className="grow"><h2 className="cma-hold" {...hold}>{m.name || "Nový manažér"}</h2><State m={cur} /></div>
         {saved ? <button type="button" className="pa-icon" aria-label="Zmazať manažéra" onClick={() => setAsk("drop")}><Trash2 size={18} /></button> : null}
       </div>
       <div className="cma-tabs" role="tablist">{TABS.map(([id, n]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{n}{id === "design" && miss.length ? <em>{miss.length}</em> : null}</button>)}</div>
