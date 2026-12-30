@@ -231,10 +231,20 @@ export function tierEmblemSrc(tierIndex: number, subTier: SubTier = 0): string {
   // ULT-185: emblémy existujú pre tiery 1–9; tier 10–24 zatiaľ použije emblém 4-FTTB (bez chýbajúceho obrázka).
   const n = clampVisibleTierIndex(tierIndex) + 1;
   // Query mení adresu, aby telefón so starou cache-first kópiou nestiahol znova staré logo tieru.
-  const v = "?v=20261225p";
+  // ULT-215: 4-FTTB má nový emblém Srdce stúpačky (originál, + strieborný, ++ zlatý), preto vlastná cache query.
+  const v = n === 9 ? "?v=20261230h" : "?v=20261225p";
   if (subTier === 1) return "/deck/tiers/tier-" + n + "-plus.webp" + v;
   if (subTier === 2) return "/deck/tiers/tier-" + n + "-plusplus.webp" + v;
   return "/deck/tiers/tier-" + n + ".webp" + v;
+}
+/** ULT-215: vrstvy animácie tlkotu srdca pre emblém 4-FTTB (srdce + žiara žíl a hranového svetla). */
+export function fttbHeartbeatSrc(subTier: SubTier = 0): { beat: string; glow: string } {
+  const suffix = subTier === 1 ? "-plus" : subTier === 2 ? "-plusplus" : "";
+  const v = "?v=20261230h";
+  return {
+    beat: "/deck/tiers/tier-9" + suffix + "-beat.webp" + v,
+    glow: "/deck/tiers/tier-9" + suffix + "-glow.webp" + v,
+  };
 }
 export function clampProRank(r: unknown): ProRank {
   if (typeof r !== "number" || !Number.isFinite(r)) return 0;

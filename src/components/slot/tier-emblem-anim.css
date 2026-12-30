@@ -465,3 +465,100 @@
   display: none !important;
   animation: none !important;
 }
+
+/* ============================================================
+ * ULT-215: 4-FTTB emblém „Srdce stúpačky“ — pomalý tlkot srdca (~52/min)
+ * lub-dub dvojúder: srdce sa jemne zväčší (scale >= 1), žily a hranové svetlo sa jemne rozžiaria.
+ * Iba transform + opacity. Pozastavené mimo obrazovky, vypnuté pri prefers-reduced-motion.
+ * ============================================================ */
+.te-hb {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  pointer-events: none;
+}
+.te-hb .te-hb-beat,
+.te-hb .te-hb-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.te-hb .te-hb-beat {
+  transform-origin: var(--te-hb-origin, 57% 56%);
+  animation: te-hb-beat 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+.te-hb .te-hb-glow {
+  opacity: 0;
+  mix-blend-mode: screen;
+  animation: te-hb-glow 1.15s ease-in-out infinite;
+  will-change: opacity;
+}
+.te-hb.is-offscreen .te-hb-beat,
+.te-hb.is-offscreen .te-hb-glow {
+  animation-play-state: paused;
+}
+
+/* lub (silnejší) ~0–14 %, dub (slabší) ~20–34 %, potom pokoj do ďalšieho úderu */
+@keyframes te-hb-beat {
+  0% { transform: scale(1); }
+  7% { transform: scale(1.1); }
+  15% { transform: scale(1.012); }
+  23% { transform: scale(1.062); }
+  34% { transform: scale(1); }
+  100% { transform: scale(1); }
+}
+@keyframes te-hb-glow {
+  0% { opacity: 0; }
+  7% { opacity: 0.95; }
+  15% { opacity: 0.18; }
+  23% { opacity: 0.68; }
+  36% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* Malé emblémy (tier bar 28 px): o niečo výraznejší pulz, aby bol tlkot čitateľný. */
+.tb-emblem .te-hb .te-hb-beat {
+  animation-name: te-hb-beat-small;
+}
+@keyframes te-hb-beat-small {
+  0% { transform: scale(1); }
+  7% { transform: scale(1.18); }
+  15% { transform: scale(1.02); }
+  23% { transform: scale(1.1); }
+  34% { transform: scale(1); }
+  100% { transform: scale(1); }
+}
+
+
+/* Tlkot je len transform + opacity, preto ostáva aj pri nízkej grafike Zostavy. Znížený pohyb ho vypne nižšie. */
+.cpd-overlay[data-gfx="low"] .te-hb .te-hb-beat {
+  animation: te-hb-beat 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
+}
+.cpd-overlay[data-gfx="low"] .te-hb .te-hb-glow {
+  animation: te-hb-glow 1.15s ease-in-out infinite !important;
+}
+.cpd-overlay[data-gfx="low"] .te-hb.is-offscreen .te-hb-beat,
+.cpd-overlay[data-gfx="low"] .te-hb.is-offscreen .te-hb-glow {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .te-hb .te-hb-beat,
+  .te-hb .te-hb-glow,
+  .cpd-overlay[data-gfx="low"] .te-hb .te-hb-beat,
+  .cpd-overlay[data-gfx="low"] .te-hb .te-hb-glow {
+    display: none !important;
+    animation: none !important;
+  }
+}
+.is-reduced-motion .te-hb .te-hb-beat,
+.is-reduced-motion .te-hb .te-hb-glow,
+.te-root.is-reduced-motion .te-hb .te-hb-beat,
+.te-root.is-reduced-motion .te-hb .te-hb-glow,
+.cpd-overlay[data-gfx="low"] .is-reduced-motion .te-hb .te-hb-beat,
+.cpd-overlay[data-gfx="low"] .is-reduced-motion .te-hb .te-hb-glow {
+  display: none !important;
+  animation: none !important;
+}

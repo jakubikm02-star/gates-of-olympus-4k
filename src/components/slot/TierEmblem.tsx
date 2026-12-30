@@ -1,5 +1,5 @@
-import { useId, type CSSProperties } from "react";
-import { tierEmblemSrc, type SubTier } from "@/lib/slot/deck";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { fttbHeartbeatSrc, tierEmblemSrc, type SubTier } from "@/lib/slot/deck";
 import "./tier-emblem-anim.css";
 
 export interface TierEmblemProps {
@@ -20,6 +20,11 @@ export interface TierEmblemProps {
 
 /** Tiers that have live emblem animations (SLOBODA..NEKONEČNO). KREDIT (0) and 4-FTTB (8) stay static. */
 const ANIMATED_TIERS = new Set([1, 2, 3, 4, 5, 6, 7]);
+
+/** 4-FTTB je index 8; tiery nad ním zatiaľ zobrazujú emblém 4-FTTB (pozri tierEmblemSrc). */
+function clampFttbEmblemIndex(tierIndex: number): boolean {
+  return tierIndex >= 8;
+}
 
 function SlobodaOverlay({ uid }: { uid: string }) {
   return (
@@ -536,6 +541,50 @@ function NekonecnoOverlay({ uid }: { uid: string }) {
   );
 }
 
+/** ULT-215: stred srdca v embléme 4-FTTB (podiel šírky/výšky obrázka 512×512). */
+const FTTB_HEART_ORIGIN = "57.1% 55.7%";
+
+/**
+ * ULT-215: pomalý tlkot srdca (~52 úderov/min) emblému 4-FTTB.
+ * Vrstva srdca pulzuje dvojúderom lub-dub (iba scale >= 1, takže vždy prekryje srdce v základe),
+ * vrstva žiary žíl a hranového svetla jemne zosilnie v rovnakom rytme. Iba transform/opacity.
+ * Mimo obrazovky sa animácia pozastaví; pri prefers-reduced-motion sa vrstvy vôbec nevykreslia.
+ */
+function FttbHeartbeat({ subTier }: { subTier: SubTier }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [offscreen, setOffscreen] = useState(false);
+  const [reduce, setReduce] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    const onChange = () => setReduce(mq.matches);
+    onChange();
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      if (e) setOffscreen(!e.isIntersecting);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [reduce]);
+  const layers = fttbHeartbeatSrc(subTier);
+  return (
+    <span ref={ref} className={"te-hb" + (offscreen ? " is-offscreen" : "")} aria-hidden="true" style={{ "--te-hb-origin": FTTB_HEART_ORIGIN } as CSSProperties}>
+      {reduce ? null : (
+        <>
+          <img className="te-img te-hb-glow" src={layers.glow} alt="" draggable={false} decoding="async" />
+          <img className="te-img te-hb-beat" src={layers.beat} alt="" draggable={false} decoding="async" />
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
  * Animated tier emblem wrapper.
  * Keeps approved base artwork untouched and layers tier-specific SVG/CSS animations on top.
@@ -556,6 +605,9 @@ export function TierEmblem({
   const uid = "te-" + rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const imgSrc = src ?? tierEmblemSrc(tierIndex, subTier);
   const canAnimate = animated && !reducedMotion && ANIMATED_TIERS.has(tierIndex);
+  // ULT-215: 4-FTTB (a vyššie tiery, ktoré zatiaľ používajú jeho emblém) má pomalý tlkot srdca.
+  const fttbIndex = clampFttbEmblemIndex(tierIndex);
+  const heartbeat = animated && !reducedMotion && fttbIndex;
   const showPlusPlusFx = canAnimate && subTier === 2;
 
   const rootStyle: CSSProperties = {
@@ -586,6 +638,8 @@ export function TierEmblem({
       {canAnimate && tierIndex === 5 ? <DuoOverlay uid={uid} /> : null}
       {canAnimate && tierIndex === 6 ? <FiveGOverlay uid={uid} subTier={subTier} /> : null}
       {canAnimate && tierIndex === 7 ? <NekonecnoOverlay uid={uid} /> : null}
+
+      {heartbeat ? <FttbHeartbeat subTier={subTier === 1 || subTier === 2 ? subTier : 0} /> : null}
 
       {showPlusPlusFx ? <span className="te-pp-shine" aria-hidden="true" /> : null}
     </span>

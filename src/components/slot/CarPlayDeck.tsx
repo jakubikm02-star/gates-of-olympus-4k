@@ -1080,8 +1080,8 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
 }
 
 
-/** Tiery, ktorých + / ++ už majú vlastný emblém (plaketa je súčasť obrázka). 4-FTTB ostáva so starým doplnkom. */
-const BAKED_SUBTIER_EMBLEMS = new Set([0, 1, 2, 3, 4, 5, 6, 7]);
+/** Tiery, ktorých + / ++ už majú vlastný emblém (plaketa je súčasť obrázka). ULT-215: 4-FTTB má vlastné + (strieborné) a ++ (zlaté) Srdce stúpačky. */
+const BAKED_SUBTIER_EMBLEMS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 function deckEmblem(tierIndex: number, subTier: SubTier | 0 | undefined) {
   const sub = subTier === 1 || subTier === 2 ? subTier : 0;
   const baked = sub > 0 && BAKED_SUBTIER_EMBLEMS.has(tierIndex);
