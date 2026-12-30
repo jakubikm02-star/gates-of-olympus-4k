@@ -109,7 +109,7 @@ import { suchoCash, suchoPayMul, type SuchoPayKind } from "@/lib/slot/sucho-rtp"
 import { buyXOf, fsSpinsOf, nextRebate, perkOf, RANKS, RELOAD_STABILIZE, type Standing } from "@/lib/slot/ranks";
 import * as sfx from "@/lib/slot/audio";
 import { formatDec, formatMoney } from "@/lib/slot/format";
-import { setDeckPayBoost, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
+import { equippedPaySrc, setDeckPayBoost, setDeckPayNames, setDeckReelArt } from "@/lib/slot/symbols";
 import {
   DECK_PACKS,
   DECK_TIERS,
@@ -4148,7 +4148,7 @@ export function useSlotGame() {
                 ? FS_SYMBOL.src
                 : w.payId === "scatter"
                   ? SCATTER.src
-                  : (PAY_SYMBOLS.find((p) => p.id === w.payId)?.src ?? PAY_SYMBOLS[0].src);
+                  : equippedPaySrc(w.payId); // ikona vybavenej karty, rovnako ako jej názov
             const amt = formatMoney(+(w.payX * currentBet).toFixed(2));
             return { count: w.count, src, amount: amt, payX: w.payX, cells: w.cells };
           });
@@ -4357,7 +4357,7 @@ export function useSlotGame() {
             chainX += fr.winX;
             const main = [...fr.wins].sort((a, b) => b.payX - a.payX)[0];
             if (main && main.payId !== "scatter") {
-              setWinLog((log) => [...log, ...fr.wins.map((w) => ({ count: w.count, src: PAY_SYMBOLS.find((p) => p.id === w.payId)?.src ?? PAY_SYMBOLS[0].src, amount: formatMoney(+(w.payX * currentBet).toFixed(2)) }))]);
+              setWinLog((log) => [...log, ...fr.wins.map((w) => ({ count: w.count, src: w.payId === "scatter" ? SCATTER.src : equippedPaySrc(w.payId as PayId), amount: formatMoney(+(w.payX * currentBet).toFixed(2)) }))]);
             }
             setTopLine("REŤAZOVKA" + (main && main.payId !== "scatter" ? " " + main.count + "×" : "") + " +" + formatMoney(+(chainX * currentBet).toFixed(2)));
             setSpinWin(+((sequenceX + chainX) * currentBet).toFixed(2));

@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BETS, MATH_NOTE, PAY_SYMBOLS, START_BALANCE } from "./symbols.ts";
+import { BETS, MATH_NOTE, PAY_SYMBOLS, START_BALANCE, type PayId } from "./symbols.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRng } from "./engine.ts";
@@ -381,7 +381,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -401,8 +401,8 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12.");
-    assert.equal(MAX_SYMBOL_TIER, 5, "najvyšší tier s kartami je DUO");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA");
+    assert.equal(MAX_SYMBOL_TIER, 6, "najvyšší tier s kartami je 5G NA DOMA");
   });
 
   it("SLOBODA náhrady si nechali ID, ostatné vzorové SLOBODA karty ostali", () => {
@@ -440,7 +440,7 @@ describe("16 symbolov z Google Drive", () => {
       assert.equal(buf.readUIntLE(27, 3) + 1, 512);
       assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
     }
-    assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv", "hap-ftthaf-3"]);
+    assert.deepEqual(symbolsForSlot(3).map((d) => d.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv", "hap-ftthaf-3", "hap-firewall-intense"]);
     assert.deepEqual(symbolsForSlot(9).map((d) => d.id), ["dacia", "dacia-t2", "dacia-motorak-812", "dacia-continental-surprise", "dacia-lambo-777", "dacia-titanic"]);
   });
 
@@ -502,7 +502,7 @@ describe("16 symbolov z Google Drive", () => {
     assert.ok(v.ok);
     assert.ok(swapSlotSymbol(v.state, 2, "router-sfp-modul").ok);
     assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt"]);
-    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-trash-cash", "pdf-doktor-magneto"]);
+    assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-trash-cash", "pdf-doktor-magneto", "pdf-covid-27-premium"]);
 
     const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
     for (const packTier of [0, 1, 2, 3, 4, 5, 6, 7, 8] as const) {
@@ -1398,5 +1398,89 @@ describe("sub-tier tretiny: bar sa resetuje na 33,33 % a 66,67 %", () => {
       assert.ok(u.ok); assert.equal(u.proRank, expected);
       f = u.state;
     }
+  });
+});
+
+describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ MOZOG, Firewall Intense, Nádrž Anna)", () => {
+  const NEW: readonly [string, string, SlotNo, PayId, string, number, readonly number[], readonly number[]][] = [
+    ["covid-27-premium", "pdf-covid-27-premium", 8, "pdf", "COVID-27-PREMIUM", 3.76, [37.6, 94, 188], [54.16, 135.4, 270.8]],
+    ["vyjebany-mozog", "meter-vyjebany-mozog", 7, "meter", "VYJEBANÝ MOZOG", 3.22, [8.05, 32.2, 80.5], [11.38, 45.52, 113.8]],
+    ["firewall-intense", "hap-firewall-intense", 3, "hap", "Firewall Intense", 2.08, [1.04, 2.08, 10.4], [1.36, 2.73, 13.64]],
+    ["nadrz-anna", "case-nadrz-anna", 6, "case", "Nádrž Anna", 2.68, [4.02, 5.36, 32.16], [5.53, 7.38, 44.26]],
+  ];
+  it("obsadili voľné miesta 5G NA DOMA (slot 8, 7, 3, 6), priehľadný WebP 512×512 s verziou v adrese", () => {
+    assert.deepEqual(DRIVE_SYMBOLS.slice(-4).map((d) => d.id), NEW.map((n) => n[1]));
+    for (const [slug, id, slot, payId, name] of NEW) {
+      const d = symbolDef(id)!;
+      assert.ok(d, id);
+      assert.deepEqual([d.slot, d.payId, d.tierIndex, d.name], [slot, payId, 6, name]);
+      assert.equal(DECK_TIERS[d.tierIndex]!.name, "5G NA DOMA");
+      assert.ok(d.src.startsWith("/deck/symbols/" + slug + ".webp?v="), d.src);
+      assert.ok(d.quip.length > 0, slug + " má hlášku");
+      const buf = readFileSync(new URL("../../../public" + d.src.split("?")[0], import.meta.url));
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+      assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X", slug + " nesie alfa kanál");
+      assert.ok((buf[20]! & 0x10) !== 0, slug + " má príznak alfa");
+      assert.deepEqual([buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1], [512, 512]);
+      assert.equal(DECK_SYMBOLS.filter((x) => x.slot === slot && x.tierIndex === 6).length, 1, "miesto bolo voľné a je obsadené raz");
+    }
+  });
+  it("držia štandardnú krivku tieru a výplaty na leveli 1 a 10", () => {
+    for (const [, id, slot, , , pay1, lv1, lv10] of NEW) {
+      const d = symbolDef(id)!;
+      const st = T.tierStats(slot, 6);
+      assert.deepEqual([d.basePower, d.powerStep, d.basePayMult, d.payStep], [st.basePower, st.powerStep, st.basePayMult, st.payStep]);
+      assert.equal(T.symbolPayMult(d, 1), pay1);
+      assert.deepEqual(T.symbolTierPayouts(d, 1, 4000).rows.map((r) => r.x), lv1);
+      assert.deepEqual(T.symbolTierPayouts(d, 10, 4000).rows.map((r) => +r.x.toFixed(2)), lv10);
+      for (const o of symbolsForSlot(slot)) if (o.id !== id) assert.ok(T.symbolPayMult(o, 1) < pay1, o.id);
+    }
+  });
+  it("staršie karty slotov 3, 6, 7 a 8 ostali na svojom mieste, ID a tieri", () => {
+    assert.deepEqual(symbolsForSlot(3).map((x) => x.id), ["hap", "hap-t2", "hap-9mm-pro", "hap-securoserv", "hap-ftthaf-3", "hap-firewall-intense"]);
+    assert.deepEqual(symbolsForSlot(6).map((x) => x.id), ["case", "case-t2", "case-kolegov-prasok", "case-santa-mikulas", "case-jingle-bills", "case-nadrz-anna"]);
+    assert.deepEqual(symbolsForSlot(7).map((x) => x.id), ["meter", "meter-t2", "meter-firemne-palivo", "meter-zvaracka-fx39", "meter-bordel", "meter-liget-rack", "meter-vyjebany-mozog"]);
+    assert.deepEqual(symbolsForSlot(8).map((x) => x.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-trash-cash", "pdf-doktor-magneto", "pdf-covid-27-premium"]);
+  });
+  it("odomknú sa blueprintom, nasadia len do svojho slotu a valce dostanú ich art, názov a násobič", () => {
+    for (const [, id, slot, payId, name, pay1] of NEW) {
+      const d = symbolDef(id)!;
+      const u = applyUnlockBlueprint({ ...starterDeck(), blueprints: { [id]: 1 } }, id, RICH);
+      assert.ok(u.ok, id);
+      const other = (slot === 8 ? 7 : 8) as SlotNo;
+      assert.equal(swapSlotSymbol(u.state, other, id).ok, false);
+      const w = swapSlotSymbol(u.state, slot, id);
+      assert.ok(w.ok, id);
+      assert.equal(sanitizeDeckState(JSON.parse(JSON.stringify(w.state))).equipped[slot - 1], id);
+      assert.equal(T.deckPayBoost(w.state)[payId], pay1);
+      assert.equal(T.deckPayNames(w.state)[payId], name);
+      assert.equal(T.deckReelArt(w.state)[payId], d.src);
+    }
+  });
+  it("padajú ako bežné blueprinty tieru 5G NA DOMA z balíčkov od DUO vyššie, všetky štyri rovnakým dielom", () => {
+    const ids = NEW.map((n) => n[1]);
+    for (let t = 0; t < 5; t++) for (const id of ids) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), id + " v balíčku " + t);
+    for (let t = 5; t < 9; t++) {
+      const pool = packBlueprintPool(t);
+      for (const id of ids) assert.ok(pool.some((x) => x.id === id), id + " v balíčku " + t);
+      const tierCards = DECK_SYMBOLS.filter((x) => x.tierIndex === 6).map((x) => x.id).sort();
+      assert.deepEqual(tierCards, [...ids].sort(), "tier 5G NA DOMA má presne tieto štyri bežné karty");
+    }
+    const rng = createRng(3012);
+    const hits: Record<string, number> = {};
+    for (let i = 0; i < 200000; i++) {
+      const id = T.rollPackBlueprint(6, rng);
+      if (id && ids.includes(id)) hits[id] = (hits[id] ?? 0) + 1;
+    }
+    const counts = ids.map((id) => hits[id] ?? 0);
+    const min = Math.min(...counts);
+    const max = Math.max(...counts);
+    assert.ok(min > 800, JSON.stringify(hits));
+    assert.ok((max - min) / (max + min) < 0.08, "rovnaký diel " + JSON.stringify(hits));
+  });
+  it("efekt pri výhre má len COVID-27-PREMIUM", () => {
+    assert.ok(T.hasPremiumWinFx(symbolDef("pdf-covid-27-premium")!.src));
+    for (const o of DECK_SYMBOLS) if (o.id !== "pdf-covid-27-premium") assert.ok(!T.hasPremiumWinFx(o.src), o.id);
+    assert.ok(!T.hasPremiumWinFx(undefined));
   });
 });

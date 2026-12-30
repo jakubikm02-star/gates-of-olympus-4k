@@ -8,7 +8,7 @@ import { emptySettle, settleReports, type SettleState } from "@/lib/slot/scatter
 import { COLS, ROWS, deckReelArtSrcs, symbolSrc, ticketArt, canTier, CAN_ART, FS_SYMBOL, PAY_SYMBOLS, SCATTER, TICKETS, equippedPayName, equippedPaySrc, type Cell, type PayId } from "@/lib/slot/symbols";
 import { isFsCell, type FsSymId, type HackWindow, type StickyCell } from "@/lib/slot/zasah";
 import { subscribeTicketNames, ticketLabel } from "@/lib/slot/ticket-names";
-import { deckTier } from "@/lib/slot/deck";
+import { deckTier, hasPremiumWinFx } from "@/lib/slot/deck";
 import { getDeck } from "@/lib/slot/deck-store";
 import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
@@ -17,6 +17,7 @@ import { CanFx, CanValue } from "./Can";
 import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
 import { healTier, shortHp } from "@/lib/slot/versus-combat";
 import "./versus-economy.css";
+import "./premium-win.css";
 import "./magda-flip.css";
 import { TaxPhaseStrip, TaxZeroShine, type TaxZeroFx } from "./TaxFx";
 import type { ChaseMod } from "@/lib/slot/zasah";
@@ -152,6 +153,7 @@ const CellView = memo(function CellView({
   const kontra = cell.kind === "mult" && !specOn && cell.kontra ? cell.kontra : null;
   const heal = cell.kind === "mult" && cell.heal ? cell.heal : 0;
   const fsCell = isFsCell(cell, fsSym);
+  const premiumWin = win && !cell.gone && !fsCell && cell.kind === "pay" && hasPremiumWinFx(symbolSrc(cell));
   const ticketId = cell.ticket ?? "stat";
   const activePotLabel = cell.kind === "park" ? tierPotLabel(deckTier(getDeck()).tier.index, ticketId, ticketLabel(ticketId)) : "";
   const ticketCustom = cell.kind === "park" && activePotLabel !== TICKETS[ticketId].name;
@@ -169,6 +171,7 @@ const CellView = memo(function CellView({
         "cell",
         cell.gone ? "is-hole" : "",
         win ? "is-win" : "",
+        premiumWin ? (reduced ? "is-premium-win is-still" : "is-premium-win") : "",
         cell.kind === "scatter" ? "is-scatter" : "",
         fsCell ? "is-fs-sym" : "",
         cell.evidence && !cell.gone && !fsCell ? "is-evidence" : "",
@@ -243,6 +246,7 @@ const CellView = memo(function CellView({
       {boosted ? <span className="spec-boost" aria-hidden="true">+25 %</span> : null}
       {morphed ? <span className="spec-morph" aria-hidden="true" /> : null}
       {specLabel ? <span className={`spec-tag${own?.good === false ? " is-bad" : " is-good"}`}>{specLabel}</span> : null}
+      {premiumWin && <span className="premium-win-fx" aria-hidden="true" />}
       {!cell.gone && win && <span className="win-fx" aria-hidden="true" />}
       {!cell.gone && cell.evidence && (
         <span className="ev-tag" aria-label="EVIDENCE · nevypláca">

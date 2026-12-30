@@ -383,9 +383,20 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["trash-cash", 8, 4, "pdf-trash-cash", "Trash Cash"],
   ["skibidi-toilet", 1, 5, "rj45-skibidi-toilet", "Skibidi Toilet"],
   ["humenne-avengers", 2, 5, "router-humenne-avengers", "Humenné Avengers"],
+  // 4 nové symboly (30. 12. 2026): rozšírenie tieru 5G NA DOMA (slot 3, 6, 7, 8); žiadny starý symbol sa nemení.
+  ["covid-27-premium", 8, 6, "pdf-covid-27-premium", "COVID-27-PREMIUM"],
+  ["vyjebany-mozog", 7, 6, "meter-vyjebany-mozog", "VYJEBANÝ MOZOG"],
+  ["firewall-intense", 3, 6, "hap-firewall-intense", "Firewall Intense"],
+  ["nadrz-anna", 6, 6, "case-nadrz-anna", "Nádrž Anna"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
+
+/** Prémiová karta s vlastným jemným efektom pri výhre na valcoch (pootočenie a zlatá žiara). */
+export const PREMIUM_WIN_SLUG = "covid-27-premium";
+export function hasPremiumWinFx(src: string | undefined): boolean {
+  return !!src && src.startsWith("/deck/symbols/" + PREMIUM_WIN_SLUG + ".webp");
+}
 
 export function driveSymbolSrc(slug: string): string {
   // Santa Wolt má nové vektorové kolesá. Parameter mení adresu len tohto symbolu,
@@ -394,6 +405,11 @@ export function driveSymbolSrc(slug: string): string {
   // Zmeškaný hovor má nový červený obrázok. Parameter mení adresu len tohto symbolu,
   // aby telefón so starou cache-first kópiou v parkizmus-assets-v2 nestiahol starý SC/APC.
   if (slug === "sc-patchcord") return "/deck/symbols/sc-patchcord.webp?v=20261226zh";
+  // Nové symboly majú verziu v adrese hneď od začiatku, aby prípadná úprava artu neostala v starej cache.
+  if (slug === "covid-27-premium") return "/deck/symbols/covid-27-premium.webp?v=20261229c";
+  if (slug === "vyjebany-mozog") return "/deck/symbols/vyjebany-mozog.webp?v=20261229m";
+  if (slug === "firewall-intense") return "/deck/symbols/firewall-intense.webp?v=20261230f";
+  if (slug === "nadrz-anna") return "/deck/symbols/nadrz-anna.webp?v=20261230n";
   return "/deck/symbols/" + slug + ".webp";
 }
 
@@ -439,6 +455,10 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "trash-cash": "Vyhodené peniaze, ktoré sa vrátili v inom vreci.",
   "skibidi-toilet": "Spláchne latenciu aj trpezlivosť.",
   "humenne-avengers": "Zachránia Humenné. Router zachránia až potom.",
+  "covid-27-premium": "Zlatá edícia s rubínmi. Šíri sa rýchlejšie než výplata.",
+  "vyjebany-mozog": "Nalej mu Janko Danko Brain Reserve a vyplivne mince.",
+  "firewall-intense": "Hrubý dezén pre jazdu v hlbokých výtlkoch. Cez tento port neprejde nič.",
+  "nadrz-anna": "Priemyselná rezerva bez dna. Stačí otvoriť ventil a tečie z nej kredit.",
 };
 
 function buildSymbols(): SymbolDef[] {
