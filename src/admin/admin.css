@@ -167,3 +167,15 @@ textarea.pa-input{padding:10px 12px;resize:vertical;width:100%}
 .pa-wrap{padding:14px 18px}.pa-top h1{font-size:24px}.pa-save{bottom:8px;margin-bottom:8px;padding:6px 6px 6px 14px}
 }
 @media (prefers-reduced-motion:reduce){.pa-root *{transition:none!important;animation:none!important}}
+
+/* ULT-212: stav živého syncu s hrou */
+.pa-sync{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:8px 8px 8px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(120deg,rgba(255,255,255,.05),rgba(255,255,255,.015));color:#c3c9d0;font-size:13px}
+.pa-sync>i{flex:none;width:8px;height:8px;border-radius:50%;background:#8d939b;box-shadow:0 0 0 3px rgba(141,147,155,.15)}
+.pa-sync.live>i{background:#4fd1a1;box-shadow:0 0 0 3px rgba(79,209,161,.16)}
+.pa-sync.cache>i{background:#e9c46a;box-shadow:0 0 0 3px rgba(233,196,106,.16)}
+.pa-sync>span{flex:1;min-width:0}
+.pa-sync-b{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid rgba(233,196,106,.3);color:#f0d995;background:rgba(233,196,106,.07);font-weight:600;font-size:12.5px}
+.pa-sync-b:disabled{opacity:.6}
+.pa-sync-b .spin{animation:pa-sync-spin 1s linear infinite}
+@keyframes pa-sync-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pa-sync-b .spin{animation:none}}

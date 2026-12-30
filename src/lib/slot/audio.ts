@@ -248,6 +248,20 @@ const EVENT_KEYS = new Set<string>(SOUND_EVENT_IDS);
 for (const id of SOUND_EVENT_IDS) FILES[id] = "";
 /** Kópie na zariadení obsahujú len známe sloty: s novými slotmi sa raz obnovia. */
 const REV_TAG = Object.keys(FILES).length + "x";
+/**
+ * ULT-212: Ovládač doplní sloty udalostí, ktoré pribudli v hre po vydaní APK (zo zoznamu v manifeste).
+ * Správajú sa ako ostatné sloty udalostí: prázdne, kým správca nenahrá súbor, dovtedy hrajú požičaný zvuk.
+ */
+export function registerAdminEvents(ids: readonly string[]): number {
+  let n = 0;
+  for (const id of ids) {
+    if (!/^ev_[A-Za-z0-9_-]{1,36}$/.test(id) || id in FILES) continue;
+    FILES[id] = "";
+    EVENT_KEYS.add(id);
+    n++;
+  }
+  return n;
+}
 
 const CUE_MAX = 50 * 1024 * 1024;
 const MUSIC_KEYS = new Set(["bed", "zasah"]);

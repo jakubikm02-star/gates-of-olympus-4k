@@ -5,11 +5,12 @@ import { ArrowLeft, Disc3, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHori
 import * as a from "@/lib/slot/audio";
 import { FADE_MS_MAX, clampFadeMs, clampMaxS, formatSec, isDefaultFade } from "@/lib/slot/cue-fade";
 import { DEFAULT_SET, FILE_GAIN_MAX, SET_GAIN_MAX, MAX_SETS, MAX_VARIANTS, isSetSlot, playableSets, variantsOf, type SoundSet } from "@/lib/slot/sound-sets";
-import { GROUPS } from "./catalog";
+import { liveDeck, useLiveDeck } from "./live-deck";
 import { BUILTIN_DUR } from "./durations";
-import { BONUS_SLOTS, SLOTS, SYNTH_DUR, cueById, type Slot } from "./slots";
+import { SYNTH_DUR, cueById, type Slot } from "./slots";
 import { Card, Danger, Slider, Toggle, fold, type Notify } from "./ui";
 import "./sounds.css";
+
 
 const AudioEditor = lazy(() => import("./editor/AudioEditor"));
 
@@ -71,7 +72,7 @@ function itemsOf(slot: Slot, set: number): Item[] {
     slot.members.forEach((k, i) => {
       const st = setup.slots[k];
       if (st?.off) return;
-      const c = cueById.get(k)!;
+      const c = cueById.get(k) ?? { id: k, name: k, group: slot.group, when: "" };
       if (a.hasPrimarySound(k)) {
         const own = a.hasOwnUpload(k);
         out.push({ src: k, bus: k, label: (own && st?.label) || (own ? "Vlastná nahrávka" : slot.members.length > 1 ? `Pôvodný zvuk ${i + 1}` : "Pôvodný zvuk"), note: own ? "Nahraný súbor" : "Zabudovaný v hre", dur: cut(fileDur(k), k), fallback: false });
@@ -132,7 +133,7 @@ async function loudTarget(slot: Slot, set: number, replace: string | null, measu
   if (base) { const t = targetLufs(ref(base), dest); if (t !== null) return { lufs: t, from: "požičaný zvuk " + (cueById.get(base)?.name ?? "") }; }
   const orig = targetLufs(slot.members.flatMap((k) => ref(k)), dest);
   if (orig !== null) return { lufs: orig, from: "pôvodný zvuk slotu" };
-  const others = (same: boolean) => SLOTS.filter((s) => s.id !== slot.id && Boolean(s.cue.loop) === Boolean(slot.cue.loop) && (!same || s.group === slot.group)).flatMap((s) => s.members.flatMap((k) => ref(k))).filter((r) => r.cue > 0);
+  const others = (same: boolean) => liveDeck().slots.filter((s) => s.id !== slot.id && Boolean(s.cue.loop) === Boolean(slot.cue.loop) && (!same || s.group === slot.group)).flatMap((s) => s.members.flatMap((k) => ref(k))).filter((r) => r.cue > 0);
   const near = others(true);
   const t = targetLufs(near.length >= 3 ? near : others(false), dest);
   return t === null ? null : { lufs: t, from: near.length >= 3 ? "podobné zvuky v skupine " + slot.group : "ostatné zvuky v hre" };
@@ -334,9 +335,9 @@ function Sets({ open, notify }: { open: (slot: Slot, set: number) => void; notif
         </div>
         {ready ? <div className="ps-setgain"><Gain title="Hlasitosť setu" label={"Hlasitosť setu: " + cur.name} value={a.getSetGain(cur.id)} max={SET_GAIN_MAX} set={(v) => a.setSetGain(cur.id, v)} /><p className="ps-hint">Platí pre skladbu aj napätie tohto setu.</p></div> : null}
         <h3 className="ps-cap">Počas bonusu</h3>
-        <SlotRow slot={BONUS_SLOTS[0]} set={cur.id} open={() => open(BONUS_SLOTS[0], cur.id)} />
+        <SlotRow slot={liveDeck().bonus[0]} set={cur.id} open={() => open(liveDeck().bonus[0]!, cur.id)} />
         <h3 className="ps-cap">Napätie pred bonusom</h3>
-        {BONUS_SLOTS.slice(1).map((s) => <SlotRow key={s.id} slot={s} set={cur.id} open={() => open(s, cur.id)} />)}
+        {liveDeck().bonus.slice(1).map((s) => <SlotRow key={s.id} slot={s} set={cur.id} open={() => open(s, cur.id)} />)}
         {cur.id !== DEFAULT_SET ? <div className="pa-row-a end"><Danger confirm="Naozaj zmazať set aj jeho zvuky?" disabled={busy} run={() => void act([() => a.dropSoundSet(cur.id)], "Set je zmazaný.")}>Zmazať set</Danger></div> : null}
       </Card>
     </>
@@ -344,6 +345,7 @@ function Sets({ open, notify }: { open: (slot: Slot, set: number) => void; notif
 }
 
 export function Sounds({ notify }: { notify: Notify }) {
+  const live = useLiveDeck();
   const [tab, setTab] = useState<"slots" | "sets">("slots");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<{ slot: Slot; set: number } | null>(null);
@@ -353,7 +355,7 @@ export function Sounds({ notify }: { notify: Notify }) {
   const show = (slot: Slot, set: number) => { scroll.current = main()?.scrollTop ?? 0; setOpen({ slot, set }); };
   useEffect(() => { main()?.scrollTo(0, open ? 0 : scroll.current); }, [open]);
   const needle = fold(q.trim());
-  const list = SLOTS.filter((s) => !needle || fold(`${s.name} ${s.cue.name} ${s.when} ${s.group}`).includes(needle));
+  const list = live.slots.filter((s) => !needle || fold(`${s.name} ${s.cue.name} ${s.when} ${s.group}`).includes(needle));
   const state = a.soundSetupState();
   const setName = open ? a.getSoundSetup().sets.find((s) => s.id === open.set)?.name : "";
   return (
@@ -370,7 +372,7 @@ export function Sounds({ notify }: { notify: Notify }) {
           <>
             <label className="pa-search ps-search"><Search size={17} /><input placeholder="Hľadať slot" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Hľadať slot" /></label>
             <div className="ps-groups">
-              {GROUPS.map((g) => {
+              {live.groups.map((g) => {
                 const rows = list.filter((s) => s.group === g);
                 return rows.length ? <section key={g} className="pa-card ps-group"><h3 className="ps-cap">{g}</h3>{rows.map((s) => <SlotRow key={s.id} slot={s} set={DEFAULT_SET} open={() => show(s, DEFAULT_SET)} />)}</section> : null;
               })}

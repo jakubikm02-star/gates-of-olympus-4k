@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import "./fonts.css";
 import { AdminApp } from "../../src/admin/AdminApp";
+import { refreshManifest } from "../../src/admin/live-deck";
 import { holdBuiltinMusic, stopCuePreview } from "../../src/lib/slot/audio";
 import "./android.css";
 
@@ -16,6 +17,7 @@ w.parkBack = () => {
   if (document.querySelector(".pa-shell") && location.hash && location.hash !== "#home") { location.replace("#home"); return "handled"; }
   return document.querySelector(".pa-save") ? "dirty" : "exit";
 };
+(w as unknown as { parkResume: () => void }).parkResume = () => { void refreshManifest(true); };
 w.parkPause = () => { w.parkEditor?.pause(); stopCuePreview(); };
 
 let tallest = innerHeight, width = innerWidth;

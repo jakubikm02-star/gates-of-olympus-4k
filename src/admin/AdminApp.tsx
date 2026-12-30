@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioLines, Download, ExternalLink, Gamepad2, Gauge, Layers, Megaphone, MessageSquareText, History, Ticket, Upload } from "lucide-react";
 import * as a from "@/lib/slot/audio";
-import { QUIP_DEFAULTS } from "@/lib/slot/deck";
 import { emptyConfig, sanitizeConfig, type GameConfig } from "@/lib/slot/game-config";
 import { loadGameConfig, saveGameConfig } from "@/lib/slot/game-config-api";
 import { loadContractTitles, saveContractTitles } from "@/lib/slot/job-titles";
@@ -10,13 +9,14 @@ import { TICKET_KEYS, defaultTicketLabel, loadTicketNames, renameTicket, ticketL
 import assets from "virtual:park-public-assets";
 import { ADMIN_DENIED, PREVIEW_BUILD } from "@/lib/slot/admin-rpc";
 import { hasKey, rpc, setOnDenied, type Me } from "./api";
-import { CATALOG } from "./catalog";
 import { FLAGS, Game, Lines, ListEdit, News, Symbols } from "./Config";
 import { Master, Sounds, changedCue, pct, useAudioTick } from "./Sounds";
 import { Card, type Notify } from "./ui";
 import { UserRoundCog } from "lucide-react";
 import { Managers } from "./managers/Managers";
 import { native } from "./native";
+import { refreshManifest, startLiveSync, useLiveDeck, type LiveDeck } from "./live-deck";
+import { RefreshCw } from "lucide-react";
 import "./admin.css";
 
 a.setShippedSfx(assets.md5, assets.sizes);
@@ -97,6 +97,8 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const discard = () => { a.revertGains(); a.revertVolumes(); a.revertFades(); setCfg(saved); };
   const go = (p: Page) => { location.hash = p; };
   const title = NAV.find((n) => n.id === page)!.name;
+  const live = useLiveDeck();
+  useEffect(() => { startLiveSync(); }, []);
   const cp = { cfg, edit };
   return (
     <div className="pa-shell">
@@ -111,11 +113,11 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
             <span className={"pa-pill " + state}>{state === "ok" ? "Pripojené" : state === "load" ? "Načítavam" : "Bez spojenia"}</span></header>
           {PREVIEW_BUILD ? <p className="ps-warn">Náhľad Ovládača 1.3. Zmeny platia len tu, do hry sa nič nezapisuje a po zatvorení zmiznú.</p> : null}
           {state === "down" ? <p className="pa-err">Aktuálne nastavenia sa nepodarilo načítať, ukladanie je vypnuté. <button type="button" className="pa-link" onClick={() => location.reload()}>Skúsiť znova</button></p> : null}
-          {page === "home" ? <Home cfg={cfg} go={go} /> : null}
-          {page === "sounds" ? <Sounds notify={notify} /> : null}
-          {page === "game" ? <Game {...cp} /> : null}
+          {page === "home" ? <Home cfg={cfg} go={go} live={live} /> : null}
+          {page === "sounds" ? <><SyncBar /><Sounds notify={notify} /></> : null}
+          {page === "game" ? <><SyncBar /><Game {...cp} /></> : null}
           {page === "managers" ? <Managers notify={notify} /> : null}
-          {page === "symbols" ? <Symbols {...cp} defaults={QUIP_DEFAULTS} /> : null}
+          {page === "symbols" ? <><SyncBar /><Symbols {...cp} defaults={live.quips} /></> : null}
           {page === "tickets" ? <Tickets notify={notify} /> : null}
           {page === "lines" ? <Lines {...cp} /> : null}
           {page === "news" ? <News {...cp} /> : null}
@@ -129,10 +131,10 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   );
 }
 
-function Home({ cfg, go }: { cfg: GameConfig; go: (p: Page) => void }) {
+function Home({ cfg, go, live }: { cfg: GameConfig; go: (p: Page) => void; live: ReturnType<typeof useLiveDeck> }) {
   const stats: [string, string | number, Page][] = [
-    ["Zvukov s ovládaním", CATALOG.length, "sounds"],
-    ["Upravených zvukov", CATALOG.filter((c) => changedCue(c.id)).length, "sounds"],
+    ["Zvukov s ovládaním", live.catalog.length, "sounds"],
+    ["Upravených zvukov", live.catalog.filter((c) => changedCue(c.id)).length, "sounds"],
     ["Vypnutých symbolov", cfg.hidden.length, "symbols"],
     ["Aktívnych oznamov", cfg.news.filter((n) => n.on).length, "news"],
   ];
@@ -220,6 +222,22 @@ function Account({ me, refresh, notify, cfg, load }: { me: Me; refresh: () => Pr
       <Card title="História zmien" className="span2" sub={`Kľúč aplikácie nastavený: ${when(me.changed_at)}`}>
         {me.audit.map((r) => <div className="pa-line" key={r.id}><div><b>{ACTIONS[r.action] ?? r.action}</b>{r.detail ? <span>{r.detail}</span> : null}</div><time>{when(r.at)}</time></div>)}
       </Card>
+    </div>
+  );
+}
+
+/** Stav živého syncu s hrou a ručná obnova. */
+function SyncBar() {
+  const live: LiveDeck = useLiveDeck();
+  const when = live.checkedAt ? new Date(live.checkedAt).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" }) : "";
+  const text = live.source === "live" ? "Živo z hry · " + live.symbols.length + " symbolov" + (when ? " · " + when : "")
+    : live.source === "cache" ? "Posledná uložená verzia z hry · " + live.symbols.length + " symbolov" + (live.error ? " · bez spojenia" : "")
+    : "Pribalená verzia · " + live.symbols.length + " symbolov" + (live.error ? " · bez spojenia" : "");
+  return (
+    <div className={"pa-sync " + live.source} data-sync={live.source} role="status">
+      <i />
+      <span>{live.busy ? "Načítavam z hry…" : text}</span>
+      <button type="button" className="pa-sync-b" disabled={live.busy} onClick={() => void refreshManifest(true)} aria-label="Obnoviť z hry"><RefreshCw size={15} className={live.busy ? "spin" : ""} />Obnoviť</button>
     </div>
   );
 }

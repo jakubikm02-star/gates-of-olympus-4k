@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
             if (path.contains("..")) throw new IOException();
             String m = mime(path);
             if (m.equals("text/html")) {
-                h.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: " + Keys.API + "; connect-src 'self' data: blob: " + Keys.API + "; font-src 'self' data:; object-src 'none'; frame-src 'none'");
+                h.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://parkizmus.vercel.app; media-src 'self' data: blob: " + Keys.API + "; connect-src 'self' data: blob: " + Keys.API + " https://parkizmus.vercel.app; font-src 'self' data:; object-src 'none'; frame-src 'none'");
             }
             boolean text = m.startsWith("text/") || m.equals("application/json");
             return new WebResourceResponse(m, text ? "utf-8" : null, 200, "OK", h, getAssets().open("web" + path));
@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
             String url = u.toString();
             if (Keys.PREVIEW && url.contains("/rpc/park_admin_") && !url.endsWith("/rpc/park_admin_me"))
                 return new WebResourceResponse("application/json", "utf-8", 400, "Preview", new HashMap<>(), new ByteArrayInputStream("{\"message\":\"preview\"}".getBytes(StandardCharsets.UTF_8)));
-            if (url.startsWith(Keys.API + "/") || "blob".equals(u.getScheme()) || "data".equals(u.getScheme())) return null;
+            if (url.startsWith(Keys.API + "/") || url.startsWith("https://parkizmus.vercel.app/") || "blob".equals(u.getScheme()) || "data".equals(u.getScheme())) return null;
             return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
         }
 
@@ -267,6 +267,13 @@ public class MainActivity extends Activity {
             }
             moveTaskToBack(true);
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // ULT-212: po návrate do aplikácie obnov dáta z hry (web si stráži najkratší interval).
+        web.evaluateJavascript("window.parkResume && window.parkResume()", null);
     }
 
     @Override

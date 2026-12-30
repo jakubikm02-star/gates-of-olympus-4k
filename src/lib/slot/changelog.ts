@@ -20,6 +20,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  { day: "2026-12-30", at: "2026-12-30T19:20", short: ["Ovládač si sám načíta nové karty Zostavy a zvukové sloty z hry."], text: "ŽIVÝ SYNC OVLÁDAČA: hra pri každom nasadení zverejní zoznam kariet Zostavy, tierov, dielikov a zvukových slotov. Ovládač 1.5 ho načíta pri spustení, pri návrate do aplikácie a tlačidlom Obnoviť, takže nové karty sa v ňom ukážu bez novej verzie aplikácie. Bez spojenia použije poslednú uloženú alebo pribalenú verziu. Hra pre hráčov sa nemení." },
   {
     day: "2026-12-30",
     at: "2026-12-30T18:35",

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { BONUS_MODES } from "@/lib/slot/bonus-mode";
-import { DECK_PARTS, DECK_SYMBOLS, DECK_TIERS, DROP_DEFAULTS, DROP_RULES, TOKEN, type DropSource } from "@/lib/slot/deck";
+import { imgFallback, useLiveDeck } from "./live-deck";
 import { DROP_IDS, LIMITS, type FlagId, type GameConfig, type LineId, type NewsItem } from "@/lib/slot/game-config";
 import { VEDUCKO_DONE, VEDUCKO_FAIL, VEDUCKO_GIFT, VEDUCKO_IDLE, VEDUCKO_SWAP } from "@/lib/slot/veducko";
 import { VIANOCE_TO } from "@/lib/slot/vianoce";
@@ -19,6 +19,7 @@ export const FLAGS: { id: FlagId; name: string; sub: string }[] = [
 const DROP_NAMES: Record<string, string> = { ticket: "Splnený tiket", kontrola: "Kontrola", koleso: "Koleso nešťastia", zbox: "Ž-BOX", zasah: "Zásah" };
 
 export function Game({ cfg, edit }: CfgProps) {
+  const { parts: DECK_PARTS, dropDefaults: DROP_DEFAULTS, dropRules: DROP_RULES, token: TOKEN } = useLiveDeck();
   const w = (id: string) => cfg.modes[id] ?? 1;
   const total = BONUS_MODES.reduce((s, m) => s + w(m.id), 0);
   return (
@@ -47,8 +48,8 @@ export function Game({ cfg, edit }: CfgProps) {
       <Card title="Dropy kontrabandu a predpisov" sub="Šanca pri každom drope. Bonusy manažérov sa pripočítavajú." className="span2" action={<Reset show={Object.keys(cfg.drops).length > 0} onClick={() => edit((c) => { c.drops = {}; })} />}>
         <div className="pa-drops">
           {DROP_IDS.map((id) => {
-            const d = DROP_DEFAULTS[id as DropSource];
-            const part = DROP_RULES[id as DropSource].part;
+            const d = DROP_DEFAULTS[id] ?? { extraChance: 0, tokenChance: 0 };
+            const part = DROP_RULES[id]?.part ?? null;
             const o = cfg.drops[id] ?? {};
             const set = (k: "extra" | "token", v: number, def: number) => edit((c) => {
               const n = { ...c.drops[id] };
@@ -57,7 +58,7 @@ export function Game({ cfg, edit }: CfgProps) {
             });
             return (
               <div className="pa-drop" key={id}>
-                <div className="pa-drop-h"><img src={part ? DECK_PARTS[part].src : TOKEN.src} alt="" /><div><b>{DROP_NAMES[id]}</b><span>{part ? DECK_PARTS[part].name : "Náhodný kontraband"}</span></div><Reset show={Boolean(cfg.drops[id])} onClick={() => edit((c) => { delete c.drops[id]; })} /></div>
+                <div className="pa-drop-h"><img src={part ? DECK_PARTS[part]?.src : TOKEN.src} alt="" onError={imgFallback} /><div><b>{DROP_NAMES[id]}</b><span>{part ? DECK_PARTS[part]?.name : "Náhodný kontraband"}</span></div><Reset show={Boolean(cfg.drops[id])} onClick={() => edit((c) => { delete c.drops[id]; })} /></div>
                 <label className="pa-lbl">Druhý kus navyše</label>
                 <Slider value={p100(o.extra ?? d.extraChance)} label={DROP_NAMES[id] + " druhý kus"} set={(v) => set("extra", v, d.extraChance)} />
                 <label className="pa-lbl">Predpis</label>
@@ -72,6 +73,7 @@ export function Game({ cfg, edit }: CfgProps) {
 }
 
 export function Symbols({ cfg, edit, defaults }: CfgProps & { defaults: Readonly<Record<string, string>> }) {
+  const { symbols: DECK_SYMBOLS, tiers: DECK_TIERS } = useLiveDeck();
   const [q, setQ] = useState("");
   const [tier, setTier] = useState(-1);
   const tiers = DECK_TIERS.filter((t) => DECK_SYMBOLS.some((s) => s.tierIndex === t.index));
@@ -89,13 +91,13 @@ export function Symbols({ cfg, edit, defaults }: CfgProps & { defaults: Readonly
       </div>
       <div className="pa-syms">
         {list.map((s) => {
-          const t = DECK_TIERS[s.tierIndex]!;
+          const t = DECK_TIERS[s.tierIndex] ?? { name: "Tier " + (s.tierIndex + 1), color: "#8d939b" };
           const on = !hidden.has(s.id);
           const last = on && !DECK_SYMBOLS.some((o) => o.id !== s.id && o.tierIndex === s.tierIndex && !hidden.has(o.id));
           return (
             <div className={"pa-sym" + (on ? "" : " off")} key={s.id} style={{ ["--t" as string]: t.color }}>
               <div className="pa-sym-h">
-                <img src={s.src} alt="" loading="lazy" />
+                <img src={s.src} alt="" loading="lazy" onError={imgFallback} />
                 <div><b>{s.name}</b><span>{t.name} · S{s.slot}</span></div>
                 <div title={last ? "Posledný symbol v tieri" : undefined} style={last ? { opacity: 0.45 } : undefined}>
                   <Toggle on={on} label={s.name + " padá z balíčkov"} set={(v) => { if (last) return; edit((c) => { c.hidden = v ? c.hidden.filter((x) => x !== s.id) : [...c.hidden, s.id]; }); }} />

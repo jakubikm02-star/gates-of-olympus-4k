@@ -71,3 +71,16 @@ export const SYNTH_DUR: Record<string, number> = {
   ev_gold_crack: 0.25, goldEnvelope: 0.52, goldWin: 1.1,
   ev_spek_land: 0.22, ev_spek_good: 0.35, ev_spek_clash: 0.56, ev_spek_bad: 0.32,
 };
+
+/** ULT-212: sloty podľa katalógu z manifestu hry. Známe sloty si nechajú názvy a popisy Ovládača, nové dostanú údaje z hry. */
+export function slotsFromCatalog(catalog: readonly CatalogCue[]): { slots: Slot[]; bonus: Slot[] } {
+  const byId = new Map(catalog.map((c) => [c.id, c]));
+  const bundled = new Map(CATALOG.map((c) => [c.id, c]));
+  const mk = (c: CatalogCue, name: string, when: string): Slot => ({ id: c.id, name, group: c.group, when, members: slotMembers(c.id), cue: c });
+  const slots = catalog.filter((c) => !isSetSlot(c.id) && slotHead(c.id) === c.id).map((c) => {
+    const b = bundled.get(c.id);
+    return mk(c, b ? NAMES[c.id] ?? b.name : NAMES[c.id] ?? c.name, b ? WHEN[c.id] ?? b.when : WHEN[c.id] ?? c.when);
+  });
+  const bonus = SET_SLOTS.flatMap((id) => { const c = byId.get(id) ?? cueById.get(id); return c ? [mk(c, ...SET_INFO[id])] : []; });
+  return { slots, bonus };
+}
