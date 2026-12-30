@@ -447,6 +447,19 @@
 /* ============================================================
  * REDUCED MOTION: Stop all animations & hide overlays -> static emblem
  * ============================================================ */
+
+/* gfx-safe vypína animácie v doku Zostavy; tlkot srdca je lacný a ostáva, kým nie je znížený pohyb. */
+html.gfx-safe .cpd-overlay .cpd-dock .te-hb .te-hb-beat {
+  animation: te-hb-beat 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
+}
+html.gfx-safe .cpd-overlay .cpd-dock .te-hb .te-hb-glow {
+  animation: te-hb-glow 1.15s ease-in-out infinite !important;
+}
+html.gfx-safe .cpd-overlay .cpd-dock .te-hb.is-offscreen .te-hb-beat,
+html.gfx-safe .cpd-overlay .cpd-dock .te-hb.is-offscreen .te-hb-glow {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .te-root .te-svg,
   .te-root .te-pp-blur,
@@ -548,7 +561,9 @@
   .te-hb .te-hb-beat,
   .te-hb .te-hb-glow,
   .cpd-overlay[data-gfx="low"] .te-hb .te-hb-beat,
-  .cpd-overlay[data-gfx="low"] .te-hb .te-hb-glow {
+  .cpd-overlay[data-gfx="low"] .te-hb .te-hb-glow,
+  html.gfx-safe .cpd-overlay .cpd-dock .te-hb .te-hb-beat,
+  html.gfx-safe .cpd-overlay .cpd-dock .te-hb .te-hb-glow {
     display: none !important;
     animation: none !important;
   }
