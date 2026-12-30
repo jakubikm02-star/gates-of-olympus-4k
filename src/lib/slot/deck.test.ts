@@ -238,7 +238,7 @@ describe("upgrade", () => {
     let s: DeckState = { ...starterDeck(), parts: { cip: 1e5, gastrace: 1e5, paas: 1e5, pokuta: 1e5, zlaty_rj45: 1e5, pervitin: 1e5 } };
     const t0 = deckTier(s);
     assert.equal(t0.tier.name, "KREDIT");
-    assert.equal(t0.nextAt, 400);
+    assert.equal(t0.nextAt, 1105); // ULT-217: SLOBODA od 1105
     assert.ok(t0.fill > 0 && t0.fill < 100);
     for (const id of SLOT_PAY_IDS) {
       while (s.owned[id]!.level < MAX_LEVEL) {
@@ -249,7 +249,8 @@ describe("upgrade", () => {
     }
     const t1 = deckTier(s);
     assert.ok(t1.power > t0.power);
-    assert.ok(t1.tier.index >= 2, "plné T1 karty = aspoň SMART, dostal " + t1.tier.name);
+    // ULT-217: KREDIT karty BASE Lv 10 (658) ostanú v KREDIT; SLOBODA začína až od 1105.
+    assert.equal(t1.tier.index, 0, "plné KREDIT karty BASE Lv 10 = KREDIT, dostal " + t1.tier.name);
     assert.ok(DECK_TIERS.at(-1)!.minPower > 0);
   });
 });
@@ -601,6 +602,8 @@ function deckAtTier(idx: number): T.DeckState {
   s.equipped = eq;
   // sila rastie levelmi; ak ani MAX nestačí, ostane najvyšší dosiahnuteľný tier
   for (let l = 1; l <= T.MAX_LEVEL && T.deckPower(s) < target; l++) for (const id of eq) s.owned[id] = { level: l };
+  // ULT-217: vyššie prahy tierov sa bez PRO stupňov nedajú dosiahnuť, preto potom stúpa aj PRO stupeň.
+  for (let pr = 1 as T.ProRank; pr <= T.MAX_PRO_RANK && T.deckPower(s) < target; pr = (pr + 1) as T.ProRank) for (const id of eq) s.owned[id] = { level: T.MAX_LEVEL, proRank: pr };
   return s;
 }
 

@@ -34,12 +34,12 @@ function randomDeck(maxTier: number): DeckState {
 }
 
 describe("texty tieru na škále zobrazenej sily symbolov", () => {
-  it("štart: zobrazená sila zostavy je súčet síl symbolov (9 000), dock cieľ 10 226 namiesto 235 / 267", () => {
+  it("štart: zobrazená sila zostavy je súčet síl symbolov (9 000), dock cieľ namiesto 235 / 368", () => {
     const s = starterDeck();
     assert.equal(deckPower(s), 235);
-    assert.equal(deckTier(s).subNextAt, 267);
+    assert.equal(deckTier(s).subNextAt, 368); // ULT-217: KREDIT+ od tretiny 1105
     assert.equal(deckDisplayPower(s), 9000);
-    assert.equal(tierPowerOnDisplayScale(267, s), 10226);
+    assert.equal(tierPowerOnDisplayScale(368, s), Math.round((368 * 9000) / 235));
   });
 
   it("pre rôzne zostavy sedí súčet, pomer postupu a poradie prahov; interná sila a tier ostávajú", () => {

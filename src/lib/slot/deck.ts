@@ -73,14 +73,14 @@ export interface TierDef {
 
 const TIER_ROWS: readonly [string, string, string, string, number][] = [
   ["kredit", "KREDIT", "#8d939b", "#e8eaee", 0],
-  ["sloboda", "SLOBODA", "#c47a3a", "#ffe1c0", 400],
-  ["smart", "SMART", "#b7c2ce", "#f4f7fb", 650],
-  ["telka", "4KA TV", "#e2b01a", "#fff4c4", 950],
-  ["optika", "OPTIKA", "#3ec6e0", "#d9f7ff", 1350],
-  ["duo", "DUO", "#6ea8ff", "#e7f0ff", 1850],
-  ["fiveg", "5G NA DOMA", "#c86bff", "#f6e5ff", 2450],
-  ["nekonecno", "NEKONEČNO", "#ff3b4e", "#ffe3b0", 3200],
-  ["fttb4", "4-FTTB", "#ff9f1c", "#fff0c8", 4100],
+  ["sloboda", "SLOBODA", "#c47a3a", "#ffe1c0", 1105],
+  ["smart", "SMART", "#b7c2ce", "#f4f7fb", 1507],
+  ["telka", "4KA TV", "#e2b01a", "#fff4c4", 1922],
+  ["optika", "OPTIKA", "#3ec6e0", "#d9f7ff", 2456],
+  ["duo", "DUO", "#6ea8ff", "#e7f0ff", 2947],
+  ["fiveg", "5G NA DOMA", "#c86bff", "#f6e5ff", 3588],
+  ["nekonecno", "NEKONEČNO", "#ff3b4e", "#ffe3b0", 4326],
+  ["fttb4", "4-FTTB", "#ff9f1c", "#fff0c8", 5181],
 ];
 
 /** 9 tierov: spoločné pre Tier automatu, tiery symbolov aj tiery balíčkov. */
@@ -791,6 +791,12 @@ export interface DeckTierInfo {
   nextLabel: string | null;
 }
 
+/**
+ * ULT-217 (náhľad, Martin 30. 12. 2026): koniec 4-FTTB++ („hit ďalšieho tieru“) =
+ * sila všetkých 9 slotov so základnými PRO kartami 4-FTTB na Lv 10 (podľa krivky tieru, karty 4-FTTB ešte nie sú).
+ */
+export const TOP_TIER_END_POWER = 6190;
+
 export function tierForPower(power: number): TierDef {
   let t = DECK_TIERS[0]!;
   for (const d of DECK_TIERS) if (power >= d.minPower) t = d;
@@ -829,27 +835,23 @@ export function deckTierForPower(power: number): DeckTierInfo {
     subNextAt = bandEnd;
     nextLabel = subTier === 0 ? tier.name + "+" : subTier === 1 ? tier.name + "++" : next.name;
   } else {
-    // Najvyšší tier (4-FTTB): ďalšie + / ++ prahy po +450 sily
-    const step = 450;
-    const over = Math.max(0, power - tier.minPower);
-    if (over < step) {
-      subTier = 0;
-      subFill = round((over / step) * 100, 1);
-      subNextAt = tier.minPower + step;
-      subStartScore = tier.minPower;
-      nextLabel = tier.name + "+";
-    } else if (over < step * 2) {
-      subTier = 1;
-      subFill = round(((over - step) / step) * 100, 1);
-      subNextAt = tier.minPower + step * 2;
-      subStartScore = tier.minPower + step;
-      nextLabel = tier.name + "++";
-    } else {
-      subTier = 2;
+    // ULT-217 (náhľad): najvyšší tier (4-FTTB) sa delí na tretiny rovnako ako ostatné tiery,
+    // ale voči koncu 4-FTTB++ = „hit ďalšieho tieru“ TOP_TIER_END_POWER. Po jeho dosiahnutí je 4-FTTB++ MAX.
+    const span = Math.max(1, TOP_TIER_END_POWER - tier.minPower);
+    const b1 = tier.minPower + Math.round(span / 3);
+    const b2 = tier.minPower + Math.round((span * 2) / 3);
+    subTier = power >= b2 ? 2 : power >= b1 ? 1 : 0;
+    const bandStart = subTier === 2 ? b2 : subTier === 1 ? b1 : tier.minPower;
+    const bandEnd = subTier === 2 ? TOP_TIER_END_POWER : subTier === 1 ? b2 : b1;
+    subStartScore = bandStart;
+    if (subTier === 2 && power >= TOP_TIER_END_POWER) {
       subFill = 100;
       subNextAt = null;
       nextLabel = null;
-      subStartScore = tier.minPower + step * 2;
+    } else {
+      subFill = Math.min(100, Math.max(0, round(((power - bandStart) / Math.max(1, bandEnd - bandStart)) * 100, 1)));
+      subNextAt = bandEnd;
+      nextLabel = subTier === 0 ? tier.name + "+" : subTier === 1 ? tier.name + "++" : tier.name + "++ MAX";
     }
   }
 

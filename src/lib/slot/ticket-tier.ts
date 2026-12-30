@@ -6,7 +6,7 @@
  */
 import type { PayId } from "./symbols.ts";
 import {
-  DECK_TIERS, SLOTS, SLOT_SCALE, SUB_TIER_SUFFIX, deckPayBoost, deckPower, deckTier, perkRankOfTier, starterDeck, symbolPower,
+  DECK_TIERS, SLOTS, SLOT_SCALE, SUB_TIER_SUFFIX, TOP_TIER_END_POWER, deckPayBoost, deckPower, deckTier, perkRankOfTier, starterDeck, symbolPower,
   symbolPayMult, symbolsForSlot, tierStats, type DeckState, type ProRank, type SubTier, type SymbolDef,
 } from "./deck.ts";
 import { FLOOR_RATE, POISTKA_N, TUTOVKA_N, TUTOVKA_T, type BetPlan } from "./bet-ticket.ts";
@@ -88,7 +88,7 @@ function buildSteps(): TierStep[] {
   const out: TierStep[] = [];
   for (const t of DECK_TIERS) {
     const next = DECK_TIERS[t.index + 1];
-    const span = next ? next.minPower - t.minPower : 1350;
+    const span = next ? next.minPower - t.minPower : TOP_TIER_END_POWER - t.minPower;
     for (const sub of [0, 1, 2] as SubTier[]) {
       const lo = Math.max(start, t.minPower + Math.round((span * sub) / 3));
       const hi = Math.max(start, t.minPower + Math.round((span * (sub + 1)) / 3));

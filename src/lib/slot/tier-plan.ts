@@ -12,14 +12,14 @@ const PLAN_TIER_MAX = 24;
 const BET_LADDER: readonly number[] = [1, 5, 40, 200, 1000, 2000, 4000, 8000, 16000, 32000];
 const BASE_TIERS: readonly { id: string; name: string; color: string; ink: string; minPower: number }[] = [
   { id: "kredit", name: "KREDIT", color: "#8d939b", ink: "#e8eaee", minPower: 0 },
-  { id: "sloboda", name: "SLOBODA", color: "#c47a3a", ink: "#ffe1c0", minPower: 400 },
-  { id: "smart", name: "SMART", color: "#b7c2ce", ink: "#f4f7fb", minPower: 650 },
-  { id: "telka", name: "4KA TV", color: "#e2b01a", ink: "#fff4c4", minPower: 950 },
-  { id: "optika", name: "OPTIKA", color: "#3ec6e0", ink: "#d9f7ff", minPower: 1350 },
-  { id: "duo", name: "DUO", color: "#6ea8ff", ink: "#e7f0ff", minPower: 1850 },
-  { id: "fiveg", name: "5G NA DOMA", color: "#c86bff", ink: "#f6e5ff", minPower: 2450 },
-  { id: "nekonecno", name: "NEKONEČNO", color: "#ff3b4e", ink: "#ffe3b0", minPower: 3200 },
-  { id: "fttb4", name: "4-FTTB", color: "#ff9f1c", ink: "#fff0c8", minPower: 4100 },
+  { id: "sloboda", name: "SLOBODA", color: "#c47a3a", ink: "#ffe1c0", minPower: 1105 },
+  { id: "smart", name: "SMART", color: "#b7c2ce", ink: "#f4f7fb", minPower: 1507 },
+  { id: "telka", name: "4KA TV", color: "#e2b01a", ink: "#fff4c4", minPower: 1922 },
+  { id: "optika", name: "OPTIKA", color: "#3ec6e0", ink: "#d9f7ff", minPower: 2456 },
+  { id: "duo", name: "DUO", color: "#6ea8ff", ink: "#e7f0ff", minPower: 2947 },
+  { id: "fiveg", name: "5G NA DOMA", color: "#c86bff", ink: "#f6e5ff", minPower: 3588 },
+  { id: "nekonecno", name: "NEKONEČNO", color: "#ff3b4e", ink: "#ffe3b0", minPower: 4326 },
+  { id: "fttb4", name: "4-FTTB", color: "#ff9f1c", ink: "#fff0c8", minPower: 5181 },
 ];
 
 /** Najvyšší index tieru v pláne (tier 24 → index 23). */
