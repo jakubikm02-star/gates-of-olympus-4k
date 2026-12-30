@@ -381,7 +381,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4 + 1);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -401,7 +401,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4 + 1, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA + Khokooo");
     assert.equal(MAX_SYMBOL_TIER, 6, "najvyšší tier s kartami je 5G NA DOMA");
   });
 
@@ -501,7 +501,7 @@ describe("16 symbolov z Google Drive", () => {
     const v = applyUnlockBlueprint(s, "router-sfp-modul", RICH);
     assert.ok(v.ok);
     assert.ok(swapSlotSymbol(v.state, 2, "router-sfp-modul").ok);
-    assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt"]);
+    assert.deepEqual(symbolsForSlot(5).map((d) => d.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt", "arris-khokooo"]);
     assert.deepEqual(symbolsForSlot(8).map((d) => d.id), ["pdf", "pdf-t2", "pdf-excel", "pdf-lidl-kukla", "pdf-trash-cash", "pdf-doktor-magneto", "pdf-covid-27-premium"]);
 
     const driveIds = new Set(DRIVE_SYMBOLS.map((d) => d.id));
@@ -1409,7 +1409,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
     ["nadrz-anna", "case-nadrz-anna", 6, "case", "Nádrž Anna", 2.68, [4.02, 5.36, 32.16], [5.53, 7.38, 44.26]],
   ];
   it("obsadili voľné miesta 5G NA DOMA (slot 8, 7, 3, 6), priehľadný WebP 512×512 s verziou v adrese", () => {
-    assert.deepEqual(DRIVE_SYMBOLS.slice(-4).map((d) => d.id), NEW.map((n) => n[1]));
+    assert.deepEqual(DRIVE_SYMBOLS.slice(-5, -1).map((d) => d.id), NEW.map((n) => n[1]));
     for (const [slug, id, slot, payId, name] of NEW) {
       const d = symbolDef(id)!;
       assert.ok(d, id);
@@ -1464,7 +1464,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
       const pool = packBlueprintPool(t);
       for (const id of ids) assert.ok(pool.some((x) => x.id === id), id + " v balíčku " + t);
       const tierCards = DECK_SYMBOLS.filter((x) => x.tierIndex === 6).map((x) => x.id).sort();
-      assert.deepEqual(tierCards, [...ids].sort(), "tier 5G NA DOMA má presne tieto štyri bežné karty");
+      assert.deepEqual(tierCards, [...ids, "arris-khokooo"].sort(), "tier 5G NA DOMA má štyri pôvodné karty a Khokooo");
     }
     const rng = createRng(3012);
     const hits: Record<string, number> = {};
@@ -1482,5 +1482,48 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
     assert.ok(T.hasPremiumWinFx(symbolDef("pdf-covid-27-premium")!.src));
     for (const o of DECK_SYMBOLS) if (o.id !== "pdf-covid-27-premium") assert.ok(!T.hasPremiumWinFx(o.src), o.id);
     assert.ok(!T.hasPremiumWinFx(undefined));
+  });
+});
+
+describe("nový symbol 30. 12. 2026: Khokooo (5G NA DOMA, slot 5)", () => {
+  it("obsadil voľné miesto 5G NA DOMA slot 5, priehľadný WebP 512×512", () => {
+    const d = symbolDef("arris-khokooo")!;
+    assert.ok(d);
+    assert.deepEqual([d.slot, d.payId, d.tierIndex, d.name], [5, "arris", 6, "Khokooo"]);
+    assert.equal(DECK_TIERS[d.tierIndex]!.name, "5G NA DOMA");
+    assert.ok(d.src.startsWith("/deck/symbols/khokooo.webp?v="), d.src);
+    assert.ok(d.quip.length > 0);
+    const buf = readFileSync(new URL("../../../public" + d.src.split("?")[0], import.meta.url));
+    assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X");
+    assert.ok((buf[20]! & 0x10) !== 0);
+    assert.deepEqual([buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1], [512, 512]);
+    assert.equal(DECK_SYMBOLS.filter((x) => x.slot === 5 && x.tierIndex === 6).length, 1);
+  });
+  it("drží štandardnú krivku tieru a staršie karty slotu 5 ostali", () => {
+    const d = symbolDef("arris-khokooo")!;
+    const st = T.tierStats(5, 6);
+    assert.deepEqual([d.basePower, d.powerStep, d.basePayMult, d.payStep], [st.basePower, st.powerStep, st.basePayMult, st.payStep]);
+    assert.equal(T.symbolPayMult(d, 1), 2.5);
+    assert.deepEqual(T.symbolTierPayouts(d, 1, 4000).rows.map((r) => r.x), [2.5, 3.75, 25]);
+    assert.deepEqual(T.symbolTierPayouts(d, 10, 4000).rows.map((r) => +r.x.toFixed(2)), [3.4, 5.1, 34]);
+    assert.deepEqual(symbolsForSlot(5).map((x) => x.id), ["arris", "arris-t2", "arris-heny-kuracie", "arris-hrncek-papez", "arris-santa-wolt", "arris-khokooo"]);
+  });
+  it("odomkne sa blueprintom a nasadí len do slotu 5", () => {
+    const id = "arris-khokooo";
+    const u = applyUnlockBlueprint({ ...starterDeck(), blueprints: { [id]: 1 } }, id, RICH);
+    assert.ok(u.ok);
+    assert.equal(swapSlotSymbol(u.state, 6, id).ok, false);
+    const w = swapSlotSymbol(u.state, 5, id);
+    assert.ok(w.ok);
+    assert.equal(sanitizeDeckState(JSON.parse(JSON.stringify(w.state))).equipped[4], id);
+    assert.equal(T.deckPayBoost(w.state).arris, 2.5);
+    assert.equal(T.deckPayNames(w.state).arris, "Khokooo");
+    assert.equal(T.deckReelArt(w.state).arris, symbolDef(id)!.src);
+  });
+  it("padá ako bežný blueprint 5G NA DOMA z balíčkov od DUO vyššie", () => {
+    const id = "arris-khokooo";
+    for (let t = 0; t < 5; t++) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
+    for (let t = 5; t < 9; t++) assert.ok(packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
   });
 });
