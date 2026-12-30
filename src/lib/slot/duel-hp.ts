@@ -6,6 +6,7 @@ import { deckPayBoost, deckTier, PART_IDS, SLOT_COUNT, SLOT_PAY_IDS, type DeckSt
 import type { LineWin } from "./engine.ts";
 import type { Cell, PayId } from "./symbols.ts";
 import { combatFields, hitDamage, slotMultiplier, spendHeal, takeNewHeals, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
+import { takeNewToluenCans } from "./versus-effects.ts";
 
 /** HP = 800 × √(kusy zbierky). Nezávisí od stávky ani tieru. */
 export const HP_MULTIPLIER = 800;
@@ -188,12 +189,13 @@ export function combatStep(
   power?: SlotPower,
   /** Percentuálny bonus manažéra na damage (×1 = bez bonusu). */
   dmgMul = 1,
-): MeterStepResult & { heals: number[]; healPct: number; step: { meters: SlotMeters; damage: number } & CombatStep } {
+): MeterStepResult & { heals: number[]; healPct: number; toluen: number; step: { meters: SlotMeters; damage: number } & CombatStep } {
   const res = stepHpMeters(meters, board, wins, bet, power);
   const heals = takeNewHeals(board, budget.seen);
   const healPct = spendHeal(budget, heals.reduce((a, b) => a + b, 0));
+  const toluen = takeNewToluenCans(board, budget.seen);
   const damage = Math.round(res.damage * Math.max(1, dmgMul) * 100) / 100;
-  return { ...res, damage, heals, healPct, step: { meters: res.meters, damage, ...combatFields({ healPct }) } };
+  return { ...res, damage, heals, healPct, toluen, step: { meters: res.meters, damage, ...combatFields({ healPct, toluen }) } };
 }
 
 export type HitSeverity = "none" | "hit" | "heavy" | "brutal" | "finish";

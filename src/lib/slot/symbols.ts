@@ -35,6 +35,8 @@ export interface Cell {
   kontra?: PartId;
   /** VERSUS: liečivý symbol namiesto násobiča (% max HP). */
   heal?: number;
+  /** VERSUS Poison: bonusová 4KA TV plechovka Toluén (zvyšuje jed). */
+  toluen?: boolean;
   /** To isté liečenie v HP (len zobrazenie). */
   healHp?: number;
 }

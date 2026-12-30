@@ -12,3 +12,6 @@ export const VERSUS_HEAL_ART: Readonly<Record<HealTier, string>> = {
   medium: "/versus/heal-medium.webp?v=1",
   large: "/versus/heal-large.webp?v=1",
 };
+
+/** Bonusová 4KA TV plechovka pre Versus efekt Poison (Lakársky Toluén Energy). */
+export const VERSUS_TOLUEN_ART = "/versus/toluen-can.webp?v=1";

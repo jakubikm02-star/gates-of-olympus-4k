@@ -13,6 +13,7 @@ import { grantManagerFromPack, withManagerReveal } from "./managers.ts";
  * Online: this device gets only its own seat's reward.
  */
 import { duelLeaders, type Duel } from "./duel.ts";
+import { VERSUS_EXTRA_PACK_CAP } from "./versus-effects.ts";
 import {
   PART_IDS,
   applyDrop,
@@ -70,7 +71,8 @@ export function grantVersusRewards(d: Duel, deck: DeckState, rng: () => number):
   for (const p of versusRewardPlan(d)) {
     if (p.role === "winner") {
       const packs: { pack: PackDef; loot: PackLoot; items: RevealItem[] }[] = [];
-      for (let i = 0; i < VERSUS_WINNER_PACKS; i++) {
+      const extra = Math.min(VERSUS_EXTRA_PACK_CAP, Math.max(0, Math.floor(d.seats[p.seat]?.fx?.extraPacks ?? 0)));
+      for (let i = 0; i < VERSUS_WINNER_PACKS + extra; i++) {
         const r = rollFreeRxPack(state, rng);
         const items = withManagerReveal(
           packRevealItems(r.loot, state.owned, state.blueprints),

@@ -20,6 +20,16 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  {
+    day: "2026-12-30",
+    at: "2026-12-30T18:35",
+    short: [
+      "VERSUS: 4KA bonus namiesto free spinov spúšťa 1 zo 4 náhodných efektov (2× damage, Extra balík, Toluén Poison, VIEŠ KTO SOM?).",
+      "VERSUS: okná vo fronte majú vlastný dizajn podľa typu (damage, brutal damage, liečenie, nič) a fronta má strop 15 spinov s animáciou hodín.",
+      "VERSUS: pribudli zvukové sloty pre všetky efekty aj typy okien fronty.",
+    ],
+    text: "VERSUS 4KA BONUS EFEKTY A FRONTA: 4KA bonus v HP Versus už nezdržiava prázdnymi free spinmi, ale rovno aktivuje jeden zo 4 efektov: (1) 2× damage na 15 spinov s červenými bleskami po ráme automatu, (2) Extra balík navyše pri výhre kola, (3) Poison na 15 spinov s bonusovými plechovkami Lakársky Toluén Energy a bublinkujúcim toxickým HP barom súpera, (4) VIEŠ KTO SOM? na 15 spinov — berieš polovicu damage a druhú vraciaš súperovi. Každý tumble sa hneď spáruje s násobičom a uloží do fronty s dizajnom podľa typu (damage, brutal damage, liečenie, nič). Fronta má strop 15 spinov; pri ďalšom pokuse sa prehrá 0,5 s animácia hodín. Všetky efekty aj typy okien fronty majú vlastné zvukové sloty v Ovládači.",
+  },
   { day: "2026-12-30", at: "2026-12-30T18:55", short: ["Nová karta 5G NA DOMA v Zostave: Khokooo."], text: "KHOKOOO: čokoládovo-kokosová tyčinka pribudla do voľného miesta 5G NA DOMA v slote 5. Padá ako bežný blueprint tohto tieru z balíčkov od DUO vyššie. Staršie symboly ostali na svojom mieste." },
   { day: "2026-12-30", at: "2026-12-30T18:45", short: ["Nové karty 5G NA DOMA v Zostave: Firewall Intense, Nádrž Anna, VYJEBANÝ MOZOG a COVID-27-PREMIUM.", "Riadok výhry ukazuje ikonu nasadenej karty zo Zostavy."], text: "ROZŠÍRENIE TIERU 5G NA DOMA (4 NOVÉ KARTY): do voľných miest v Zostave pribudli Firewall Intense (slot 3), Nádrž Anna (slot 6), VYJEBANÝ MOZOG (slot 7) a COVID-27-PREMIUM (slot 8). Všetky štyri padajú ako bežné blueprinty 5G NA DOMA rovnakým dielom z balíčkov od DUO vyššie a žiadny starší symbol sa nezmenil. COVID-27-PREMIUM má jemný zlatý efekt pri výhre (vypína sa pri zníženom pohybe) a riadok výhry už ukazuje ikonu skutočne nasadenej karty." },
   { day: "2026-12-30", at: "2026-12-30T16:05", short: ["Hlášky nových manažérov sa dajú upraviť pred zapnutím aj počas hry."], text: "ÚPRAVA HLÁŠOK MANAŽÉROV: v Ovládači 1.4.1 sa v záložke Texty dajú hlášky vlastného manažéra upravovať, pridávať a odstraňovať. Najviac ich je 8 a každá má najviac 90 znakov. Mechanika, šance ani ostatné texty sa tým nemenia." },

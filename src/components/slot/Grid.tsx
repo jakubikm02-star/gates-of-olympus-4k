@@ -14,7 +14,7 @@ import { tierPotLabel } from "@/lib/slot/tier-pots";
 import { COLORS, paintCan, type PaintPlan, type SpectrumLock, type SpectrumMark } from "@/lib/slot/spectrum";
 import { spekCanSrc } from "@/lib/slot/spektrum-art";
 import { CanFx, CanValue } from "./Can";
-import { VERSUS_HEAL_ART } from "@/lib/slot/versus-assets";
+import { VERSUS_HEAL_ART, VERSUS_TOLUEN_ART } from "@/lib/slot/versus-assets";
 import { healTier, shortHp } from "@/lib/slot/versus-combat";
 import "./versus-economy.css";
 import "./premium-win.css";
@@ -90,7 +90,7 @@ const SpecPaintContext = createContext<PaintPlan | null>(null);
 
 /** Colour + face of one can: the settled mark wins, else the live paint (colour only). */
 function canSpec(cell: Cell, mark: SpectrumMark | null, paint: PaintPlan | null): SpectrumMark["cans"][number] | null {
-  if (cell.kind !== "mult" || cell.gone || cell.heal) return null;
+  if (cell.kind !== "mult" || cell.gone || cell.heal || cell.toluen) return null;
   const hit = mark?.cans?.[cell.uid];
   if (hit) return hit;
   if (!paint) return null;
@@ -152,6 +152,7 @@ const CellView = memo(function CellView({
   // 4KA TV KONTRABAND NOSIČ: own can art (hazard tape plate for the multiplier) + the carried piece.
   const kontra = cell.kind === "mult" && !specOn && cell.kontra ? cell.kontra : null;
   const heal = cell.kind === "mult" && cell.heal ? cell.heal : 0;
+  const toluen = cell.kind === "mult" && Boolean(cell.toluen);
   const fsCell = isFsCell(cell, fsSym);
   const premiumWin = win && !cell.gone && !fsCell && cell.kind === "pay" && hasPremiumWinFx(symbolSrc(cell));
   const ticketId = cell.ticket ?? "stat";
@@ -176,7 +177,7 @@ const CellView = memo(function CellView({
         fsCell ? "is-fs-sym" : "",
         cell.evidence && !cell.gone && !fsCell ? "is-evidence" : "",
         cell.kind === "park" ? `is-park is-ticket-${cell.ticket ?? "stat"}` : "",
-        heal ? `is-heal heal-${healTier(heal)}` : cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
+        toluen ? "is-toluen" : heal ? `is-heal heal-${healTier(heal)}` : cell.kind === "mult" ? `is-mult can-t${canTier(cell.mult ?? 2)}` : "",
         specOn && specColor >= 0 && specColor < 7 ? `is-spec spec-c${specColor}` : "",
         own?.good === true ? "is-spec-good" : "",
         own?.good === false ? "is-spec-bad" : "",
@@ -189,7 +190,7 @@ const CellView = memo(function CellView({
         ticketLock && cell.kind !== "park" ? "is-dim" : "",
         ticketLock && cell.kind === "park" ? "is-lock" : "",
         hot ? "is-struck" : "",
-        dormant && !heal ? "is-dormant" : "",
+        dormant && !heal && !toluen ? "is-dormant" : "",
         popping && win ? "is-pop" : "",
         tease ? "is-tease" : "",
         slam ? "is-slam" : "",
@@ -204,7 +205,7 @@ const CellView = memo(function CellView({
     >
       {!cell.gone && (
         <img
-          src={heal ? VERSUS_HEAL_ART[healTier(heal)] : specArt ?? (kontra ? KONTRA_CAN_SRC : fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
+          src={toluen ? VERSUS_TOLUEN_ART : heal ? VERSUS_HEAL_ART[healTier(heal)] : specArt ?? (kontra ? KONTRA_CAN_SRC : fsCell ? FS_SYMBOL.src : cell.kind === "park" ? ticketArt(ticketId, ticketCustom) : symbolSrc(cell))}
           alt=""
           draggable={false}
           className="cell-img"
@@ -228,8 +229,9 @@ const CellView = memo(function CellView({
         <span className="scatter-label">{activePotLabel}</span>
       )}
       {!cell.gone && heal ? <span className="vheal-val" aria-label={`Liečenie +${Math.round(cell.healHp ?? 0)} HP (${heal} %)`}>+{cell.healHp ? shortHp(cell.healHp) : heal + "%"}</span> : null}
-      {!cell.gone && !heal && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
-      {!cell.gone && !heal && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
+      {!cell.gone && toluen ? <span className="vtoluen-val" aria-label="Toluén Poison plechovka">+1 JED</span> : null}
+      {!cell.gone && !heal && !toluen && cell.kind === "mult" && <CanFx mult={cell.mult ?? 2} />}
+      {!cell.gone && !heal && !toluen && cell.kind === "mult" && <CanValue mult={cell.mult ?? 2} />}
       {!cell.gone && kontra ? (
         <span className="kontra-piece" role="img" aria-label={"Kontraband: " + DECK_PARTS[kontra].name + " (zoberieš pri výhre)"} title={"Kontraband: " + DECK_PARTS[kontra].name}>
           <img src={DECK_PARTS[kontra].src} alt="" draggable={false} />

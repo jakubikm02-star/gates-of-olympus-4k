@@ -215,8 +215,15 @@ import {
 import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { bindWallet, chargeVersusEntry, dropVersusTokenForPredpis, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
 import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
-import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpQueuedCount, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
+import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpSpinBaseFx, hpQueuedCount, hpQueueFull, MAX_VS_QUEUE, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
+import { classifyQueueKind, effectToCode, markToluenCans, queueKindSoundEvent, rollVersusEffect, toluenDropCount, VERSUS_FX_META, type VersusEffectId } from "@/lib/slot/versus-effects";
 import { calcMachineHp, combatStep, deckSlotPower, hitSeverity, type HitSeverity, type SlotHitEvent, type SlotMeters } from "@/lib/slot/duel-hp";
+
+export interface VsEffectCue {
+  key: number;
+  effect: VersusEffectId;
+  seat: number;
+}
 
 export interface HpHitCue {
   key: number;
@@ -534,6 +541,23 @@ export function useSlotGame() {
   const machineHp = useMemo(() => calcMachineHp(deckNow), [deckNow]);
   const [hpHit, setHpHit] = useState<HpHitCue | null>(null);
   const [hpMetersAdded, setHpMetersAdded] = useState<SlotMeters | null>(null);
+  const [vsEffectCue, setVsEffectCue] = useState<VsEffectCue | null>(null);
+  const vsEffectSeq = useRef(0);
+  const vsEffectTimer = useRef<number | null>(null);
+  const showVsEffectCue = useCallback((effect: VersusEffectId, seat: number) => {
+    vsEffectSeq.current += 1;
+    setVsEffectCue({ key: vsEffectSeq.current, effect, seat });
+    if (vsEffectTimer.current != null) window.clearTimeout(vsEffectTimer.current);
+    vsEffectTimer.current = window.setTimeout(() => setVsEffectCue(null), 2200);
+  }, []);
+  const [vsQueueWait, setVsQueueWait] = useState<number>(0);
+  const vsQueueWaitTimer = useRef<number | null>(null);
+  const triggerVsQueueWait = useCallback(() => {
+    setVsQueueWait((k) => k + 1);
+    sfx.playEvent("ev_versus_q_full", () => sfx.playClick());
+    if (vsQueueWaitTimer.current != null) window.clearTimeout(vsQueueWaitTimer.current);
+    vsQueueWaitTimer.current = window.setTimeout(() => setVsQueueWait(0), 500);
+  }, []);
   const [autoPace, setAutoPace] = useState(0);
   const hpHitSeq = useRef(0);
   const [hpHitQueue] = useState(() => new VersusHitQueue<HpHitCue>((hit) => setHpHit(hit)));
@@ -698,8 +722,82 @@ export function useSlotGame() {
       setGrid((g) => g.map((row, r) => row.map((c, ci) => (at[r + "-" + ci] ? { uid: c.uid, kind: "mult" as const, heal: at[r + "-" + ci], healHp: healHp(demoHp, at[r + "-" + ci]!) } : c))));
       if (kind === "heal") emitVersusFx({ kind: "heal", hp: healHp(demoHp, 25), pct: 25, best: 25, queued: false, full: false });
     };
+    const onFx = (e: Event) => {
+      const det = (e as CustomEvent).detail as {
+        action?: "start_mock_duel" | "effect" | "toluen" | "queue_demo" | "queue_full" | "clock" | "resolve_one";
+        effect?: VersusEffectId;
+        seat?: number;
+        cans?: number;
+      } | null;
+      if (!det) return;
+      if (det.action === "start_mock_duel") {
+        const mock = startDuel({ mode: "hp", a: "MARTIN", b: "SÚPER", bet: BETS[betIndexRef.current] ?? 1, kind: "hotseat", seatHp: [2400, 2400] });
+        duelRef.current = mock;
+        setDuel(mock);
+        setDuelOpen(false);
+        return;
+      }
+      const cur = duelRef.current;
+      if (!cur || !isHpDuel(cur)) return;
+      const seat = det.seat ?? (cur.kind === "online" ? cur.you : 0);
+      if (det.action === "clock") {
+        triggerVsQueueWait();
+        return;
+      }
+      if (det.action === "effect" && det.effect) {
+        const next = applyHpBoardStep(cur, cur.seats[seat]?.meters ?? [0,0,0,0,0,0,0,0,0], 0, seat, {
+          fxId: effectToCode(det.effect),
+          ...(det.cans ? { toluen: det.cans } : {}),
+        });
+        duelRef.current = next;
+        setDuel(next);
+        showVsEffectCue(det.effect, seat);
+        return;
+      }
+      if (det.action === "toluen") {
+        setGrid((prev) => {
+          const g = prev.map((row) => row.slice());
+          g[1]![2] = { uid: nextUid(), kind: "mult", toluen: true };
+          g[2]![4] = { uid: nextUid(), kind: "mult", toluen: true };
+          return g;
+        });
+        return;
+      }
+      if (det.action === "queue_demo") {
+        // Put opponent on turn so local spins stay visibly queued with all 4 window types!
+        let next: Duel = { ...cur, hpNext: 1 - seat };
+        const m = next.seats[seat]?.meters ?? [0,0,0,0,0,0,0,0,0];
+        const oppMax = next.seats[1 - seat]?.maxHp ?? 2400;
+        next = commitTurn(next, seat, { steps: [{ meters: m, damage: 180 }] }, false); // damage
+        next = commitTurn(next, seat, { steps: [{ meters: m, damage: Math.round(oppMax * 0.36) }] }, false); // brutal
+        next = commitTurn(next, seat, { steps: [{ meters: m, damage: 0, healPct: 20 }] }, false); // healing
+        next = commitTurn(next, seat, { steps: [{ meters: m, damage: 0 }] }, false); // nothing
+        duelRef.current = next;
+        setDuel(next);
+        return;
+      }
+      if (det.action === "queue_full") {
+        let next: Duel = { ...cur, hpNext: 1 - seat };
+        const m = next.seats[seat]?.meters ?? [0,0,0,0,0,0,0,0,0];
+        const oppMax = next.seats[1 - seat]?.maxHp ?? 2400;
+        for (let i = 0; i < MAX_VS_QUEUE; i++) {
+          const step = i % 4 === 0 ? { meters: m, damage: 160 }
+            : i % 4 === 1 ? { meters: m, damage: Math.round(oppMax * 0.34) }
+            : i % 4 === 2 ? { meters: m, damage: 0, healPct: 15 }
+            : { meters: m, damage: 0 };
+          next = commitTurn(next, seat, { steps: [step] }, false);
+        }
+        duelRef.current = next;
+        setDuel(next);
+        return;
+      }
+    };
     window.addEventListener("parkizmus:versus-heal", on);
-    return () => window.removeEventListener("parkizmus:versus-heal", on);
+    window.addEventListener("parkizmus:versus-fx", onFx);
+    return () => {
+      window.removeEventListener("parkizmus:versus-heal", on);
+      window.removeEventListener("parkizmus:versus-fx", onFx);
+    };
   }, []);
   /** Len vývoj: CustomEvent "parkizmus:kontra-can" položí na plochu 2 Kontraband nosiče (overenie vzhľadu v prehliadači, stav hry sa nemení). */
   useEffect(() => {
@@ -4062,7 +4160,17 @@ export function useSlotGame() {
             hpAddedTimer.current = window.setTimeout(() => setHpMetersAdded(null), VERSUS_T.meters);
           }
           // Queued spins show their hit only when they become a turn.
+          if (hpStep.toluen > 0) {
+            sfx.playEvent("ev_versus_fx_poison", () => sfx.playCollect());
+          }
           if (hpStep.damage > 0 && hpSpinLiveRef.current) {
+            if ((curHpDuel.seats[who]?.fx?.doubleDmg ?? 0) > 0) {
+              sfx.playEvent("ev_versus_fx_double", () => sfx.playThunder());
+            }
+            const oppSeat = curHpDuel.seats[who === 0 ? 1 : 0];
+            if ((oppSeat?.fx?.reflectLeft ?? 0) > 0) {
+              sfx.playEvent("ev_versus_fx_reflect", () => sfx.playZap());
+            }
             const target = who === 0 ? 1 : 0;
             const targetSeat = updatedDuel.seats[target];
             const tHp = targetSeat?.hp ?? 0;
@@ -4201,16 +4309,25 @@ export function useSlotGame() {
         const scattersBefore = countScatters(board);
         board = tumble(board, tumbleMask, rng, fillAnte, fsNow);
         const more = healMode ? healDropCount(rng) : zeusDropCount(rng, isFree || inFsRef.current || yellowDrops, true);
+        const poisonOnTumble = Boolean(healMode && duelRef.current && hpSpinBaseFx(duelRef.current, hpSpinSeatRef.current).poisonLeft > 0);
+        const toluenMore = poisonOnTumble ? toluenDropCount(rng) : 0;
         const inDuel = Boolean(duelRef.current && duelRef.current.phase !== "done");
         const bonusCan = !inDuel && perk.orbBonus > 0 && rng() < 0.2 ? perk.orbBonus : 0;
         const moreN = more > 0 && !devMagda ? more + bonusCan : 0;
-        if (moreN > 0) {
+        if (moreN > 0 || toluenMore > 0) {
           setThrowBolt(true);
           playCanCue("tumble");
-          const dropped = zeusDrop(board, rng, moreN, isFree || inFsRef.current);
-          board = kontraMark(dropped.grid, dropped.drops);
-          const tumbleCols = paintedOf(dropped.drops, board);
-          if (tumbleCols.length) window.setTimeout(() => sfx.playSpekLand(tumbleCols.length), canLandDelay(reducedMotion()));
+          if (moreN > 0) {
+            const dropped = zeusDrop(board, rng, moreN, isFree || inFsRef.current);
+            board = kontraMark(dropped.grid, dropped.drops);
+            const tumbleCols = paintedOf(dropped.drops, board);
+            if (tumbleCols.length) window.setTimeout(() => sfx.playSpekLand(tumbleCols.length), canLandDelay(reducedMotion()));
+          }
+          if (toluenMore > 0) {
+            const tDrop = zeusDrop(board, rng, toluenMore, false);
+            board = markToluenCans(tDrop.grid, tDrop.drops);
+            sfx.playEvent("ev_versus_fx_poison", () => sfx.playCollect());
+          }
         }
         setPhase("tumble");
         sfx.playTumble(tumbleN);
@@ -5295,6 +5412,10 @@ export function useSlotGame() {
     async (opts?: { buy?: boolean; resumeFs?: boolean; resumeBonus?: boolean }) => {
       if (busyRef.current || chaseCardRef.current) return;
       const gate = duelRef.current;
+      if (gate && isHpDuel(gate) && gate.phase === "play" && !opts?.resumeFs && !inFsRef.current && !opts?.buy && hpQueueFull(gate)) {
+        triggerVsQueueWait();
+        return;
+      }
       if (
         gate &&
         gate.phase === "play" &&
@@ -5702,7 +5823,31 @@ export function useSlotGame() {
       const fsCount = fsTriggerSpins(triggerScatterRef.current, fsSpinsOf(mathRank));
       const applyBoughtRank = makeApplyBought(betNow, buyCost, buyXNow, rankIdNow);
 
-      if (r === "fs") {
+      if (r === "fs" && roundHpRef.current && duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play") {
+        // VERSUS 4KA BONUS: namiesto zdržujúcich free spinov spustí jeden zo 4 náhodných efektov.
+        const fx = rollVersusEffect(Math.random);
+        const fxCode = effectToCode(fx);
+        const who = hpSpinSeatRef.current;
+        const curD = duelRef.current;
+        const curMeters = hpWorkMetersRef.current ?? hpSpinBaseMeters(curD, who);
+        if (hpSpinStepsRef.current.length > 0) {
+          const lastIdx = hpSpinStepsRef.current.length - 1;
+          hpSpinStepsRef.current = hpSpinStepsRef.current.map((st, idx) => (idx === lastIdx ? { ...st, fxId: fxCode } : st));
+        } else {
+          hpSpinStepsRef.current = [{ meters: curMeters, damage: 0, fxId: fxCode }];
+        }
+        if (hpSpinLiveRef.current) {
+          const updated = applyHpBoardStep(curD, curMeters, 0, who, { fxId: fxCode });
+          duelRef.current = updated;
+          setDuel(updated);
+        }
+        const meta = VERSUS_FX_META[fx];
+        showVsEffectCue(fx, who);
+        setTopLine("4KA BONUS · " + meta.title);
+        setMessage(meta.detail);
+        sfx.playEvent("ev_versus_fx_trigger", () => sfx.playThunder());
+        sfx.playEvent(meta.soundEvent, () => sfx.playWin("spark"));
+      } else if (r === "fs") {
         await wait(300);
         fsTallyRef.current = { ...emptyTally(), scatters: triggerScatterRef.current };
         mergeTally(fsTallyRef.current, lastTallyRef.current);
@@ -6360,36 +6505,60 @@ export function useSlotGame() {
     return () => closeVersus();
   }, [hpOnlineRoom, hpOnlineSeat, hpOnlineRound]);
 
-  // Hits from resolved turns: damage received, and my queued spins when they land.
+  // Hits & queue window effects from resolved turns: damage, brutal damage, healing, nothing.
   useEffect(() => {
     watchTurns((turns, d) => {
       const me = d.kind === "online" ? d.you : 0;
-      const damageTurns = turns.filter((t) => t.dmg > 0);
-      if (!damageTurns.length) return;
       const shownLive = hpLiveShownRef.current;
       hpLiveShownRef.current = false;
       const groups: { seat: number; dmg: number }[] = [];
-      for (const t of damageTurns) {
+      for (const t of turns) {
         if (shownLive && t.seat === me) continue;
-        const attacker = t.seat;
-        const last = groups[groups.length - 1];
-        if (last && last.seat === attacker) last.dmg = Math.round((last.dmg + t.dmg) * 100) / 100;
-        else groups.push({ seat: attacker, dmg: t.dmg });
+        const target = d.seats.length === 2 ? 1 - t.seat : t.seat === me ? 1 : me;
+        const tMax = d.seats[target]?.maxHp ?? 1;
+        const kind = t.kind ?? classifyQueueKind(t.dmg, t.heal, tMax);
+        const qSfx = queueKindSoundEvent(kind);
+        if (kind === "brutal") sfx.playEvent(qSfx, () => sfx.playThunder());
+        else if (kind === "damage") sfx.playEvent(qSfx, () => sfx.playWin("spark"));
+        else if (kind === "healing") {
+          sfx.playEvent(qSfx, () => sfx.playWin("spark"));
+          if (t.seat === me && t.heal > 0) {
+            const myMax = d.seats[me]?.maxHp ?? 1;
+            emitVersusFx({ kind: "heal", hp: t.heal, pct: Math.round((t.heal / myMax) * 100), best: Math.round((t.heal / myMax) * 100), queued: false, full: false });
+          }
+        } else {
+          sfx.playEvent(qSfx, () => sfx.playClick());
+        }
+        if (t.fx) {
+          showVsEffectCue(t.fx, t.seat);
+          sfx.playEvent(VERSUS_FX_META[t.fx].soundEvent, () => sfx.playThunder());
+        }
+        if (t.dmg > 0) {
+          const attacker = t.seat;
+          const last = groups[groups.length - 1];
+          if (last && last.seat === attacker) last.dmg = Math.round((last.dmg + t.dmg) * 100) / 100;
+          else groups.push({ seat: attacker, dmg: t.dmg });
+        }
       }
       for (const g of groups) {
         const attacker = g.seat;
         const target = d.seats.length === 2 ? 1 - attacker : attacker === me ? 1 : me;
         const tHp = d.seats[target]?.hp ?? 0;
         const tMax = d.seats[target]?.maxHp ?? 1;
+        const sev = hitSeverity(g.dmg, tMax, tHp);
         hpHitSeq.current += 1;
-        hpHitQueue.resolved({ key: hpHitSeq.current, attacker, target, damage: g.dmg, severity: hitSeverity(g.dmg, tMax, tHp), hits: [], targetHpAfter: tHp, targetMaxHp: tMax });
+        hpHitQueue.resolved({ key: hpHitSeq.current, attacker, target, damage: g.dmg, severity: sev, hits: [], targetHpAfter: tHp, targetMaxHp: tMax });
+        if (!reducedMotion()) {
+          setShake(true);
+          window.setTimeout(() => setShake(false), sev === "finish" || sev === "brutal" ? VERSUS_T.shakeBig : VERSUS_T.shake);
+        }
       }
     });
     return () => {
       watchTurns(null);
       hpHitQueue.clear();
     };
-  }, [hpHitQueue]);
+  }, [hpHitQueue, showVsEffectCue]);
 
   const hpLocalOn = Boolean(duel && duel.mode === "hp" && duel.kind !== "online");
   useEffect(() => {
@@ -7503,6 +7672,10 @@ export function useSlotGame() {
     machineHp,
     hpHit,
     hpMetersAdded,
+    vsEffectCue,
+    vsQueueWait,
+    vsQueueFull: hpQueueFull(duel),
+    triggerVsQueueWait,
     deckEquipped: deckNow.equipped,
     tierIndex: tierInfo.tier.index,
     tierUpEvent,

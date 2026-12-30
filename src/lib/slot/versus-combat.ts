@@ -130,12 +130,20 @@ export function spendHeal(b: SpinBudget, pct: number): number {
 export interface CombatStep {
   /** Liečenie útočníka v % jeho max HP. */
   healPct?: number;
+  /** 4KA bonus v HP Versus: kód náhodného efektu (1=2×dmg, 2=extra_pack, 3=poison, 4=reflect). */
+  fxId?: number;
+  /** Počet nových plechoviek Toluén zozbieraných na tejto doske počas Poison. */
+  toluen?: number;
 }
 
 export function combatFields(st: CombatStep | null | undefined): CombatStep {
   const out: CombatStep = {};
   const h = Number(st?.healPct);
   if (Number.isFinite(h) && h > 0) out.healPct = Math.min(MAX_SPIN_HEAL_PCT, h);
+  const fx = Number(st?.fxId);
+  if (Number.isInteger(fx) && fx >= 1 && fx <= 4) out.fxId = fx;
+  const tol = Number(st?.toluen);
+  if (Number.isFinite(tol) && tol > 0) out.toluen = Math.min(30, Math.floor(tol));
   return out;
 }
 

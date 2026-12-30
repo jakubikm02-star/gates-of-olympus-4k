@@ -68,7 +68,7 @@ function usePageHidden(): boolean {
  * Every animated layer lives in `.mf-live`, which is masked to the bezel ring.
  * Hooks for the bonus visualizer: see src/machine-frames.css header.
  */
-export function MachineFrame({ id, division = 0 }: { id: string; division?: number }) {
+export function MachineFrame({ id, division = 0, vsLightning = false }: { id: string; division?: number; vsLightning?: boolean }) {
   const tier = frameTier(id);
   const moving = frameMoves(id);
   const lit = division > 0 ? 5 - division : 0;
@@ -87,7 +87,7 @@ export function MachineFrame({ id, division = 0 }: { id: string; division?: numb
   } as CSSProperties;
   return (
     <div
-      className={`mf mf-${id} mf-${tier} mf-l${lit || "m"}${ai ? " is-ai" : ""}`}
+      className={`mf mf-${id} mf-${tier} mf-l${lit || "m"}${ai ? " is-ai" : ""}${vsLightning ? " is-vs-lightning" : ""}`}
       data-rank={id}
       data-tier={division || "m"}
       data-hidden={hidden ? "" : undefined}
@@ -106,6 +106,26 @@ export function MachineFrame({ id, division = 0 }: { id: string; division?: numb
       <i className="mf-side mf-l" />
       <i className="mf-side mf-r" />
       <i className="mf-lip" />
+      {vsLightning ? (
+        <span className="mf-vs-bolts" aria-hidden="true">
+          <svg className="mf-bolt-svg mf-bolt-top" viewBox="0 0 400 24" preserveAspectRatio="none">
+            <path className="mf-bolt-glow" d="M0 12 L24 6 L42 18 L68 5 L92 16 L120 7 L148 19 L174 6 L204 17 L232 5 L260 18 L288 7 L316 16 L346 5 L374 17 L400 11" />
+            <path className="mf-bolt-core" d="M0 12 L24 6 L42 18 L68 5 L92 16 L120 7 L148 19 L174 6 L204 17 L232 5 L260 18 L288 7 L316 16 L346 5 L374 17 L400 11" />
+          </svg>
+          <svg className="mf-bolt-svg mf-bolt-bot" viewBox="0 0 400 24" preserveAspectRatio="none">
+            <path className="mf-bolt-glow" d="M0 13 L28 19 L54 6 L82 17 L110 5 L138 18 L166 7 L198 19 L226 6 L254 17 L284 5 L312 18 L342 7 L370 18 L400 12" />
+            <path className="mf-bolt-core" d="M0 13 L28 19 L54 6 L82 17 L110 5 L138 18 L166 7 L198 19 L226 6 L254 17 L284 5 L312 18 L342 7 L370 18 L400 12" />
+          </svg>
+          <svg className="mf-bolt-svg mf-bolt-l" viewBox="0 0 24 320" preserveAspectRatio="none">
+            <path className="mf-bolt-glow" d="M12 0 L6 24 L18 48 L5 74 L17 102 L7 130 L19 160 L6 188 L18 218 L5 246 L17 278 L11 320" />
+            <path className="mf-bolt-core" d="M12 0 L6 24 L18 48 L5 74 L17 102 L7 130 L19 160 L6 188 L18 218 L5 246 L17 278 L11 320" />
+          </svg>
+          <svg className="mf-bolt-svg mf-bolt-r" viewBox="0 0 24 320" preserveAspectRatio="none">
+            <path className="mf-bolt-glow" d="M12 0 L18 28 L6 54 L19 82 L7 112 L18 142 L5 172 L19 202 L7 232 L18 264 L6 292 L12 320" />
+            <path className="mf-bolt-core" d="M12 0 L18 28 L6 54 L19 82 L7 112 L18 142 L5 172 L19 202 L7 232 L18 264 L6 292 L12 320" />
+          </svg>
+        </span>
+      ) : null}
       {moving ? (
         <span className="mf-live">
           <i className="mf-sweep mf-top" />

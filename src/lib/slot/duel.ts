@@ -1,5 +1,18 @@
 import { cloneSlotMeters, emptySlotMeters, hpFromPieces, type SlotMeters } from "./duel-hp.ts";
 import { combatFields, healHp, type CombatStep } from "./versus-combat.ts";
+import {
+  cloneSeatFx,
+  codeToEffect,
+  emptySeatFx,
+  MAX_VS_QUEUE,
+  poisonTickDamage,
+  REFLECT_SHARE,
+  VERSUS_EXTRA_PACK_CAP,
+  VERSUS_FX_SPINS,
+  type SeatVersusFx,
+  type VersusEffectId,
+} from "./versus-effects.ts";
+export { MAX_VS_QUEUE };
 import { VERSUS_T } from "./versus-timing.ts";
 export type DuelMode = "spins" | "live" | "hp";
 
@@ -43,6 +56,10 @@ export interface DuelSeat {
   queue?: HpQueuedSpin[];
   /** HP battle: meter state after this seat's last queued spin (so queued spins chain correctly). */
   meterCursor?: SlotMeters;
+  /** HP battle: aktívne 4KA bonus efekty pre toto sedadlo (2× dmg, extra balík, poison, reflect). */
+  fx?: SeatVersusFx;
+  /** HP battle: predpokladaný stav efektov po poslednom spine vo fronte (pre správne párovanie ďalších spinov). */
+  fxCursor?: SeatVersusFx;
 }
 
 /** One finished spin, stored until it becomes a turn. Damage is applied only then. */
@@ -122,7 +139,13 @@ function seat(name: string): DuelSeat {
   return { name: name.trim().slice(0, 16) || "HRÁČ", score: 0, have: 0 };
 }
 
-const copySeats = (d: Duel): DuelSeat[] => d.seats.map((s) => (s.meters ? { ...s, meters: cloneSlotMeters(s.meters) } : { ...s }));
+const copySeats = (d: Duel): DuelSeat[] =>
+  d.seats.map((s) => ({
+    ...s,
+    ...(s.meters ? { meters: cloneSlotMeters(s.meters) } : {}),
+    ...(s.fx ? { fx: cloneSeatFx(s.fx) } : {}),
+    ...(s.fxCursor ? { fxCursor: cloneSeatFx(s.fxCursor) } : {}),
+  }));
 
 export function startDuel(opts: {
   mode: DuelMode;
@@ -148,7 +171,7 @@ export function startDuel(opts: {
     if (opts.mode !== "hp") return base;
     const rawHp = opts.seatHp?.[i] ?? opts.seatHp?.[0] ?? defaultHp;
     const maxHp = Math.max(1, Math.round(rawHp * 100) / 100);
-    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters() };
+    return { ...base, hp: maxHp, maxHp, meters: emptySlotMeters(), fx: emptySeatFx() };
   });
   return {
     kind: opts.kind ?? "hotseat",
@@ -218,26 +241,139 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   const seats = copySeats(d);
   const cur = seats[who];
   if (!cur) return d;
-  const { healPct } = combatFields(fx);
-  const dmg = Math.max(0, +(damage || 0).toFixed(2));
+  const { healPct, fxId, toluen } = combatFields(fx);
+  const ownFx = cloneSeatFx(cur.fx);
+
+  // 4KA bonus náhodný efekt sa aktivuje hneď na doske, kde padol.
+  const trig = codeToEffect(fxId);
+  if (trig === "double_dmg") ownFx.doubleDmg = VERSUS_FX_SPINS;
+  else if (trig === "extra_pack") ownFx.extraPacks = Math.min(VERSUS_EXTRA_PACK_CAP, ownFx.extraPacks + 1);
+  else if (trig === "poison") {
+    if (ownFx.poisonLeft <= 0) ownFx.poisonCans = 0;
+    ownFx.poisonLeft = VERSUS_FX_SPINS;
+  } else if (trig === "reflect") ownFx.reflectLeft = VERSUS_FX_SPINS;
+
+  if (toluen && toluen > 0 && ownFx.poisonLeft > 0) {
+    ownFx.poisonCans += toluen;
+  }
+
+  const rawDmg = Math.max(0, +(damage || 0).toFixed(2));
+  const effDmg = ownFx.doubleDmg > 0 ? +(rawDmg * 2).toFixed(2) : rawDmg;
+
   seats[who] = {
     ...cur,
-    score: +(cur.score + dmg).toFixed(2),
     meters: cloneSlotMeters(meters),
+    fx: ownFx,
   };
+
   // Liečenie: najviac po max HP, vyradený automat (0 HP) už neožije.
   if (healPct && (cur.hp ?? 0) > 0) {
     const max = cur.maxHp ?? 0;
     seats[who] = { ...seats[who]!, hp: Math.min(max, +((cur.hp ?? 0) + healHp(max, healPct)).toFixed(2)) };
   }
-  if (dmg > 0) {
+
+  if (effDmg > 0) {
+    let dealtTotal = 0;
+    let bouncedTotal = 0;
     for (let i = 0; i < seats.length; i++) {
       if (i === who || seats[i]!.out) continue;
-      const hp = Math.max(0, +((seats[i]!.hp ?? 0) - dmg).toFixed(2));
-      seats[i] = { ...seats[i]!, hp };
+      const opp = seats[i]!;
+      const oppFx = cloneSeatFx(opp.fx);
+      if (oppFx.reflectLeft > 0) {
+        // „VIEŠ KTO SOM?“: súper berie polovicu damage a druhú polovicu vracia útočníkovi.
+        const taken = +(effDmg * (1 - REFLECT_SHARE)).toFixed(2);
+        const reflected = +(effDmg - taken).toFixed(2);
+        const oppHp = Math.max(0, +((opp.hp ?? 0) - taken).toFixed(2));
+        seats[i] = { ...opp, hp: oppHp, score: +(opp.score + reflected).toFixed(2) };
+        dealtTotal = +(dealtTotal + taken).toFixed(2);
+        bouncedTotal = +(bouncedTotal + reflected).toFixed(2);
+      } else {
+        const oppHp = Math.max(0, +((opp.hp ?? 0) - effDmg).toFixed(2));
+        seats[i] = { ...opp, hp: oppHp };
+        dealtTotal = +(dealtTotal + effDmg).toFixed(2);
+      }
     }
+    const meNow = seats[who]!;
+    const meHp = bouncedTotal > 0 ? Math.max(0, +((meNow.hp ?? 0) - bouncedTotal).toFixed(2)) : meNow.hp;
+    seats[who] = { ...meNow, hp: meHp, score: +(meNow.score + dealtTotal).toFixed(2) };
   }
   return { ...d, seats };
+}
+
+/** Koniec vyhodnoteného ťahu sedadla: tik jedu (Toluén Poison) a odpočet 15-spinových efektov. */
+function tickSeatVersusFx(d: Duel, seatN: number, triggered: ReadonlySet<VersusEffectId>): Duel {
+  const seats = copySeats(d);
+  const cur = seats[seatN];
+  if (!cur) return d;
+  const fx = cloneSeatFx(cur.fx);
+
+  // Poison tick: za každú nazbieranú plechovku Toluén počas 15 spinov.
+  if (fx.poisonLeft > 0 && fx.poisonCans > 0) {
+    let poisonDealt = 0;
+    for (let i = 0; i < seats.length; i++) {
+      if (i === seatN || seats[i]!.out) continue;
+      const opp = seats[i]!;
+      const tick = poisonTickDamage(opp.maxHp ?? 0, fx.poisonCans);
+      if (tick > 0) {
+        seats[i] = { ...opp, hp: Math.max(0, +((opp.hp ?? 0) - tick).toFixed(2)) };
+        poisonDealt = +(poisonDealt + tick).toFixed(2);
+      }
+    }
+    if (poisonDealt > 0) {
+      seats[seatN] = { ...seats[seatN]!, score: +(seats[seatN]!.score + poisonDealt).toFixed(2) };
+    }
+  }
+
+  if (fx.doubleDmg > 0 && !triggered.has("double_dmg")) fx.doubleDmg -= 1;
+  if (fx.poisonLeft > 0 && !triggered.has("poison")) {
+    fx.poisonLeft -= 1;
+    if (fx.poisonLeft <= 0) fx.poisonCans = 0;
+  }
+  if (fx.reflectLeft > 0 && !triggered.has("reflect")) fx.reflectLeft -= 1;
+
+  seats[seatN] = { ...seats[seatN]!, fx };
+  return { ...d, seats };
+}
+
+function spinTriggeredEffects(steps: readonly HpQueuedStep[]): Set<VersusEffectId> {
+  const out = new Set<VersusEffectId>();
+  for (const st of steps) {
+    const id = codeToEffect(st.fxId);
+    if (id) out.add(id);
+  }
+  return out;
+}
+
+/** Predpokladaný stav efektov pre ďalší spin sedadla (po poslednom spine vo fronte). */
+export function hpSpinBaseFx(d: Duel, seatN: number): SeatVersusFx {
+  const s = d.seats[seatN];
+  if (s?.queue?.length && s.fxCursor) return cloneSeatFx(s.fxCursor);
+  return cloneSeatFx(s?.fx);
+}
+
+function advanceFxCursor(base: SeatVersusFx, steps: readonly HpQueuedStep[]): SeatVersusFx {
+  const fx = cloneSeatFx(base);
+  const triggered = new Set<VersusEffectId>();
+  for (const st of steps) {
+    const trig = codeToEffect(st.fxId);
+    if (trig) {
+      triggered.add(trig);
+      if (trig === "double_dmg") fx.doubleDmg = VERSUS_FX_SPINS;
+      else if (trig === "extra_pack") fx.extraPacks = Math.min(VERSUS_EXTRA_PACK_CAP, fx.extraPacks + 1);
+      else if (trig === "poison") {
+        if (fx.poisonLeft <= 0) fx.poisonCans = 0;
+        fx.poisonLeft = VERSUS_FX_SPINS;
+      } else if (trig === "reflect") fx.reflectLeft = VERSUS_FX_SPINS;
+    }
+    if (st.toluen && st.toluen > 0 && fx.poisonLeft > 0) fx.poisonCans += st.toluen;
+  }
+  if (fx.doubleDmg > 0 && !triggered.has("double_dmg")) fx.doubleDmg -= 1;
+  if (fx.poisonLeft > 0 && !triggered.has("poison")) {
+    fx.poisonLeft -= 1;
+    if (fx.poisonLeft <= 0) fx.poisonCans = 0;
+  }
+  if (fx.reflectLeft > 0 && !triggered.has("reflect")) fx.reflectLeft -= 1;
+  return fx;
 }
 
 /** Complete the active paid spin in an HP battle, checking KO / tie / hot-seat turn switch. */
@@ -359,10 +495,13 @@ function applyQueuedTurn(d: Duel, seatN: number): Duel {
     for (const step of spin.steps) {
       cur = applyHpBoardStep(cur, step.meters, step.damage, seatN, step);
     }
+    cur = tickSeatVersusFx(cur, seatN, spinTriggeredEffects(spin.steps));
   }
   const after = copySeats(cur);
   after[seatN] = { ...after[seatN]!, have: after[seatN]!.have + 1 };
-  if (!(after[seatN]!.queue?.length)) after[seatN] = { ...after[seatN]!, meterCursor: cloneSlotMeters(after[seatN]!.meters) };
+  if (!(after[seatN]!.queue?.length)) {
+    after[seatN] = { ...after[seatN]!, meterCursor: cloneSlotMeters(after[seatN]!.meters), fxCursor: cloneSeatFx(after[seatN]!.fx) };
+  }
   const next = hpNextStanding({ ...cur, seats: after }, seatN);
   return { ...cur, seats: after, hpNext: next, have: after[seatN]!.have };
 }
@@ -375,27 +514,39 @@ function applyQueuedTurn(d: Duel, seatN: number): Duel {
 export function commitHpSpin(d: Duel, seatN: number, spin: HpQueuedSpin, alreadyApplied = false): Duel {
   if (d.mode !== "hp" || d.phase !== "play") return d;
   if (alreadyApplied) {
-    const seats = copySeats(d);
+    const ticked = tickSeatVersusFx(d, seatN, spinTriggeredEffects(spin.steps));
+    const seats = copySeats(ticked);
     const seat = seats[seatN];
     if (!seat) return d;
-    seats[seatN] = { ...seat, have: seat.have + 1, meterCursor: cloneSlotMeters(seat.meters) };
-    const next = hpNextStanding({ ...d, seats }, seatN);
-    return resolveHpQueue({ ...d, seats, hpNext: next, have: seats[d.kind === "online" ? d.you : seatN]!.have });
+    seats[seatN] = { ...seat, have: seat.have + 1, meterCursor: cloneSlotMeters(seat.meters), fxCursor: cloneSeatFx(seat.fx) };
+    const next = hpNextStanding({ ...ticked, seats }, seatN);
+    return resolveHpQueue({ ...ticked, seats, hpNext: next, have: seats[d.kind === "online" ? d.you : seatN]!.have });
   }
   const seats = copySeats(d);
   const seat = seats[seatN];
   if (!seat) return d;
-  const last = spin.steps.length ? spin.steps[spin.steps.length - 1]!.meters : hpSpinBaseMeters(d, seatN);
+  // Strop fronty: najviac MAX_VS_QUEUE (15) čakajúcich spinov.
+  if ((seat.queue?.length ?? 0) >= MAX_VS_QUEUE) return d;
+  const cleanSteps = spin.steps.map((st) => ({ meters: cloneSlotMeters(st.meters), damage: st.damage, ...combatFields(st) }));
+  const last = cleanSteps.length ? cleanSteps[cleanSteps.length - 1]!.meters : hpSpinBaseMeters(d, seatN);
+  const nextFxCursor = advanceFxCursor(hpSpinBaseFx(d, seatN), cleanSteps);
   seats[seatN] = {
     ...seat,
-    queue: [...(seat.queue ?? []), { steps: spin.steps.map((st) => ({ meters: cloneSlotMeters(st.meters), damage: st.damage, ...combatFields(st) })) }],
+    queue: [...(seat.queue ?? []), { steps: cleanSteps }],
     meterCursor: cloneSlotMeters(last),
+    fxCursor: nextFxCursor,
   };
   return resolveHpQueue({ ...d, seats });
 }
 
 export function hpQueuedCount(d: Duel, seatN: number): number {
   return d.seats[seatN]?.queue?.length ?? 0;
+}
+
+export function hpQueueFull(d: Duel | null | undefined, seatN?: number): boolean {
+  if (!d || d.mode !== "hp" || d.phase !== "play") return false;
+  const who = seatN ?? (d.kind === "online" ? d.you : 0);
+  return hpQueuedCount(d, who) >= MAX_VS_QUEUE;
 }
 
 /**

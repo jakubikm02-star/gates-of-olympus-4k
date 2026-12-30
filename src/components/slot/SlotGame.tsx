@@ -94,7 +94,7 @@ import { ticketBonus } from "@/lib/slot/ticket-bonus";
 import { DuelSheet, DuelBar, DuelLink, isVersusMaintenance } from "./DuelSheet";
 import { DuelHitOverlay, DuelMetersGrid } from "./DuelHpHud";
 import { isHpDuel } from "@/lib/slot/duel";
-import { VersusHit, VersusHud, type HudMode } from "./VersusHud";
+import { VersusEffectBanner, VersusHit, VersusHud, VersusQueueClock, type HudMode } from "./VersusHud";
 import { Settings } from "./Settings";
 import { SaveNotice } from "./SavePort";
 import { MoveTargetLayer, OldLinkLayer } from "./SaveMove";
@@ -762,6 +762,8 @@ export function SlotGame() {
             <div className="reel-slot" ref={reelFitRef}>
             <div className="reel-host" ref={reelHostRef}>
             {vhMode ? <VersusHit hit={g.hpHit} duel={g.duel} /> : <DuelHitOverlay hit={g.hpHit} duel={g.duel} deckEquipped={g.deckEquipped} />}
+            {vhMode ? <VersusEffectBanner cue={g.vsEffectCue} duel={g.duel} /> : null}
+            {g.vsQueueWait > 0 ? <VersusQueueClock key={g.vsQueueWait} /> : null}
             {g.inFs ? <BedVisualizer muted={g.muted} reduced={reducedMotion} live={LIVE_SCENES[liveIndex(deckTier(deckState).tier.index)].a} /> : null}
             <SlotGrid
               grid={g.grid}
@@ -793,7 +795,7 @@ export function SlotGame() {
               chaseTarget={g.chase ? aim.id : null}
               aimOn={Boolean(g.chase && aim.id && aim.played && !g.inFs && g.phase !== "spinning")}
               fsSym={g.chase?.fsSym ?? null}
-              frame={<MachineFrame id={g.rank.id} division={g.rank.division} />}
+              frame={<MachineFrame id={g.rank.id} division={g.rank.division} vsLightning={Boolean(vhMode && g.duel && (g.duel.seats[g.duel.kind === "online" ? g.duel.you : 0]?.fx?.doubleDmg ?? 0) > 0)} />}
               specMark={g.specMark}
               specPaint={g.specPaint}
               specLock={g.specLock}
@@ -877,7 +879,7 @@ export function SlotGame() {
               )}
             </span>
             <div className="ls-spin">
-              <HoldSpin g={g} spinning={spinning} className={`spin-btn ls-hold ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.turbo ? "is-turbo" : ""}`} label={g.speedLocked ? "Točiť · Versus: pevne QUICK" : g.turbo ? "Turbo točenie" : "Točiť · drž pre turbo"} />
+              <HoldSpin g={g} spinning={spinning} className={`spin-btn ls-hold ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.vsQueueFull ? "is-queue-full" : ""} ${g.turbo ? "is-turbo" : ""}`} label={g.speedLocked ? "Točiť · Versus: pevne QUICK" : g.turbo ? "Turbo točenie" : "Točiť · drž pre turbo"} />
               <span>{g.speedLocked ? "QUICK" : g.turbo ? "TURBO" : "DRŽ PRE TURBO"}</span>
             </div>
           </aside>
@@ -962,7 +964,7 @@ export function SlotGame() {
             </button>
             <button
               type="button"
-              className={`spin-btn hud-spin ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.turbo ? "is-turbo" : ""}`}
+              className={`spin-btn hud-spin ${g.busy ? "is-busy" : ""} ${!g.canSpin && g.duel ? "is-locked" : ""} ${g.vsQueueFull ? "is-queue-full" : ""} ${g.turbo ? "is-turbo" : ""}`}
               onClick={() => void g.spin()}
               disabled={!g.canSpin}
               aria-label="Točiť"

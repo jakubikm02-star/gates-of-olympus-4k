@@ -3,6 +3,7 @@
  * and the post-match lobby state.
  */
 import { commitHpSpin, duelWinner, resolveHpQueue, type Duel, type HpQueuedSpin, type HpQueuedStep } from "./duel.ts";
+import { classifyQueueKind, cloneSeatFx, codeToEffect, summarizeQueuedSpin, type QueueCellKind, type VersusEffectId } from "./versus-effects.ts";
 import type { SlotMeters } from "./duel-hp.ts";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -159,6 +160,10 @@ export interface TurnRec {
   n: number;
   dmg: number;
   heal: number;
+  /** Typ okna vo fronte: damage, brutal, healing, nothing. */
+  kind?: QueueCellKind;
+  /** 4KA bonus efekt spustený v tomto ťahu (ak bol). */
+  fx?: VersusEffectId | null;
 }
 
 export const turnsDone = (d: Duel) => d.seats.reduce((a, s) => a + (s.have || 0), 0);
@@ -189,7 +194,19 @@ export function turnsBetween(base: Duel, next: Duel): TurnRec[] {
     first.add(seat);
     const after = next.seats[seat]?.hp ?? 0;
     const heal = once && after > 0 ? Math.max(0, r2(after - ((base.seats[seat]!.hp ?? 0) - taken[seat]!))) : 0;
-    out.push({ t, seat, n: count[seat]!, dmg: once ? dmg[seat]! : 0, heal });
+    const dealt = once ? dmg[seat]! : 0;
+    const opp = next.seats[1 - seat] ?? next.seats[0];
+    const kind = classifyQueueKind(dealt, heal, opp?.maxHp ?? 1);
+    let fx: VersusEffectId | null = null;
+    if (once) {
+      const bf = base.seats[seat]?.fx;
+      const nf = next.seats[seat]?.fx;
+      if ((nf?.extraPacks ?? 0) > (bf?.extraPacks ?? 0)) fx = "extra_pack";
+      else if ((nf?.doubleDmg ?? 0) === 15 && (bf?.doubleDmg ?? 0) < 15) fx = "double_dmg";
+      else if ((nf?.poisonLeft ?? 0) === 15 && (bf?.poisonLeft ?? 0) < 15) fx = "poison";
+      else if ((nf?.reflectLeft ?? 0) === 15 && (bf?.reflectLeft ?? 0) < 15) fx = "reflect";
+    }
+    out.push({ t, seat, n: count[seat]!, dmg: dealt, heal, kind, ...(fx ? { fx } : {}) });
     seat = (seat + 1) % left.length;
   }
   return out;
@@ -224,6 +241,10 @@ export interface StripCell {
   state: StripState;
   dmg: number;
   heal: number;
+  /** Typ okna vo fronte (pre hotové aj čakajúce spiny). */
+  kind?: QueueCellKind;
+  /** 4KA bonus efekt v tomto spine (ak padol). */
+  fx?: VersusEffectId | null;
   /** The turn the fight is waiting for. */
   head: boolean;
 }
@@ -249,15 +270,43 @@ export function buildStrip(d: Duel, log: readonly TurnRec[], spinning: readonly 
   const showBack = d.phase === "done" ? size : Math.min(done, reach > size - back ? Math.min(1, back) : back);
   for (let t = Math.max(1, done - showBack + 1); t <= done; t++) {
     const r = byT.get(t);
-    cells.push({ t, seat: r?.seat ?? (t - 1) % n, state: "done", dmg: r?.dmg ?? 0, heal: r?.heal ?? 0, head: false });
+    const sIdx = r?.seat ?? (t - 1) % n;
+    const oppMax = d.seats[(sIdx + 1) % n]?.maxHp ?? 1;
+    const dmg = r?.dmg ?? 0;
+    const heal = r?.heal ?? 0;
+    const kind = r?.kind ?? classifyQueueKind(dmg, heal, oppMax);
+    cells.push({ t, seat: sIdx, state: "done", dmg, heal, kind, fx: r?.fx ?? null, head: false });
   }
   if (d.phase !== "play") return cells;
+  // Pre queued spiny priebežne odhadneme doubleDmg stav pozdĺž fronty sedadla.
+  const dblTrack = d.seats.map((s) => cloneSeatFx(s.fx).doubleDmg);
+  const qSummaries = d.seats.map((s, si) => {
+    const oppMax = d.seats[(si + 1) % n]?.maxHp ?? 1;
+    let dbl = dblTrack[si] ?? 0;
+    return (s.queue ?? []).map((sp) => {
+      const sum = summarizeQueuedSpin(sp.steps, s.maxHp ?? 1, oppMax, dbl > 0);
+      const triggeredDbl = sp.steps.some((st) => codeToEffect(st.fxId) === "double_dmg");
+      if (triggeredDbl) dbl = 15;
+      else if (dbl > 0) dbl -= 1;
+      return sum;
+    });
+  });
   const room = size - cells.length;
   for (let k = 0; k < room; k++) {
     const seat = (head + k) % n;
     const idx = Math.floor(k / n);
     const state: StripState = idx < queued[seat]! ? "queued" : idx === queued[seat]! && spinning[seat] ? "spinning" : k === 0 ? "wait" : "next";
-    cells.push({ t: done + 1 + k, seat, state, dmg: 0, heal: 0, head: k === 0 });
+    const qs = state === "queued" ? qSummaries[seat]?.[idx] : undefined;
+    cells.push({
+      t: done + 1 + k,
+      seat,
+      state,
+      dmg: qs?.damage ?? 0,
+      heal: qs?.heal ?? 0,
+      kind: qs?.kind,
+      fx: qs?.fx ?? null,
+      head: k === 0,
+    });
   }
   return cells;
 }

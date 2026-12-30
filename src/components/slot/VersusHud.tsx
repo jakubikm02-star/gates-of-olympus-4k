@@ -3,7 +3,9 @@ import type { Duel } from "@/lib/slot/duel";
 import { formatHp, hitCallout, type SlotMeters } from "@/lib/slot/duel-hp";
 import { buildStrip, LOBBY_AWAY_MS, turnsDone, type StripCell, type TurnRec } from "@/lib/slot/versus-live";
 import { useVersusUi } from "@/lib/slot/versus-store";
-import type { HpHitCue } from "@/hooks/use-slot-game";
+import type { HpHitCue, VsEffectCue } from "@/hooks/use-slot-game";
+import { MAX_VS_QUEUE } from "@/lib/slot/duel";
+import { VERSUS_FX_META, type QueueCellKind } from "@/lib/slot/versus-effects";
 import { DuelMetersGrid } from "./DuelHpHud";
 import { VERSUS_T, versusCssVars, versusHitMs } from "@/lib/slot/versus-timing";
 import emblem from "@/assets/versus/mk-emblem.webp";
@@ -132,19 +134,51 @@ function useDelta(hp: number, max: number) {
 
 function Bar({ d, seat, side }: { d: Duel; seat: number; side: "l" | "r" }) {
   const s = d.seats[seat]!;
+  const opp = d.seats[1 - seat];
   const hp = Math.max(0, s.hp ?? 0);
   const max = s.maxHp ?? 1;
   const pct = Math.max(0, Math.min(100, (hp / max) * 100));
   const delta = useDelta(hp, max);
   const mine = side === "l";
   const turn = d.phase === "play" && (d.hpNext ?? 0) === seat;
-  const cls = ["vh-bar", "is-" + side, pct <= 25 && hp > 0 ? "is-low" : "", hp <= 0 ? "is-ko" : "", turn ? "is-turn" : "", delta && delta.v < 0 ? "is-hit" : ""].join(" ");
+  const fx = s.fx;
+  const oppFx = opp?.fx;
+  const poisoned = (oppFx?.poisonLeft ?? 0) > 0 && hp > 0;
+  const doubleOn = (fx?.doubleDmg ?? 0) > 0;
+  const reflectOn = (fx?.reflectLeft ?? 0) > 0;
+  const extraPacks = fx?.extraPacks ?? 0;
+  const poisonCasting = (fx?.poisonLeft ?? 0) > 0;
+  const cls = [
+    "vh-bar",
+    "is-" + side,
+    pct <= 25 && hp > 0 ? "is-low" : "",
+    hp <= 0 ? "is-ko" : "",
+    turn ? "is-turn" : "",
+    delta && delta.v < 0 ? "is-hit" : "",
+    poisoned ? "is-poisoned" : "",
+    doubleOn ? "is-double" : "",
+    reflectOn ? "is-reflect" : "",
+  ].join(" ");
   return (
     <div className={cls} data-seat={seat}>
       <div className="vh-track" role="progressbar" aria-label={"HP " + s.name} aria-valuemin={0} aria-valuemax={Math.round(max)} aria-valuenow={Math.round(hp)}>
         <i className="vh-ghost" style={{ width: pct + "%" }} />
         <i className="vh-fill" style={{ width: pct + "%" }} />
+        {poisoned ? (
+          <span className="vh-bubbles" aria-hidden="true">
+            <i /><i /><i /><i /><i /><i /><i /><i />
+          </span>
+        ) : null}
       </div>
+      {(doubleOn || extraPacks > 0 || poisonCasting || reflectOn || poisoned) ? (
+        <div className="vh-fx-row" aria-label="Aktívne efekty">
+          {doubleOn ? <span className="vh-fx-pill is-double">⚡ 2× DMG · {fx!.doubleDmg}</span> : null}
+          {extraPacks > 0 ? <span className="vh-fx-pill is-pack">🎁 +{extraPacks} {extraPacks === 1 ? "BALÍK" : "BALÍKY"}</span> : null}
+          {poisonCasting ? <span className="vh-fx-pill is-poison">☣ JED · {fx!.poisonLeft} ({fx!.poisonCans}×)</span> : null}
+          {poisoned ? <span className="vh-fx-pill is-poisoned-tag">☣ OTRÁVENÝ ({oppFx!.poisonCans}×)</span> : null}
+          {reflectOn ? <span className="vh-fx-pill is-reflect">🛡 VIEŠ KTO SOM? · {fx!.reflectLeft}</span> : null}
+        </div>
+      ) : null}
       <div className="vh-sub">
         <span className="vh-name">{s.name}</span>
         <span className="vh-hp" aria-label={`HP ${s.name}`}>
@@ -166,7 +200,21 @@ function Bar({ d, seat, side }: { d: Duel; seat: number; side: "l" | "r" }) {
   );
 }
 
-const CELL: Record<StripCell["state"], string> = { done: "", queued: "VO FRONTE", spinning: "TOČÍ", wait: "NA ŤAHU", next: "·" };
+const CELL: Record<StripCell["state"], string> = { done: "", queued: "FRONTA", spinning: "TOČÍ", wait: "NA ŤAHU", next: "·" };
+
+const KIND_ICON: Record<QueueCellKind, string> = {
+  damage: "⚔",
+  brutal: "💥",
+  healing: "✚",
+  nothing: "—",
+};
+
+const KIND_LABEL: Record<QueueCellKind, string> = {
+  damage: "DMG",
+  brutal: "BRUTAL",
+  healing: "HEAL",
+  nothing: "NIČ",
+};
 
 function Strip({ d, cells }: { d: Duel; cells: StripCell[] }) {
   const m = me(d);
@@ -175,17 +223,33 @@ function Strip({ d, cells }: { d: Duel; cells: StripCell[] }) {
       {cells.map((c) => {
         const mine = c.seat === m;
         const name = d.seats[c.seat]?.name ?? "";
-        const val = c.state === "done" ? (c.dmg > 0 ? "−" + dmgText(c.dmg) : c.heal > 0 ? "+" + dmgText(c.heal) : "0") : CELL[c.state];
+        const typed = c.state === "done" || c.state === "queued";
+        const kind = typed ? c.kind : undefined;
+        const val = typed
+          ? c.dmg > 0
+            ? "−" + dmgText(c.dmg)
+            : c.heal > 0
+              ? "+" + dmgText(c.heal)
+              : "NIČ"
+          : CELL[c.state];
         return (
           <li
             key={c.t}
-            className={`vh-cell ${mine ? "is-me" : "is-foe"} is-${c.state}${c.head ? " is-head" : ""}${c.dmg > 0 ? " has-dmg" : c.heal > 0 ? " has-heal" : ""}`}
-            title={`Ťah ${c.t} · ${name} · ${c.state === "done" ? "damage " + formatHp(c.dmg) : CELL[c.state]}`}
+            className={[
+              "vh-cell",
+              mine ? "is-me" : "is-foe",
+              "is-" + c.state,
+              c.head ? "is-head" : "",
+              kind ? "is-kind-" + kind : "",
+              c.dmg > 0 ? "has-dmg" : c.heal > 0 ? "has-heal" : "",
+            ].filter(Boolean).join(" ")}
+            title={`Ťah ${c.t} · ${name} · ${kind ? KIND_LABEL[kind] + " " + val : CELL[c.state]}`}
           >
             <small>
               <em>{c.t}</em> {mine ? "TY" : name}
+              {kind ? <span className="vh-ktag">{KIND_ICON[kind]}</span> : null}
             </small>
-            <b key={c.state}>
+            <b key={c.state + (kind ?? "")}>
               {c.state === "spinning" ? <i className="vh-spin" aria-hidden="true" /> : null}
               {val}
             </b>
@@ -205,8 +269,9 @@ function statusLine(d: Duel, offline: boolean, peerAgo: number | null, confirmin
   const q = d.seats[m]?.queue?.length ?? 0;
   const fq = d.seats[1 - m]?.queue?.length ?? 0;
   if (d.hpMatch != null) return { t: d.hpMatch === m ? "POSLEDNÁ ŠANCA · DOTOČ SVOJ ŤAH" : `${foe} DOTÁČA POSLEDNÝ ŤAH`, warn: true };
-  if ((d.hpNext ?? 0) === m) return { t: fq ? `TVOJ ŤAH · ${foe} MÁ ${fq} VO FRONTE` : `ŤAH ${turnsDone(d) + 1} · SI NA RADE` };
-  return { t: q ? `ČAKÁ SA NA ${foe} · TVOJICH ${q} VO FRONTE` : `ŤAH ${turnsDone(d) + 1} · ${foe}` };
+  if (q >= MAX_VS_QUEUE) return { t: `FRONTA PLNÁ ${q}/${MAX_VS_QUEUE} · ČAKAJ NA ${foe}`, warn: true };
+  if ((d.hpNext ?? 0) === m) return { t: fq ? `TVOJ ŤAH · ${foe} MÁ ${fq}/${MAX_VS_QUEUE} VO FRONTE` : `ŤAH ${turnsDone(d) + 1} · SI NA RADE` };
+  return { t: q ? `ČAKÁ SA NA ${foe} · FRONTA ${q}/${MAX_VS_QUEUE}` : `ŤAH ${turnsDone(d) + 1} · ${foe}` };
 }
 
 export function VersusHud({
@@ -326,6 +391,47 @@ export function VersusHit({ hit, duel }: { hit: HpHitCue | null; duel: Duel | nu
         </span>
         {big ? <em>{hitCallout(hit.severity)}</em> : null}
       </div>
+    </div>
+  );
+}
+
+/** Krátky oznam spusteného 4KA bonus efektu vo Versus. */
+export function VersusEffectBanner({ cue, duel }: { cue: VsEffectCue | null; duel: Duel | null }) {
+  if (!cue || !duel) return null;
+  const meta = VERSUS_FX_META[cue.effect];
+  const mine = cue.seat === me(duel);
+  const who = mine ? "TY" : (duel.seats[cue.seat]?.name ?? "SÚPER");
+  const icon = cue.effect === "double_dmg" ? "⚡" : cue.effect === "extra_pack" ? "🎁" : cue.effect === "poison" ? "☣" : "🛡";
+  return (
+    <div key={cue.key} className={"vh-fx-banner is-" + cue.effect + (mine ? " is-mine" : " is-foe")} role="status" aria-live="polite">
+      <span className="vh-fx-bicon" aria-hidden="true">{icon}</span>
+      <div className="vh-fx-btext">
+        <small>4KA BONUS · {who}</small>
+        <strong>{meta.title}</strong>
+        <span>{meta.detail}</span>
+      </div>
+    </div>
+  );
+}
+
+/** 0,5 s animácia hodín rýchlo tikajúcich v smere hodinových ručičiek pri plnej fronte 15/15. */
+export function VersusQueueClock() {
+  return (
+    <div className="vh-qclock" role="status" aria-live="assertive" aria-label="Fronta je plná (15/15), čakaj">
+      <svg className="vh-qclock-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <circle className="vh-qclock-ring" cx="32" cy="32" r="27" />
+        <circle className="vh-qclock-face" cx="32" cy="32" r="23" />
+        <g className="vh-qclock-ticks">
+          <line x1="32" y1="11" x2="32" y2="15" />
+          <line x1="32" y1="49" x2="32" y2="53" />
+          <line x1="11" y1="32" x2="15" y2="32" />
+          <line x1="49" y1="32" x2="53" y2="32" />
+        </g>
+        <line className="vh-qclock-hour" x1="32" y1="32" x2="32" y2="21" />
+        <line className="vh-qclock-min" x1="32" y1="32" x2="32" y2="14" />
+        <circle className="vh-qclock-pin" cx="32" cy="32" r="2.6" />
+      </svg>
+      <span>ČAKAJ · 15/15</span>
     </div>
   );
 }
