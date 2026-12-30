@@ -381,7 +381,7 @@ describe("16 symbolov z Google Drive", () => {
   ];
 
   it("všetkých 16: presný slot, tier, ID, slovenský názov a súbor na disku", () => {
-    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1);
+    assert.equal(DRIVE_SYMBOLS.length, 16 + 6 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1 + 1);
     assert.deepEqual(DRIVE_SYMBOLS.slice(0, 16).map((d) => [d.slug, d.slot, d.tierIndex, d.id]), EXPECTED.map((e) => [...e]));
     const ids = new Set<string>();
     for (const [slug, slot, tier, id] of EXPECTED) {
@@ -401,7 +401,7 @@ describe("16 symbolov z Google Drive", () => {
       ids.add(id);
     }
     assert.equal(new Set(DECK_SYMBOLS.map((d) => d.id)).size, DECK_SYMBOLS.length, "ID sú unikátne");
-    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA + Khokooo + Myšička varila babičku + Ice Scream");
+    assert.equal(DECK_SYMBOLS.length, 9 + 9 + 11 + 2 + 9 + 2 + 4 + 4 + 4 + 1 + 1 + 1 + 1, "9 KREDIT + 9 SLOBODA + 11 vyšších + 2 nové SMART + 9 nových 16. 12. + 2 nové 17. 12. + 4 nové 5G NA DOMA + Khokooo + Myšička varila babičku + Ice Scream + Kýbel prekurzorov");
     assert.equal(MAX_SYMBOL_TIER, 6, "najvyšší tier s kartami je 5G NA DOMA");
   });
 
@@ -1409,7 +1409,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
     ["nadrz-anna", "case-nadrz-anna", 6, "case", "Nádrž Anna", 2.68, [4.02, 5.36, 32.16], [5.53, 7.38, 44.26]],
   ];
   it("obsadili voľné miesta 5G NA DOMA (slot 8, 7, 3, 6), priehľadný WebP 512×512 s verziou v adrese", () => {
-    assert.deepEqual(DRIVE_SYMBOLS.slice(-7, -3).map((d) => d.id), NEW.map((n) => n[1]));
+    assert.deepEqual(DRIVE_SYMBOLS.slice(-8, -4).map((d) => d.id), NEW.map((n) => n[1]));
     for (const [slug, id, slot, payId, name] of NEW) {
       const d = symbolDef(id)!;
       assert.ok(d, id);
@@ -1464,7 +1464,7 @@ describe("4 nové symboly 30. 12. 2026: 5G NA DOMA (COVID-27-PREMIUM, VYJEBANÝ 
       const pool = packBlueprintPool(t);
       for (const id of ids) assert.ok(pool.some((x) => x.id === id), id + " v balíčku " + t);
       const tierCards = DECK_SYMBOLS.filter((x) => x.tierIndex === 6).map((x) => x.id).sort();
-      assert.deepEqual(tierCards, [...ids, "arris-khokooo", "router-varila-mysicka-babicku", "rj45-ice-scream"].sort(), "tier 5G NA DOMA má štyri pôvodné karty, Khokooo, Myšička varila babičku a Ice Scream");
+      assert.deepEqual(tierCards, [...ids, "arris-khokooo", "router-varila-mysicka-babicku", "rj45-ice-scream", "roof-kybel-prekurzorov"].sort(), "tier 5G NA DOMA má štyri pôvodné karty, Khokooo, Myšička varila babičku, Ice Scream a Kýbel prekurzorov");
     }
     const rng = createRng(3012);
     const hits: Record<string, number> = {};
@@ -1609,6 +1609,51 @@ describe("nový symbol 30. 12. 2026: Ice Scream (5G NA DOMA, slot 1)", () => {
   });
   it("padá ako bežný blueprint 5G NA DOMA z balíčkov od DUO vyššie", () => {
     const id = "rj45-ice-scream";
+    for (let t = 0; t < 5; t++) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
+    for (let t = 5; t < 9; t++) assert.ok(packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
+  });
+});
+
+describe("nový symbol 30. 12. 2026: Kýbel prekurzorov (5G NA DOMA, slot 4)", () => {
+  it("obsadil voľné miesto 5G NA DOMA slot 4, priehľadný WebP 512×512 a popis Allnature", () => {
+    const d = symbolDef("roof-kybel-prekurzorov")!;
+    assert.ok(d);
+    assert.deepEqual([d.slot, d.payId, d.tierIndex, d.name], [4, "roof", 6, "Kýbel prekurzorov"]);
+    assert.equal(DECK_TIERS[d.tierIndex]!.name, "5G NA DOMA");
+    assert.equal(d.quip, "Allnature. Organicky, lokálne, nelegálne.");
+    assert.ok(d.src.startsWith("/deck/symbols/kybel-prekurzorov.webp?v="), d.src);
+    const buf = readFileSync(new URL("../../../public" + d.src.split("?")[0], import.meta.url));
+    assert.equal(buf.subarray(8, 12).toString("ascii"), "WEBP");
+    assert.equal(buf.subarray(12, 16).toString("ascii"), "VP8X");
+    assert.ok((buf[20]! & 0x10) !== 0);
+    assert.deepEqual([buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1], [512, 512]);
+    assert.equal(DECK_SYMBOLS.filter((x) => x.slot === 4 && x.tierIndex === 6).length, 1);
+  });
+  it("má výplatu stiahnutú na 89 % krivky tieru a staršie karty slotu 4 ostali", () => {
+    const d = symbolDef("roof-kybel-prekurzorov")!;
+    const st = T.tierStats(4, 6);
+    assert.deepEqual([d.basePower, d.powerStep], [st.basePower, st.powerStep]);
+    assert.ok(d.basePayMult < st.basePayMult && d.payStep < st.payStep, "výplata je pod krivkou tieru");
+    assert.equal(T.symbolPayMult(d, 1), 2.12);
+    assert.deepEqual(T.symbolTierPayouts(d, 1, 4000).rows.map((r) => r.x), [1.696, 2.544, 16.96]);
+    assert.deepEqual(T.symbolTierPayouts(d, 10, 4000).rows.map((r) => +r.x.toFixed(2)), [2.29, 3.43, 22.86]);
+    assert.ok(T.symbolPayMult(d, 1) > T.symbolPayMult(symbolDef("roof-filter-picovin")!, 1), "stále silnejší než OPTIKA karta slotu 4");
+    assert.deepEqual(symbolsForSlot(4).map((x) => x.id), ["roof", "roof-t2", "roof-pozostalost-komoda", "roof-domaci-automat-babicky", "roof-filter-picovin", "roof-kybel-prekurzorov"]);
+  });
+  it("odomkne sa blueprintom a nasadí len do slotu 4", () => {
+    const id = "roof-kybel-prekurzorov";
+    const u = applyUnlockBlueprint({ ...starterDeck(), blueprints: { [id]: 1 } }, id, RICH);
+    assert.ok(u.ok);
+    assert.equal(swapSlotSymbol(u.state, 5, id).ok, false);
+    const w = swapSlotSymbol(u.state, 4, id);
+    assert.ok(w.ok);
+    assert.equal(sanitizeDeckState(JSON.parse(JSON.stringify(w.state))).equipped[3], id);
+    assert.equal(T.deckPayBoost(w.state).roof, 2.12);
+    assert.equal(T.deckPayNames(w.state).roof, "Kýbel prekurzorov");
+    assert.equal(T.deckReelArt(w.state).roof, symbolDef(id)!.src);
+  });
+  it("padá ako bežný blueprint 5G NA DOMA z balíčkov od DUO vyššie", () => {
+    const id = "roof-kybel-prekurzorov";
     for (let t = 0; t < 5; t++) assert.ok(!packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
     for (let t = 5; t < 9; t++) assert.ok(packBlueprintPool(t).some((x) => x.id === id), "balíček " + t);
   });

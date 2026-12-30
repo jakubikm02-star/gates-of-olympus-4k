@@ -394,6 +394,8 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["varila-mysicka-babicku", 2, 6, "router-varila-mysicka-babicku", "Myšička varila babičku"],
   // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 1; žiadny starý symbol sa nemení.
   ["ice-scream", 1, 6, "rj45-ice-scream", "Ice Scream"],
+  // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 4; žiadny starý symbol sa nemení.
+  ["kybel-prekurzorov", 4, 6, "roof-kybel-prekurzorov", "Kýbel prekurzorov"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -419,6 +421,7 @@ export function driveSymbolSrc(slug: string): string {
   if (slug === "khokooo") return "/deck/symbols/khokooo.webp?v=20261230k";
   if (slug === "varila-mysicka-babicku") return "/deck/symbols/varila-mysicka-babicku.webp?v=20261230v";
   if (slug === "ice-scream") return "/deck/symbols/ice-scream.webp?v=20261230i";
+  if (slug === "kybel-prekurzorov") return "/deck/symbols/kybel-prekurzorov.webp?v=20261230p";
   return "/deck/symbols/" + slug + ".webp";
 }
 
@@ -471,6 +474,7 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   khokooo: "Kokos v čokoláde. Sladká výplata, ktorá sa neroztopí ani v daždi.",
   "varila-mysicka-babicku": "Myšička varí, babička sa kúpe v hrnci. Výplata je horúca.",
   "ice-scream": "Zmrzlina, ktorá kričí hlasnejšie než reklamácia. Studená výplata, horúci krik.",
+  "kybel-prekurzorov": "Allnature. Organicky, lokálne, nelegálne.",
 };
 
 function buildSymbols(): SymbolDef[] {
@@ -492,8 +496,16 @@ function buildSymbols(): SymbolDef[] {
       extra.push({ ...makeSymbol(d.slot, d.tierIndex, d.name, quip, d.id), src });
     }
   }
-  return [...kredit, ...sloboda, ...extra].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
+  const all = [...kredit, ...sloboda, ...extra].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
+  // Kýbel prekurzorov: výplata stiahnutá na 89 % krivky tieru, aby RTP so všetkými PRO stupňami stúplo najviac o 1,5 %.
+  return all.map((s) =>
+    s.id === "roof-kybel-prekurzorov"
+      ? { ...s, basePayMult: round(s.basePayMult * KYBEL_PAY_SCALE, 2), payStep: round(s.payStep * KYBEL_PAY_SCALE, 3) }
+      : s,
+  );
 }
+
+const KYBEL_PAY_SCALE = 0.89;
 
 /** 9 KREDIT štartovacích kariet + karty vyšších tierov, zoradené podľa slotu a tieru. */
 export const DECK_SYMBOLS: readonly SymbolDef[] = buildSymbols();
