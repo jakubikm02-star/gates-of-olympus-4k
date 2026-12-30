@@ -44,22 +44,22 @@ describe("ULT-30: vlastná sila Zostavy na tabuľu", () => {
     setBoardFetcher(mock(204, calls));
     assert.equal(await putBoardPower("x", 500), "fail");
     assert.equal(await putBoardPower("device-1234", 0), "fail");
-    assert.equal(await putBoardPower("device-1234", 99_999), "fail");
+    assert.equal(await putBoardPower("device-1234", 250_000), "fail");
     assert.equal(calls.length, 0);
   });
 
   it("server deck_power → tier ostatných hráčov; 0 (hráč ešte neposlal) = neznáme", () => {
     const rows = [
       { deck_power: 0 },
-      { deck_power: 235 },
-      { deck_power: 420 },
-      { deck_power: 700 },
-      { deck_power: 1400 },
-      { deck_power: 3300 },
+      { deck_power: 9000 },
+      { deck_power: 16000 },
+      { deck_power: 20000 },
+      { deck_power: 30000 },
+      { deck_power: 52000 },
     ].map((r) => cleanBoardPower(r.deck_power));
-    assert.deepEqual(rows, [null, 235, 420, 700, 1400, 3300]);
+    assert.deepEqual(rows, [null, 9000, 16000, 20000, 30000, 52000]);
     const min = Math.round(deckPower(starterDeck()));
-    assert.equal(min, 235);
+    assert.equal(min, 9000);
     const names = rows.map((p) => (p === null || p < min ? "—" : tierForPower(p).name));
     assert.deepEqual(names, ["—", "KREDIT", "SLOBODA", "SMART", "OPTIKA", "NEKONEČNO"]);
   });

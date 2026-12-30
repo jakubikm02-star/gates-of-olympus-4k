@@ -225,7 +225,7 @@ describe("upgrade", () => {
     assert.equal(r.state.parts.gastrace, s.parts.gastrace - 1);
     assert.equal(r.state.parts.paas, s.parts.paas - 1);
     assert.equal(s.owned.rj45!.level, 1, "vstup sa nemutuje");
-    assert.equal(deckPower(r.state), p0 + symbolDef("rj45")!.powerStep);
+    assert.equal(deckPower(r.state), p0 + symbolPower(symbolDef("rj45")!, 2) - symbolPower(symbolDef("rj45")!, 1));
     full(r.state);
     // chýbajúce dieliky
     const broke = { ...s, parts: emptyParts() };
@@ -238,7 +238,7 @@ describe("upgrade", () => {
     let s: DeckState = { ...starterDeck(), parts: { cip: 1e5, gastrace: 1e5, paas: 1e5, pokuta: 1e5, zlaty_rj45: 1e5, pervitin: 1e5 } };
     const t0 = deckTier(s);
     assert.equal(t0.tier.name, "KREDIT");
-    assert.equal(t0.nextAt, 1105); // ULT-217: SLOBODA od 1105
+    assert.equal(t0.nextAt, 15339); // ULT-217: SLOBODA od 15339
     assert.ok(t0.fill > 0 && t0.fill < 100);
     for (const id of SLOT_PAY_IDS) {
       while (s.owned[id]!.level < MAX_LEVEL) {
@@ -249,7 +249,7 @@ describe("upgrade", () => {
     }
     const t1 = deckTier(s);
     assert.ok(t1.power > t0.power);
-    // ULT-217: KREDIT karty BASE Lv 10 (658) ostanú v KREDIT; SLOBODA začína až od 1105.
+    // ULT-217: KREDIT karty BASE Lv 10 (11115) ostanú v KREDIT; SLOBODA začína až od 15339.
     assert.equal(t1.tier.index, 0, "plné KREDIT karty BASE Lv 10 = KREDIT, dostal " + t1.tier.name);
     assert.ok(DECK_TIERS.at(-1)!.minPower > 0);
   });
@@ -671,7 +671,7 @@ describe("TIER REMAKE: výplaty a art valcov zo zostavy", () => {
       for (const pr of [1, 2, 3, 4] as const) {
         const pm = T.proPowerMultiplier(d.tierIndex, pr);
         assert.ok(Math.abs(T.symbolPayMult(d, T.MAX_LEVEL, pr) - base * pm) <= 0.0005 + 1e-9, d.id + " rank " + pr + " celý násobič");
-        assert.equal(T.symbolDisplayPower(d, T.MAX_LEVEL, pr), Math.round(T.symbolPayMult(d, T.MAX_LEVEL, pr) * 1000));
+        assert.equal(T.symbolDisplayPower(d, T.MAX_LEVEL, pr), T.symbolPower(d, T.MAX_LEVEL, pr));
       }
       const pro = T.symbolPayMult(d, T.MAX_LEVEL, 1);
       const proDp = T.symbolDisplayPower(d, T.MAX_LEVEL, 1);
@@ -1004,7 +1004,7 @@ describe("tabuľa hráčov: sila bez DB migrácie", () => {
     assert.equal(cleanBoardPower("2450"), 2450);
     assert.equal(cleanBoardPower(0), null);
     assert.equal(cleanBoardPower(-5), null);
-    assert.equal(cleanBoardPower(50_000), null, "staré RP (desaťtisíce) sa nezobrazí ako falošný tier");
+    assert.equal(cleanBoardPower(250_000), null, "cudzie číslo nad stropom sa nezobrazí ako falošný tier");
     assert.equal(cleanBoardPower(MAX_BOARD_POWER), MAX_BOARD_POWER);
     assert.equal(cleanBoardPower(undefined), null);
     assert.equal(cleanBoardPower(null), null);

@@ -400,7 +400,7 @@ function TierChip({ row, mine }: { row: BoardRow; mine: boolean }) {
   const tier = tierForPower(power);
   // Text sily na škále zobrazenej sily symbolov. Tier sa ďalej určuje z internej sily.
   // Cudzí riadok pozná len uloženú internú silu (bez zostavy), preto sa prepočíta pomerom vlastnej Zostavy.
-  const shown = mine ? deckDisplayPower(deck) : Math.round((power * deckDisplayPower(deck)) / Math.max(1, deckPower(deck)));
+  const shown = power;
   return (
     <div className="fb-tier" style={{ "--tb": tier.color, "--tb-ink": tier.ink } as CSSProperties} title={`Tier ${tier.name} · sila Zostavy ${formatTierPowerK(shown)}`}>
       <b>{tier.name}</b>

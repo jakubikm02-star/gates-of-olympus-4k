@@ -2,7 +2,7 @@
  * VERSUS HP BATTLE (ULT-147): pure machine HP, 9-slot damage meters, and Mortal Kombat hit rules.
  * Pure module: no React, no network, no Supabase. Never mutates deck or input arrays.
  */
-import { deckPayBoost, deckTier, PART_IDS, SLOT_COUNT, SLOT_PAY_IDS, type DeckState } from "./deck.ts";
+import { deckTier, equippedDefs, levelOf, PART_IDS, proRankOf, SLOT_COUNT, SLOT_PAY_IDS, symbolPower, type DeckState } from "./deck.ts";
 import type { LineWin } from "./engine.ts";
 import type { Cell, PayId } from "./symbols.ts";
 import { combatFields, hitDamage, slotMultiplier, spendHeal, takeNewHeals, type CombatStep, type SlotPower, type SpinBudget } from "./versus-combat.ts";
@@ -76,10 +76,13 @@ export function calcMachineHp(deck: DeckState): MachineHpBreakdown {
   };
 }
 
-/** Sila 9 nasadených kariet (tier + level + PRO), rovnaká ako násobič ich výplaty. */
+/** Sila 9 nasadených kariet (tier + level + PRO) = zobrazená sila / 1000, index 0..8. */
 export function deckSlotPower(deck: DeckState): number[] {
-  const b = deckPayBoost(deck);
-  return SLOT_PAY_IDS.map((id) => b[id] ?? 1);
+  const byPay = new Map<string, number>();
+  equippedDefs(deck).forEach((def) => {
+    byPay.set(def.payId, symbolPower(def, levelOf(deck, def.id) || 1, proRankOf(deck, def.id)) / 1000);
+  });
+  return SLOT_PAY_IDS.map((id) => byPay.get(id) ?? 1);
 }
 
 export interface SlotHitEvent {

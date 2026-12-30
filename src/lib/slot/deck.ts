@@ -73,14 +73,14 @@ export interface TierDef {
 
 const TIER_ROWS: readonly [string, string, string, string, number][] = [
   ["kredit", "KREDIT", "#8d939b", "#e8eaee", 0],
-  ["sloboda", "SLOBODA", "#c47a3a", "#ffe1c0", 1105],
-  ["smart", "SMART", "#b7c2ce", "#f4f7fb", 1507],
-  ["telka", "4KA TV", "#e2b01a", "#fff4c4", 1922],
-  ["optika", "OPTIKA", "#3ec6e0", "#d9f7ff", 2456],
-  ["duo", "DUO", "#6ea8ff", "#e7f0ff", 2947],
-  ["fiveg", "5G NA DOMA", "#c86bff", "#f6e5ff", 3588],
-  ["nekonecno", "NEKONEČNO", "#ff3b4e", "#ffe3b0", 4326],
-  ["fttb4", "4-FTTB", "#ff9f1c", "#fff0c8", 5181],
+  ["sloboda", "SLOBODA", "#c47a3a", "#ffe1c0", 15339],
+  ["smart", "SMART", "#b7c2ce", "#f4f7fb", 18712],
+  ["telka", "4KA TV", "#e2b01a", "#fff4c4", 22831],
+  ["optika", "OPTIKA", "#3ec6e0", "#d9f7ff", 27853],
+  ["duo", "DUO", "#6ea8ff", "#e7f0ff", 33980],
+  ["fiveg", "5G NA DOMA", "#c86bff", "#f6e5ff", 41457],
+  ["nekonecno", "NEKONEČNO", "#ff3b4e", "#ffe3b0", 50577],
+  ["fttb4", "4-FTTB", "#ff9f1c", "#fff0c8", 61703],
 ];
 
 /** 9 tierov: spoločné pre Tier automatu, tiery symbolov aj tiery balíčkov. */
@@ -530,11 +530,30 @@ export function symbolsForSlot(slot: SlotNo): SymbolDef[] {
 /** Najvyšší tier, ktorý má zatiaľ nadefinované karty. */
 export const MAX_SYMBOL_TIER = Math.max(...DECK_SYMBOLS.map((s) => s.tierIndex));
 
+/**
+ * ULT-217 (náhľad): jediná sila karty.
+ * Číslo na karte = sila, z ktorej sa určuje tier = sila, z ktorej sa počíta damage vo Versus.
+ * Výplata ostáva na symbolPayMult (násobič PRO výplaty sa nemení), preto sila už nesleduje výplatu.
+ *
+ * Krivka je geometrická, aby v každom slote na Lv 10 platilo
+ * BASE(N+1) < PRO(N) < BASE(N+2), PRO+(N) < BASE(N+2), PRO MAX(N) < BASE(N+3),
+ * ULTRA(N) < PRO(N+1) a ULTRA(N) < BASE(N+3).
+ * KREDIT BASE na Lv 10 ostáva na dnešnej zobrazenej sile: 1000 + 90 × škála slotu.
+ * Každý ďalší tier násobí silu ×1,22. Lv 1 je 1000 × 1,22^tier, medzi Lv 1 a Lv 10 lineárne.
+ * PRO = ×1,38, PRO+ ×1,05, PRO MAX ×1,10, ULTRA ×1,15 oproti PRO.
+ */
+export const POWER_TIER_GROWTH = 1.22;
+export const POWER_PRO_MULT = 1.38;
+
 export function symbolPower(def: SymbolDef, level: number, proRank: ProRank = 0): number {
   const l = clampLevel(level);
-  const base = def.basePower + def.powerStep * (l - 1);
-  if (proRank <= 0) return base;
-  return Math.round(base * proPowerMultiplier(def.tierIndex, proRank));
+  const t = Math.max(0, Math.floor(def.tierIndex));
+  const growth = Math.pow(POWER_TIER_GROWTH, t);
+  const top = (1000 + 90 * SLOT_SCALE[def.slot]) * growth;
+  const start = 1000 * growth;
+  const base = start + ((top - start) * (l - 1)) / 9;
+  if (proRank <= 0) return Math.round(base);
+  return Math.round(base * POWER_PRO_MULT * (1 + PRO_RANK_FORTIFY_BONUS[proRank]));
 }
 export function symbolPayMult(def: SymbolDef, level: number, proRank: ProRank = 0): number {
   const base = def.basePayMult + def.payStep * (clampLevel(level) - 1);
@@ -551,7 +570,7 @@ export function symbolPayMult(def: SymbolDef, level: number, proRank: ProRank = 
  * Interná symbolPower ostáva nezmenená: z nej sa počíta deckPower a tier hráča.
  */
 export function symbolDisplayPower(def: SymbolDef, level: number, proRank: ProRank = 0): number {
-  return Math.round(symbolPayMult(def, level, proRank) * 1000);
+  return symbolPower(def, level, proRank);
 }
 function clampLevel(level: number): number {
   return Math.min(MAX_LEVEL, Math.max(1, Math.floor(Number.isFinite(level) ? level : 1)));
@@ -732,7 +751,7 @@ export function deckPower(state: DeckState): number {
  * Len na texty: interná deckPower a výpočet tieru ostávajú nezmenené.
  */
 export function deckDisplayPower(state: DeckState): number {
-  return equippedDefs(state).reduce((a, d) => a + symbolDisplayPower(d, levelOf(state, d.id) || 1, proRankOf(state, d.id)), 0);
+  return deckPower(state);
 }
 
 /**
@@ -753,10 +772,8 @@ export function formatTierPowerK(n: number): string {
  * a zobrazená sila dosiahne zobrazený cieľ práve vtedy, keď interná sila dosiahne skutočný prah
  * (kým sa pomer pri zmene zostavy nezmení). Interná sila 0 alebo chýbajúca → číslo ostáva.
  */
-export function tierPowerOnDisplayScale(internalValue: number, state: DeckState): number {
-  const internal = deckPower(state);
-  if (!(internal > 0) || !Number.isFinite(internalValue)) return Math.round(internalValue) || 0;
-  return Math.round((internalValue * deckDisplayPower(state)) / internal);
+export function tierPowerOnDisplayScale(internalValue: number, _state?: DeckState): number {
+  return Math.round(Number.isFinite(internalValue) ? internalValue : 0) || 0;
 }
 
 /** Pod-tier v rámci tieru: 0 = Tier, 1 = Tier+, 2 = Tier++. */
@@ -795,7 +812,7 @@ export interface DeckTierInfo {
  * ULT-217 (náhľad, Martin 30. 12. 2026): koniec 4-FTTB++ („hit ďalšieho tieru“) =
  * sila všetkých 9 slotov so základnými PRO kartami 4-FTTB na Lv 10 (podľa krivky tieru, karty 4-FTTB ešte nie sú).
  */
-export const TOP_TIER_END_POWER = 6190;
+export const TOP_TIER_END_POWER = 75278;
 
 export function tierForPower(power: number): TierDef {
   let t = DECK_TIERS[0]!;

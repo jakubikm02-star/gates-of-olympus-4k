@@ -51,8 +51,8 @@ export interface BoardRow {
   extra?: number;
 }
 
-/** Strop sily, nad ktorým je hodnota zjavne cudzia/stará (9 kariet × Lv 10 je rádovo tisíce) a nezobrazí sa. */
-export const MAX_BOARD_POWER = 20_000;
+/** Strop sily, nad ktorým je hodnota zjavne cudzia/stará (9 kariet × Lv 10 je na novej škále sily rádovo desaťtisíce) a nezobrazí sa. */
+export const MAX_BOARD_POWER = 200_000;
 
 /** Bezpečné čítanie sily zo servera: len celé číslo 1..MAX_BOARD_POWER, inak null (staré riadky, RP-čísla, smetie). */
 export function cleanBoardPower(v: unknown): number | null {
