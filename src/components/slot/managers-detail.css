@@ -1,0 +1,137 @@
+/* Detail manažéra: rám má presne pomer strán načítanej karty alebo portrétu. */
+.mgr-root.mgr-compact .mgr-detail .mgr-hero {
+  --art-h: 158px;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 5px;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--tier) 30%, rgba(233, 196, 106, 0.18));
+  border-radius: 14px;
+  background:
+    radial-gradient(75% 110% at 0% 40%, color-mix(in srgb, var(--role) 17%, transparent), transparent 70%),
+    linear-gradient(135deg, #20232e 0%, #14161e 55%, #0e1016 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-art {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: calc(var(--art-h) * var(--art-factor, 1));
+  height: auto;
+  min-height: 0;
+  aspect-ratio: var(--art-ratio, 1);
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tier) 75%, rgba(255, 255, 255, 0.15));
+  background:
+    radial-gradient(90% 85% at 50% 35%, color-mix(in srgb, var(--role) 28%, #282b37), #12141c 75%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-art img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
+  object-position: center;
+  filter: none;
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-art img[data-locked="1"] {
+  filter: grayscale(0.85) brightness(0.55) contrast(1.05);
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-text {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  justify-content: center;
+  gap: 7px;
+  overflow: visible;
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 {
+  font-size: 25px;
+  line-height: 1.04;
+  overflow-wrap: break-word;
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-tier { line-height: 1.2; }
+.mgr-root.mgr-compact .mgr-detail .mgr-role-badge { max-width: 100%; }
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-art .mgr-lock {
+  bottom: 6px;
+  z-index: 1;
+  background: #101116;
+  padding: 2px 7px;
+  font-size: 10px;
+}
+
+/* Popis je pod kartou a názvom, cez celú šírku. */
+@media (orientation: portrait), (max-width: 560px), (min-height: 481px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero {
+    grid-template-rows: 1fr auto auto auto 1fr auto;
+    row-gap: 4px;
+  }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-art { grid-row: 1 / 6; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text { display: contents; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-role-badge { grid-column: 2; grid-row: 2; justify-self: start; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { grid-column: 2; grid-row: 3; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-hero-tier { grid-column: 2; grid-row: 4; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-trait {
+    grid-column: 1 / -1;
+    grid-row: 6;
+    margin-top: 5px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(233, 196, 106, 0.18);
+    font-size: 13px;
+    line-height: 1.4;
+    color: #d0c9b9;
+  }
+}
+@media (orientation: portrait) and (max-width: 360px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 122px; padding: 8px; column-gap: 10px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 22px; }
+}
+@media (orientation: portrait) and (min-width: 561px) and (max-width: 759px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 190px; padding: 14px; column-gap: 18px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 32px; }
+}
+@media (orientation: portrait) and (min-width: 760px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 158px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 25px; }
+}
+@media (orientation: portrait) and (min-width: 1100px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 210px; padding: 14px; column-gap: 18px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 32px; }
+}
+
+@media (orientation: landscape) and (min-width: 561px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 148px; padding: 10px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 24px; }
+}
+@media (orientation: landscape) and (min-width: 561px) and (max-height: 620px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 112px; padding: 7px; column-gap: 12px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text { gap: 3px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 22px; }
+}
+@media (orientation: landscape) and (min-width: 561px) and (max-height: 480px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 84px; padding: 5px; column-gap: 12px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text { gap: 1px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 20px; line-height: 1.15; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-art .mgr-lock { bottom: 3px; font-size: 8px; padding: 1px 4px; letter-spacing: 0.06em; }
+}
+
+/* Užší detail na tabletoch na výšku: karta a názov majú vyvážený priestor. */
+@media (orientation: portrait) and (min-width: 760px) and (max-width: 900px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 126px; padding: 8px; column-gap: 10px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 22px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-role-badge { padding: 3px 6px; gap: 4px; font-size: 11px; letter-spacing: 0.04em; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-hero-tier { font-size: 12px; letter-spacing: 0.05em; }
+}

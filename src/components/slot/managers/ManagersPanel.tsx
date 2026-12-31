@@ -31,6 +31,7 @@ import {
 } from "./catalog";
 import "../managers.css";
 import "../managers-compact.css";
+import "../managers-detail.css";
 import {
   RANK_NAMES,
   applyManagerDismantle,
@@ -170,7 +171,7 @@ export const PREVIEW_OWNED: readonly string[] = [
   "anjel-t1", "anjel-t2", "anjel-t3", "anjel-t4", "anjel-t5", "anjel-t6", "anjel-t7", "anjel-t8",
 ];
 
-function ManagerImage({ m, tier, className, locked, where = "card" }: { m: ManagerDef; tier: number; className?: string; locked?: boolean; where?: "card" | "portrait" | "face" }) {
+function ManagerImage({ m, tier, className, locked, where = "card", onRatio }: { m: ManagerDef; tier: number; className?: string; locked?: boolean; where?: "card" | "portrait" | "face"; onRatio?: (ratio: number) => void }) {
   const primary = customArt(m.id, tier - 1, where) || managerArtPath(m.id, tier);
   const [src, setSrc] = useState(primary);
   useEffect(() => setSrc(primary), [primary]);
@@ -180,12 +181,33 @@ function ManagerImage({ m, tier, className, locked, where = "card" }: { m: Manag
       src={src}
       alt={`${m.name}, ${MANAGER_TIERS[tier - 1]?.name ?? ""}`}
       draggable={false}
+      ref={(el) => {
+        if (el && onRatio && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) onRatio(el.naturalWidth / el.naturalHeight);
+      }}
+      onLoad={(e) => {
+        const el = e.currentTarget;
+        if (onRatio && el.naturalWidth > 0 && el.naturalHeight > 0) onRatio(el.naturalWidth / el.naturalHeight);
+      }}
       data-fallback={src !== primary ? "1" : undefined}
       data-locked={locked ? "1" : undefined}
       onError={() => {
         if (src !== m.fallbackArt && m.fallbackArt) setSrc(m.fallbackArt);
       }}
     />
+  );
+}
+
+function ManagerHeroArt({ m, tier, locked }: { m: ManagerDef; tier: number; locked: boolean }) {
+  const [ratio, setRatio] = useState(1);
+  return (
+    <div
+      className="mgr-hero-art"
+      data-locked={locked ? "1" : "0"}
+      style={{ "--art-ratio": ratio, "--art-factor": Math.sqrt(ratio) } as CSSProperties}
+    >
+      <ManagerImage m={m} tier={tier} locked={locked} where="portrait" onRatio={setRatio} />
+      {locked ? <span className="mgr-lock">ZAMKNUTÉ</span> : null}
+    </div>
   );
 }
 
@@ -724,10 +746,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
             ‹ SPÄŤ NA ZBIERKU
           </button>
           <div className="mgr-hero">
-            <div className="mgr-hero-art" data-locked={selOwned ? "0" : "1"}>
-              <ManagerImage m={selected} tier={selTier} locked={!selOwned} where="portrait" />
-              {!selOwned ? <span className="mgr-lock">ZAMKNUTÉ</span> : null}
-            </div>
+            <ManagerHeroArt m={selected} tier={selTier} locked={!selOwned} />
             <div className="mgr-hero-text">
               <span className="mgr-role-badge">
                 <i className="mgr-dot" />
