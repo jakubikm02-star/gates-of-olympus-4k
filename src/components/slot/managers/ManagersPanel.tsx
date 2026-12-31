@@ -32,6 +32,8 @@ import {
 import "../managers.css";
 import "../managers-compact.css";
 import "../managers-detail.css";
+import { OwnedCountBadge, OwnedCountDetail } from "../OwnedCounts";
+import { duplicatesText, piecesText, sumCounts, versionCounts } from "@/lib/slot/owned-counts";
 import {
   RANK_NAMES,
   applyManagerDismantle,
@@ -336,6 +338,12 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   }, [now]);
 
   const ownedTiers = (id: string) => MANAGER_TIERS.filter((t) => ownedSet.has(managerKey(id, t.n))).map((t) => t.n);
+  const managerCountAt = (id: string, t: number) => {
+    if (!ownedSet.has(managerKey(id, t))) return versionCounts(undefined, rulesVersionId(id, t));
+    const c = versionCounts(bag?.owned, rulesVersionId(id, t));
+    return c.owned ? c : versionCounts({ [rulesVersionId(id, t)]: 1 }, rulesVersionId(id, t));
+  };
+  const managerTotal = (id: string) => sumCounts(MANAGER_TIERS.map((t) => managerCountAt(id, t.n)));
   const bestTier = (id: string) => {
     const o = ownedTiers(id);
     return o.length ? Math.max(...o) : 0;
@@ -571,6 +579,9 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
                         <span>{tierOf(t).name}{rank > 0 ? " · " + RANK_NAMES[rank] : ""}</span>
                       </span>
                     </span>
+                    <span className="oc-duty" data-total={managerTotal(m.id).total} title={"Spolu vo všetkých tieroch: " + piecesText(managerTotal(m.id).total) + ", " + duplicatesText(managerTotal(m.id).duplicates)} aria-label={"Spolu vo všetkých tieroch: " + piecesText(managerTotal(m.id).total) + ", " + duplicatesText(managerTotal(m.id).duplicates)}>
+                      ×{managerTotal(m.id).total}
+                    </span>
                   </>
                 ) : (
                   <span className="mgr-duty-name">Voľné miesto</span>
@@ -721,6 +732,7 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
                     })()}
                   </span>
                   <span className="mgr-card-name">{m.name}</span>
+                  <OwnedCountBadge c={managerTotal(m.id)} className="oc-manager" extra="Spolu vo všetkých tieroch." />
                   <span className="mgr-pips" aria-label={`Vlastnené verzie: ${count} z 9`}>
                     {MANAGER_TIERS.map((t) => (
                       <i key={t.n} data-on={ownedSet.has(managerKey(m.id, t.n)) ? "1" : "0"} style={{ "--pip": t.color } as CSSProperties} />
@@ -764,6 +776,12 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
               <p className="mgr-trait">{selected.trait}</p>
             </div>
           </div>
+
+          <OwnedCountDetail
+            c={managerCountAt(selected.id, selTier)}
+            label={"TVOJE KUSY · TIER " + selTier + " · " + tier.name}
+            summary={"Všetky tiery spolu: " + piecesText(managerTotal(selected.id).total) + " · " + duplicatesText(managerTotal(selected.id).duplicates)}
+          />
 
           <div className="mgr-bonus" data-locked={selOwned ? "0" : "1"}>
             <span className="mgr-bonus-label">TRVALÝ BONUS · {selected.role === "pro" ? role.label : role.part.toUpperCase()}</span>
@@ -864,7 +882,9 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
                   </span>
                   <span className="mgr-tier-n">{t.n}</span>
                   <span className="mgr-tier-name">{t.name}</span>
-                  <span className="mgr-tier-state">{has ? "VLASTNÍŠ" : "ZAMKNUTÉ"}</span>
+                  <span className={"mgr-tier-state" + (has ? " oc-tier" : "")} data-total={managerCountAt(selected.id, t.n).total} title={"Máš " + piecesText(managerCountAt(selected.id, t.n).total)}>
+                    {has ? "×" + managerCountAt(selected.id, t.n).total + " ks" : "ZAMKNUTÉ"}
+                  </span>
                 </button>
               );
             })}

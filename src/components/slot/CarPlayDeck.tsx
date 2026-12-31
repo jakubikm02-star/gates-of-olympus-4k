@@ -89,6 +89,8 @@ import type { DrMaxAction, JobCard } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
 import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
+import { OwnedCountBadge, OwnedCountDetail } from "./OwnedCounts";
+import { symbolCounts } from "@/lib/slot/owned-counts";
 import { ManagersPanel } from "./managers/ManagersPanel";
 import { applyDrop } from "@/lib/slot/deck";
 import type { ManagerContrabandOffer } from "@/lib/slot/managers";
@@ -590,6 +592,7 @@ function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: De
               </span>
             </span>
             <span className="cpd-tile-name">{def.name}</span>
+            <OwnedCountBadge c={symbolCounts(deck, def.id)} className="oc-tile" />
             <span className="cpd-tile-pow" title={"Sila " + symbolDisplayPower(def, lvl, pr) + " · " + PRO_RANK_NAMES[pr] + " · výplata pri stávke " + formatMoney(bet) + " €"}>
               <b>Sila {symbolDisplayPower(def, lvl, pr)}</b>
               <em className="cpd-pay-full">{formatPayRange(pay)}</em>
@@ -748,6 +751,7 @@ function SlotDetail({
           <p className="cpd-quip">„{def.quip}“</p>
         </div>
         <div className="cpd-info">
+          <OwnedCountDetail c={symbolCounts(deck, def.id)} label="TVOJE KUSY" />
           <dl className="cpd-stats">
             <div>
               <dt>Tier</dt>
@@ -919,6 +923,7 @@ function SlotDetail({
                   </span>
                 )}
                 {on ? null : <PowerCompareTags cmp={cmp} />}
+                <OwnedCountBadge c={symbolCounts(deck, d.id)} className="oc-swap" />
                 {canUpgradePotential ? (
                   <span
                     className="cpd-upready"
@@ -1059,6 +1064,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
                   <Lock size={11} /> Zamknuté
                 </span>
               )}
+              <OwnedCountBadge c={symbolCounts(deck, d.id)} className="oc-bp" />
             </div>
           );
         })}

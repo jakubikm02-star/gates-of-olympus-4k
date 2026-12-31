@@ -29,6 +29,12 @@ export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
     at: "2026-12-31T16:55",
+    short: ["Manažéri a symboly jasne ukazujú počet vlastnených kusov a duplikátov."],
+    text: "Zbierka: manažéri aj symboly majú odznaky s počtom vlastnených kusov a nevyužitých duplikátov, napríklad ×3 a +2 duplikáty. V detaile manažéra vidno počet pre vybraný tier aj súčet cez všetky tiery. Po odomknutí, zlúčení alebo rozobratí sa počty aktualizujú.",
+  },
+  {
+    day: "2026-12-31",
+    at: "2026-12-31T16:55",
     short: ["Ovládač zvukov prijme aj video a použije z neho iba zvuk."],
     text: "OVLÁDAČ 1.6: pri pridaní alebo nahradení zvuku možno vybrať aj video MP4, WebM, MOV alebo MKV, ak ho zariadenie dokáže prehrať. Editor oddelí zvukovú stopu priamo v zariadení, zobrazí priebeh a uloží iba zvuk. Ak video nemá zvuk, zobrazí chybu.",
   },
