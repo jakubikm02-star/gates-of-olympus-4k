@@ -26,6 +26,11 @@ export const CHANGELOG: readonly ChangeNote[] = [
     short: ["Zostava zobrazuje symboly ako veľké prémiové zberateľské karty."],
     text: "Zostava: malé dlaždice symbolov a kartu DR. MAX BET nahradili veľké zberateľské karty so všetkými dôležitými údajmi, počtom kusov a duplikátov. Karty v Zostave aj pri otváraní balíčkov majú nové kovové a fóliové rámy podľa tieru, odlíšené PRO a ULTRA karty, bohatšie pozadia a vylepšené menovky, štatistiky a odznaky. Pri obmedzenom pohybe zostáva lesk statický.",
   },
+    day: "2026-12-31",
+    at: "2026-12-31T17:28",
+    short: ["Ovládač: editor zvukov ukazuje slot ako Efekty 1..N a každý efekt môže mať vrstvy."],
+    text: "Ovládač zvukov: každý slot má karty Efekt 1, Efekt 2, Efekt 3… Efekt je celok, ktorý pri spustení zaznie; hra z efektov slotu vyberie jeden náhodne podľa váhy a pri viacerých neopakuje ten istý dvakrát za sebou. Efekt sa skladá z vrstiev, ktoré zaznejú spolu, každá s vlastnou hlasitosťou a oneskorením štartu a upravená v existujúcom editore strihu a hlasitosti. Dnešné zvuky sa zobrazia ako efekty s jednou vrstvou a bez uloženia hrajú ako doteraz. Pri hudbe a podklade pribudla slučka, náhodný štart v skladbe aj s rozsahom, fade in a fade out, prelínanie slučky a striedanie efektov ako playlist. Náhľad: zmeny efektov sa do hry dostanú až po schválení databázovej migrácie.",
+  },
   {
     day: "2026-12-31",
     at: "2026-12-31T17:09",

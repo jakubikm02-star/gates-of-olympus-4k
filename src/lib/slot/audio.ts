@@ -28,10 +28,11 @@
 
 import { VIZ } from "./bed-viz.ts";
 import { ADMIN_DENIED, PREVIEW_BUILD, adminRpc } from "./admin-rpc.ts";
-import { SOUND_EVENT_IDS } from "./sound-events.ts";
+import { SOUND_EVENTS, SOUND_EVENT_IDS } from "./sound-events.ts";
 import { revPlan, revs } from "./live-rev.ts";
-import { FILE_GAIN_MAX, SET_GAIN_MAX, clampGain, fileGain, setGain, trimGain, DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
+import { FILE_GAIN_MAX, SET_GAIN_MAX, clampGain, fileGain, setGain, trimGain, DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, isSetSlot, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
+import { fxId, isLayerKey, newLayerKey, musicStart, parseFxMap, pickEffect, type FxEffect, type FxMap, type FxMusic, type FxSlot } from "./sound-fx.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
 import { CUE_WAIT_MS, cueRoute } from "./cue-ready.ts";
@@ -488,6 +489,14 @@ const SFX_FADE_SYNC_KEY = "parkizmus-cache-sfx-fade-sync-v1";
    Kým nie je nič nastavené, setupLive je false a prehrávanie ide pôvodnou cestou. */
 const SETUP_CACHE_KEY = "parkizmus-cache-sfx-setup-v1";
 const SET_PICK_KEY = "parkizmus-bonus-set-v1";
+const FX_CACHE_KEY = "parkizmus-cache-sfx-fx-v1";
+let fxMap: FxMap = {};
+let fxFiles: Record<string, { label: string; dur: number | null; gain: number }> = {};
+let fxPromise: Promise<void> | null = null;
+let fxMissing = false;
+const fxLast: Record<string, string> = {};
+/** Posledné vybrané efekty (testy a ladenie). */
+export const fxLog: { slot: string; set: number; effect: number; id: string; layers: string[] }[] = [];
 let setup: SoundSetup = emptySetup();
 let setupLive = false;
 let setupState: "unknown" | "ok" | "missing" | "down" = "unknown";
@@ -620,7 +629,110 @@ async function fetchSetup(force: boolean): Promise<void> {
 function loadSetup(force = false): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (force || !setupPromise) setupPromise = fetchSetup(force).catch(() => { setupState = "down"; });
+  if (force || !fxPromise) fxPromise = fetchFx().catch(() => {});
   return setupPromise;
+}
+
+function applyFx(raw: unknown): void {
+  const r = raw && typeof raw === "object" ? (raw as { slots?: unknown; files?: unknown }) : {};
+  fxMap = parseFxMap(r.slots);
+  fxFiles = {};
+  for (const f of Array.isArray(r.files) ? r.files : []) {
+    const x = f as Record<string, unknown>;
+    if (typeof x.key === "string" && isLayerKey(x.key)) fxFiles[x.key] = { label: typeof x.label === "string" ? x.label : "", dur: typeof x.dur === "number" ? x.dur : null, gain: typeof x.gain === "number" ? x.gain : 1 };
+  }
+  for (const k of Object.keys(fxFiles)) MUSIC_KEYS.has(k);
+  emitSfx();
+}
+
+async function fetchFx(): Promise<void> {
+  const kept = readCache<unknown>(FX_CACHE_KEY, 0);
+  if (kept && !Object.keys(fxMap).length) applyFx(kept.value);
+  try {
+    const res = await sfxRpc("sfx_fx", {});
+    if (res.status === 404) { fxMissing = true; if (kept) { dropCache(FX_CACHE_KEY); applyFx({}); } return; }
+    if (!res.ok) return;
+    const raw = await res.json();
+    fxMissing = false;
+    writeCache(FX_CACHE_KEY, raw);
+    applyFx(raw);
+  } catch { /* ostáva kópia */ }
+}
+
+export function getFxMap(): FxMap { return fxMap; }
+export function fxAvailable(): boolean { return !fxMissing; }
+export function getFxFiles(): typeof fxFiles { return fxFiles; }
+export function getFxSlot(slot: string, set = DEFAULT_SET): FxSlot | null { return fxMap[fxId(slot, set)] ?? null; }
+
+/** Efekt slotu pre toto spustenie, alebo null keď slot nemá uložené efekty. */
+function fxPick(name: string, set: number): { fx: FxSlot; e: FxEffect; i: number } | null {
+  if (rawPlay) return null;
+  const head = slotHead(name);
+  const fx = fxMap[fxId(head, set)] ?? (set !== DEFAULT_SET ? fxMap[fxId(head, DEFAULT_SET)] : undefined);
+  if (!fx || !fx.effects.some((e) => e.layers.length)) return null;
+  const id = fxId(head, fx.set);
+  const e = pickEffect(fx.effects, fxLast[id]);
+  if (!e) return null;
+  fxLast[id] = e.id;
+  const i = fx.effects.indexOf(e);
+  fxLog.push({ slot: head, set: fx.set, effect: i + 1, id: e.id, layers: e.layers.map((l) => l.src) });
+  if (fxLog.length > 60) fxLog.shift();
+  logSound("effect", head, "Efekt " + (i + 1));
+  return { fx, e, i };
+}
+
+type FxHandle = { stop: () => void; gain: GainNode } | null;
+function playFxEffect(name: string, e: FxEffect, opts: PlayOpts, fxMusic: FxMusic | null = null): FxHandle {
+  if (!ctx) return null;
+  const base = opts.when ?? ctx.currentTime;
+  const handles: { stop: () => void; gain: GainNode }[] = [];
+  let longest = 0;
+  for (const l of e.layers) {
+    const from = layerSrc(l.src);
+    if (!(from in FILES) && !custom.has(from) && !bufs[from]) {
+      if (remoteKeys.has(from)) void decodeLater(from);
+      continue;
+    }
+    const b = bufs[from];
+    const offset = opts.loop && fxMusic?.randomStart && b ? musicStart(fxMusic, b.duration) : 0;
+    const h = playBufFrom(name, from, { ...opts, offset, gain: (opts.gain ?? 0.85) * l.gain * (fxFiles[from]?.gain ?? 1), when: base + l.offsetMs / 1000, onEnded: undefined });
+    if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + (b ? b.duration : 0)); }
+  }
+  if (opts.onEnded) window.setTimeout(opts.onEnded, Math.max(0, longest * 1000));
+  if (!handles.length) return { stop: () => {}, gain: ctx.createGain() };
+  return { gain: handles[0].gain, stop: () => { for (const h of handles) h.stop(); } };
+}
+
+const EVENT_BASE = new Map(SOUND_EVENTS.map((e) => [e.id, e.base]));
+/** Vrstva ukazuje na slot bez vlastného súboru: hrá sa zvuk, ktorý slot požičiava (napr. hrom). */
+function layerSrc(src: string): string {
+  if (bufs[src] || custom.has(src) || stored[src] || remoteKeys.has(src)) return src;
+  const base = EVENT_BASE.get(src);
+  if (base && (bufs[base] || base in FILES)) return base;
+  return src;
+}
+/** Hudba sa bežne nedekóduje (hrá cez <audio>). Pre efekty ju dekódujeme až pri použití. */
+async function ensureFxBuffer(key: string): Promise<void> {
+  if (bufs[key] || !ctx) return;
+  try {
+    if (stored[key]) { bufs[key] = await ctx.decodeAudioData(stored[key].bytes.slice(0)); return; }
+    if (!custom.has(key) && remoteKeys.has(key)) {
+      const row = (cueRows || []).find((r) => r.key === key);
+      if (row) await pullCue(row);
+      const got = stored[key] as { bytes: ArrayBuffer } | undefined; if (got) { bufs[key] = await ctx.decodeAudioData(got.bytes.slice(0)); return; }
+    }
+    const url = cueSrc(key);
+    if (!url || custom.has(key)) return;
+    const raw = await fetchBuiltin(url);
+    if (!bufs[key]) bufs[key] = await ctx.decodeAudioData(raw.slice(0));
+  } catch { /* vrstva ostane tichá */ }
+}
+
+function decodeLater(key: string): void {
+  if (MUSIC_KEYS.has(key) || !remotePlan().some((r) => r.key === key)) { void ensureFxBuffer(key); return; }
+  const row = remotePlan().find((r) => r.key === key);
+  if (!row) return;
+  void pullCue(row).then(() => decodeCustom(key)).catch(() => {});
 }
 
 /** Hra sťahuje len zvuky bežných slotov a aktívnych setov. Ovládač potrebuje všetky. */
@@ -721,7 +833,7 @@ export function listCues(force = false): Promise<CueRow[] | null> {
       const versioned = Boolean(res);
       if (!res) res = await sfxRpc("sfx_keys", {});
       if (!res.ok) throw new Error(`sfx_keys ${res.status}`);
-      const rows = parseCueRows(await res.json(), (k) => k in FILES || isVariantKey(k));
+      const rows = parseCueRows(await res.json(), (k) => k in FILES || isVariantKey(k) || isLayerKey(k));
       sfxNet.listed += 1;
       writeCache(SFX_LIST_CACHE_KEY, rows);
       if (versioned) plan.done();
@@ -772,7 +884,7 @@ export function builtinPlan(): { key: string; url: string; bytes: number; music:
 
 /** Uploads to fetch from Supabase / Cache Storage (not shipped as a file). */
 export function remotePlan(): CueRow[] {
-  return (cueRows || []).filter((r) => remoteKeys.has(r.key) && (r.key in FILES || wantVariant(r.key)));
+  return (cueRows || []).filter((r) => remoteKeys.has(r.key) && (r.key in FILES || wantVariant(r.key) || isLayerKey(r.key)));
 }
 
 function acceptCue(key: string, bytes: ArrayBuffer, type: string): void {
@@ -1201,6 +1313,7 @@ async function refreshSetup(): Promise<void> {
   if (plan.skip) return;
   await loadSetup(false);
   setupPromise = Promise.resolve();
+  fxPromise = fetchFx().catch(() => {});
   const kept = readCache<CueRow[]>(SFX_LIST_CACHE_KEY, 0);
   const cues = await revPlan("cues", kept, { tag: REV_TAG });
   if (!cues.skip || setup.variants.some((v) => !remoteKeys.has(v.key))) {
@@ -1524,6 +1637,14 @@ const eventOwnAt: Record<string, number> = {};
  * runs unchanged (same sound, same mix at 100 %) through the event's gain.
  */
 export function playEvent(id: string, borrowed: () => void): void {
+  const fx = fxPick(id, DEFAULT_SET);
+  if (fx) {
+    wake();
+    const prev = scope;
+    scope = id;
+    try { playFxEffect(slotHead(id), fx.e, { gain: 0.85 }, fx.fx.music); } finally { scope = prev; }
+    return;
+  }
   if (eventOwned(id)) {
     wake();
     const now = performance.now();
@@ -2082,9 +2203,11 @@ function playBlob(
   return handle;
 }
 
-type PlayOpts = { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void };
+type PlayOpts = { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void; offset?: number };
 
 function playBuf(name: string, opts: PlayOpts = {}): { stop: () => void; gain: GainNode } | null {
+  const fx = fxPick(name, isSetSlot(name) && trimSet ? trimSet : DEFAULT_SET);
+  if (fx) return playFxEffect(slotHead(name), fx.e, opts, fx.fx.music);
   if (!pinned && (!setupLive || rawPlay || !touched.has(name))) return playBufFrom(name, name, opts);
   if (!ctx || !sfx) return null;
   let p: Pick | null;
@@ -2131,7 +2254,7 @@ function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => 
   releaseOnEnd(src, p, g, fader);
   if (trim) { releaseOnEnd(src, trim.node!); src.addEventListener("ended", () => liveTrims.delete(trim), { once: true }); }
   if (opts.onEnded) src.addEventListener("ended", opts.onEnded, { once: true });
-  src.start(t);
+  src.start(t, opts.offset && b.duration > opts.offset ? opts.offset : 0);
   // Cut at Max. dĺžka, or fade into the natural end when only Fade out is set (cue-fade endPlan).
   const plan = endPlan(b.duration, rate, fade, !!opts.loop);
   if (plan) scheduleEnd(fader.gain, src, t, plan);
@@ -2666,8 +2789,128 @@ function haltLiveBed(): void {
   duckMusic(1);
 }
 
+/** Hudba s uloženými efektmi: vrstvy, slučka, náhodný štart, prelínanie a playlist. */
+function startFxBed(key: string, set: number): boolean {
+  const fx = fxMap[fxId(key, set)] ?? (set !== DEFAULT_SET ? fxMap[fxId(key, DEFAULT_SET)] : undefined);
+  if (!fx || !ctx || !fx.effects.some((e) => e.layers.length)) return false;
+  const srcs = fx.effects.flatMap((e) => e.layers.map((l) => l.src));
+  if (srcs.some((k) => !bufs[k])) {
+    const gen = loopGen;
+    void Promise.all(srcs.map(ensureFxBuffer)).then(() => {
+      // Medzitým už hrá pôvodná cesta (loopKey === key). Ak medzitým nikto hudbu nezastavil ani neprepol, prepneme na efekty.
+      if (gen !== loopGen || (loopKey !== key && pendingLoop !== key)) return;
+      if (srcs.some((k) => bufs[k])) startCueLoop(key);
+    });
+    // Kým sa dekóduje, hrá pôvodná cesta nižšie.
+    return false;
+  }
+  haltLiveBed();
+  pendingLoop = null;
+  loopKey = key;
+  const m: FxMusic = fx.music ?? { loop: true, randomStart: key === "bed" || key === "zasah", startMin: null, startMax: null, fadeInMs: 0, fadeOutMs: 0, crossfadeMs: 0, shuffle: false };
+  const ac = ctx;
+  const bus = cueBus(key, true) ?? sfx!;
+  const master = ac.createGain();
+  master.gain.value = 1;
+  master.connect(bus);
+  let stopped = false;
+  let timer = 0;
+  let voices: { src: AudioBufferSourceNode; g: GainNode; trim?: Trim }[] = [];
+  let last: string | undefined;
+  const live = () => !stopped && loopKey === key;
+  const kill = (list: typeof voices, at: number) => {
+    for (const v of list) { try { v.src.stop(at); } catch { /* už stojí */ } }
+  };
+  const startEffect = (first: boolean) => {
+    if (!live()) return;
+    // Playlist: ďalší efekt. Bez playlistu ostáva pri slučke ten istý efekt.
+    const e = !first && !m.shuffle && last ? (fx.effects.find((x) => x.id === last) ?? null) : pickEffect(fx.effects, m.shuffle ? last : undefined);
+    if (!e) return;
+    last = e.id;
+    const i = fx.effects.indexOf(e);
+    fxLog.push({ slot: key, set: fx.set, effect: i + 1, id: e.id, layers: e.layers.map((l) => l.src) });
+    logSound("bed", key, "Efekt " + (i + 1));
+    const bufsL = e.layers.map((l) => ({ l, b: bufs[l.src] }));
+    const missing = bufsL.filter((x) => !x.b);
+    if (missing.length === bufsL.length) {
+      for (const x of missing) decodeLater(x.l.src);
+      return;
+    }
+    const dur = Math.max(...bufsL.map((x) => x.b?.duration ?? 0));
+    const xf = m.loop && m.crossfadeMs > 0 ? Math.min(m.crossfadeMs / 1000, dur / 3) : 0;
+    const t0 = ac.currentTime + 0.02;
+    const old = voices;
+    voices = [];
+    const group = ac.createGain();
+    group.connect(master);
+    const fadeIn = first ? m.fadeInMs / 1000 : xf;
+    group.gain.setValueAtTime(fadeIn > 0 ? 0.0001 : 1, t0);
+    if (fadeIn > 0) group.gain.linearRampToValueAtTime(1, t0 + fadeIn);
+    if (old.length) {
+      // Predchádzajúci efekt doznie počas prelínania.
+      const gOld = old[0].g;
+      void gOld;
+    }
+    for (const v of old) {
+      const fade = Math.max(xf, 0.05);
+      v.g.gain.cancelScheduledValues(t0);
+      v.g.gain.setTargetAtTime(0.0001, t0, fade / 3);
+      kill([v], t0 + fade + 0.05);
+    }
+    let endAt = 0;
+    for (const { l, b } of bufsL) {
+      if (!b) { decodeLater(l.src); continue; }
+      const src = ac.createBufferSource();
+      src.buffer = b;
+      const g = ac.createGain();
+      g.gain.value = l.gain * (fxFiles[l.src]?.gain ?? 1);
+      const trim = makeTrim(l.src, key, key === "bed" ? set : 0);
+      src.connect(g);
+      g.connect(trim ? trimNode(trim, group) : group);
+      const single = e.layers.length === 1 && m.loop && !m.shuffle && xf === 0;
+      src.loop = single;
+      const off = m.randomStart ? musicStart(m, b.duration) : 0;
+      const at = t0 + l.offsetMs / 1000;
+      src.start(at, Math.min(off, Math.max(0, b.duration - 0.05)));
+      voices.push({ src, g, trim: trim ?? undefined });
+      endAt = Math.max(endAt, at + (b.duration - off));
+    }
+    if (!voices.length) return;
+    const span = endAt - t0;
+    if (m.loop && (m.shuffle || e.layers.length > 1 || xf > 0 || fx.effects.length > 1)) {
+      timer = window.setTimeout(() => startEffect(false), Math.max(200, (span - xf) * 1000));
+    } else if (!m.loop) {
+      if (m.fadeOutMs > 0) {
+        group.gain.setValueAtTime(1, Math.max(t0, endAt - m.fadeOutMs / 1000));
+        group.gain.linearRampToValueAtTime(0.0001, endAt);
+      }
+    }
+  };
+  startEffect(true);
+  liveBed = {
+    duck: (amount) => {
+      liveDuck = amount;
+      master.gain.setTargetAtTime(Math.max(0.18, Math.min(1, amount)), ac.currentTime, 0.08);
+    },
+    stop: () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      const fade = Math.max(m.fadeOutMs / 1000, stopFadeSec(getCueFade(key)));
+      const now = ac.currentTime;
+      master.gain.setTargetAtTime(0.0001, now, fade / 3);
+      const list = voices;
+      window.setTimeout(() => { kill(list, ac.currentTime); try { master.disconnect(); } catch { /* */ } for (const v of list) if (v.trim) liveTrims.delete(v.trim); }, fade * 1000 + 60);
+    },
+  };
+  return true;
+}
+
 function startCueLoop(key: string): void {
   unlockAudio();
+  {
+    const st = key === "bed" ? rotation.current : DEFAULT_SET;
+    if (startFxBed(key, st)) return;
+  }
   haltLiveBed();
   pendingLoop = null;
   let from = key;
@@ -3907,3 +4150,143 @@ export function playKontrolaGlass(): void {
     }
   });
 }
+
+/* ---------- Efekty a vrstvy (ULT-228) ---------- */
+const FX_LOCAL_KEY = "parkizmus-admin-fx-preview-v1";
+let fxLocal = false;
+export function isFxLocal(): boolean { return fxLocal || fxMissing || localPreview; }
+
+function readFxLocal(): unknown | null {
+  try { const t = localStorage.getItem(FX_LOCAL_KEY); return t ? JSON.parse(t) : null; } catch { return null; }
+}
+function writeFxLocal(effects: FxMap, files: typeof fxFiles): void {
+  fxLocal = true;
+  const raw = { slots: Object.values(effects), files: Object.entries(files).map(([key, f]) => ({ key, ...f })) };
+  try { localStorage.setItem(FX_LOCAL_KEY, JSON.stringify(raw)); } catch { /* plné úložisko */ }
+  applyFx(raw);
+}
+
+/** Načíta efekty pre Ovládač. Bez migrácie ostáva lokálny náhľad v tomto zariadení. */
+export async function loadFxAdmin(): Promise<void> {
+  await (fxPromise ?? (fxPromise = fetchFx().catch(() => {})));
+  const local = readFxLocal();
+  if (local && (fxMissing || localPreview)) { fxLocal = true; applyFx(local); }
+}
+
+async function fxRpc(name: string, body: Record<string, unknown>): Promise<{ err: string | null; raw: unknown }> {
+  const res = await adminRpc(name, body);
+  const text = await res.text().catch(() => "");
+  if (res.status === 404) return { err: "missing", raw: null };
+  if (!res.ok) return { err: SETUP_ERRORS.find(([k]) => text.includes(k))?.[1] ?? (text.includes("used") ? "Zvuk vrstvy ešte používa efekt." : "Zmenu sa nepodarilo uložiť."), raw: null };
+  try { return { err: null, raw: JSON.parse(text) }; } catch { return { err: "Zmenu sa nepodarilo uložiť.", raw: null }; }
+}
+
+/** Uloží efekty slotu. doc = null vráti slot k dnešnému správaniu. */
+export async function saveFxSlot(slot: string, set: number, doc: { effects: FxEffect[]; music: FxMusic | null } | null): Promise<string | null> {
+  const head = slotHead(slot);
+  if (!isFxLocal()) {
+    const r = await fxRpc("sfx_fx_put", { p_slot: head, p_set: set, p_doc: doc });
+    if (!r.err) { applyFx(r.raw); emitSfx(); return null; }
+    if (r.err !== "missing") return r.err;
+    fxMissing = true;
+  }
+  const next = { ...fxMap };
+  if (doc) next[fxId(head, set)] = { slot: head, set, effects: doc.effects, music: doc.music };
+  else delete next[fxId(head, set)];
+  writeFxLocal(next, fxFiles);
+  return null;
+}
+
+/** Uloží zvuk vrstvy (výstup editora) a vráti jeho kľúč. */
+export async function putLayerFile(file: File, replaceKey?: string): Promise<{ key: string } | string> {
+  const f = await readSoundFile("layer", file);
+  if (typeof f === "string") return f;
+  const key = replaceKey && isLayerKey(replaceKey) ? replaceKey : newLayerKey();
+  const label = fileLabel(file);
+  if (!isFxLocal()) {
+    const b64 = await fileToB64(new Blob([f.bytes], { type: f.type }));
+    const r = await fxRpc("sfx_layer_put", { p_key: key, p_label: label, p_dur: f.dur, p_mime: f.type, p_b64: b64 });
+    if (!r.err) {
+      keepLocal(key, f);
+      if (f.probe) bufs[key] = f.probe;
+      applyFx(r.raw);
+      return { key };
+    }
+    if (r.err !== "missing") return r.err;
+    fxMissing = true;
+  }
+  keepLocal(key, f);
+  if (f.probe) bufs[key] = f.probe;
+  try {
+    const b64 = await fileToB64(new Blob([f.bytes], { type: f.type }));
+    localStorage.setItem(FX_LOCAL_KEY + ":" + key, JSON.stringify({ b64, type: f.type }));
+  } catch { /* príliš veľké pre lokálny náhľad */ }
+  writeFxLocal(fxMap, { ...fxFiles, [key]: { label, dur: f.dur, gain: 1 } });
+  return { key };
+}
+
+/** Obnoví lokálne uložené zvuky vrstiev náhľadu. */
+export async function restoreLocalLayers(): Promise<void> {
+  if (!isFxLocal()) return;
+  for (const key of Object.keys(fxFiles)) {
+    if (stored[key]) continue;
+    try {
+      const t = localStorage.getItem(FX_LOCAL_KEY + ":" + key);
+      if (!t) continue;
+      const j = JSON.parse(t) as { b64: string; type: string };
+      acceptCue(key, b64ToBytes(j.b64), j.type);
+    } catch { /* */ }
+  }
+}
+
+export function layerLabel(key: string): string { return fxFiles[key]?.label ?? ""; }
+export function layerDur(key: string): number | null { return fxFiles[key]?.dur ?? (bufs[key] ? Math.round(bufs[key].duration * 100) / 100 : null); }
+
+async function ensurePreviewSrc(key: string): Promise<boolean> {
+  const src = layerSrc(key);
+  if (bufs[src]) return true;
+  if (!(src in FILES) && !custom.has(src) && !stored[src] && !remoteKeys.has(src)) {
+    // Požičaný zvuk ešte nie je v pamäti: načítaj banku a skús znova.
+    try { await loadBank(); } catch { /* */ }
+    if (bufs[src]) return true;
+  }
+  if (src in FILES && !custom.has(src)) {
+    try { await loadOne(src); } catch { /* */ }
+  }
+  if (!stored[src] && remoteKeys.has(src)) {
+    const row = (cueRows || []).find((r) => r.key === src);
+    if (row) try { await pullCue(row); } catch { return false; }
+  }
+  if (stored[src]) await decodeCustom(src);
+  if (!bufs[src]) await ensureFxBuffer(src);
+  return Boolean(bufs[src]);
+}
+
+let fxPreview: { stop: () => void }[] = [];
+export function stopFxPreview(): void {
+  for (const h of fxPreview) h.stop();
+  fxPreview = [];
+  stopCuePreview();
+}
+
+/** Prehrá vrstvy jedného efektu spolu, s ich oneskorením a hlasitosťou. */
+export async function previewFxEffect(slot: string, set: number, layers: { src: string; gain: number; offsetMs: number }[], musicLoop = false): Promise<boolean> {
+  unlockAudio();
+  stopFxPreview();
+  const token = previewToken;
+  const ok = await Promise.all(layers.map((l) => ensurePreviewSrc(l.src)));
+  layers = layers.map((l) => ({ ...l, src: layerSrc(l.src) }));
+  if (token !== previewToken || !ctx) return false;
+  const head = slotHead(slot);
+  const t0 = ctx.currentTime + 0.03;
+  trimSet = isSetSlot(head) ? set : 0;
+  layers.forEach((l, i) => {
+    if (!ok[i]) return;
+    const h = withCue(head, () => playBufFrom(head, l.src, { gain: 0.85 * l.gain * (fxFiles[l.src]?.gain ?? 1), when: t0 + l.offsetMs / 1000, loop: musicLoop }));
+    if (h) fxPreview.push(h);
+  });
+  trimSet = 0;
+  if (musicLoop) cuePreviewTimer = window.setTimeout(stopFxPreview, 8000);
+  return fxPreview.length > 0;
+}
+
