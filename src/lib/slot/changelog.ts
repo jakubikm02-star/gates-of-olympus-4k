@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T15:21",
+    short: ["KONTROLA: každé kolo má na pokute novú náhodnú slovenskú EČV, najčastejšie bratislavskú."],
+    text: "KONTROLA: v poli ŠPZ sa pri každom kole vypíše modrou fixkou nová náhodná slovenská evidenčná značka, napríklad BA 482 KZ. Počas celej scény zostáva rovnaká a približne 60 % značiek je bratislavských. Ide len o vizuálny efekt, výpočet odmien sa nemení.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T14:19",
     short: ["KONTROLA: pokuta vyzerá ako vytlačený blok vyplnený fixkou a kontrolór ju pevne drží v oboch rukách."],
     text: "KONTROLA: lístok pokuty je vytlačený blok na pokutu na mieste s oranžovou hlavičkou PAAS a svetlými poľami. Hodnoty podľa výsledku sú vypísané modrou fixkou, nepoužité polia sú prečiarknuté a pečiatky zostávajú. Lístok je väčší a vycentrovaný a počas celej scény ležia prsty PAAS kontrolóra nad jeho okrajmi. Výpočet odmien sa nemení.",

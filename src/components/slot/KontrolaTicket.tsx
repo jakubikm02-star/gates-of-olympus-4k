@@ -3,6 +3,7 @@ import { KontraIcons } from "./KontraIcons";
 import { CustomPickExtra, useCustomPick } from "./managers/CustomManagerLive";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 import type { KontrolaPovPhase } from "./KontrolaPovScene";
+import { nextRoundSpz } from "@/lib/slot/spz";
 
 type Pt = [number, number];
 
@@ -138,6 +139,7 @@ export function KontrolaTicket({ phase, cash, totalX, picks, packFound, packName
   const [ready, setReady] = useState(false);
   const [loadedPhase, setLoadedPhase] = useState<KontrolaPovPhase | null>(null);
   const [issued] = useState(() => new Date());
+  const [plate] = useState(nextRoundSpz);
   const cmCount = useCustomPick().length;
   const severity = fineSeverity(cash, totalX);
   const final = phase === "handoff";
@@ -149,7 +151,6 @@ export function KontrolaTicket({ phase, cash, totalX, picks, packFound, packName
   const serial = String(2400 + picks * 137).slice(-4);
   const date = two(issued.getDate()) + "." + two(issued.getMonth() + 1) + "." + issued.getFullYear();
   const time = two(issued.getHours()) + ":" + two(issued.getMinutes());
-  const plate = "BA " + String(300 + ((picks * 91 + 182) % 600)) + " PK";
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -369,7 +370,7 @@ export function KontrolaTicket({ phase, cash, totalX, picks, packFound, packName
               <div className="pk-tk-pair">
                 <div className="pk-tk-field">
                   <span className="pk-tk-label">ŠPZ</span>
-                  <Ink order={1}>{plate}</Ink>
+                  <Ink order={1} className="pk-tk-plate">{plate}</Ink>
                 </div>
                 <div className="pk-tk-field">
                   <span className="pk-tk-label">Dátum / čas</span>
