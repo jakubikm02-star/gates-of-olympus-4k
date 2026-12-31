@@ -276,8 +276,8 @@
   animation: mgr-pop-in 0.14s ease-out;
 }
 .mgr-root.mgr-compact .mgr-pop-category { right: 10px; }
-.mgr-root.mgr-compact .mgr-pop-sort { left: auto; right: 10px; width: min(260px, calc(100% - 20px)); }
-.mgr-root.mgr-compact .mgr-pop-info { width: min(300px, calc(100% - 20px)); z-index: 40; }
+.mgr-root.mgr-compact .mgr-pop-sort { left: auto; right: 10px; width: 260px; max-width: calc(100% - 20px); }
+.mgr-root.mgr-compact .mgr-pop-info { width: 300px; max-width: calc(100% - 20px); z-index: 40; }
 .mgr-root.mgr-compact .mgr-duty:has(.mgr-pop-info) { z-index: 40; }
 .mgr-root.mgr-compact .mgr-pop-info strong {
   display: block;
@@ -405,7 +405,7 @@
   .mgr-root.mgr-compact .mgr-tool-extra { display: inline; }
   .mgr-root.mgr-compact .mgr-sort-short { display: none; }
   .mgr-root.mgr-compact .mgr-sort-long { display: inline; }
-  .mgr-root.mgr-compact .mgr-pop-category { right: auto; width: min(440px, calc(100% - 20px)); }
+  .mgr-root.mgr-compact .mgr-pop-category { right: auto; width: 440px; max-width: calc(100% - 20px); }
   .mgr-root.mgr-compact .mgr-duty-name { font-size: 15px; }
   .mgr-root.mgr-compact .mgr-duty-meta { font-size: 11px; }
 }
@@ -477,7 +477,7 @@
   .mgr-root.mgr-compact .mgr-sort-long { display: none; }
   .mgr-root.mgr-compact .mgr-tool-sort { margin: 0; }
   .mgr-root.mgr-compact .mgr-body { padding: 6px 8px 6px; }
-  .mgr-root.mgr-compact .mgr-pop-category { left: auto; right: 8px; width: min(440px, 100%); }
+  .mgr-root.mgr-compact .mgr-pop-category { left: auto; right: 8px; width: min(440px, 100%); max-width: none; }
   .mgr-root.mgr-compact button.mgr-category { min-height: 32px; }
   .mgr-root.mgr-compact .mgr-pop { max-height: calc(100dvh - 130px); }
 }
@@ -536,7 +536,7 @@
 /* Na širokej obrazovke sa kategórie otvoria priamo pod tlačidlom Filter. */
 @media (orientation: landscape) and (min-width: 1180px) {
   .mgr-root.mgr-compact .mgr-tool-category { position: relative; }
-  .mgr-root.mgr-compact .mgr-pop-category { left: 0; right: auto; width: 440px; }
+  .mgr-root.mgr-compact .mgr-pop-category { left: 0; right: auto; width: 440px; max-width: none; }
 }
 
 /* Úzke telefóny: názov a počítadlá ostanú na jednom riadku bez prekrývania. */

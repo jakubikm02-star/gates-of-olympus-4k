@@ -162,6 +162,10 @@ export function buildFallbackCss(cssText) {
             if (!node.nodes || node.nodes.length === 0) { node.remove(); continue; }
             if (st.kind === "keep") node.replaceWith(...node.nodes);
             else node.params = st.params;
+          } else if (name === "container" && node.params.trim().split(/[( ]/)[0] === "mgr") {
+            // Kópia pre zamknutú orientáciu platí iba pri zamknutej orientácii.
+            walk(node);
+            if (!node.nodes || node.nodes.length === 0) { node.remove(); continue; }
           } else if (name === "supports" || name === "layer") {
             walk(node);
           }
