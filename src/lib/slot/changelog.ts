@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T20:19",
+    short: ["Zostava jasne ukazuje kópie navyše a umožní ich rozobrať naraz."],
+    text: "Zostava: karty aj detail symbolu ukazujú počet kópií navyše a samostatne postup na ULTRA. Tlačidlá Rozobrať zbytočné a Rozobrať všetky zbytočné po potvrdení rozoberú iba kópie navyše za bežnú odmenu v kontrabande. Kópie potrebné na dosiahnutie ULTRA zostanú zachované.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T20:07",
     short: ["KONTROLA: pokuta ukazuje dĺžku parkovania v hodinách so správnym slovenským tvarom."],
     text: "KONTROLA: v poli Priestupok je na pokute namiesto počtu státí dĺžka parkovania, napríklad 1 hodina parkovania, 3 hodiny parkovania alebo 5 hodín parkovania. Výpočet odmien sa nemení.",

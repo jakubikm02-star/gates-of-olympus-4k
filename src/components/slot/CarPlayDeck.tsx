@@ -88,8 +88,8 @@ import { PharmacyShop } from "./PharmacyShop";
 import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
 import { LineupCards } from "./LineupCards";
-import { OwnedCountBadge, OwnedCountDetail } from "./OwnedCounts";
-import { symbolCounts } from "@/lib/slot/owned-counts";
+import { SurplusBadge, SurplusDetail, SurplusConfirmModal } from "./SurplusCopies";
+import { applySurplusDismantle, surplusPlan, type SurplusPlan } from "@/lib/slot/surplus-copies";
 import { ManagersPanel } from "./managers/ManagersPanel";
 import { applyDrop } from "@/lib/slot/deck";
 import type { ManagerContrabandOffer } from "@/lib/slot/managers";
@@ -161,6 +161,9 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
   const [flash, setFlash] = useState<{ text: ReactNode; ok: boolean; key: number } | null>(null);
   const [packFx, setPackFx] = useState<PackFx | null>(null);
   const [dismantleAsk, setDismantleAsk] = useState<string | null>(null);
+  const [surplusAsk, setSurplusAsk] = useState<{ plan: SurplusPlan; id?: string; notice: string | null } | null>(null);
+  const surplusBusy = useRef(false);
+  useBackStep(open && surplusAsk !== null, () => setSurplusAsk(null));
   const [pulse, setPulse] = useState<string | null>(null);
   useBackStep(open, onClose);
   useBackStep(open && slot !== null, () => setSlot(null));
@@ -324,6 +327,26 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
     say(<>Rozobraté <ArrowRight size={13} /> <PartChips bag={res.converted} size="xs" /></>, true);
   };
 
+  const askSurplus = (plan: SurplusPlan, id?: string) => {
+    if (plan.total === 0) return;
+    surplusBusy.current = false;
+    setSurplusAsk({ plan, id, notice: null });
+  };
+  const confirmSurplus = () => {
+    if (!surplusAsk || surplusBusy.current) return;
+    surplusBusy.current = true;
+    const res = applySurplusDismantle(getDeck(), surplusAsk.plan, surplusAsk.id);
+    if (!res.ok) {
+      setSurplusAsk({ ...surplusAsk, notice: res.reason });
+      surplusBusy.current = false;
+      return;
+    }
+    setDeck(res.state);
+    setSurplusAsk(null);
+    say(<>Rozobraté kópie: {res.total} <ArrowRight size={13} /> <PartChips bag={res.converted} size="xs" /></>, true);
+  };
+  const closeSurplus = () => setSurplusAsk(null);
+
   const go = (t: Tab) => {
     setSlot(null);
     setTab(t);
@@ -380,10 +403,10 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   onEquip={equip}
                   onUnlock={unlock}
                   onProUpgrade={proUpgrade}
-                  onDismantle={(id) => setDismantleAsk(id)}
+                  onDismantleSurplus={(id) => askSurplus(surplusPlan(getDeck(), id), id)}
                 />
               ) : tab === "zostava" ? (
-                <LineupCards deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
+                <LineupCards deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} onDismantleSurplus={(plan) => askSurplus(plan)} />
               ) : tab === "dieliky" ? (
                 <PartsView deck={deck} />
               ) : tab === "blueprinty" ? (
@@ -455,6 +478,18 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
               <small>Späť do automatu</small>
             </button>
           </aside>
+
+          {surplusAsk ? (
+            <SurplusConfirmModal
+              deck={deck}
+              plan={surplusAsk.plan}
+              all={surplusAsk.id === undefined}
+              notice={surplusAsk.notice}
+              onCancel={closeSurplus}
+              onRefresh={() => setSurplusAsk({ ...surplusAsk, plan: surplusPlan(getDeck(), surplusAsk.id), notice: null })}
+              onConfirm={confirmSurplus}
+            />
+          ) : null}
 
           {dismantleAsk ? (
             <DismantleConfirmModal
@@ -582,7 +617,7 @@ function SlotDetail({
   onEquip,
   onUnlock,
   onProUpgrade,
-  onDismantle,
+  onDismantleSurplus,
 }: {
   deck: DeckState;
   slot: SlotNo;
@@ -595,7 +630,7 @@ function SlotDetail({
   onEquip: (s: SlotNo, id: string) => void;
   onUnlock: (id: string) => void;
   onProUpgrade: (id: string) => ProRank | null;
-  onDismantle: (id: string) => void;
+  onDismantleSurplus: (id: string) => void;
 }) {
   const def = symbolDef(deck.equipped[slot - 1]!)!;
   const lvl = levelOf(deck, def.id) || 1;
@@ -693,7 +728,7 @@ function SlotDetail({
           <p className="cpd-quip">„{def.quip}“</p>
         </div>
         <div className="cpd-info">
-          <OwnedCountDetail c={symbolCounts(deck, def.id)} label="TVOJE KUSY" />
+          <SurplusDetail deck={deck} id={def.id} onDismantle={() => onDismantleSurplus(def.id)} />
           <dl className="cpd-stats">
             <div>
               <dt>Tier</dt>
@@ -757,22 +792,18 @@ function SlotDetail({
               )}
             </button>
           </div>
-          {dupCount > 0 ? (() => {
+          {dupCount > 0 && pr < MAX_PRO_RANK ? (() => {
             const dupTarget = duplicateUnlockTarget(deck.owned, def.id, 0);
             return (
             <div className="cpd-dupbox">
               <div className="cpd-dupbox-head">
                 <span className="cpd-dupbox-title">
-                  <span className={"cpd-stage-badge " + (dupTarget ? "is-r" + dupTarget.nextRank : "is-dupe")}>
-                    {dupTarget ? dupTarget.label : "DUPLICITA"}
+                  <span className={"cpd-stage-badge is-r" + (dupTarget?.nextRank ?? 4)}>
+                    {dupTarget ? dupTarget.label : "ULTRA"}
                   </span>
-                  <b>
-                    {dupTarget
-                      ? "Postup na " + dupTarget.label + (dupCount > 1 ? " ×" + dupCount : "")
-                      : "Duplicita ×" + dupCount}
-                  </b>
+                  <b>Ďalší postup: {dupTarget?.label}</b>
                 </span>
-                <small>{dupTarget ? "Vyber si: zlúčiť na " + dupTarget.label + " alebo rozobrať na kontraband" : "ULTRA MAX · môžeš rozobrať na kontraband"}</small>
+                <small>Zlúčenie spotrebuje 1 kópiu ponechanú na postup do ULTRA</small>
               </div>
               <div className="cpd-dupbox-acts">
                 {pr < MAX_PRO_RANK ? (
@@ -786,9 +817,6 @@ function SlotDetail({
                     <Sparkles size={12} /> {proCheck.ok ? "Zlúčiť → " + PRO_RANK_NAMES[proCheck.nextRank!] : (dupCount < 1 ? "Vyžaduje duplikát pre postup" : proCheck.currentRank === 0 && wins < winsNeed ? "Chýba " + (winsNeed - wins) + " výhier symbolom (" + wins + "/" + winsNeed + ")" : proCheck.reason ?? "PRO")}
                   </button>
                 ) : null}
-                <button type="button" className="cpd-pill is-gold" onClick={() => onDismantle(def.id)}>
-                  <ArrowRight size={12} /> Rozobrať na kontraband
-                </button>
               </div>
             </div>
             );
@@ -865,7 +893,7 @@ function SlotDetail({
                   </span>
                 )}
                 {on ? null : <PowerCompareTags cmp={cmp} />}
-                <OwnedCountBadge c={symbolCounts(deck, d.id)} className="oc-swap" />
+                <SurplusBadge deck={deck} id={d.id} className="sc-swap" />
                 {canUpgradePotential ? (
                   <span
                     className="cpd-upready"
@@ -1006,7 +1034,7 @@ function BlueprintView({ deck, credits, bet, onUnlock, onOpen, onProUpgrade, onD
                   <Lock size={11} /> Zamknuté
                 </span>
               )}
-              <OwnedCountBadge c={symbolCounts(deck, d.id)} className="oc-bp" />
+              <SurplusBadge deck={deck} id={d.id} className="sc-bp" />
             </div>
           );
         })}

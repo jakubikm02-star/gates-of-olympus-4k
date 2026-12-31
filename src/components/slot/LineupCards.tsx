@@ -23,12 +23,12 @@ import {
   type SlotNo,
 } from "@/lib/slot/deck";
 import { formatMoney } from "@/lib/slot/format";
-import { symbolCounts } from "@/lib/slot/owned-counts";
-import { OwnedCountBadge } from "./OwnedCounts";
+import { surplusPlan, type SurplusPlan } from "@/lib/slot/surplus-copies";
+import { SurplusBadge, SurplusToolbar } from "./SurplusCopies";
 import { PackCardFrame } from "./PackCardFrame";
 import "./lineup-cards.css";
 
-export function LineupCards({ deck, credits, mute, bet, pulse, onOpen, onPacks }: {
+export function LineupCards({ deck, credits, mute, bet, pulse, onOpen, onPacks, onDismantleSurplus }: {
   deck: DeckState;
   credits: number;
   mute: boolean;
@@ -36,9 +36,11 @@ export function LineupCards({ deck, credits, mute, bet, pulse, onOpen, onPacks }
   pulse: string | null;
   onOpen: (s: SlotNo) => void;
   onPacks: () => void;
+  onDismantleSurplus: (plan: SurplusPlan) => void;
 }) {
   return (
     <div className="cpd-grid zc-grid">
+      <SurplusToolbar plan={surplusPlan(deck)} onDismantle={() => onDismantleSurplus(surplusPlan(deck))} />
       {SLOTS.map((s, i) => {
         const def = symbolDef(deck.equipped[i]!)!;
         const lvl = levelOf(deck, def.id) || 1;
@@ -88,7 +90,7 @@ export function LineupCards({ deck, credits, mute, bet, pulse, onOpen, onPacks }
 
               <span className="pk-solo-foot zc-foot">
                 <span className="pk-solo-name zc-name">{def.name}</span>
-                <OwnedCountBadge c={symbolCounts(deck, def.id)} className="oc-tile zc-count" />
+                <SurplusBadge deck={deck} id={def.id} className="zc-count" />
                 <span className="zc-stats" title={"Sila " + symbolDisplayPower(def, lvl, pr) + " · " + PRO_RANK_NAMES[pr] + " · výplata pri stávke " + formatMoney(bet) + " €: " + formatPayRange(pay)}>
                   <span className="zc-stat">
                     <span className="zc-label"><Swords aria-hidden="true" /> Sila</span>
