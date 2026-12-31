@@ -48,8 +48,21 @@ describe("KONTROLA · Anime POV reward screen", () => {
     const pick = read("../../components/slot/PickBonus.tsx");
     assert.ok(pick.includes("<KontrolaPovScene"));
     assert.ok(pick.includes("PRIJÍMAM POKUTU"));
-    assert.ok(pick.includes("KONTRABAND NA POKUTE"));
-    assert.ok(pick.includes("ZLATÝ BALÍK"));
-    assert.ok(pick.includes('showNames plusPrefix className="pk-kx"'));
+    assert.ok(pick.includes("<KontrolaTicket"));
+    assert.ok(!pick.includes("pk-pov-card"));
+    const tk = read("../../components/slot/KontrolaTicket.tsx");
+    assert.ok(tk.includes("KONTRABAND NA POKUTE"));
+    assert.ok(tk.includes("ZLATÝ BALÍK"));
+    assert.ok(tk.includes("+ EXTRA KONTRABAND Z POLÍČOK"));
+    assert.ok(tk.includes("<CustomPickExtra />"));
+    assert.ok(tk.includes("matrix3d("));
+  });
+
+  it("lístok v ruke mení pečiatku podľa výsledku", () => {
+    const tk = read("../../components/slot/KontrolaTicket.tsx");
+    assert.ok(tk.includes('if (cash <= 0) return "odtah"'));
+    assert.ok(tk.includes("VYSOKÁ"));
+    assert.ok(tk.includes("ODŤAH"));
+    assert.ok(tk.includes("tentoraz len"));
   });
 });

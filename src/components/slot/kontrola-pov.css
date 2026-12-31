@@ -32,6 +32,7 @@
   inset: -3%;
   width: 106%;
   height: 106%;
+  z-index: 2;
   will-change: transform;
   transform-origin: 44% 48%;
 }
@@ -123,7 +124,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 5;
+  z-index: 1;
   background:
     radial-gradient(ellipse at 44% 44%, transparent 45%, rgba(5, 8, 14, 0.56) 100%),
     linear-gradient(to top, rgba(5, 8, 14, 0.78) 0%, rgba(5, 8, 14, 0.18) 28%, transparent 52%);
@@ -387,3 +388,372 @@
     transform: none;
   }
 }
+
+/* ===== v2: pokuta vytlačená priamo na lístku v ruke PAAS kontrolóra ===== */
+
+.pk-tk-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+}
+
+.pk-tk-layer.is-ready {
+  opacity: 1;
+}
+
+.pk-tk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  color: #1b140c;
+  font-family: var(--font-sans, "Outfit", system-ui, sans-serif);
+  transition: transform 0.16s linear;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+  container-type: size;
+}
+
+.pk-tk-layer.is-handoff .pk-tk {
+  transition: transform 0.42s cubic-bezier(0.18, 0.86, 0.24, 1.02);
+  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.55));
+}
+
+.pk-tk-paper {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, 0.10) 0 9px, rgba(120, 50, 0, 0.05) 9px 18px),
+    linear-gradient(168deg, #ffa23a 0%, #f68a1f 48%, #e8740f 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(70, 28, 0, 0.55),
+    inset 0 0 0 6px rgba(255, 214, 150, 0.28),
+    inset 0 -18px 30px rgba(120, 40, 0, 0.18);
+}
+
+.pk-tk.is-big .pk-tk-paper {
+  background:
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, 0.08) 0 9px, rgba(90, 20, 0, 0.08) 9px 18px),
+    linear-gradient(168deg, #ff8a2a 0%, #f06a12 50%, #d9530a 100%);
+}
+
+.pk-tk.is-odtah .pk-tk-paper {
+  background:
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, 0.12) 0 9px, rgba(120, 60, 0, 0.04) 9px 18px),
+    linear-gradient(168deg, #ffb45a 0%, #f59a36 52%, #ea8622 100%);
+}
+
+.pk-tk-body {
+  --tk-fit: 1;
+  position: absolute;
+  inset: 5.5% 9% 7% 9%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(5px * var(--tk-fit));
+  overflow: hidden;
+  font-size: calc(15px * var(--tk-fit));
+}
+
+.pk-tk-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid rgba(27, 20, 12, 0.75);
+}
+
+.pk-tk-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px 1px;
+  border-radius: 3px;
+  background: #141414;
+  color: #b7ff3c;
+  font-family: var(--font-display, "Oswald", sans-serif);
+  font-weight: 700;
+  font-size: 1.15em;
+  letter-spacing: 0.12em;
+}
+
+.pk-tk-org {
+  flex: 1 1 auto;
+  font-size: 0.56em;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(27, 20, 12, 0.82);
+}
+
+.pk-tk-no {
+  font-family: var(--font-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 0.62em;
+  font-weight: 600;
+  color: rgba(27, 20, 12, 0.7);
+}
+
+.pk-tk-title {
+  font-family: var(--font-display, "Oswald", sans-serif);
+  font-weight: 700;
+  font-size: 1.02em;
+  letter-spacing: 0.06em;
+  text-align: center;
+  line-height: 1.05;
+}
+
+.pk-tk-rule {
+  height: 0;
+  border-top: 1.5px dashed rgba(27, 20, 12, 0.55);
+}
+
+.pk-tk-kind {
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.72em;
+  letter-spacing: 0.34em;
+  color: #8f1414;
+}
+
+.pk-tk.is-odtah .pk-tk-kind {
+  color: #1b140c;
+}
+
+.pk-tk-amount {
+  text-align: center;
+  font-family: var(--font-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-weight: 700;
+  font-size: 2.55em;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: #14100b;
+  text-shadow: 0 1px 0 rgba(255, 236, 200, 0.45);
+}
+
+.pk-tk-amount small {
+  font-size: 0.55em;
+  margin-left: 2px;
+  vertical-align: 0.35em;
+}
+
+.pk-tk.is-big .pk-tk-amount {
+  font-size: 2.7em;
+  color: #5a0d0d;
+}
+
+.pk-tk-warn {
+  text-align: center;
+  font-family: "Caveat", "Segoe Print", "Bradley Hand", cursive;
+  font-weight: 700;
+  font-size: 1.7em;
+  line-height: 0.95;
+  color: #1d2a52;
+  transform: rotate(-2deg);
+}
+
+.pk-tk-meta {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(27, 20, 12, 0.82);
+}
+
+.pk-tk-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 6px 5px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(27, 20, 12, 0.7);
+  background: rgba(255, 246, 228, 0.78);
+  text-align: center;
+}
+
+.pk-tk-extra strong {
+  font-family: var(--font-display, "Oswald", sans-serif);
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.pk-tk-extra small {
+  font-family: var(--font-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 0.62em;
+  font-weight: 600;
+}
+
+.pk-tk-extra.is-pack {
+  background: linear-gradient(180deg, #3a2a08, #1d1404);
+  border-color: #f0c419;
+  color: #ffd95a;
+}
+
+.pk-tk-extra.is-kontra,
+.pk-tk-extra.is-bonus-kontra {
+  background: rgba(12, 40, 36, 0.88);
+  border-color: #3fe0b0;
+  color: #d9fff3;
+}
+
+.pk-tk-extra.is-bonus-kontra {
+  border-style: dashed;
+}
+
+.pk-tk-extra .kx-icons {
+  justify-content: center;
+}
+
+.pk-tk-extra.is-cm .pk-fine-extra {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.pk-tk-stamp {
+  position: absolute;
+  right: 8%;
+  bottom: 6%;
+  padding: 3px 9px 2px;
+  border: 3px solid currentColor;
+  border-radius: 5px;
+  font-family: var(--font-display, "Oswald", sans-serif);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 0.95;
+  letter-spacing: 0.12em;
+  text-align: center;
+  transform: rotate(-14deg);
+  opacity: 0.86;
+  mix-blend-mode: multiply;
+  animation: pk-tk-stamp 0.32s 0.28s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.pk-tk-stamp.is-small {
+  color: #1f3f8f;
+  font-size: 18px;
+  right: 10%;
+  bottom: 16%;
+}
+
+.pk-tk-stamp.is-big {
+  color: #a31212;
+  font-size: 15px;
+  right: 5%;
+  bottom: 1.2%;
+  padding: 2px 6px 1px;
+}
+
+.pk-tk-stamp.is-odtah {
+  color: #c41212;
+  font-size: 30px;
+  right: 14%;
+  top: 52%;
+  border-width: 4px;
+  transform: rotate(-18deg);
+}
+
+.pk-tk-perf {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 3.2%;
+  height: 0;
+  border-top: 2px dotted rgba(70, 28, 0, 0.45);
+}
+
+/* Skoré fázy: lístok je malý, ukáž len hlavičku a sumu ako potlač. */
+.pk-tk.is-early .pk-tk-extra,
+.pk-tk.is-early .pk-tk-org,
+.pk-tk.is-early .pk-tk-no {
+  display: none;
+}
+
+.pk-tk.is-early .pk-tk-body {
+  gap: 8px;
+  font-size: 26px;
+}
+
+.pk-tk.is-early .pk-tk-amount {
+  font-size: 2.2em;
+}
+
+@keyframes pk-tk-stamp {
+  0% { opacity: 0; transform: rotate(-14deg) scale(2.1); }
+  100% { opacity: 0.86; transform: rotate(-14deg) scale(1); }
+}
+
+.pk-pov-actions {
+  position: absolute;
+  z-index: 10;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: min(300px, 30vw);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity 0.28s ease-out, transform 0.32s cubic-bezier(0.16, 0.92, 0.24, 1.06);
+}
+
+.pk-pov-actions.is-on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.pk-pov-actions .pk-pov-go {
+  width: 100%;
+}
+
+@media (max-aspect-ratio: 11/10) {
+  .pk-pov-actions {
+    left: 50%;
+    right: auto;
+    width: min(340px, calc(100vw - 32px));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 14px);
+  }
+
+  .pk-pov-actions.is-on {
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-height: 460px) and (min-aspect-ratio: 11/10) {
+  .pk-pov-actions {
+    width: min(240px, 30vw);
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .pk-pov-actions .pk-pov-go {
+    min-height: 38px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-tk,
+  .pk-tk-layer,
+  .pk-tk-stamp,
+  .pk-pov-actions {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.pk-tk-extra .kx-icons { --kx: 22px; }
+.pk-tk-extra.is-kontra small,
+.pk-tk-extra.is-bonus-kontra small { color: #d9fff3; opacity: 0.95; }
+.pk-tk.is-final .pk-tk-extra { padding: 3px 6px 3px; }

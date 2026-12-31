@@ -3,6 +3,7 @@ import { ChevronLeft, MapPin, Search, Ticket, User, Info } from "lucide-react";
 import type { PickTile } from "@/lib/slot/pick-bonus";
 import { KontraIcons } from "./KontraIcons";
 import { KontrolaPovScene } from "./KontrolaPovScene";
+import { KontrolaTicket } from "./KontrolaTicket";
 import { CustomPickExtra, CustomPickNotice, useCustomPick } from "./managers/CustomManagerLive";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 
@@ -59,50 +60,22 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
       return (
         <div className="pk-back pk-fine-back" role="dialog" aria-label="Pokuta">
           <div className="pk-fine has-paas has-pov">
-            <KontrolaPovScene onOffered={() => setOffered(true)} />
-            <div className={`pk-pov-hud ${offered ? "is-on" : ""}`}>
-              <div className="pk-pov-card">
-                <div className="pk-pov-card-head">
-                  <span className="pk-pov-badge">PAAS · KONTROLA</span>
-                  <span className="pk-pov-subhead">Zaparkovali ste nesprávne</span>
-                </div>
-                <div className="pk-fine-stamp" aria-live="assertive">
-                  {cash > 0 ? (
-                    <>
-                      <em>POKUTA</em>
-                      <b>{eur(cash)}</b>
-                      <span>{picks} státí · odťah</span>
-                    </>
-                  ) : (
-                    <>
-                      <em>KONTROLA</em>
-                      <b>tentoraz len varovanie</b>
-                      <span>{picks} státí · odťah</span>
-                    </>
-                  )}
-                  <CustomPickExtra />
-                  {packFound ? (
-                    <div className="pk-fine-extra is-pack">
-                      <strong>ZLATÝ BALÍK</strong>
-                      <small>{packName ?? "Balík tvojho tieru"}</small>
-                    </div>
-                  ) : null}
-                  {kontraDrop?.label ? (
-                    <div className="pk-fine-extra is-kontra">
-                      <strong>KONTRABAND NA POKUTE</strong>
-                      <KontraIcons drop={kontraDrop} size={46} showNames plusPrefix className="pk-kx" />
-                      <small>{kontraDrop.label}</small>
-                    </div>
-                  ) : null}
-                  {bonusKontraDrop?.label ? (
-                    <div className="pk-fine-extra is-bonus-kontra">
-                      <strong>+ EXTRA KONTRABAND Z POLÍČOK</strong>
-                      <KontraIcons drop={bonusKontraDrop} size={42} showNames plusPrefix className="pk-kx" />
-                      <small>{bonusKontraDrop.label}</small>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+            <KontrolaPovScene
+              onOffered={() => setOffered(true)}
+              ticket={(phase) => (
+                <KontrolaTicket
+                  phase={phase}
+                  cash={cash}
+                  totalX={totalX}
+                  picks={picks}
+                  packFound={packFound}
+                  packName={packName}
+                  kontraDrop={kontraDrop}
+                  bonusKontraDrop={bonusKontraDrop}
+                />
+              )}
+            />
+            <div className={`pk-pov-actions ${offered ? "is-on" : ""}`}>
               <button type="button" className="pk-pov-go" onClick={onDone}>
                 PRIJÍMAM POKUTU
               </button>

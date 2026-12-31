@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { playKontrolaGlass, playKontrolaSlam } from "@/lib/slot/audio";
 import "./kontrola-pov.css";
 
@@ -55,7 +55,7 @@ function makeShards(w: number, h: number): Shard[] {
       vy: Math.sin(angle) * speed - 120 - Math.random() * 140,
       rot: Math.random() * Math.PI * 2,
       vrot: (Math.random() - 0.5) * 14,
-      size,
+      size: len,
       pts,
       alpha: 0.92,
       glint: Math.random(),
@@ -68,9 +68,11 @@ function makeShards(w: number, h: number): Shard[] {
 interface KontrolaPovSceneProps {
   onOffered: () => void;
   onPhaseChange?: (phase: KontrolaPovPhase) => void;
+  /** Lístok v ruke PAAS kontrolóra (KontrolaTicket); vykreslí sa vnútri kamery, takže sleduje jej pohyb. */
+  ticket?: (phase: KontrolaPovPhase) => ReactNode;
 }
 
-export function KontrolaPovScene({ onOffered, onPhaseChange }: KontrolaPovSceneProps) {
+export function KontrolaPovScene({ onOffered, onPhaseChange, ticket }: KontrolaPovSceneProps) {
   const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [phase, setPhase] = useState<KontrolaPovPhase>(reduced ? "handoff" : "approach");
   const [flashOn, setFlashOn] = useState(false);
@@ -299,6 +301,7 @@ export function KontrolaPovScene({ onOffered, onPhaseChange }: KontrolaPovSceneP
             />
           );
         })}
+        {ticket ? ticket(phase) : null}
       </div>
 
       {/* Anime radial speedlines on windup & slam */}
