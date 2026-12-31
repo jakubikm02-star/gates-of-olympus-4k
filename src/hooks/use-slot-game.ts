@@ -72,7 +72,7 @@ import {
 } from "@/lib/slot/zlaty";
 import { braDay, msToReset, serverNow, syncServerClock } from "@/lib/slot/server-day";
 import { liveMagdaFlipChance } from "@/lib/slot/manager-live";
-import { MAGDA_BAD_MS, MAGDA_GOOD_MS, MAGDA_NAME, magdaFlip, magdaHooks } from "@/lib/slot/magda";
+import { MAGDA_BAD_MS, MAGDA_GOOD_MS, MAGDA_NAME, MAGDA_POPUP_EVENT, magdaFlip, magdaHooks } from "@/lib/slot/magda";
 import { bindCustomDuel, clearCustomHit, customBoostFired, customRoll, customSpectrum, customSpectrumFired, customZasah, customZasahFired, rollCustomRescue, startCustomPick, withCustomPickDrop } from "@/lib/slot/custom-managers-live";
 import {
   applySpectrum,
@@ -4456,6 +4456,9 @@ export function useSlotGame() {
           window.setTimeout(() => setMirrorFx((cur) => (cur?.id === id ? null : cur)), MIRROR_MS);
         }
         setSpecMark(flip ? flip.after : spectrumMark(specFx));
+        if (flip && !cmBy && flip.after.flip && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent(MAGDA_POPUP_EVENT, { detail: { ...flip.after.flip, explain: specFx.explain || "" } }));
+        }
         if (flip && cmBy) setSpecLast({ name: cmBy, text: [`${flip.after.flip!.from} → ${flip.after.flip!.to}`, specFx.explain].filter(Boolean).join(" · "), good: true });
         else if (flip) setSpecLast({ name: MAGDA_NAME, text: [flip.summary, specFx.explain].filter(Boolean).join(" · "), good: true });
         else if (specFx.combo && specFx.explain) setSpecLast({ name: specFx.combo.name, text: specFx.explain, good: specFx.combo.good });

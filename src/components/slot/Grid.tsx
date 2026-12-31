@@ -1062,7 +1062,7 @@ function SpecChemistry({ mark, grid }: { mark: SpectrumMark; grid: Cell[][] }) {
         </svg>
       ) : null}
       {mark.sweep ? <span className="spec-sweep" /> : null}
-      {flip ? (
+      {flip?.phase === "good" ? null : flip ? (
         <div key={flip.phase} className={`magda-banner is-${flip.phase}${flipPos}`} role="status">
           {flip.phase === "bad" ? (
             <>

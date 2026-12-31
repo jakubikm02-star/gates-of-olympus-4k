@@ -9,6 +9,7 @@
 import { COLORS, FACE_NAME, spectrumMark, type SpectrumFx, type SpectrumHooks, type SpectrumMark } from "./spectrum.ts";
 
 export const MAGDA_NAME = "MAGDA OD VEDĽA";
+export const MAGDA_POPUP_EVENT = "parkizmus:magda-popup";
 
 /** Ako dlho je vidieť zlú stranu a ako dlho potom premenu (ms, normálna rýchlosť). */
 export const MAGDA_BAD_MS = 750;

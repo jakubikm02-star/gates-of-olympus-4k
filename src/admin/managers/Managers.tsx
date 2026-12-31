@@ -6,6 +6,7 @@ import { Card, Modal, Toggle, type Notify } from "../ui";
 import { Cropper, loadSource, type Source } from "./Cropper";
 import { Preview, type Srcs } from "./Preview";
 import { openStore, type Store } from "./store";
+import { AllCloseLabels, CloseLabel } from "./CloseLabels";
 import "./managers-admin.css";
 
 const ICON: Record<TemplateId, typeof Zap> = { odtah: Car, spektrum: Zap, zasah: Shield, tiket: Ticket, pro: Sparkles, kontraband: Package, peniaze: Coins, bonus: Gift };
@@ -73,6 +74,7 @@ export function Managers({ notify }: { notify: Notify }) {
       </section>
       {list.length ? <div className="cma-list">{[...list].sort((a, b) => order(a) - order(b)).map((m) => <Row key={m.id} m={m} store={store} open={() => go({ m, fresh: false })} />)}</div>
         : <Card><p className="pa-note">Zatiaľ tu nie je žiadny vlastný manažér. Vstavaní manažéri ostávajú bez zmeny.</p></Card>}
+      <AllCloseLabels list={list} />
       {imp ? <Import close={() => setImp(false)} take={(m) => { setImp(false); go({ m, fresh: true }); }} /> : null}
     </>
   );
@@ -363,7 +365,7 @@ function Texts({ m, set, locked, busy }: { m: CustomManager; set: (p: Partial<Cu
       </Card>
     </fieldset>
   );
-  return <>{locked ? <>{quips}{character}</> : <>{character}{quips}</>}</>;
+  return <>{locked ? <>{quips}<CloseLabel m={m} />{character}</> : <>{character}{quips}<CloseLabel m={m} /></>}</>;
 }
 
 function AutoQuip({ label, value, set }: { label: string; value: string; set: (v: string) => void }) {

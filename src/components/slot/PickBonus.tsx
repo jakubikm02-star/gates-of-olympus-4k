@@ -4,7 +4,7 @@ import type { PickTile } from "@/lib/slot/pick-bonus";
 import { KontraIcons } from "./KontraIcons";
 import { KontrolaPovScene } from "./KontrolaPovScene";
 import { KontrolaTicket } from "./KontrolaTicket";
-import { CustomPickExtra, CustomPickNotice, useCustomPick } from "./managers/CustomManagerLive";
+import { CustomPickExtra, useCustomPick } from "./managers/CustomManagerLive";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 
 const PIN_POS: { x: number; y: number }[] = [
@@ -208,7 +208,7 @@ export function PickBonus({ tiles, revealed, ended, totalX, bet, killId, picks, 
               );
             })}
             </div>
-            {cmSaved ? <CustomPickNotice /> : <div className="pk-near">
+            {cmSaved ? null : <div className="pk-near">
               <MapPin size={18} strokeWidth={2.2} />
               Blízke parkoviská: {Math.max(0, left)}
               {peekIds.length > 0 ? <span className="pk-rank-note">Rank ukazuje {peekIds.length === 1 ? "jedno státie" : "dve státia"}. Ťukni ho, kým nepríde odťah.</span> : null}

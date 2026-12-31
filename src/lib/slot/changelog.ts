@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T23:06",
+    short: ["Hlášky manažérov zostanú viditeľné dlhšie a oznam môžeš zavrieť sám."],
+    text: "OZNAMY MANAŽÉROV: hláška Magdy od vedľa aj ostatných manažérov sa ukáže 4 sekundy v strede a potom sa presunie hore cez jackpoty a daňovú tabuľu. Oznam zatvoríš tlačidlom podľa postavy, inak zmizne po 20 sekundách. Ďalšie oznamy čakajú vo fronte a točenie pokračuje bez prerušenia. Platí to v základnej hre aj vo VERSUS. Texty zatváracích tlačidiel sa dajú upraviť v Ovládači.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T23:01",
     short: ["Anime cut-iny vo VERSUS sa zobrazujú iba pri výnimočných situáciách a zostanú aspoň 3 sekundy."],
     text: "VERSUS: anime cut-iny sa znova zobrazujú iba pri pôvodných výnimočných situáciách: kritický zásah, BRUTAL HIT, Posledný dych, K.O. a špeciálne efekty 4KA. Bežné zásahy, zásahy súpera a liečenie ich nespúšťajú. Každý cut-in zostane zobrazený aspoň 3 sekundy a ďalšie čakajú vo fronte.",

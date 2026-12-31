@@ -35,7 +35,7 @@ export async function loadGameConfig(force = false, live = false): Promise<Confi
     const config = sanitizeConfig(row.data);
     writeCache(GAME_CONFIG_CACHE, config);
     plan.done();
-    setGameConfig(live ? { ...gameConfig(), news: config.news, quips: config.quips, lines: config.lines } : config);
+    setGameConfig(live ? { ...gameConfig(), news: config.news, quips: config.quips, lines: config.lines, managerClose: config.managerClose } : config);
     return { state: "ok", rev: Number(row.rev) || 0, config, updatedAt: row.updated_at ?? "" };
   } catch {
     return { state: "down", rev: 0, config: keep, updatedAt: "" };
