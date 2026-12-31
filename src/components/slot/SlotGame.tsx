@@ -1573,14 +1573,19 @@ export function SlotGame() {
           canFold={g.canFold}
         />
       ) : null}
-      {vhMode && g.duel ? (
+      {g.duel && (vhMode || (isHpDuel(g.duel) && g.duel.phase === "done" && g.duel.seats.length === 2)) ? (
         <Suspense fallback={null}>
           <VersusMascotStage
             duel={g.duel}
-            mode={vhMode}
+            mode={vhMode ?? (layout.land ? "land" : pcDesk ? "pc" : "mobile")}
             hit={g.hpHit}
             effectCue={g.vsEffectCue}
             queueWait={g.vsQueueWait}
+            busy={g.busy}
+            winTier={g.winTier}
+            spinWin={g.spinWin}
+            message={g.message}
+            anticipate={Boolean(g.anticipate)}
           />
         </Suspense>
       ) : null}

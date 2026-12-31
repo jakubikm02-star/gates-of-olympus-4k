@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T17:09",
+    short: ["Versus: Dynamický kolektív reaguje na situácie anime cut-inmi a pri automate už nestojí."],
+    text: "Versus: postavičky Dynamického kolektívu pri automate a ich prelety nahradili krátke anime cut-iny z pôvodných ilustrácií. Reagujú na točenie, výhry, tesné minutie, kritický a brutálny zásah, posledný dych, jed, odraz, liečenie aj koniec súboja. Ťuknutím sa cut-in preskočí. Pri obmedzenom pohybe sa zobrazí iba krátky statický obraz hlavných situácií. Rozloženie Versus zostáva nezmenené.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T17:08",
     short: ["VERSUS: v 4KA bonuse môže každý hráč získať Posledný dych s jeho anime animáciou."],
     text: "VERSUS 4KA BONUS: medzi náhodné efekty pribudol Posledný dych (šanca 18,75 %). Hráč hneď uvidí anime okno Posledný dych a jeho nasledujúcich 15 spinov dáva +15 % damage pri akomkoľvek HP. Pod 25 % HP funguje Posledný dych naďalej každému ako doteraz a tieto dva bonusy sa nesčítavajú. Extra balík má pôvodnú šancu 25 %, výplaty a odmeny sa nemenia.",
