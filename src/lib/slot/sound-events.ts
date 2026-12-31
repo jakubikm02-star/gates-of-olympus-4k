@@ -29,6 +29,7 @@ export const SOUND_EVENTS: readonly SoundEvent[] = [
   { id: "ev_versus_fx_pack", group: "Versus", name: "Versus · efekt extra balík", when: "Získanie bonusu Extra balík pri výhre kola.", base: "collect" },
   { id: "ev_versus_fx_poison", group: "Versus", name: "Versus · efekt poison (Toluén)", when: "Aktivácia jedu, zber plechovky Toluén a tik jedu.", base: "can" },
   { id: "ev_versus_fx_reflect", group: "Versus", name: "Versus · efekt VIEŠ KTO SOM?", when: "Aktivácia efektu a odraz polovice damage súperovi.", base: "zap" },
+  { id: "ev_versus_fx_last_breath", group: "Versus", name: "Versus · efekt Posledný dych", when: "Aktivácia Posledného dychu zo 4KA bonusu vo Versus.", base: "thunder" },
   { id: "ev_versus_q_damage", group: "Versus", name: "Versus · fronta: damage", when: "Vyhodnotenie uloženého okna typu damage vo fronte.", base: "win" },
   { id: "ev_versus_q_brutal", group: "Versus", name: "Versus · fronta: brutal damage", when: "Vyhodnotenie uloženého okna typu brutal damage vo fronte.", base: "thunder" },
   { id: "ev_versus_q_heal", group: "Versus", name: "Versus · fronta: liečenie", when: "Vyhodnotenie uloženého okna typu healing vo fronte.", base: "collect" },

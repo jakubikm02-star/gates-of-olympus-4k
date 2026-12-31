@@ -10,7 +10,7 @@ import "./versus-mascot.css";
 
 type Variant = "main" | "water" | "shadow";
 type ActionName = "idle" | "attack" | "special" | "block" | "hit" | "victory" | "victory_b" | "ko";
-type CutinKind = "crit" | "brutal" | "last_breath" | "ko" | "double_dmg" | "extra_pack" | "poison" | "reflect";
+type CutinKind = "crit" | "brutal" | "last_breath" | "last_breath_bonus" | "ko" | "double_dmg" | "extra_pack" | "poison" | "reflect";
 type AuraKind = "none" | "wait" | "heal" | "last_breath" | "double_dmg" | "extra_pack" | "poison" | "reflect" | "tow";
 
 const FW = 320;
@@ -63,6 +63,7 @@ const CUTIN_META: Record<CutinKind, Omit<CutinSpec, "id" | "kind">> = {
   crit:        { img: `${ASSET_ROOT}/cutins/crit.webp`,       title: "KRITICKÝ ZÁSAH!",     sub: "×1.5 DAMAGE · DYNAMICKÝ KOLEKTÍV", accent: "#fbbf24", glow: "rgba(251,191,36,0.65)", durationMs: 920 },
   brutal:      { img: `${ASSET_ROOT}/cutins/trio.webp`,       title: "BRUTAL HIT!",         sub: "≥25 % MAX HP · KOMBO TRIA",        accent: "#f59e0b", glow: "rgba(245,158,11,0.65)", durationMs: 960 },
   last_breath: { img: `${ASSET_ROOT}/cutins/lastbreath.webp`, title: "POSLEDNÝ DYCH!",      sub: "HP POD 25 % · +15 % DAMAGE",       accent: "#ef4444", glow: "rgba(239,68,68,0.7)",   durationMs: 960 },
+  last_breath_bonus: { img: "/versus-mascot/cutins/lastbreath.webp", title: "POSLEDNÝ DYCH!", sub: "4KA BONUS · +15 % DAMAGE · 15 SPINOV", accent: "#ef4444", glow: "rgba(239,68,68,0.7)", durationMs: 960 },
   ko:          { img: `${ASSET_ROOT}/cutins/trio.webp`,       title: "FATALITY · K.O.!",    sub: "DYNAMICKÝ KOLEKTÍV ROZHODOL",      accent: "#ef4444", glow: "rgba(239,68,68,0.72)",  durationMs: 1120 },
   double_dmg:  { img: `${ASSET_ROOT}/cutins/trio.webp`,       title: "4KA · 2× DAMAGE!",    sub: "ČERVENÉ BLESKY · DVOJNÁSOBNÝ ÚDER",accent: "#f87171", glow: "rgba(248,113,113,0.68)",durationMs: 880 },
   extra_pack:  { img: `${ASSET_ROOT}/cutins/trio.webp`,       title: "4KA · +1 BALÍK!",     sub: "ZLATÁ AURA · EXTRA BALÍK",         accent: "#facc15", glow: "rgba(250,204,21,0.68)", durationMs: 880 },
@@ -251,6 +252,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
 
   const mySeat = duel.seats[duel.kind === "online" ? duel.you : 0];
   const inLastBreath = isLastBreath(mySeat?.hp, mySeat?.maxHp);
+  const bonusLastBreath = (mySeat?.fx?.lastBreathLeft ?? 0) > 0 && (mySeat?.hp ?? 0) > 0;
 
   function triggerCutin(kind: CutinKind) {
     if (safe) return;
@@ -444,6 +446,10 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
       setTagText("4KA · TOLUÉN POISON");
       playAction("special", "idle", "attack", 1150, "poison");
       triggerCutin("poison");
+    } else if (eff === "last_breath") {
+      setTagText("4KA · POSLEDNÝ DYCH +15 %");
+      playAction("special", "attack", "idle", 1100, "last_breath");
+      triggerCutin("last_breath_bonus");
     } else if (eff === "reflect") {
       setTagText("VIEŠ KTO SOM?");
       playAction("block", "block", "block", 1150, "reflect");
@@ -515,7 +521,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
       const mAct: ActionName = active ? st.mainAction : "idle";
       const wAct: ActionName = active ? st.waterAction : "idle";
       const sAct: ActionName = active ? st.shadowAction : "idle";
-      const aura: AuraKind = now < st.auraUntil ? st.aura : inLastBreath ? "last_breath" : "none";
+      const aura: AuraKind = now < st.auraUntil ? st.aura : inLastBreath || bonusLastBreath ? "last_breath" : "none";
 
       const t = now * 0.001;
       const fps = mAct === "idle" || mAct === "block" || mAct === "victory" || mAct === "ko" ? 12 : 15;
@@ -553,7 +559,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
 
     raf = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(raf);
-  }, [box, safe, inLastBreath]);
+  }, [box, safe, inLastBreath, bonusLastBreath]);
 
   return (
     <>
@@ -564,7 +570,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
           style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
         >
           <canvas ref={canvasRef} className="vm-stage-canvas" />
-          <span className={"vm-stage-tag" + (inLastBreath ? " is-lb" : queueWait > 0 ? " is-wait" : "")}>
+          <span className={"vm-stage-tag" + (inLastBreath || bonusLastBreath ? " is-lb" : queueWait > 0 ? " is-wait" : "")}>
             {tagText}
           </span>
         </aside>

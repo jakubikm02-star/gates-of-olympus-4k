@@ -18,11 +18,12 @@ import {
 const M = [0, 0, 0, 0, 0, 0, 0, 0, 0] as const;
 
 describe("ULT-208: Versus 4KA bonus effects", () => {
-  it("rolls all 4 effects uniformly", () => {
+  it("rolls all 5 effects including last breath", () => {
     assert.equal(rollVersusEffect(() => 0.0), "double_dmg");
     assert.equal(rollVersusEffect(() => 0.3), "extra_pack");
-    assert.equal(rollVersusEffect(() => 0.6), "poison");
-    assert.equal(rollVersusEffect(() => 0.9), "reflect");
+    assert.equal(rollVersusEffect(() => 0.5), "poison");
+    assert.equal(rollVersusEffect(() => 0.7), "reflect");
+    assert.equal(rollVersusEffect(() => 0.9), "last_breath");
   });
 
   it("1) 2x damage doubles damage for 15 spins then expires", () => {

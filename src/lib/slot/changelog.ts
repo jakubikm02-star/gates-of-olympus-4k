@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T17:08",
+    short: ["VERSUS: v 4KA bonuse môže každý hráč získať Posledný dych s jeho anime animáciou."],
+    text: "VERSUS 4KA BONUS: medzi náhodné efekty pribudol Posledný dych (šanca 18,75 %). Hráč hneď uvidí anime okno Posledný dych a jeho nasledujúcich 15 spinov dáva +15 % damage pri akomkoľvek HP. Pod 25 % HP funguje Posledný dych naďalej každému ako doteraz a tieto dva bonusy sa nesčítavajú. Extra balík má pôvodnú šancu 25 %, výplaty a odmeny sa nemenia.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T16:55",
     short: ["Ovládač zvukov prijme aj video a použije z neho iba zvuk."],
     text: "OVLÁDAČ 1.6: pri pridaní alebo nahradení zvuku možno vybrať aj video MP4, WebM, MOV alebo MKV, ak ho zariadenie dokáže prehrať. Editor oddelí zvukovú stopu priamo v zariadení, zobrazí priebeh a uloží iba zvuk. Ak video nemá zvuk, zobrazí chybu.",

@@ -4155,6 +4155,7 @@ export function useSlotGame() {
             opponentDeckPower: oppSeatInfo?.deckPower ?? myDeckPow,
             attackerHp: whoSeat?.hp,
             attackerMaxHp: whoSeat?.maxHp,
+            bonusLastBreath: (hpSpinBaseFx(curHpDuel, who).lastBreathLeft ?? 0) > 0,
             passives: vsPassives,
             isFirstHitInSpin: hpSpinStepsRef.current.length === 0,
           });
@@ -4209,7 +4210,7 @@ export function useSlotGame() {
               targetHpAfter: tHp,
               targetMaxHp: tMax,
               crit: hpStep.crit,
-              lastBreath: hpStep.lastBreath,
+              lastBreath: hpStep.lastBreath || ((curHpDuel.seats[who]?.fx?.lastBreathLeft ?? 0) > 0 && (curHpDuel.seats[who]?.hp ?? 0) > 0) || undefined,
               towed: Boolean(hpStep.towed),
               managerFlash: hpStep.managerFlash || undefined,
             });
@@ -5838,7 +5839,7 @@ export function useSlotGame() {
       const applyBoughtRank = makeApplyBought(betNow, buyCost, buyXNow, rankIdNow);
 
       if (r === "fs" && roundHpRef.current && duelRef.current && isHpDuel(duelRef.current) && duelRef.current.phase === "play") {
-        // VERSUS 4KA BONUS: namiesto zdržujúcich free spinov spustí jeden zo 4 náhodných efektov.
+        // VERSUS 4KA BONUS: namiesto zdržujúcich free spinov spustí jeden z 5 náhodných efektov.
         const fx = rollVersusEffect(Math.random);
         const fxCode = effectToCode(fx);
         const who = hpSpinSeatRef.current;
@@ -6538,8 +6539,8 @@ export function useSlotGame() {
           if (last && last.seat === attacker) {
             last.dmg = Math.round((last.dmg + t.dmg) * 100) / 100;
             last.crit = last.crit || mineFlags?.crit;
-            last.lastBreath = last.lastBreath || mineFlags?.lastBreath;
-          } else groups.push({ seat: attacker, dmg: t.dmg, crit: mineFlags?.crit, lastBreath: mineFlags?.lastBreath });
+            last.lastBreath = last.lastBreath || mineFlags?.lastBreath || t.bonusLastBreath;
+          } else groups.push({ seat: attacker, dmg: t.dmg, crit: mineFlags?.crit, lastBreath: mineFlags?.lastBreath || t.bonusLastBreath });
         }
       }
       for (const g of groups) {

@@ -164,6 +164,8 @@ export interface TurnRec {
   kind?: QueueCellKind;
   /** 4KA bonus efekt spustený v tomto ťahu (ak bol). */
   fx?: VersusEffectId | null;
+  /** Ťah s Posledným dychom zo 4KA bonusu. */
+  bonusLastBreath?: boolean;
 }
 
 export const turnsDone = (d: Duel) => d.seats.reduce((a, s) => a + (s.have || 0), 0);
@@ -206,7 +208,13 @@ export function turnsBetween(base: Duel, next: Duel): TurnRec[] {
       else if ((nf?.poisonLeft ?? 0) === 15 && (bf?.poisonLeft ?? 0) < 15) fx = "poison";
       else if ((nf?.reflectLeft ?? 0) === 15 && (bf?.reflectLeft ?? 0) < 15) fx = "reflect";
     }
-    out.push({ t, seat, n: count[seat]!, dmg: dealt, heal, kind, ...(fx ? { fx } : {}) });
+    const bonusLastBreath = once && dealt > 0 && (base.seats[seat]?.fx?.lastBreathLeft ?? 0) > 0 && (base.seats[seat]?.hp ?? 0) > 0;
+    if (once && !fx) {
+      const bf = base.seats[seat]?.fx;
+      const nf = next.seats[seat]?.fx;
+      if ((nf?.lastBreathLeft ?? 0) === 15 && (bf?.lastBreathLeft ?? 0) < 15) fx = "last_breath";
+    }
+    out.push({ t, seat, n: count[seat]!, dmg: dealt, heal, kind, ...(fx ? { fx } : {}), ...(bonusLastBreath ? { bonusLastBreath: true } : {}) });
     seat = (seat + 1) % left.length;
   }
   return out;
@@ -283,8 +291,11 @@ export function buildStrip(d: Duel, log: readonly TurnRec[], spinning: readonly 
   const qSummaries = d.seats.map((s, si) => {
     const oppMax = d.seats[(si + 1) % n]?.maxHp ?? 1;
     let dbl = dblTrack[si] ?? 0;
+    let lbLeft = cloneSeatFx(s.fx).lastBreathLeft ?? 0;
     return (s.queue ?? []).map((sp) => {
-      const sum = summarizeQueuedSpin(sp.steps, s.maxHp ?? 1, oppMax, dbl > 0);
+      const sum = summarizeQueuedSpin(sp.steps, s.maxHp ?? 1, oppMax, dbl > 0, lbLeft > 0 && (s.hp ?? 0) > 0);
+      if (sp.steps.some((st) => codeToEffect(st.fxId) === "last_breath")) lbLeft = 15;
+      else if (lbLeft > 0) lbLeft -= 1;
       const triggeredDbl = sp.steps.some((st) => codeToEffect(st.fxId) === "double_dmg");
       if (triggeredDbl) dbl = 15;
       else if (dbl > 0) dbl -= 1;

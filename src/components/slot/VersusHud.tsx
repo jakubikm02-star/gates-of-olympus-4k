@@ -147,6 +147,7 @@ function Bar({ d, seat, side }: { d: Duel; seat: number; side: "l" | "r" }) {
   const doubleOn = (fx?.doubleDmg ?? 0) > 0;
   const reflectOn = (fx?.reflectLeft ?? 0) > 0;
   const extraPacks = fx?.extraPacks ?? 0;
+  const lastBreathOn = (fx?.lastBreathLeft ?? 0) > 0 && hp > 0;
   const poisonCasting = (fx?.poisonLeft ?? 0) > 0;
   const cls = [
     "vh-bar",
@@ -170,12 +171,13 @@ function Bar({ d, seat, side }: { d: Duel; seat: number; side: "l" | "r" }) {
           </span>
         ) : null}
       </div>
-      {(doubleOn || extraPacks > 0 || poisonCasting || reflectOn || poisoned) ? (
+      {(doubleOn || extraPacks > 0 || poisonCasting || reflectOn || poisoned || lastBreathOn) ? (
         <div className="vh-fx-row" aria-label="Aktívne efekty">
           {doubleOn ? <span className="vh-fx-pill is-double">⚡ 2× DMG · {fx!.doubleDmg}</span> : null}
           {extraPacks > 0 ? <span className="vh-fx-pill is-pack">🎁 +{extraPacks} {extraPacks === 1 ? "BALÍK" : "BALÍKY"}</span> : null}
           {poisonCasting ? <span className="vh-fx-pill is-poison">☣ JED · {fx!.poisonLeft} ({fx!.poisonCans}×)</span> : null}
           {poisoned ? <span className="vh-fx-pill is-poisoned-tag">☣ OTRÁVENÝ ({oppFx!.poisonCans}×)</span> : null}
+          {lastBreathOn ? <span className="vh-fx-pill is-lastbreath">🔥 POSLEDNÝ DYCH +15 % · {fx!.lastBreathLeft}</span> : null}
           {reflectOn ? <span className="vh-fx-pill is-reflect">🛡 VIEŠ KTO SOM? · {fx!.reflectLeft}</span> : null}
         </div>
       ) : null}
@@ -401,7 +403,7 @@ export function VersusEffectBanner({ cue, duel }: { cue: VsEffectCue | null; due
   const meta = VERSUS_FX_META[cue.effect];
   const mine = cue.seat === me(duel);
   const who = mine ? "TY" : (duel.seats[cue.seat]?.name ?? "SÚPER");
-  const icon = cue.effect === "double_dmg" ? "⚡" : cue.effect === "extra_pack" ? "🎁" : cue.effect === "poison" ? "☣" : "🛡";
+  const icon = cue.effect === "double_dmg" ? "⚡" : cue.effect === "extra_pack" ? "🎁" : cue.effect === "poison" ? "☣" : cue.effect === "last_breath" ? "🔥" : "🛡";
   return (
     <div key={cue.key} className={"vh-fx-banner is-" + cue.effect + (mine ? " is-mine" : " is-foe")} role="status" aria-live="polite">
       <span className="vh-fx-bicon" aria-hidden="true">{icon}</span>

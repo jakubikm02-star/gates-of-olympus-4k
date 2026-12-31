@@ -115,6 +115,8 @@ export interface CombatContext {
   attackerHp?: number;
   /** Max HP útočníka (pre posledný dych <25 % HP). */
   attackerMaxHp?: number;
+  /** Posledný dych zo 4KA bonusu: +15 % sa pripočíta pri vyhodnotení ťahu, tu sa započíta pasív manažéra. */
+  bonusLastBreath?: boolean;
   /** Zastropované pasívy aktívnych manažérov vo Versus. */
   passives?: AggregatedVersusPassives;
   /** Voliteľný RNG pre deterministické testy a simulácie. */
@@ -202,7 +204,7 @@ export function stepHpMeters(
       if (meterBefore === 0 && pas.zeroPieceDmg > 0) passiveBonus += pas.zeroPieceDmg;
       if (i <= 3 && pas.lowSlotDmg > 0) passiveBonus += pas.lowSlotDmg;
       if (i >= 4 && pas.highSlotDmg > 0) passiveBonus += pas.highSlotDmg;
-      if (lb && pas.lastBreathDmg > 0) passiveBonus += pas.lastBreathDmg;
+      if ((lb || (ctx?.bonusLastBreath && (ctx.attackerHp ?? 0) > 0)) && pas.lastBreathDmg > 0) passiveBonus += pas.lastBreathDmg;
       if (meterBefore >= 5 && pas.midMeterDmg > 0) passiveBonus += pas.midMeterDmg;
       if (meterBefore >= 10 && pas.highMeterDmg > 0) passiveBonus += pas.highMeterDmg;
       if (firstHitLeft && pas.firstHitDmg > 0) passiveBonus += pas.firstHitDmg;

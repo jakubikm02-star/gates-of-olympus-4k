@@ -1,5 +1,5 @@
 import { cloneSlotMeters, emptySlotMeters, hpFromPieces, type SlotMeters } from "./duel-hp.ts";
-import { combatFields, healHp, type CombatStep } from "./versus-combat.ts";
+import { combatFields, healHp, LAST_BREATH_BONUS, type CombatStep } from "./versus-combat.ts";
 import {
   cloneSeatFx,
   codeToEffect,
@@ -249,6 +249,8 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
   if (!cur) return d;
   const { healPct, fxId, toluen, towed } = combatFields(fx);
   const ownFx = cloneSeatFx(cur.fx);
+  // Posledný dych zo 4KA bonusu platí od nasledujúceho spinu, rovnako pri živom aj uloženom ťahu.
+  const bonusLastBreath = (ownFx.lastBreathLeft ?? 0) > 0;
 
   // 4KA bonus náhodný efekt sa aktivuje hneď na doske, kde padol.
   const trig = codeToEffect(fxId);
@@ -258,12 +260,17 @@ export function applyHpBoardStep(d: Duel, meters: readonly number[], damage: num
     if (ownFx.poisonLeft <= 0) ownFx.poisonCans = 0;
     ownFx.poisonLeft = VERSUS_FX_SPINS;
   } else if (trig === "reflect") ownFx.reflectLeft = VERSUS_FX_SPINS;
+  else if (trig === "last_breath") ownFx.lastBreathLeft = VERSUS_FX_SPINS;
 
   if (toluen && toluen > 0 && ownFx.poisonLeft > 0) {
     ownFx.poisonCans += toluen;
   }
 
-  const rawDmg = Math.max(0, +(damage || 0).toFixed(2));
+  const baseDmg = Math.max(0, +(damage || 0).toFixed(2));
+  // Nekumuluje sa s prirodzeným Posledným dychom pod 25 % HP.
+  const rawDmg = bonusLastBreath && fx?.lastBreath !== 1 && (cur.hp ?? 0) > 0
+    ? +(baseDmg * (1 + LAST_BREATH_BONUS)).toFixed(2)
+    : baseDmg;
   const effDmg = ownFx.doubleDmg > 0 ? +(rawDmg * 2).toFixed(2) : rawDmg;
 
   seats[who] = {
@@ -353,6 +360,7 @@ function tickSeatVersusFx(d: Duel, seatN: number, triggered: ReadonlySet<VersusE
     if (fx.poisonLeft <= 0) fx.poisonCans = 0;
   }
   if (fx.reflectLeft > 0 && !triggered.has("reflect")) fx.reflectLeft -= 1;
+  countDownLastBreath(fx, triggered);
 
   seats[seatN] = { ...seats[seatN]!, fx };
   return { ...d, seats };
@@ -387,6 +395,7 @@ function advanceFxCursor(base: SeatVersusFx, steps: readonly HpQueuedStep[]): Se
         if (fx.poisonLeft <= 0) fx.poisonCans = 0;
         fx.poisonLeft = VERSUS_FX_SPINS;
       } else if (trig === "reflect") fx.reflectLeft = VERSUS_FX_SPINS;
+      else if (trig === "last_breath") fx.lastBreathLeft = VERSUS_FX_SPINS;
     }
     if (st.toluen && st.toluen > 0 && fx.poisonLeft > 0) fx.poisonCans += st.toluen;
   }
@@ -396,7 +405,16 @@ function advanceFxCursor(base: SeatVersusFx, steps: readonly HpQueuedStep[]): Se
     if (fx.poisonLeft <= 0) fx.poisonCans = 0;
   }
   if (fx.reflectLeft > 0 && !triggered.has("reflect")) fx.reflectLeft -= 1;
+  countDownLastBreath(fx, triggered);
   return fx;
+}
+
+function countDownLastBreath(fx: SeatVersusFx, triggered: ReadonlySet<VersusEffectId>): void {
+  if ((fx.lastBreathLeft ?? 0) > 0 && !triggered.has("last_breath")) {
+    const left = fx.lastBreathLeft! - 1;
+    if (left > 0) fx.lastBreathLeft = left;
+    else delete fx.lastBreathLeft;
+  }
 }
 
 /** Complete the active paid spin in an HP battle, checking KO / tie / hot-seat turn switch. */
