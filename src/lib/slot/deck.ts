@@ -406,6 +406,8 @@ const DRIVE_ROWS: readonly [string, SlotNo, number, string, string][] = [
   ["ice-scream", 1, 6, "rj45-ice-scream", "Ice Scream"],
   // Nový symbol (30. 12. 2026): voľné miesto 5G NA DOMA slot 4; žiadny starý symbol sa nemení.
   ["kybel-prekurzorov", 4, 6, "roof-kybel-prekurzorov", "Kýbel prekurzorov"],
+  // Nový symbol (31. 12. 2026): posledné voľné miesto 5G NA DOMA slot 9; žiadny starý symbol sa nemení.
+  ["paincakes", 9, 6, "dacia-paincakes", "Paincakes"],
 ];
 
 export const DRIVE_SYMBOLS: readonly DriveSymbolDef[] = DRIVE_ROWS.map(([slug, slot, tierIndex, id, name]) => ({ slug, slot, tierIndex, id, name }));
@@ -432,6 +434,7 @@ export function driveSymbolSrc(slug: string): string {
   if (slug === "varila-mysicka-babicku") return "/deck/symbols/varila-mysicka-babicku.webp?v=20261230v";
   if (slug === "ice-scream") return "/deck/symbols/ice-scream.webp?v=20261230i";
   if (slug === "kybel-prekurzorov") return "/deck/symbols/kybel-prekurzorov.webp?v=20261230p";
+  if (slug === "paincakes") return "/deck/symbols/paincakes.webp?v=20261231p";
   return "/deck/symbols/" + slug + ".webp";
 }
 
@@ -485,6 +488,7 @@ const DRIVE_QUIPS: Readonly<Record<string, string>> = {
   "varila-mysicka-babicku": "Myšička varí, babička sa kúpe v hrnci. Výplata je horúca.",
   "ice-scream": "Zmrzlina, ktorá kričí hlasnejšie než reklamácia. Studená výplata, horúci krik.",
   "kybel-prekurzorov": "Allnature. Organicky, lokálne, nelegálne.",
+  paincakes: "Raňajky od Waltera. Modré kryštáliky v cene, otázky navyše nie.",
 };
 
 function buildSymbols(): SymbolDef[] {
@@ -508,14 +512,18 @@ function buildSymbols(): SymbolDef[] {
   }
   const all = [...kredit, ...sloboda, ...extra].sort((a, b) => a.slot - b.slot || a.tierIndex - b.tierIndex);
   // Kýbel prekurzorov: výplata stiahnutá na 89 % krivky tieru, aby RTP so všetkými PRO stupňami stúplo najviac o 1,5 %.
-  return all.map((s) =>
-    s.id === "roof-kybel-prekurzorov"
-      ? { ...s, basePayMult: round(s.basePayMult * KYBEL_PAY_SCALE, 2), payStep: round(s.payStep * KYBEL_PAY_SCALE, 3) }
-      : s,
-  );
+  return all.map((s) => {
+    if (s.id === "roof-kybel-prekurzorov")
+      return { ...s, basePayMult: round(s.basePayMult * KYBEL_PAY_SCALE, 2), payStep: round(s.payStep * KYBEL_PAY_SCALE, 3) };
+    // Paincakes: výplata na 95 % krivky tieru; jednotná sila karty ostáva na krivke tieru.
+    if (s.id === "dacia-paincakes")
+      return { ...s, basePayMult: round(s.basePayMult * PAINCAKES_PAY_SCALE, 2), payStep: round(s.payStep * PAINCAKES_PAY_SCALE, 3) };
+    return s;
+  });
 }
 
 const KYBEL_PAY_SCALE = 0.89;
+const PAINCAKES_PAY_SCALE = 0.95;
 
 /** 9 KREDIT štartovacích kariet + karty vyšších tierov, zoradené podľa slotu a tieru. */
 export const DECK_SYMBOLS: readonly SymbolDef[] = buildSymbols();
