@@ -24,6 +24,12 @@ export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
     at: "2026-12-31T13:20",
+    short: ["Opravené anime okno pri kritickom zásahu a brutal hite vo Versus."],
+    text: "VERSUS MASKOT: anime okno (cut-in) sa pri tvojom kritickom zásahu a brutal hite znova zobrazí. Hra zle určovala, kto zasiahol, a preto tvoje zásahy brala ako zásahy súpera. Kritický zásah a posledný dych teraz ukážu anime okno aj vtedy, keď spin čakal vo fronte ťahov.",
+  },
+  {
+    day: "2026-12-31",
+    at: "2026-12-31T13:20",
     short: ["Versus má späť pôvodné rozloženie a umiestnenie maskota; pomalšie idle animácie zostávajú."],
     text: "VERSUS: obnovené pôvodné rozloženie ukazovateľov, HP, pásov ťahov a násobičov, bočných panelov a umiestnenia maskota. Pokojnejšie nečinné animácie maskota zostávajú. Užšie ukazovatele nad automatom platia len v základnej hre a v ZÁSAHU.",
   },

@@ -1003,6 +1003,8 @@ export function useSlotGame() {
   const skipDuelTick = useRef(false);
   /** HP versus: boards of the spin in progress, applied now or queued until they become a turn. */
   const hpSpinStepsRef = useRef<HpQueuedStep[]>([]);
+  /** Crit / posledný dych spinov, ktoré čakajú vo fronte: resolved hit ich inak stratí a anime okno sa neukáže. */
+  const vsQueuedFlagsRef = useRef<Map<number, { crit: boolean; lastBreath: boolean }[]>>(new Map());
   const hpSpinLiveRef = useRef(false);
   const hpLiveShownRef = useRef(false);
   const hpSpinSeatRef = useRef(0);
@@ -5808,6 +5810,7 @@ export function useSlotGame() {
         // A 4KA TV resumed inside a duel still counts as that round's duel spin.
         const resumedIn = duelRef.current;
         if (roundEscrowRef.current && resumedIn?.phase === "play") {
+          if (!hpSpinLiveRef.current && roundEscrowRef.current) { const sq = duelRef.current && duelRef.current.kind === "online" ? duelRef.current.you : 0; const list = vsQueuedFlagsRef.current.get(sq) ?? []; list.push({ crit: hpSpinStepsRef.current.some((st) => st.crit === 1), lastBreath: hpSpinStepsRef.current.some((st) => st.lastBreath === 1) }); vsQueuedFlagsRef.current.set(sq, list); }
           const next = isHpDuel(resumedIn) ? commitTurn(resumedIn, resumedIn.kind === "online" ? resumedIn.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(resumedIn, roundCashRef.current);
           duelRef.current = next;
           setDuel(next);
@@ -5953,6 +5956,7 @@ export function useSlotGame() {
       const live = duelRef.current;
       // Duel ended while this round ran: a free VERSUS spin still pays no KREDIT.
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
+        if (!hpSpinLiveRef.current && roundEscrowRef.current) { const sq = duelRef.current && duelRef.current.kind === "online" ? duelRef.current.you : 0; const list = vsQueuedFlagsRef.current.get(sq) ?? []; list.push({ crit: hpSpinStepsRef.current.some((st) => st.crit === 1), lastBreath: hpSpinStepsRef.current.some((st) => st.lastBreath === 1) }); vsQueuedFlagsRef.current.set(sq, list); }
         const next = isHpDuel(live) ? commitTurn(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
         duelRef.current = next;
         setDuel(next);
@@ -6504,9 +6508,11 @@ export function useSlotGame() {
       const me = d.kind === "online" ? d.you : 0;
       const shownLive = hpLiveShownRef.current;
       hpLiveShownRef.current = false;
-      const groups: { seat: number; dmg: number }[] = [];
+      const groups: { seat: number; dmg: number; crit?: boolean; lastBreath?: boolean }[] = [];
       for (const t of turns) {
         if (shownLive && t.seat === me) continue;
+        // Každý môj ťah z frontu spotrebuje svoj záznam crit / posledný dych, aj keď nespôsobil damage.
+        const mineFlags = t.seat === me ? vsQueuedFlagsRef.current.get(me)?.shift() : undefined;
         const target = d.seats.length === 2 ? 1 - t.seat : t.seat === me ? 1 : me;
         const tMax = d.seats[target]?.maxHp ?? 1;
         const kind = t.kind ?? classifyQueueKind(t.dmg, t.heal, tMax);
@@ -6529,8 +6535,11 @@ export function useSlotGame() {
         if (t.dmg > 0) {
           const attacker = t.seat;
           const last = groups[groups.length - 1];
-          if (last && last.seat === attacker) last.dmg = Math.round((last.dmg + t.dmg) * 100) / 100;
-          else groups.push({ seat: attacker, dmg: t.dmg });
+          if (last && last.seat === attacker) {
+            last.dmg = Math.round((last.dmg + t.dmg) * 100) / 100;
+            last.crit = last.crit || mineFlags?.crit;
+            last.lastBreath = last.lastBreath || mineFlags?.lastBreath;
+          } else groups.push({ seat: attacker, dmg: t.dmg, crit: mineFlags?.crit, lastBreath: mineFlags?.lastBreath });
         }
       }
       for (const g of groups) {
@@ -6540,7 +6549,7 @@ export function useSlotGame() {
         const tMax = d.seats[target]?.maxHp ?? 1;
         const sev = hitSeverity(g.dmg, tMax, tHp);
         hpHitSeq.current += 1;
-        hpHitQueue.resolved({ key: hpHitSeq.current, attacker, target, damage: g.dmg, severity: sev, hits: [], targetHpAfter: tHp, targetMaxHp: tMax });
+        hpHitQueue.resolved({ key: hpHitSeq.current, attacker, target, damage: g.dmg, severity: sev, hits: [], targetHpAfter: tHp, targetMaxHp: tMax, crit: g.crit || undefined, lastBreath: g.lastBreath || undefined });
         if (!reducedMotion()) {
           setShake(true);
           window.setTimeout(() => setShake(false), sev === "finish" || sev === "brutal" ? VERSUS_T.shakeBig : VERSUS_T.shake);

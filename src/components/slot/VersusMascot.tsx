@@ -249,7 +249,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
     dissolve: false,
   });
 
-  const mySeat = duel.seats[duel.me];
+  const mySeat = duel.seats[duel.kind === "online" ? duel.you : 0];
   const inLastBreath = isLastBreath(mySeat?.hp, mySeat?.maxHp);
 
   function triggerCutin(kind: CutinKind) {
@@ -370,7 +370,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
   // React to HP hits (attack, brutal, crit, lastBreath, block/hit, KO, managerFlash, PIKER PARKER tow)
   useEffect(() => {
     if (!hit) return;
-    const mine = hit.attacker === duel.me;
+    const mine = hit.attacker === (duel.kind === "online" ? duel.you : 0);
     const ratio = hit.targetMaxHp > 0 ? hit.damage / hit.targetMaxHp : 0;
     const isBrutal = hit.severity === "brutal" || ratio >= 0.25;
     const isFinish = hit.severity === "finish" || hit.targetHpAfter <= 0;
