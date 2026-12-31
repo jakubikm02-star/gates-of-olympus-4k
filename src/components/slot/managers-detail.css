@@ -65,13 +65,6 @@
 }
 .mgr-root.mgr-compact .mgr-detail .mgr-hero-tier { line-height: 1.2; }
 .mgr-root.mgr-compact .mgr-detail .mgr-role-badge { max-width: 100%; }
-.mgr-root.mgr-compact .mgr-detail .mgr-hero-art .mgr-lock {
-  bottom: 6px;
-  z-index: 1;
-  background: #101116;
-  padding: 2px 7px;
-  font-size: 10px;
-}
 
 /* Popis je pod kartou a názvom, cez celú šírku. */
 @media (orientation: portrait), (max-width: 560px), (min-height: 481px) {
@@ -125,7 +118,6 @@
   .mgr-root.mgr-compact .mgr-detail .mgr-hero { --art-h: 84px; padding: 5px; column-gap: 12px; }
   .mgr-root.mgr-compact .mgr-detail .mgr-hero-text { gap: 1px; }
   .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 20px; line-height: 1.15; }
-  .mgr-root.mgr-compact .mgr-detail .mgr-hero-art .mgr-lock { bottom: 3px; font-size: 8px; padding: 1px 4px; letter-spacing: 0.06em; }
 }
 
 /* Užší detail na tabletoch na výšku: karta a názov majú vyvážený priestor. */
@@ -134,4 +126,48 @@
   .mgr-root.mgr-compact .mgr-detail .mgr-hero-text h3 { font-size: 22px; }
   .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-role-badge { padding: 3px 6px; gap: 4px; font-size: 11px; letter-spacing: 0.04em; }
   .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-hero-tier { font-size: 12px; letter-spacing: 0.05em; }
+}
+
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
+  padding: 3px 8px;
+  border: 1px solid rgba(233, 196, 106, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e6dfcf;
+  font-family: "Oswald", sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+@media (orientation: portrait), (max-width: 560px), (min-height: 481px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero {
+    grid-template-rows: 1fr auto auto auto auto 1fr auto;
+  }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-art { grid-row: 1 / 7; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-locked { grid-column: 2; grid-row: 5; margin-top: 3px; }
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-trait { grid-row: 7; }
+}
+@media (orientation: landscape) and (min-width: 561px) and (max-height: 480px) {
+  .mgr-root.mgr-compact .mgr-detail .mgr-hero-locked { padding: 0; border: 0; background: none; font-size: 9px; }
+}
+
+.mgr-root.mgr-compact .mgr-detail {
+  container-type: inline-size;
+  container-name: mgr-detail;
+}
+/* Široké vlastné vizuály nechajú dostatok miesta pre text. */
+.mgr-root.mgr-compact .mgr-detail .mgr-hero-art[data-wide="1"] {
+  width: min(calc(var(--art-h) * var(--art-factor, 1)), 45cqw);
+}
+.mgr-root.mgr-compact .mgr-detail .mgr-hero .mgr-role-badge {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

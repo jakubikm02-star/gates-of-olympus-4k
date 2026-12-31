@@ -3,7 +3,7 @@
  * 15 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Lock, ArrowDownWideNarrow, ArrowUpWideNarrow, Check, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { albumManagers, readAlbumPrefs, saveAlbumPrefs, type AlbumPrefs, type AlbumSort } from "./album";
 import { managerVersionPower, type ManagerCharacterId } from "@/lib/slot/managers";
 import { useBackStep } from "@/lib/slot/back-step";
@@ -203,10 +203,10 @@ function ManagerHeroArt({ m, tier, locked }: { m: ManagerDef; tier: number; lock
     <div
       className="mgr-hero-art"
       data-locked={locked ? "1" : "0"}
+      data-wide={ratio > 1.15 ? "1" : "0"}
       style={{ "--art-ratio": ratio, "--art-factor": Math.sqrt(ratio) } as CSSProperties}
     >
       <ManagerImage m={m} tier={tier} locked={locked} where="portrait" onRatio={setRatio} />
-      {locked ? <span className="mgr-lock">ZAMKNUTÉ</span> : null}
     </div>
   );
 }
@@ -756,6 +756,11 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
               <span className="mgr-hero-tier">
                 TIER {selTier} · {tier.name}
               </span>
+              {!selOwned ? (
+                <span className="mgr-hero-locked">
+                  <Lock size={11} aria-hidden="true" /> ZAMKNUTÉ
+                </span>
+              ) : null}
               <p className="mgr-trait">{selected.trait}</p>
             </div>
           </div>

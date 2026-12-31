@@ -20,7 +20,7 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
-  { day: "2026-12-31", at: "2026-12-31T13:23", short: ["Upravený detail manažéra: karta vypĺňa celý rám."], text: "MANAŽÉRI: v detaile manažéra sa rám prispôsobí obrázku karty alebo portrétu, takže nad kartou už nezostáva prázdne miesto. Karta, názov a popis sú vyvážene rozložené na mobile, tablete aj počítači." },
+  { day: "2026-12-31", at: "2026-12-31T13:27", short: ["Upravený detail manažéra: karta vypĺňa celý rám."], text: "MANAŽÉRI: v detaile manažéra sa rám prispôsobí obrázku karty alebo portrétu, takže nad kartou už nezostáva prázdne miesto. Karta, názov a popis sú vyvážene rozložené na mobile, tablete aj počítači. Označenie zamknutého manažéra je teraz pri texte a nezakrýva kartu." },
   {
     day: "2026-12-31",
     at: "2026-12-31T13:20",
