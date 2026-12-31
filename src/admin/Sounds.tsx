@@ -11,6 +11,7 @@ import { SYNTH_DUR, cueById, type Slot } from "./slots";
 import { Card, Danger, Slider, Toggle, fold, type Notify } from "./ui";
 import { isVideoFile, SOUND_ACCEPT } from "./editor/video";
 import "./sounds.css";
+import { EffectsPanel } from "./Effects";
 
 
 const AudioEditor = lazy(() => import("./editor/AudioEditor"));
@@ -279,6 +280,7 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
           <p className="ps-hint">Zvuk (mp3, wav, ogg, m4a, webm, FLAC) alebo video (mp4, webm, mov, mkv). Z videa sa použije a uloží iba zvuk. Pred uložením sa otvorí editor, kde zvuk upravíš alebo ho nahráš bez úprav. Uložený súbor môže mať do 50 MB.</p>
           {job ? <Suspense fallback={null}><AudioEditor job={job} /></Suspense> : null}
         </Card>
+        <EffectsPanel slot={slot} set={set} notify={notify} musicSlot={Boolean(slot.cue.loop) || slot.id === "bed" || slot.id === "zasah"} pool={items.map((i) => ({ src: i.src, label: i.label }))} />
         <Card title="Hlasitosť a strih" sub={gs ? `Spoločné pre tento slot vo všetkých setoch. Násobí sa s hlasitosťou setu (${pct(a.getSetGain(gs))} %) a súboru.` : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú základ prvého." : "Násobí sa s hlasitosťou súboru."}>
           <div className="ps-mix">
             {perItem ? slot.members.map((k, n) => <div key={k} className="ps-gain"><span className="pa-lbl">Základ {n + 1}{n === 0 ? " a pridané zvuky" : ""}</span><Level id={k} label={slot.name + " " + (n + 1)} /></div>) : <div className="ps-gain"><span className="pa-lbl">Hlasitosť slotu</span><Level id={slot.id} label={slot.name} /></div>}
