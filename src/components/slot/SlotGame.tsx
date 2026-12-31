@@ -119,6 +119,7 @@ import "./rp-ui.css";
 import "./compact-bets.css";
 import "./ult68-layout.css";
 import "./reel-fit.css";
+import { FrameAlignedIndicators } from "./FrameAlignedIndicators";
 import "./gfx-safe.css";
 import { useReelFit } from "@/hooks/use-reel-fit";
 import { OnlineMeter } from "./OnlineMeter";
@@ -521,6 +522,7 @@ export function SlotGame() {
         </div>
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
+      <FrameAlignedIndicators />
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       {g.inFs ? <TierLiveBg tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
       <DesktopPromo active={g.started} />

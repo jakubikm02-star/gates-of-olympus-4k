@@ -31,7 +31,7 @@ function rect(sel: string, o: DOMRect): R | null {
 }
 
 /** Place the HUD over existing slots of the layout; nothing in the layout moves. */
-function measure(layer: HTMLElement, mode: HudMode): Geo | null {
+function measureBase(layer: HTMLElement, mode: HudMode): Geo | null {
   const o = layer.getBoundingClientRect();
   const reel = rect(".reel-host", o);
   const meter = rect(".board-meter", o);
@@ -78,6 +78,21 @@ function measure(layer: HTMLElement, mode: HudMode): Geo | null {
     meters: { x: meter.x, y: meter.y, w: meter.w, h: Math.max(24, s.y - meter.y - 3) },
     strip: { x: s.x, y: s.y, w: s.w, h: end - s.y },
   };
+}
+
+function measure(layer: HTMLElement, mode: HudMode): Geo | null {
+  const g = measureBase(layer, mode);
+  if (!g) return g;
+  const o = layer.getBoundingClientRect();
+  const reel = rect(".reel-host .mf", o) ?? rect(".reel-host", o);
+  if (!reel) return g;
+  const align = (r: R): R => {
+    const center = r.x + r.w / 2;
+    return r.y < reel.y && r.y + r.h <= reel.y + 6 && center >= reel.x && center <= reel.x + reel.w
+      ? { ...r, x: reel.x, w: reel.w }
+      : r;
+  };
+  return { bars: align(g.bars), strip: align(g.strip), meters: align(g.meters) };
 }
 
 const at = (r: R): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });

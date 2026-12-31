@@ -188,3 +188,26 @@
   flex: 0 0 var(--reel-h);
   height: var(--reel-h);
 }
+
+/* Úzky automat v režime ZÁSAH: Cashback a batéria ZÁSAHU zostanú vedľa seba bez prekrytia. */
+.stage:not(.is-nocna):not(.is-land).shell-pc:not(.is-pc-compact) .board-meter {
+  container: board-meter / inline-size;
+}
+@container board-meter (max-width: 650px) {
+  .stage:not(.is-nocna):not(.is-land).shell-pc:not(.is-pc-compact) .meter-split:has(> .zbat) {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  .stage:not(.is-nocna):not(.is-land).shell-pc:not(.is-pc-compact) .meter-split:has(> .zbat) > .pity-bar > .pity-kicker {
+    display: none;
+  }
+  .stage:not(.is-nocna):not(.is-land).shell-pc:not(.is-pc-compact) .meter-split:has(> .zbat) > .pity-bar > .pity-mini {
+    display: inline;
+    flex-shrink: 0;
+    font-size: 0.58rem;
+    font-weight: 800;
+  }
+  .stage:not(.is-nocna):not(.is-land).shell-pc:not(.is-pc-compact) .meter-split:has(> .zbat) > .pity-bar > b {
+    flex-shrink: 0;
+    min-width: 0;
+  }
+}

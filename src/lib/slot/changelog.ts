@@ -22,6 +22,16 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T12:56",
+    short: [
+      "Pokojnejšie nečinné animácie Versus maskota a jeho klonov.",
+      "Ukazovatele nad automatom majú rovnakú šírku ako jeho rám.",
+      "Versus maskot sa vyhýba panelom s tiketmi a ďalšiemu rozhraniu.",
+    ],
+    text: "MASKOT A UKAZOVATELE NAD AUTOMATOM: nečinné animácie hlavného bojovníka aj oboch klonov sú spomalené z 11 na 6 snímok za sekundu, útoky a efekty majú pôvodnú rýchlosť. Ukazovatele nad automatom v základnej hre, v ZÁSAHU aj vo Versus sú zarovnané na šírku rámu automatu. Vo Versus sa trio presunie alebo zmenší, aby neprekrývalo tikety a ďalšie panely, a pri nedostatku miesta sa skryje. Veľkosť automatu zostáva zachovaná.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T09:50",
     short: [
       "Anime Versus maskot „Dynamický kolektív“ (trio bez loga na bunde).",
