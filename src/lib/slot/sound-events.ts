@@ -72,6 +72,8 @@ export const SOUND_EVENTS: readonly SoundEvent[] = [
   { id: "ev_koleso_tax", group: "KOLESO NEŠŤASTIA", name: "KOLESO · daňová kontrola", when: "Pole daňovej kontroly.", base: "zTax" },
   { id: "ev_koleso_exek", group: "KOLESO NEŠŤASTIA", name: "KOLESO · exekúcia", when: "Pole exekúcie.", base: "zbox_slam" },
   { id: "ev_nocna", group: "Nočná smena", name: "Nočná smena · údery", when: "Tlmené údery v súbojoch Nočnej smeny.", base: "" },
+  { id: "ev_kontrola_slam", group: "KONTROLA (PAAS)", name: "KONTROLA · úder do okna", when: "PAAS kontrolór buchne pokutou do okna vodiča.", base: "zbox_slam" },
+  { id: "ev_kontrola_glass", group: "KONTROLA (PAAS)", name: "KONTROLA · roztrieštenie skla", when: "Sklo na okne vodiča sa roztriešti pri podaní pokuty.", base: "" },
 ];
 
 export const SOUND_EVENT_IDS: readonly string[] = SOUND_EVENTS.map((e) => e.id);

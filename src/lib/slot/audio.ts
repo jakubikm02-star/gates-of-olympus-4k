@@ -3868,3 +3868,42 @@ export async function saveGains(): Promise<string | null> {
   if (!err) revertGains();
   return err;
 }
+
+/** KONTROLA POV · úder PAAS kontrolóra pokutou do okna vodiča. */
+export function playKontrolaSlam(): void {
+  playEvent("ev_kontrola_slam", () => {
+    wake();
+    if (playBuf("zbox_slam", { gain: 0.9, rate: 0.92 })) return;
+    if (!ctx || !sfx) return;
+    const t = ctx.currentTime;
+    tone("sine", 118, 0.22, 0.28, 36, t, -0.2);
+    noise("brown", 0.16, 0.24, 90, 820, t, -0.2);
+    tone("triangle", 220, 0.09, 0.14, 65, t, -0.15);
+  });
+}
+
+/** KONTROLA POV · roztrieštenie skla okna vodiča. */
+export function playKontrolaGlass(): void {
+  playEvent("ev_kontrola_glass", () => {
+    wake();
+    if (!ctx || !sfx) return;
+    const t = ctx.currentTime;
+    // Initial crisp shatter burst
+    noise("white", 0.14, 0.26, 2200, 9500, t, -0.25);
+    noise("white", 0.28, 0.16, 3600, 12000, t + 0.03, 0.15);
+    // Cascading glass shard tinkles
+    const pings = [
+      [3420, 0.01, 0.07, -0.35],
+      [4890, 0.035, 0.06, 0.25],
+      [2780, 0.065, 0.08, -0.15],
+      [5640, 0.095, 0.05, 0.3],
+      [4120, 0.13, 0.06, -0.2],
+      [6250, 0.175, 0.045, 0.1],
+      [3180, 0.22, 0.05, -0.05],
+    ] as const;
+    for (const [freq, dt, dur, pan] of pings) {
+      tone("sine", freq, dur, 0.065, freq * 0.86, t + dt, pan);
+      tone("triangle", freq * 1.48, dur * 0.65, 0.03, freq * 1.3, t + dt, pan);
+    }
+  });
+}
