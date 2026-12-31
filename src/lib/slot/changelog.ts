@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T13:06",
+    short: ["Koleso nešťastia: opravené zobrazenie získaného kontrabandu, najmä na PC."],
+    text: "KOLESO NEŠŤASTIA: získaný kontraband sa v banneroch aj v záverečnom súhrne zobrazuje s čitateľným obrázkom a správne umiestneným počtom kusov. V banneroch sú predmety vycentrované vedľa seba a majú svoje názvy. Samotné odmeny, výplaty ani RTP sa nemenia.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T12:56",
     short: [
       "Pokojnejšie nečinné animácie Versus maskota a jeho klonov.",

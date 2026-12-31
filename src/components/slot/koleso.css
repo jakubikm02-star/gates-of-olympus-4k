@@ -175,18 +175,18 @@
   box-shadow: 0 0 0 2px var(--kn-gold), 0 0 0 5px rgb(0 0 0 / 0.8), 0 0 50px rgb(255 30 50 / 0.6), 0 20px 50px rgb(0 0 0 / 0.7);
   animation: kn-banner 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
-.kn-banner em { display: block; font-style: normal; font-size: 12px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #f7b6cf; }
+.kn-banner > em { display: block; font-style: normal; font-size: 12px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #f7b6cf; }
 .kn-banner strong { display: block; font-family: var(--font-display); font-weight: 900; font-size: clamp(56px, 16vw, 140px); line-height: 1; color: #fff; text-shadow: 0 0 20px #5fc8ff, 0 4px 0 #000; }
-.kn-banner b { display: block; font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 7.4vw, 64px); line-height: 1.05; letter-spacing: 0.03em; color: var(--kn-gold); text-shadow: 0 3px 0 #000; }
-.kn-banner span { display: block; margin-top: 6px; font-size: 14px; color: #ffe6ec; }
-.is-wide .kn-banner span { font-size: 19px; }
-.is-wide .kn-banner em { font-size: 16px; }
+.kn-banner > b { display: block; font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 7.4vw, 64px); line-height: 1.05; letter-spacing: 0.03em; color: var(--kn-gold); text-shadow: 0 3px 0 #000; }
+.kn-banner > span:not(.kn-kx) { display: block; margin-top: 6px; font-size: 14px; color: #ffe6ec; }
+.is-wide .kn-banner > span:not(.kn-kx) { font-size: 19px; }
+.is-wide .kn-banner > em { font-size: 16px; }
 .kn-banner.is-bankrot { background: radial-gradient(120% 140% at 50% 0%, #000, #1a0003); box-shadow: 0 0 0 3px #ff2a3a, 0 0 0 6px #000, 0 0 80px #ff1a2a; animation: kn-banner 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both, kn-shake 0.35s 0.45s 2; }
-.kn-banner.is-bankrot b { color: #ff2a3a; font-size: clamp(44px, 13vw, 120px); text-shadow: 0 0 24px #ff1a2a, 0 4px 0 #000; }
-.kn-banner.is-tax b, .kn-banner.is-exek b, .kn-banner.is-lost b { color: #ff6a52; }
+.kn-banner.is-bankrot > b { color: #ff2a3a; font-size: clamp(44px, 13vw, 120px); text-shadow: 0 0 24px #ff1a2a, 0 4px 0 #000; }
+.kn-banner.is-tax > b, .kn-banner.is-exek > b, .kn-banner.is-lost > b { color: #ff6a52; }
 .kn-banner.is-solve { box-shadow: 0 0 0 3px #ffe39a, 0 0 0 6px #000, 0 0 90px rgb(255 220 120 / 0.9); }
-.kn-banner.is-solve b { color: #ffe39a; }
-.kn-banner.is-x2 b, .kn-banner.is-extra b { color: #9dffbf; }
+.kn-banner.is-solve > b { color: #ffe39a; }
+.kn-banner.is-x2 > b, .kn-banner.is-extra > b { color: #9dffbf; }
 .kn-banner.is-courier strong { font-size: clamp(40px, 11vw, 96px); color: #9dffbf; text-shadow: 0 0 20px #2aff8a, 0 4px 0 #000; }
 @keyframes kn-banner { from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes kn-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -259,11 +259,11 @@
 .kn-pay ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .kn-pay li { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 9px; background: rgb(255 255 255 / 0.05); transition: opacity 0.3s, background 0.3s; }
 .kn-pay li.is-dim { opacity: 0.28; }
-.kn-pay li b { font-family: var(--font-display); font-size: 18px; }
-.kn-pay li.is-solve b { color: #ffe39a; }
-.kn-pay li.is-cheque b { color: #9dffbf; }
-.kn-pay li.is-danUrad b { color: #ff5b66; }
-.kn-pay li.is-bezDane b { color: #9dffbf; }
+.kn-pay li > b { font-family: var(--font-display); font-size: 18px; }
+.kn-pay li.is-solve > b { color: #ffe39a; }
+.kn-pay li.is-cheque > b { color: #9dffbf; }
+.kn-pay li.is-danUrad > b { color: #ff5b66; }
+.kn-pay li.is-bezDane > b { color: #9dffbf; }
 .kn-pay-win { margin-top: 10px; padding: 10px; border-radius: 12px; text-align: center; background: radial-gradient(100% 120% at 50% 0%, rgb(255 210 110 / 0.22), transparent); box-shadow: inset 0 0 0 1px rgb(243 196 103 / 0.6); }
 .kn-pay-win span { display: block; font-size: 12px; font-weight: 800; letter-spacing: 0.24em; color: #f7b6cf; }
 .kn-pay-win b { font-family: var(--font-display); font-weight: 900; font-size: 46px; color: #ffe39a; text-shadow: 0 0 20px rgb(255 200 90 / 0.6); }
@@ -295,7 +295,7 @@
 .is-wide .kn-intro-btns button, .is-wide .kn-sheet-go { height: 58px; font-size: 18px; }
 .is-wide .kn-pay { width: min(34vw, 620px); padding: 24px; }
 .is-wide .kn-pay li { padding: 11px 16px; font-size: 18px; }
-.is-wide .kn-pay li b { font-size: 26px; }
+.is-wide .kn-pay li > b { font-size: 26px; }
 .is-wide .kn-pay-win b { font-size: 72px; }
 .is-wide .kn-pay-tap { font-size: 16px; }
 
@@ -303,6 +303,24 @@
 .kn-lit.is-kontra { fill: rgb(16 185 129 / 0.28); stroke: #34d399; filter: drop-shadow(0 0 20px #10b981); }
 .kn-sl.is-kontra { fill: #6ee7b7; }
 .kn-banner.is-kontra { background: radial-gradient(120% 140% at 50% 0%, #052e22, #02140e); box-shadow: 0 0 0 3px #34d399, 0 0 0 6px #000, 0 0 60px rgb(16 185 129 / 0.55); }
-.kn-banner.is-kontra b { color: #6ee7b7; }
+.kn-banner.is-kontra > b { color: #6ee7b7; }
 .kn-banner.is-kontra strong { color: #fef08a; font-size: clamp(24px, 6vw, 48px); }
-.kn-pay li.is-kontra b { color: #6ee7b7; }
+.kn-pay li.is-kontra > b { color: #6ee7b7; }
+
+/* KontraIcons keeps its own layout, images, names and count badges inside the wheel. */
+.kn-banner > .kn-kx { margin-top: 10px; margin-bottom: 4px; max-width: 100%; }
+.kn-pay li.is-kontra { gap: 12px; }
+.kn-pay li.is-kontra > span:first-child { flex: 0 0 auto; }
+.kn-pay li.is-kontra > b { flex: 1 1 auto; min-width: 0; }
+.kn-pay li.is-kontra .kx-icons { display: flex; justify-content: flex-end; gap: 9px; padding: 3px 4px 3px 3px; }
+.kn-pay li.is-kontra { flex-wrap: wrap; row-gap: 6px; }
+
+/* Krátky mobil na šírku: širší a kompaktnejší súhrn, aby sa zmestil celý kontraband aj výhra. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay { left: 50%; width: min(88vw, 560px); max-height: 94vh; padding: 12px 16px 10px; }
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay .kn-pay-head { font-size: 22px; margin-bottom: 7px; }
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay li { padding: 5px 12px; font-size: 15px; }
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay-win { margin-top: 7px; padding-top: 4px; padding-bottom: 4px; }
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay-win b { font-size: 38px; line-height: 1.1; }
+  .kn-root.is-wide:not(.is-studio-169) .kn-pay-tap { margin-top: 5px; font-size: 13px; }
+}

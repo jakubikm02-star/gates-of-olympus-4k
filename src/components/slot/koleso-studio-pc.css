@@ -549,7 +549,7 @@
   padding: 1.1cqh 1.1cqw;
   font-size: clamp(13px, 1.15cqw, 18px);
 }
-.kn-root.is-studio-169 .kn-pay li b {
+.kn-root.is-studio-169 .kn-pay li > b {
   font-size: clamp(18px, 1.6cqw, 26px);
 }
 .kn-root.is-studio-169 .kn-pay-win b {
