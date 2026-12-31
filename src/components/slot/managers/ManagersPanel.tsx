@@ -2,7 +2,10 @@
  * MANAŽÉRI: obrazovka zbierky (ULT-150). Samostatný komponent, nikam v hre zatiaľ nie je zapojený.
  * 15 manažérov × 9 tierov, rola, vlastnené/zamknuté, text trvalého bonusu.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { albumManagers, readAlbumPrefs, saveAlbumPrefs, type AlbumPrefs, type AlbumSort } from "./album";
+import { managerVersionPower, type ManagerCharacterId } from "@/lib/slot/managers";
 import { useBackStep } from "@/lib/slot/back-step";
 import {
   ACTIVE_MAX,
@@ -27,6 +30,7 @@ import {
   type ManagerTier,
 } from "./catalog";
 import "../managers.css";
+import "../managers-compact.css";
 import {
   RANK_NAMES,
   applyManagerDismantle,
@@ -185,6 +189,18 @@ function ManagerImage({ m, tier, className, locked, where = "card" }: { m: Manag
   );
 }
 
+const ALBUM_CATEGORIES = MANAGER_ROLES.map((r) => r.id);
+const SORT_LABELS: Record<AlbumSort, string> = {
+  default: "Predvolené poradie",
+  strong: "Od najsilnejších",
+  weak: "Od najslabších",
+};
+const SORT_SHORT: Record<AlbumSort, string> = {
+  default: "Zoradiť",
+  strong: "Najsilnejší",
+  weak: "Najslabší",
+};
+
 const roleOf = (id: ManagerRoleId): ManagerRole => MANAGER_ROLES.find((r) => r.id === id) ?? MANAGER_ROLES[0]!;
 const tierOf = (n: number): ManagerTier => MANAGER_TIERS[n - 1] ?? MANAGER_TIERS[0]!;
 
@@ -195,7 +211,56 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   const customRev = useSyncExternalStore(onCustomRegistry, customRegistryVersion, () => 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { list, source } = useMemo(adaptRules, [customRev]);
-  const [filter, setFilter] = useState<ManagerRoleId | "all">("all");
+  const [prefs, setPrefs] = useState<AlbumPrefs<ManagerRoleId>>(() => readAlbumPrefs(ALBUM_CATEGORIES));
+  const filter = prefs.category;
+  type Popup = "category" | "sort" | "info";
+  const [popup, setPopup] = useState<Popup | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const popupId = (k: Popup) => uid + "-" + k;
+
+  const updatePrefs = (patch: Partial<AlbumPrefs<ManagerRoleId>>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    saveAlbumPrefs(next);
+    if (gridRef.current) gridRef.current.scrollTop = 0;
+  };
+  const focusTrigger = useCallback((k: Popup) => {
+    rootRef.current?.querySelectorAll<HTMLElement>("[data-mgr-trigger]").forEach((t) => {
+      if (t.dataset.mgrTrigger === k) t.focus();
+    });
+  }, []);
+  const togglePopup = (k: Popup) => setPopup((p) => (p === k ? null : k));
+  const closePopup = () => {
+    if (popup) focusTrigger(popup);
+    setPopup(null);
+  };
+
+  useEffect(() => {
+    if (!popup) return;
+    const outside = (e: Event) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.("[data-mgr-popup], [data-mgr-trigger]")) return;
+      setPopup(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      focusTrigger(popup);
+      setPopup(null);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [popup, focusTrigger]);
+  useBackStep(popup !== null, () => setPopup(null));
   const [selectedId, setSelectedId] = useState<string>(initialId ?? list[0]!.id);
   const [tierPick, setTierPick] = useState<Record<string, number>>({});
   /** Na mobile sa detail otvára cez zoznam. */
@@ -254,7 +319,19 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
     return o.length ? Math.max(...o) : 0;
   };
 
-  const visible = filter === "all" ? list : list.filter((m) => m.role === filter);
+  const strengthOf = (m: ManagerDef) => {
+    const best = bestTier(m.id);
+    const rank = best && bag ? managerRankOf(bag, rulesVersionId(m.id, best)) : 0;
+    let effect = 0;
+    if (rulesReady) {
+      const power = managerVersionPower(m.id as ManagerCharacterId, (best || 1) - 1, rank);
+      effect = power.percent + (power.damage ?? 0);
+    }
+    return { owned: best > 0, tier: best, rank, effect };
+  };
+  const visible = albumManagers(list, prefs, strengthOf);
+  const countBase = prefs.owner === "mine" ? list.filter((m) => bestTier(m.id) > 0) : list;
+  const activeRole = filter === "all" ? null : roleOf(filter);
   // Systémové späť: na mobile je detail samostatná obrazovka nad zoznamom, výber výmeny je krok v detaile.
   const [stackedDetail, setStackedDetail] = useState(false);
   useEffect(() => {
@@ -375,11 +452,10 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
   } as CSSProperties;
 
   return (
-    <section className="mgr-root" style={style} data-detail={detailOpen ? "1" : "0"} data-source={source} data-active-source={ACTIVE_RULES_SOURCE} aria-label="Manažéri">
+    <section ref={rootRef} className="mgr-root mgr-compact" style={style} data-detail={detailOpen ? "1" : "0"} data-source={source} data-active-source={ACTIVE_RULES_SOURCE} aria-label="Manažéri">
       <header className="mgr-head">
         <div className="mgr-head-title">
-          <span className="mgr-kicker">TRVALÁ PODPORA AUTOMATU</span>
-          <h2>MANAŽÉRI</h2>
+          <h2 title="Trvalá podpora automatu">MANAŽÉRI</h2>
         </div>
         <div className="mgr-head-stats">
           <div className="mgr-stat">
@@ -401,44 +477,78 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
         ) : null}
       </header>
 
-      <nav className="mgr-filters" aria-label="Filter podľa časti automatu">
-        <button type="button" className="mgr-chip" data-on={filter === "all" ? "1" : "0"} onClick={() => setFilter("all")}>
-          VŠETCI <em>{list.length}</em>
-        </button>
-        {MANAGER_ROLES.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            className="mgr-chip"
-            style={{ "--chip": r.color } as CSSProperties}
-            data-on={filter === r.id ? "1" : "0"}
-            onClick={() => setFilter(r.id)}
-          >
-            <i className="mgr-dot" />
-            {r.label} <em>{list.filter((m) => m.role === r.id).length}</em>
-          </button>
-        ))}
-      </nav>
-
       <div className="mgr-duty" data-pending={pending ? "1" : "0"} aria-label="Aktívni manažéri">
         <div className="mgr-duty-label">
           <span>AKTÍVNI</span>
-          <b>{activeIds.length}<i>/{ACTIVE_MAX}</i></b>
+          <div className="mgr-duty-count">
+            <b>{activeIds.length}<i>/{ACTIVE_MAX}</i></b>
+            <button
+              type="button"
+              className="mgr-info"
+              data-mgr-trigger="info"
+              aria-label="Pravidlá aktívnych manažérov"
+              aria-expanded={popup === "info"}
+              aria-controls={popup === "info" ? popupId("info") : undefined}
+              onClick={() => togglePopup("info")}
+            >
+              i
+            </button>
+          </div>
         </div>
+        {popup === "info" ? (
+          <div className="mgr-pop mgr-pop-info" id={popupId("info")} role="dialog" aria-label="Pravidlá aktívnych manažérov" data-mgr-popup="info">
+            <strong>Aktívni manažéri</strong>
+            <p>Naraz najviac {ACTIVE_MAX}. Výmena trvá 60 minút, keď máš viac manažérov.</p>
+          </div>
+        ) : null}
         <div className="mgr-duty-slots">
           {Array.from({ length: ACTIVE_MAX }, (_, i) => {
             const id = activeIds[i];
             const m = id ? list.find((x) => x.id === id) : undefined;
             const leaving = pending && id === pending.from;
+            const t = m ? bestTier(m.id) || 1 : 1;
+            const rank = m && bag ? managerRankOf(bag, rulesVersionId(m.id, t)) : 0;
+            const openManager = () => {
+              if (!m) return;
+              setSelectedId(m.id);
+              setTierPick((prev) => {
+                const next = { ...prev };
+                delete next[m.id];
+                return next;
+              });
+              setPopup(null);
+              setDetailOpen(true);
+            };
             return (
-              <div key={i} className="mgr-duty-slot" data-empty={m ? "0" : "1"} data-leaving={leaving ? "1" : "0"}>
+              <div
+                key={i}
+                className="mgr-duty-slot"
+                data-empty={m ? "0" : "1"}
+                data-leaving={leaving ? "1" : "0"}
+                style={m ? ({ "--slot-tier": tierOf(t).color, "--slot-role": roleOf(m.role).color } as CSSProperties) : undefined}
+                role={m ? "button" : undefined}
+                tabIndex={m ? 0 : undefined}
+                aria-label={m ? "Aktívny manažér: " + m.name + ", " + tierOf(t).name : undefined}
+                onClick={m ? openManager : undefined}
+                onKeyDown={m ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openManager();
+                  }
+                } : undefined}
+              >
                 {m ? (
                   <>
                     <span className="mgr-duty-art">
-                      <ManagerImage m={m} tier={bestTier(m.id) || 1} where="face" />
+                      <ManagerImage m={m} tier={t} where="face" />
                     </span>
-                    <span className="mgr-duty-name">{m.name}</span>
-                    {leaving ? <span className="mgr-duty-tag">OSTÁVA</span> : <span className="mgr-duty-tag">AKTÍVNY</span>}
+                    <span className="mgr-duty-text">
+                      <span className="mgr-duty-name">{m.name}</span>
+                      <span className="mgr-duty-meta">
+                        {leaving ? <span className="mgr-duty-tag">OSTÁVA</span> : <i className="mgr-duty-live" aria-hidden="true" />}
+                        <span>{tierOf(t).name}{rank > 0 ? " · " + RANK_NAMES[rank] : ""}</span>
+                      </span>
+                    </span>
                   </>
                 ) : (
                   <span className="mgr-duty-name">Voľné miesto</span>
@@ -449,20 +559,111 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
         </div>
         {pending ? (
           <div className="mgr-duty-wait" role="status">
-            <span>
-              Výmena {nameOf(pending.from)} → {nameOf(pending.to)}
-            </span>
+            <span>Výmena {nameOf(pending.from)} → {nameOf(pending.to)}</span>
             <b>ostáva {formatRemaining(waitMs)}</b>
           </div>
-        ) : (
-          <div className="mgr-duty-wait" data-idle="1">
-            Naraz najviac {ACTIVE_MAX}. Výmena trvá 60 minút, keď máš viac manažérov.
-          </div>
-        )}
+        ) : null}
+      </div>
+
+      <div className="mgr-tools">
+        <div className="mgr-tool mgr-tool-category">
+          <button
+            type="button"
+            className="mgr-tool-btn"
+            data-mgr-trigger="category"
+            data-on={filter !== "all" ? "1" : "0"}
+            style={activeRole ? ({ "--chip": activeRole.color } as CSSProperties) : undefined}
+            aria-label={"Filter kategórie: " + (activeRole ? activeRole.label : "Všetci")}
+            aria-expanded={popup === "category"}
+            aria-controls={popup === "category" ? popupId("category") : undefined}
+            onClick={() => togglePopup("category")}
+          >
+            {activeRole ? <i className="mgr-dot" /> : <SlidersHorizontal size={14} aria-hidden="true" />}
+            <span className="mgr-tool-label">{activeRole ? activeRole.label : <>Filter<span className="mgr-tool-extra">: Všetci</span></>}</span>
+            <ChevronDown size={13} aria-hidden="true" className="mgr-chevron" />
+          </button>
+          {popup === "category" ? (
+            <nav className="mgr-pop mgr-pop-category" id={popupId("category")} aria-label="Filter podľa časti automatu" data-mgr-popup="category">
+              <div className="mgr-pop-title">
+                <span>KATEGÓRIE</span>
+                <span>{prefs.owner === "mine" ? "Moji manažéri" : "Všetci manažéri"}</span>
+              </div>
+              <div className="mgr-category-grid">
+                {[{ id: "all" as const, label: "VŠETCI", color: "#e9c46a" }, ...MANAGER_ROLES].map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className="mgr-category"
+                    style={{ "--chip": r.color } as CSSProperties}
+                    data-on={filter === r.id ? "1" : "0"}
+                    aria-pressed={filter === r.id}
+                    onClick={() => {
+                      updatePrefs({ category: r.id });
+                      closePopup();
+                    }}
+                  >
+                    <i className="mgr-dot" />
+                    <span>{r.label}</span>
+                    <em>{r.id === "all" ? countBase.length : countBase.filter((m) => m.role === r.id).length}</em>
+                  </button>
+                ))}
+              </div>
+            </nav>
+          ) : null}
+        </div>
+
+        <div className="mgr-owner" role="group" aria-label="Zobraziť manažérov">
+          <button type="button" aria-pressed={prefs.owner === "all"} data-on={prefs.owner === "all" ? "1" : "0"} onClick={() => updatePrefs({ owner: "all" })}>
+            Všetko
+          </button>
+          <button type="button" aria-pressed={prefs.owner === "mine"} data-on={prefs.owner === "mine" ? "1" : "0"} onClick={() => updatePrefs({ owner: "mine" })}>
+            Moje <em>{hired}</em>
+          </button>
+        </div>
+
+        <div className="mgr-tool mgr-tool-sort">
+          <button
+            type="button"
+            className="mgr-tool-btn"
+            data-mgr-trigger="sort"
+            data-on={prefs.sort !== "default" ? "1" : "0"}
+            aria-label={"Zoradiť: " + SORT_LABELS[prefs.sort]}
+            aria-expanded={popup === "sort"}
+            aria-controls={popup === "sort" ? popupId("sort") : undefined}
+            onClick={() => togglePopup("sort")}
+          >
+            {prefs.sort === "weak" ? <ArrowUpWideNarrow size={14} aria-hidden="true" /> : <ArrowDownWideNarrow size={14} aria-hidden="true" />}
+            <span className="mgr-tool-label mgr-sort-short">{SORT_SHORT[prefs.sort]}</span>
+            <span className="mgr-tool-label mgr-sort-long">{prefs.sort === "default" ? "Zoradiť" : SORT_LABELS[prefs.sort]}</span>
+            <ChevronDown size={13} aria-hidden="true" className="mgr-chevron" />
+          </button>
+          {popup === "sort" ? (
+            <div className="mgr-pop mgr-pop-sort" id={popupId("sort")} role="group" aria-label="Zoradenie manažérov" data-mgr-popup="sort">
+              <div className="mgr-pop-title"><span>ZORADIŤ</span></div>
+              {(Object.keys(SORT_LABELS) as AlbumSort[]).map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  className="mgr-sort-option"
+                  data-on={prefs.sort === k ? "1" : "0"}
+                  aria-pressed={prefs.sort === k}
+                  onClick={() => {
+                    updatePrefs({ sort: k });
+                    closePopup();
+                  }}
+                >
+                  <span>{SORT_LABELS[k]}</span>
+                  {prefs.sort === k ? <Check size={15} aria-hidden="true" /> : null}
+                </button>
+              ))}
+              <p className="mgr-sort-note">Sila: tier, potom stupeň vylepšenia (BASE až ULTRA) a výška bonusu. Zamknutí sú na konci.</p>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className="mgr-body">
-        <div className="mgr-grid" role="list">
+        <div className="mgr-grid" role="list" ref={gridRef}>
           {visible.map((m) => {
             const best = bestTier(m.id);
             const count = ownedTiers(m.id).length;
@@ -492,6 +693,10 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
                   <span className="mgr-card-role">
                     <i className="mgr-dot" />
                     {r.label}
+                    {(() => {
+                      const rank = best && bag ? managerRankOf(bag, rulesVersionId(m.id, best)) : 0;
+                      return rank > 0 ? <span className="mgr-card-rank">{RANK_NAMES[rank]}</span> : null;
+                    })()}
                   </span>
                   <span className="mgr-card-name">{m.name}</span>
                   <span className="mgr-pips" aria-label={`Vlastnené verzie: ${count} z 9`}>
@@ -503,6 +708,15 @@ export function ManagersPanel({ owned, onClose, initialId, initialActive, initia
               </button>
             );
           })}
+          {visible.length === 0 ? (
+            <div className="mgr-empty" role="status">
+              <strong>{prefs.owner === "mine" ? "Tu zatiaľ nemáš žiadneho manažéra." : "V tejto kategórii nie sú žiadni manažéri."}</strong>
+              <span>Zmeň filter alebo zobraz celý album.</span>
+              <button type="button" className="mgr-deploy-btn" onClick={() => updatePrefs({ category: "all", owner: "all" })}>
+                ZOBRAZIŤ VŠETKO
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <aside className="mgr-detail" aria-label={`Detail: ${selected.name}`}>
