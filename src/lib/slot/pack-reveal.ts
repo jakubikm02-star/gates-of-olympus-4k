@@ -24,9 +24,9 @@ export type HighStep = "starburst" | "approach" | "flip" | "revealed";
 export const TEAR_COMPLETE_THRESHOLD = 0.72;
 export const TAP_MAX_PX = 12;
 
-export function classifyReveal(item: RevealItem): RevealChoreo {
+export function classifyReveal(item: RevealItem, premiumManagers = false): RevealChoreo {
   if (item.kind === "blueprint") return "high";
-  if (item.kind === "manager") return "support";
+  if (item.kind === "manager") return premiumManagers ? "high" : "support";
   const r = DECK_PARTS[item.id].rarity;
   if (r === "najvzácnejší") return "high";
   if (r === "stredný" || r === "vzácny") return "support";

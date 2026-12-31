@@ -21,7 +21,7 @@ import {
   TAP_MAX_PX,
   TEAR_COMPLETE_THRESHOLD,
   cardStats,
-  classifyReveal,
+  classifyReveal as baseClassifyReveal,
   computeTearProgress,
   highRarityBadge,
   remainingCount,
@@ -35,6 +35,7 @@ import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
 import "./pack-rip-premium.css";
+import "./versus-manager-reward.css";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
 import { preloadPackImage } from "./PharmacyShop";
 import { PartChips } from "./DeckParts";
@@ -106,6 +107,8 @@ interface Props {
   sequenceLabel?: string;
   /** Voliteľný text tlačidla pre ďalší bezplatný balíček v sekvencii (bez ceny v Predpisoch). */
   nextPackLabel?: string;
+  /** VERSUS: manažér sa odhalí plnou prémiovou animáciou ako vzácna karta. */
+  premiumManagers?: boolean;
 }
 
 function itemAccent(item: RevealItem, packTier: TierDef): string {
@@ -127,10 +130,10 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
     const t = (v ? DECK_TIERS[v.tierIndex] : undefined) ?? packTier;
     return {
       tierLabel: "MANAŽÉR · " + t.name,
-      qty: item.duplicate ? "DUPL." : "NOVÝ",
-      img: v ? customArt(v.character, v.tierIndex, "portrait") || managerArt(v) : TOKEN.src,
-      name: v?.name ?? item.id,
-      sub: item.duplicate ? "Support postava · duplikát" : "Support postava · nová v zbierke",
+      qty: item.duplicate ? "DUPLICITA" : "NOVÝ",
+      img: v ? customArt(v.character, v.tierIndex, "portrait") || managerArt(v) || v.fallbackArt || TOKEN.src : TOKEN.src,
+      name: v?.name ?? "Manažér",
+      sub: item.duplicate ? "Duplicita · ďalší kus" : "Nový manažér v zbierke",
       accent: t.color,
     };
   }
@@ -161,7 +164,7 @@ function itemMeta(item: RevealItem, packTier: TierDef) {
   };
 }
 
-export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother, onProUpgrade, proCheck, sequenceLabel, nextPackLabel }: Props) {
+export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canOpenAnother, onOpenAnother, onProUpgrade, proCheck, sequenceLabel, nextPackLabel, premiumManagers = false }: Props) {
   const reduced = useMemo(prefersReduced, []);
   const gfxSnap = useSyncExternalStore(subscribeGfx, gfxSnapshot, () => "auto:high");
   const gfxLevel = (gfxSnap.split(":")[1] || "high") as "high" | "medium" | "low";
@@ -207,8 +210,10 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   const bpDef = bp ? symbolDef(bp.id) : null;
   const preview = useMemo(() => (bp?.duplicate && bpDef ? duplicateParts(bpDef) : null), [bp, bpDef]);
 
+  const revealChoreo = useCallback((item: RevealItem) => baseClassifyReveal(item, premiumManagers), [premiumManagers]);
+
   const currentItem = items[index] ?? null;
-  const currentChoreo = currentItem ? classifyReveal(currentItem) : "common";
+  const currentChoreo = currentItem ? revealChoreo(currentItem) : "common";
   const remaining = remainingCount(items.length, index);
 
   const clearHighTimers = useCallback(() => {
@@ -244,7 +249,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
       setLensFlare(false);
       const item = items[idx];
       if (!item) return;
-      const choreo = classifyReveal(item);
+      const choreo = revealChoreo(item);
       if (choreo === "high" && !reduced) {
         highStepRef.current = "starburst";
         setHighStep("starburst");
@@ -279,7 +284,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
         }
       }
     },
-    [bump, clearHighTimers, items, laterHigh, reduced],
+    [bump, clearHighTimers, items, laterHigh, reduced, revealChoreo],
   );
 
   const completeRip = useCallback(
@@ -344,7 +349,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     if (phaseRef.current !== "reveal") return;
 
     const cur = items[indexRef.current];
-    if (cur && classifyReveal(cur) === "high" && highStepRef.current !== "revealed") {
+    if (cur && revealChoreo(cur) === "high" && highStepRef.current !== "revealed") {
       clearHighTimers();
       setLensFlare(false);
       highStepRef.current = "revealed";
@@ -365,7 +370,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
 
     const prevItem = items[indexRef.current];
     const nextItem = items[nextIdx]!;
-    if (prevItem && classifyReveal(nextItem) !== "high") {
+    if (prevItem && revealChoreo(nextItem) !== "high") {
       setOutgoing({ item: prevItem, key: Date.now() + nextIdx });
       later(() => setOutgoing(null), 260);
     } else {
@@ -374,7 +379,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
     indexRef.current = nextIdx;
     setIndex(nextIdx);
     enterCard(nextIdx);
-  }, [bump, clearHighTimers, completeRip, enterCard, items, later]);
+  }, [bump, clearHighTimers, completeRip, enterCard, items, later, revealChoreo]);
 
   const finish = useCallback(() => {
     safe(playClick);
@@ -656,12 +661,12 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
               }
             >
               {currentChoreo === "high" && highStep === "starburst" ? (
-                <div className="pk-pull-silhouette" aria-label="Odhaľuje sa vzácny symbol" />
+                <div className="pk-pull-silhouette" aria-label={currentItem?.kind === "manager" ? "Odhaľuje sa manažér" : "Odhaľuje sa vzácny symbol"} />
               ) : (
                 <>
                   {/* Vysunutý stats panel z ľavej hrany */}
                   {curStats ? (
-                    <aside className="pk-stats-panel" aria-label="Štatistiky symbolu">
+                    <aside className="pk-stats-panel" aria-label={currentItem?.kind === "manager" ? "Štatistiky manažéra" : "Štatistiky symbolu"}>
                       {curStats.map((r) => (
                         <div key={r.label} className="pk-stat-row">
                           <em>{r.label}</em>
@@ -724,7 +729,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                 return (
                   <div
                     key={(isBp ? "bp-" : "p-") + it.id + "-" + idx}
-                    className={"pk-sum-card" + (isBp ? " is-bp" : "")}
+                    className={"pk-sum-card" + (isBp ? " is-bp" : "") + (premiumManagers && it.kind === "manager" ? " is-manager" : "")}
                     style={{ "--c-acc": m.accent } as CSSProperties}
                   >
                     <span
@@ -751,6 +756,7 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
                     </span>
                     <img className="pk-sum-img" src={m.img} alt="" draggable={false} />
                     <span className="pk-sum-name">{m.name}</span>
+                    {premiumManagers && it.kind === "manager" ? <span className="pk-sum-manager-tier">{m.tierLabel}</span> : null}
                   </div>
                 );
               })}
@@ -883,13 +889,25 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
 function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: TierDef; isHigh: boolean }) {
   const m = itemMeta(item, packTier);
   return (
-    <div className={"pk-solo-face pk-solo-front" + (isHigh ? " is-high" : "")}>
+    <div className={"pk-solo-face pk-solo-front" + (isHigh ? " is-high" : "") + (isHigh && item.kind === "manager" ? " is-manager" : "")}>
       <div className="pk-solo-head">
         <span className="pk-solo-tier">{m.tierLabel}</span>
         {!isHigh ? <span className="pk-solo-qty">{m.qty}</span> : null}
       </div>
       <div className="pk-solo-art">
-        <img src={m.img} alt="" draggable={false} />
+        <img
+          src={m.img}
+          alt=""
+          draggable={false}
+          onError={
+            item.kind === "manager"
+              ? (e) => {
+                  const fallback = managerVersion(item.id)?.fallbackArt;
+                  if (fallback && e.currentTarget.getAttribute("src") !== fallback) e.currentTarget.src = fallback;
+                }
+              : undefined
+          }
+        />
       </div>
       <div className="pk-solo-foot">
         <span className="pk-solo-name">{m.name}</span>

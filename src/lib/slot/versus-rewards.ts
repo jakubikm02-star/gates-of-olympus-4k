@@ -1,5 +1,6 @@
 import { flashManager, liveBuiltinContrabandBonus, liveRoleCharacter } from "./manager-live.ts";
-import { grantManagerFromPack, withManagerReveal } from "./managers.ts";
+import { grantManagerFromPack, withManagerReveal, type ManagerPackDrop } from "./managers.ts";
+import type { LobbyPack } from "./versus-live.ts";
 /**
  * VERSUS rewards (2026-12-25). Pure rules, no React, no storage.
  *
@@ -38,9 +39,38 @@ export interface VersusSeatReward {
   seat: number;
   role: VersusRewardRole;
   /** Winner: the 3 packs (with precomputed RevealItem[] for PackOpeningOverlay). */
-  packs: { pack: PackDef; loot: PackLoot; items: RevealItem[] }[];
+  packs: VersusWinnerPack[];
   /** Loser: the ticket-style contraband. */
   drop: DeckDrop | null;
+}
+
+export interface VersusWinnerPack {
+  pack: PackDef;
+  loot: PackLoot;
+  items: RevealItem[];
+  /** Manažér, ktorý bol pri konci súboja pripísaný do zbierky víťaza. */
+  manager?: ManagerPackDrop | null;
+}
+
+/** Poradie odhalenia: kontraband, blueprint, nakoniec manažér. Iba zobrazuje už udelenú odmenu. */
+export function versusPackRevealItems(p: VersusWinnerPack): RevealItem[] {
+  const before = p.items.find((i): i is Extract<RevealItem, { kind: "manager" }> => i.kind === "manager");
+  const manager = p.manager ?? (before ? { id: before.id, duplicate: before.duplicate } : null);
+  const base = p.items.filter((i) => i.kind !== "manager");
+  const ordered = [...base.filter((i) => i.kind === "part"), ...base.filter((i) => i.kind !== "part")];
+  return withManagerReveal(ordered, manager);
+}
+
+export function versusLobbyPacks(packs: readonly VersusWinnerPack[]): LobbyPack[] {
+  return packs.map((p) => {
+    const manager = versusPackRevealItems(p).find((i): i is Extract<RevealItem, { kind: "manager" }> => i.kind === "manager");
+    return {
+      id: p.pack.id,
+      parts: { ...p.loot.parts },
+      bp: p.loot.blueprint,
+      ...(manager ? { mgr: { id: manager.id, duplicate: manager.duplicate } } : {}),
+    };
+  });
 }
 
 export interface VersusRewards {
@@ -70,16 +100,14 @@ export function grantVersusRewards(d: Duel, deck: DeckState, rng: () => number):
   const seats: VersusSeatReward[] = [];
   for (const p of versusRewardPlan(d)) {
     if (p.role === "winner") {
-      const packs: { pack: PackDef; loot: PackLoot; items: RevealItem[] }[] = [];
+      const packs: VersusWinnerPack[] = [];
       const extra = Math.min(VERSUS_EXTRA_PACK_CAP, Math.max(0, Math.floor(d.seats[p.seat]?.fx?.extraPacks ?? 0)));
       for (let i = 0; i < VERSUS_WINNER_PACKS + extra; i++) {
         const r = rollFreeRxPack(state, rng);
-        const items = withManagerReveal(
-          packRevealItems(r.loot, state.owned, state.blueprints),
-          grantManagerFromPack(r.pack.tierIndex, deckTier(state).subTier),
-        );
+        const manager = grantManagerFromPack(r.pack.tierIndex, deckTier(state).subTier);
+        const items = withManagerReveal(packRevealItems(r.loot, state.owned, state.blueprints), manager);
         state = r.state;
-        packs.push({ pack: r.pack, loot: r.loot, items });
+        packs.push({ pack: r.pack, loot: r.loot, items, manager });
       }
       seats.push({ seat: p.seat, role: "winner", packs, drop: null });
     } else {

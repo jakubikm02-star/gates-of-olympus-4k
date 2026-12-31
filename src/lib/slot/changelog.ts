@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T13:12",
+    short: ["Víťaz VERSUS uvidí získaného manažéra v otváraní balíčka aj v lobby."],
+    text: "VERSUS: manažér, ktorého víťaz získal z balíčka (aj z balíčka navyše), sa odhalí ako posledná prémiová karta balíčka s obrázkom, menom, tierom a stavom NOVÝ alebo DUPLICITA. Rovnaký manažér je viditeľný aj pri balíčkoch v lobby a vo výsledku súboja, pre víťaza aj súpera. Manažér sa prideľuje iba raz.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T13:06",
     short: ["Koleso nešťastia: opravené zobrazenie získaného kontrabandu, najmä na PC."],
     text: "KOLESO NEŠŤASTIA: získaný kontraband sa v banneroch aj v záverečnom súhrne zobrazuje s čitateľným obrázkom a správne umiestneným počtom kusov. V banneroch sú predmety vycentrované vedľa seba a majú svoje názvy. Samotné odmeny, výplaty ani RTP sa nemenia.",

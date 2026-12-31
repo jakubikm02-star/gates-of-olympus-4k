@@ -212,7 +212,7 @@ import {
   type DepositSettlement,
   type DuelDeposit,
 } from "@/lib/slot/duel-deposit";
-import { grantVersusRewards, type VersusRewards } from "@/lib/slot/versus-rewards";
+import { grantVersusRewards, versusLobbyPacks, type VersusRewards } from "@/lib/slot/versus-rewards";
 import { bindWallet, chargeVersusEntry, dropVersusTokenForPredpis, emitVersusFx, quoteNow, refundVersusEntry } from "@/lib/slot/versus-wallet";
 import { healDropCount, healHp, markHealCans, newSpinBudget } from "@/lib/slot/versus-combat";
 import { clampPlayers, versusMode, abortDuel, startDuel, tickDuel, confirmSwap, duelLeft, applyPeerTick, makeRoomCode, canDuelSpin, duelWinner, forfeitDuel, reconcileDuel, duelSettleKey, duelOutcome, blankStep, duelBannerMs, duelHoldsReload, applyHpBoardStep, finishHpSpin, isHpDuel, commitHpSpin, hpSpinResolvesNow, hpSpinBaseMeters, hpSpinBaseFx, hpQueuedCount, hpQueueFull, MAX_VS_QUEUE, type HpQueuedStep, type Duel, type DuelMode, type DuelLink } from "@/lib/slot/duel";
@@ -5292,7 +5292,7 @@ export function useSlotGame() {
     } else setDuelRewards(null);
     if (isLiveHp(d)) {
       const won = granted.rewards.seats.find((s) => s.seat === d.you && s.role === "winner");
-      if (won) sharePacks(won.packs.map((p) => ({ id: p.pack.id, parts: { ...p.loot.parts }, bp: p.loot.blueprint })));
+      if (won) sharePacks(versusLobbyPacks(won.packs));
     }
     rematchFlushRef.current();
   }, [bumpToday, noteStat, settleDeposit]);

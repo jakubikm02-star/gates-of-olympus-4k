@@ -1,0 +1,85 @@
+.vs-mgr-reward {
+  display: flex;
+  flex: 0 0 100%;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+  padding: 7px 10px 7px 7px;
+  border: 1px solid color-mix(in srgb, var(--mgr-accent) 70%, #ffe7a8);
+  border-radius: 10px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--mgr-accent) 30%, #12101c), rgb(12 12 22 / .94) 75%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 4px 14px rgb(0 0 0 / .35);
+  text-align: left;
+  animation: vs-mgr-in .45s ease-out both;
+}
+.vl-packs li.has-mgr { flex-wrap: wrap; padding-bottom: 7px; }
+.vs-mgr-art {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 48px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid rgb(255 232 170 / .45);
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--mgr-accent) 55%, #171525), #0b0c15);
+}
+.vs-mgr-art img, .vl-packs .vs-mgr-art img, .duel-reward-loot .vs-mgr-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.vs-mgr-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.vs-mgr-text small { font-size: 10px; line-height: 1.2; letter-spacing: .12em; font-weight: 800; color: #ffe5a6; }
+.vs-mgr-text b { font-size: 15px; line-height: 1.15; color: #fff; overflow-wrap: anywhere; }
+.vs-mgr-reward em {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  line-height: 1.3;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+.vs-mgr-reward em.is-new { background: linear-gradient(#ffe9a6, #e7b64d); color: #211505; }
+.vs-mgr-reward em.is-dupe { border: 1px solid rgb(190 210 255 / .45); color: #dbe5ff; background: rgb(255 255 255 / .06); }
+
+.pk .pk-solo-front.is-manager {
+  box-shadow: inset 0 0 0 1px rgb(255 235 180 / .55), inset 0 0 36px color-mix(in srgb, var(--c-acc, var(--acc)) 35%, transparent);
+}
+.pk .pk-solo-front.is-manager .pk-solo-art img {
+  width: 92%;
+  height: 100%;
+  max-width: 92%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.pk .pk-sum-card.is-manager {
+  width: clamp(104px, 28vw, 136px);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  border-color: #ffe8a3;
+  box-shadow: 0 10px 22px rgb(0 0 0 / .55), 0 0 28px color-mix(in srgb, var(--c-acc, var(--acc)) 65%, transparent);
+}
+.pk .pk-sum-manager-tier {
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: .06em;
+  color: #ffe8a3;
+  margin-top: 3px;
+}
+@keyframes vs-mgr-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .pk .pk-sum-card.is-manager { width: clamp(88px, 14vw, 112px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-mgr-reward { animation: none; }
+}

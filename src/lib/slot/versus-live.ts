@@ -317,6 +317,8 @@ export interface LobbyPack {
   id: string;
   parts: Record<string, number>;
   bp: string | null;
+  /** Už pripísaný manažér víťaza. Len zobrazenie, nikdy ďalšie pridelenie. */
+  mgr?: { id: string; duplicate: boolean };
 }
 export interface SeatLive {
   /** Monotonic per seat, drops stale / duplicate states. */
@@ -347,7 +349,9 @@ export function parseLive(raw: unknown): SeatLive | null {
         const c = Math.floor(fin(v));
         if (id(k) && c > 0) parts[k] = Math.min(9999, c);
       }
-    return [{ id: pid, parts, bp: id(p.bp) }];
+    const rawMgr = p.mgr && typeof p.mgr === "object" ? p.mgr as Record<string, unknown> : null;
+    const mgrId = rawMgr ? id(rawMgr.id) : null;
+    return [{ id: pid, parts, bp: id(p.bp), ...(mgrId && mgrId.startsWith("mgr-") ? { mgr: { id: mgrId, duplicate: rawMgr!.duplicate === true } } : {}) }];
   });
   return {
     rev: Math.max(0, Math.floor(fin(o.rev))),

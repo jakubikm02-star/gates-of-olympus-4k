@@ -5,6 +5,8 @@ import { duelWinner, type Duel } from "@/lib/slot/duel";
 import { formatHp } from "@/lib/slot/duel-hp";
 import { LOBBY_LABEL, lobbyStatus, type LobbyPack, type SeatLive } from "@/lib/slot/versus-live";
 import { useVersusUi } from "@/lib/slot/versus-store";
+import { VersusManagerReward } from "./VersusManagerReward";
+import "./versus-manager-reward.css";
 import emblem from "@/assets/versus/mk-emblem.webp";
 import "./versus-hud.css";
 
@@ -13,6 +15,7 @@ const packDef = (id: string) => DECK_PACKS.find((p) => p.id === id);
 function Loot({ p }: { p: LobbyPack }) {
   const bp = p.bp ? symbolDef(p.bp) : undefined;
   return (
+    <>
     <span className="vl-loot">
       {PART_IDS.filter((id) => (p.parts[id] ?? 0) > 0).map((id) => (
         <i key={id} title={DECK_PARTS[id].name}>
@@ -26,6 +29,8 @@ function Loot({ p }: { p: LobbyPack }) {
         </i>
       ) : null}
     </span>
+    {p.mgr ? <VersusManagerReward id={p.mgr.id} duplicate={p.mgr.duplicate} /> : null}
+    </>
   );
 }
 
@@ -71,7 +76,7 @@ function PackShow({ live, mine }: { live: SeatLive; mine: boolean }) {
           if (!d) return null;
           const open = i < shown && i !== cur;
           return (
-            <li key={i} className={open ? "is-open" : i === cur ? "is-cur" : ""}>
+            <li key={i} className={(open ? "is-open" : i === cur ? "is-cur" : "") + (open && p.mgr ? " has-mgr" : "")}>
               <img src={d.packSrc} alt="" draggable={false} />
               <span className="vl-pname">{d.name}</span>
               {open ? <Loot p={p} /> : <span className="vl-sealed">{i === cur ? "OTVÁRA SA…" : "ZATVORENÝ"}</span>}
@@ -93,6 +98,7 @@ export function VersusLobby({
   note,
   children,
   overlay,
+  winnerPacks,
 }: {
   duel: Duel;
   votes: (string | null)[];
@@ -103,6 +109,7 @@ export function VersusLobby({
   note: string;
   children?: ReactNode;
   overlay?: ReactNode;
+  winnerPacks?: LobbyPack[];
 }) {
   const ui = useVersusUi();
   const m = duel.you;
@@ -170,7 +177,20 @@ export function VersusLobby({
                     ŤAHY <b>{s.have}</b>
                   </span>
                 </div>
-                {w === i && duel.forfeit == null ? <PackShow live={i === m ? ui.mine : ui.peer} mine={i === m} /> : null}
+                {w === i && duel.forfeit == null ? (
+                    <PackShow
+                      live={
+                        i === m
+                          ? winnerPacks?.length
+                            ? ui.mine.packs.length
+                              ? { ...ui.mine, packs: ui.mine.packs.map((p, k) => (winnerPacks[k]?.id === p.id ? winnerPacks[k]! : p)) }
+                              : { ...ui.mine, packs: winnerPacks }
+                            : ui.mine
+                          : ui.peer
+                      }
+                      mine={i === m}
+                    />
+                  ) : null}
                 {i === m && onOpenPacks ? (
                   <button type="button" className="vl-btn is-ghost" onClick={onOpenPacks}>
                     OTVORIŤ BALÍČKY

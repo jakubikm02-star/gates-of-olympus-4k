@@ -1,5 +1,5 @@
 import { cfgFlag } from "@/lib/slot/game-config";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { watchPeerRibbons } from "@/lib/slot/ribbon-api";
 import { duelRibbonId } from "@/lib/slot/ribbon-peers";
 import { FitNick, RibbonTag } from "./RibbonBadge";
@@ -41,7 +41,8 @@ import {
 } from "@/lib/slot/deck";
 import { getDeck, setDeck } from "@/lib/slot/deck-store";
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
-import { VERSUS_WINNER_PACKS, packTotals, type VersusRewards } from "@/lib/slot/versus-rewards";
+import { VERSUS_WINNER_PACKS, packTotals, versusLobbyPacks, versusPackRevealItems, type VersusRewards } from "@/lib/slot/versus-rewards";
+import { VersusManagerReward } from "./VersusManagerReward";
 import { cleanRoomCode, duelSummary } from "@/lib/slot/duel-setup";
 import { VersusChallengePrice } from "./VersusEconomy";
 import { VersusMatchPanel, type MatchedRoom } from "./VersusMatch";
@@ -352,6 +353,9 @@ function VersusRewardList({
                       {p.loot.blueprint ? (
                         <i className="is-bp">BLUEPRINT · {DECK_SYMBOLS.find((x) => x.id === p.loot.blueprint)?.name ?? p.loot.blueprint}</i>
                       ) : null}
+                      {versusPackRevealItems(p).map((it) =>
+                        it.kind === "manager" ? <VersusManagerReward key={it.id} id={it.id} duplicate={it.duplicate} /> : null,
+                      )}
                     </span>
                   </li>
                 ))}
@@ -775,6 +779,10 @@ export function DuelSheet({
   const versusMaint = isVersusMaintenance();
   // Sekvencia otvárania 3 balíčkov od lekárnika pre víťaza Versus (ako v Dr. Max bet).
   const winnerPacks = rewards?.seats.find((s) => s.role === "winner" && s.packs.length > 0)?.packs ?? [];
+  const winnerRevealItems = useMemo(
+    () => (rewards?.seats.find((s) => s.role === "winner" && s.packs.length > 0)?.packs ?? []).map(versusPackRevealItems),
+    [rewards],
+  );
   const [packSeqIndex, setPackSeqIndex] = useState<number | null>(null);
   const [openedPacks, setOpenedPacks] = useState(0);
   const lastRewardsRef = useRef<VersusRewards | null>(null);
@@ -928,7 +936,8 @@ export function DuelSheet({
               key={`vs-pack-${packSeqIndex}-${active.pack.id}`}
               pack={active.pack}
               tier={packTier}
-              items={active.items}
+              items={winnerRevealItems[packSeqIndex] ?? active.items}
+              premiumManagers
               sequenceLabel={`VERSUS ODMENA · BALÍČEK ${packSeqIndex + 1} / ${winnerPacks.length} · TIER ${packTier.index + 1} · ${packTier.name}`}
               onConvert={convertPackDup}
               onProUpgrade={proUpgradePack}
@@ -963,6 +972,7 @@ export function DuelSheet({
           gain={gain > 0 ? `+${formatMoney(gain)}` : ""}
           note={[dep, ticketPaused ? "Tiket pokračuje po odchode z lobby." : ""].filter(Boolean).join(" · ")}
           overlay={packOverlay}
+          winnerPacks={versusLobbyPacks(winnerPacks)}
         >
           {mineLoss ? <VersusRewardList duel={duel} rewards={mineLoss} openedPacks={0} /> : null}
         </VersusLobby>
