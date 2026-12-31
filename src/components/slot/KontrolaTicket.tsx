@@ -4,6 +4,7 @@ import { CustomPickExtra, useCustomPick } from "./managers/CustomManagerLive";
 import type { KontraDropSummary } from "@/lib/slot/deck";
 import type { KontrolaPovPhase } from "./KontrolaPovScene";
 import { nextRoundSpz } from "@/lib/slot/spz";
+import { formatParkingHours } from "@/lib/slot/parking-hours";
 
 type Pt = [number, number];
 
@@ -296,7 +297,7 @@ export function KontrolaTicket({ phase, cash, totalX, picks, packFound, packName
       alive = false;
       ro.disconnect();
     };
-  }, [phase, cash, packFound, packName, kontraDrop, bonusKontraDrop, cmCount, severity, dense]);
+  }, [phase, cash, picks, packFound, packName, kontraDrop, bonusKontraDrop, cmCount, severity, dense]);
 
   // Lístok sa zobrazí až spolu s kresbou a prstami, ktoré ho v danej fáze držia.
   useLayoutEffect(() => {
@@ -383,9 +384,9 @@ export function KontrolaTicket({ phase, cash, totalX, picks, packFound, packName
               </div>
 
               <div className="pk-tk-middle">
-                <div className="pk-tk-field pk-tk-line">
+                <div className="pk-tk-field pk-tk-line pk-tk-offense">
                   <span className="pk-tk-label">Priestupok</span>
-                  <Ink order={4}>{picks} státí · odťah</Ink>
+                  <Ink order={4}>{formatParkingHours(picks)} · odťah</Ink>
                 </div>
 
                 {cmCount > 0 ? (

@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T20:07",
+    short: ["KONTROLA: pokuta ukazuje dĺžku parkovania v hodinách so správnym slovenským tvarom."],
+    text: "KONTROLA: v poli Priestupok je na pokute namiesto počtu státí dĺžka parkovania, napríklad 1 hodina parkovania, 3 hodiny parkovania alebo 5 hodín parkovania. Výpočet odmien sa nemení.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T17:47",
     short: ["Zostava zobrazuje symboly ako veľké prémiové zberateľské karty."],
     text: "Zostava: malé dlaždice symbolov a kartu DR. MAX BET nahradili veľké zberateľské karty so všetkými dôležitými údajmi, počtom kusov a duplikátov. Karty v Zostave aj pri otváraní balíčkov majú nové kovové a fóliové rámy podľa tieru, odlíšené PRO a ULTRA karty, bohatšie pozadia a vylepšené menovky, štatistiky a odznaky. Pri obmedzenom pohybe zostáva lesk statický.",

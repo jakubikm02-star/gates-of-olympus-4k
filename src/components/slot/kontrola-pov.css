@@ -1140,3 +1140,14 @@
     animation: none !important;
   }
 }
+
+/* Dlhší zápis hodín parkovania využije celú šírku medzi prstami kontrolóra. */
+.pk-tk .pk-tk-middle > .pk-tk-field.pk-tk-line.pk-tk-offense {
+  display: block;
+  flex: 0 0 auto !important;
+  padding: calc(3px * var(--tk-fit)) 7px;
+}
+.pk-tk .pk-tk-field.pk-tk-line.pk-tk-offense > .pk-tk-label {
+  display: block;
+  margin-bottom: calc(1px * var(--tk-fit));
+}
