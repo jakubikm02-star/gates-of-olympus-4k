@@ -22,7 +22,7 @@ export function FrameAlignedIndicators() {
       raf = 0;
       const stage = document.querySelector<HTMLElement>(".stage");
       const frame = stage?.querySelector<HTMLElement>(".reel-host .mf") ?? stage?.querySelector<HTMLElement>(".reel-host");
-      if (!stage || !frame || stage.classList.contains("is-nocna")) {
+      if (!stage || !frame || stage.classList.contains("is-nocna") || stage.classList.contains("vh-on") || stage.hasAttribute("data-versus")) {
         for (const el of [...touched.keys()]) restore(el);
         return;
       }

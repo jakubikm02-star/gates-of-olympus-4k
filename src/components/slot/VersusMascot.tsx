@@ -223,177 +223,10 @@ function drawAuraFx(ctx: CanvasRenderingContext2D, w: number, h: number, aura: A
   ctx.restore();
 }
 
-const IDLE_FPS = 6; // Pôvodne 11 snímok/s; útoky a efekty majú pôvodnú rýchlosť.
-
-type MascotBox = { left: number; top: number; width: number; height: number };
-type MascotRect = { l: number; t: number; r: number; b: number };
-
-function intersects(a: MascotRect, b: MascotRect): boolean {
-  return a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-}
-
-function alphaVisible(color: string): boolean {
-  if (!color || color === "transparent") return false;
-  const m = color.match(/rgba?\(([^)]+)\)/);
-  if (!m) return true;
-  const parts = m[1].split(/[,/]/);
-  if (color.includes("/")) return Number.parseFloat(color.split("/")[1]) > 0.05;
-  if (parts.length < 4) return true;
-  const a = parts[3].trim();
-  return (a.endsWith("%") ? Number.parseFloat(a) / 100 : Number.parseFloat(a)) > 0.05;
-}
-
-/** Visible game UI to the right of the cabinet. Background decoration is not an obstacle. */
-function mascotObstacles(host: HTMLElement, area: MascotRect): MascotRect[] {
-  const stage = host.closest<HTMLElement>(".stage");
-  if (!stage) return [];
-  const out: MascotRect[] = [];
-  const rootRect = stage.getBoundingClientRect();
-
-  const visit = (el: Element) => {
-    if (el === host || el.matches(".vm-stage, .vm-flyover, .vm-cutin, .vm-mgr-flash, .stage-bg, .bs, script, style, defs")) return;
-    const s = getComputedStyle(el);
-    if (s.display === "none" || Number(s.opacity) < 0.05) return;
-
-    const r = el.getBoundingClientRect();
-    const own: MascotRect = { l: r.left, t: r.top, r: r.right, b: r.bottom };
-    const containsHost = el.contains(host);
-    const bgLayer = typeof el.className === "string" && /(^|\s)(tier-bg|tier-background|aurora|stage-bg)([-_\s]|$)/.test(el.className);
-    if (bgLayer) return;
-
-    if (!containsHost && s.visibility !== "hidden" && s.visibility !== "collapse" && r.width > 1 && r.height > 1 && intersects(own, area)) {
-      const control = el.matches("button, a[href], input, select, textarea, [role=button], [role=dialog], [role=progressbar], .board-job.has-job, .chase-ticket");
-      const border = (name: "Top" | "Right" | "Bottom" | "Left") =>
-        Number.parseFloat(s.getPropertyValue("border-" + name.toLowerCase() + "-width")) > 0 &&
-        !["none", "hidden"].includes(s.getPropertyValue("border-" + name.toLowerCase() + "-style")) &&
-        alphaVisible(s.getPropertyValue("border-" + name.toLowerCase() + "-color"));
-      const panel = alphaVisible(s.backgroundColor) || s.backgroundImage !== "none" || border("Top") || border("Right") || border("Bottom") || border("Left");
-      const media = el.matches("img, canvas, video, svg");
-      const text = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && Boolean(n.textContent?.trim()));
-
-      // Ignore decorative layers covering almost the entire screen.
-      const fullScreen = r.width >= rootRect.width * 0.85 && r.height >= rootRect.height * 0.75 && !control;
-      if (!fullScreen) {
-        if (control || panel || media) {
-          out.push(own);
-          // Children can still be ignored when enclosed by a solid panel.
-          if (control || panel) return;
-        } else if (text) {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          const tr = range.getBoundingClientRect();
-          out.push(tr.width > 0 && tr.height > 0 ? { l: tr.left, t: tr.top, r: tr.right, b: tr.bottom } : own);
-        }
-      }
-    }
-    if (el instanceof SVGElement) return;
-    for (const child of Array.from(el.children)) visit(child);
-  };
-  for (const child of Array.from(stage.children)) visit(child);
-
-  // Portaled game panels (outside .stage) should also remain readable.
-  for (const el of Array.from(document.querySelectorAll<HTMLElement>("body [role=dialog], body .board-job.has-job, body .chase-ticket"))) {
-    if (stage.contains(el) || el.closest(".bs, .vm-stage")) continue;
-    const r = el.getBoundingClientRect();
-    const s = getComputedStyle(el);
-    if (r.width > 1 && r.height > 1 && s.display !== "none" && s.visibility !== "hidden" && Number(s.opacity) >= 0.05) {
-      const own = { l: r.left, t: r.top, r: r.right, b: r.bottom };
-      if (intersects(own, area)) out.push(own);
-    }
-  }
-  return out;
-}
-
-function locateMascot(host: HTMLElement): MascotBox | null {
-  const frame = host.querySelector<HTMLElement>(".mf");
-  const fr = frame?.getBoundingClientRect();
-  const hr = host.getBoundingClientRect();
-  const r = fr && fr.width > 1 && fr.height > 1 ? fr : hr;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const availRight = vw - r.right - 12;
-  if (availRight < 150 || r.height < 180) return null;
-
-  const head = document.querySelector<HTMLElement>(".table-head")?.getBoundingClientRect();
-  const area: MascotRect = {
-    l: r.right + 8,
-    t: Math.max(8, head && head.height > 0 ? head.bottom + 6 : 8),
-    r: vw - 8,
-    b: Math.min(vh - 8, r.bottom + 24),
-  };
-  if (area.r <= area.l || area.b <= area.t) return null;
-
-  const gap = 8;
-  const obstacles = mascotObstacles(host, area).map((o) => ({
-    l: o.l - gap, t: o.t - gap, r: o.r + gap, b: o.b + gap,
-  }));
-  const free = (b: MascotRect) =>
-    b.l >= area.l - 1 && b.t >= area.t - 1 && b.r <= area.r + 1 && b.b <= area.b + 1 &&
-    !obstacles.some((o) => intersects(b, o));
-
-  // Preserve the original position whenever the desktop has enough free space.
-  const originalW = Math.min(310, Math.max(180, Math.floor(availRight - 10)));
-  const originalH = Math.min(340, Math.max(200, Math.floor(r.height * 0.62)));
-  const original: MascotBox = {
-    left: Math.round(r.right + Math.max(10, (availRight - originalW) * 0.35)),
-    top: Math.round(r.bottom - originalH - 8),
-    width: originalW,
-    height: originalH,
-  };
-  if (availRight >= 170 && free({ l: original.left, t: original.top, r: original.left + original.width, b: original.top + original.height })) return original;
-
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  const ys = [...new Set([
-    area.t, area.b,
-    ...obstacles.flatMap((o) => [clamp(o.t, area.t, area.b), clamp(o.b, area.t, area.b)]),
-  ])].sort((a, b) => a - b);
-
-  let best: MascotBox | null = null;
-  let bestScore = -Infinity;
-  for (let i = 0; i < ys.length; i++) {
-    for (let j = i + 1; j < ys.length; j++) {
-      const top = ys[i], bottom = ys[j];
-      if (bottom - top < 120) continue;
-      const blocked = obstacles.filter((o) => o.t < bottom && o.b > top).sort((a, b) => a.l - b.l);
-      const segments: [number, number][] = [];
-      let cursor = area.l;
-      for (const o of blocked) {
-        if (o.l > cursor) segments.push([cursor, Math.min(o.l, area.r)]);
-        cursor = Math.max(cursor, o.r);
-        if (cursor >= area.r) break;
-      }
-      if (cursor < area.r) segments.push([cursor, area.r]);
-
-      for (const [left, right] of segments) {
-        const w0 = Math.min(310, Math.floor(right - left));
-        const h0 = Math.min(originalH, Math.floor(bottom - top));
-        if (w0 < 140 || h0 < 120) continue;
-        const scale = Math.min((w0 * 0.72) / FW, (h0 * 0.76) / FH);
-        // Trim unused transparent canvas, while keeping room for the label.
-        const w = Math.min(w0, Math.max(160, Math.ceil((scale * FW) / 0.72)));
-        const h = Math.min(h0, Math.max(140, Math.ceil((scale * FH) / 0.76)));
-        if (w > right - left || h > bottom - top) continue;
-        const x = Math.ceil(left + Math.max(0, (right - left - w) * 0.35));
-        const y = Math.floor(clamp(r.bottom - h - 8, top, bottom - h));
-        const box = { left: x, top: y, width: w, height: h };
-        if (!free({ l: x, t: y, r: x + w, b: y + h })) continue;
-        const distance = Math.abs(y + h - (r.bottom - 8)) + Math.abs(x - original.left) * 0.25;
-        const score = scale * 1000 - distance * 0.025;
-        if (score > bestScore) {
-          bestScore = score;
-          best = box;
-        }
-      }
-    }
-  }
-  return best;
-}
-
 export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWait }: VersusMascotProps) {
   const safe = reducedMotion() || gfxSafe();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [box, setBox] = useState<MascotBox | null>(null);
-  const boxRef = useRef<MascotBox | null>(null);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [cutin, setCutin] = useState<CutinSpec | null>(null);
   const [flyover, setFlyover] = useState<FlyoverSpec | null>(null);
   const [mgrFlash, setMgrFlash] = useState<MgrFlashSpec | null>(null);
@@ -432,7 +265,7 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
   }
 
   function triggerFlyover(variant: Variant, action: ActionName) {
-    if (safe || (mode === "pc" && boxRef.current)) return;
+    if (safe || mode === "pc") return;
     seqRef.current += 1;
     const id = seqRef.current;
     setFlyover({ id, variant, action });
@@ -487,43 +320,38 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
     getSheet("shadow", "idle");
   }, []);
 
-  // Measure free space strictly to the RIGHT of the cabinet; never shrink or shift the slot machine.
+  // Measure space strictly to the RIGHT of .reel-host on PC (never shrinks or shifts slot machine!)
   useEffect(() => {
-    const update = (next: MascotBox | null) => {
-      const prev = boxRef.current;
-      if (prev === next || (prev && next && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height)) return;
-      boxRef.current = next;
-      setBox(next);
-    };
     if (mode !== "pc") {
-      update(null);
+      setBox(null);
       return;
     }
-    const ro = new ResizeObserver(() => measure());
-    let observed: HTMLElement | null = null;
-    function measure() {
+    const measure = () => {
       const host = document.querySelector<HTMLElement>(".reel-host");
-      if (host !== observed) {
-        if (observed) ro.unobserve(observed);
-        observed = host;
-        if (host) ro.observe(host);
-      }
-      if (!host) {
-        update(null);
+      if (!host) return;
+      const r = host.getBoundingClientRect();
+      const availRight = window.innerWidth - r.right - 12;
+      if (availRight < 170 || r.height < 180) {
+        setBox(null);
         return;
       }
-      if (host.closest(".stage.is-shake") && boxRef.current && boxRef.current.left >= host.getBoundingClientRect().right) return;
-      update(locateMascot(host));
-    }
+      const w = Math.min(310, Math.max(180, Math.floor(availRight - 10)));
+      const h = Math.min(340, Math.max(200, Math.floor(r.height * 0.62)));
+      setBox({
+        left: Math.round(r.right + Math.max(10, (availRight - w) * 0.35)),
+        top: Math.round(r.bottom - h - 8),
+        width: w,
+        height: h,
+      });
+    };
     measure();
-    const timer = window.setInterval(measure, 400);
+    const ro = new ResizeObserver(measure);
+    const host = document.querySelector<HTMLElement>(".reel-host");
+    if (host) ro.observe(host);
     window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", measure);
     return () => {
       ro.disconnect();
-      window.clearInterval(timer);
       window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", measure);
     };
   }, [mode]);
 
@@ -691,10 +519,10 @@ export default function VersusMascotStage({ duel, mode, hit, effectCue, queueWai
 
       const t = now * 0.001;
       const fps = mAct === "idle" || mAct === "block" || mAct === "victory" || mAct === "ko" ? 12 : 15;
-      const fMain = safe ? 0 : active ? Math.min(FRAMES - 1, Math.floor(((now - st.startedAt) / 1000) * fps)) : Math.floor(t * IDLE_FPS) % FRAMES;
-      const fClone = safe ? 0 : active ? fMain : Math.floor(t * IDLE_FPS + 4) % FRAMES;
-      const fWater = safe ? 0 : active && wAct === "idle" ? Math.floor(t * IDLE_FPS + 4) % FRAMES : fClone;
-      const fShadow = safe ? 0 : active && sAct === "idle" ? Math.floor(t * IDLE_FPS + 4) % FRAMES : fClone;
+      const fMain = safe ? 0 : active ? Math.min(FRAMES - 1, Math.floor(((now - st.startedAt) / 1000) * fps)) : Math.floor(t * 6) % FRAMES;
+      const fClone = safe ? 0 : active ? fMain : Math.floor(t * 6 + 4) % FRAMES;
+      const fWater = safe ? 0 : active && wAct === "idle" ? Math.floor(t * 6 + 4) % FRAMES : fClone;
+      const fShadow = safe ? 0 : active && sAct === "idle" ? Math.floor(t * 6 + 4) % FRAMES : fClone;
 
       const prog = active ? Math.min(1, (now - st.startedAt) / Math.max(1, st.until - st.startedAt)) : 0;
       const lungePx = safe || !active ? 0 : Math.sin(prog * Math.PI) * st.lunge;

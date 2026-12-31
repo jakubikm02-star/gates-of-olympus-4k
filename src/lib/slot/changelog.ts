@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T13:20",
+    short: ["Versus má späť pôvodné rozloženie a umiestnenie maskota; pomalšie idle animácie zostávajú."],
+    text: "VERSUS: obnovené pôvodné rozloženie ukazovateľov, HP, pásov ťahov a násobičov, bočných panelov a umiestnenia maskota. Pokojnejšie nečinné animácie maskota zostávajú. Užšie ukazovatele nad automatom platia len v základnej hre a v ZÁSAHU.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T13:15",
     short: ["Versus už po skončení súboja nevypláca damage ako kredit."],
     text: "VERSUS BEZ KREDITOVÝCH VÝHIER: po skončení HP súboja sa súčet damage omylom pripisoval ako KREDIT. Točenia vo VERSUS sú zadarmo a nevyplácajú KREDIT ani počas súboja, ani po ňom. Víťaz naďalej dostane balíčky a ostatní kontraband; vrátenie vstupu pri chybe hry ostáva zachované. Doterajšie zostatky hráčov sa nemenia.",

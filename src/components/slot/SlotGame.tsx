@@ -501,6 +501,7 @@ export function SlotGame() {
   return (
     <div
       data-gfx={gfxLevel}
+      data-versus={g.duel ? "1" : undefined}
       className={`stage shell-${shell} rk-${g.rank.id} ${layout.land ? "is-land" : ""} ${layout.fold ? `fold-${layout.fold}` : ""} ${layout.pcCompact ? "is-pc-compact" : ""} ${layout.upright ? "is-upright" : ""} ${autoMenu ? "is-auto-open" : ""} ${g.started ? "is-on" : "is-boot"} ${gate === "nocna" && g.started ? "is-nocna" : ""} ${g.inFs ? "in-fs" : ""} ${g.chase ? "in-chase" : ""} ${g.chase?.tension === "danger" ? "chase-danger" : ""} ${g.chase?.tension === "close" ? "chase-close" : ""} ${g.throwBolt ? "is-bolt" : ""} ${g.shake ? "is-shake" : ""} ${g.anticipate ? "is-anti" : ""} ${resolving ? "is-resolving" : ""} ${g.ticketLock || g.jpHit ? "is-ticket" : ""} ${g.duel && g.duel.phase === "play" && !g.busy && !g.canSpin ? "is-duel-wait" : ""} ${g.winTier ? `win-tier-${g.winTier}` : ""} ${g.exekucia ? "is-exekucia" : ""}${perfLite ? " perf-lite" : ""}${vhMode ? ` vh-on vh-${vhMode}` : ""}`}
     >
       {g.stale ? (
@@ -522,7 +523,7 @@ export function SlotGame() {
         </div>
       ) : null}
       <div className="stage-bg" aria-hidden="true" />
-      <FrameAlignedIndicators />
+      {!g.duel ? <FrameAlignedIndicators /> : null}
       <TierBackground tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} active={g.started} />
       {g.inFs ? <TierLiveBg tierIndex={deckTier(deckState).tier.index} orient={tierBgOrient(vpWide, layout.fold)} reduced={reducedMotion} lite={perfLite} still={fxStill} /> : null}
       <DesktopPromo active={g.started} />
