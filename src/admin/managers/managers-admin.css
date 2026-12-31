@@ -131,3 +131,8 @@
 
 .cma-quip textarea.pa-input.cma-quip-input,.cma-quip textarea.pa-input.cma-quip-input:focus{display:block;width:100%;min-height:28px;padding:0 2px 0 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;resize:none;overflow:hidden;color:#f4f1e8;font-size:16px;line-height:1.45}
 .cma-quips-set .pa-pill span{display:inline}
+
+.cma-close-all{margin-top:14px}
+.cma-close-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.cma-close-row{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cma-close-row>span{font-size:13px;font-weight:600;opacity:.82}

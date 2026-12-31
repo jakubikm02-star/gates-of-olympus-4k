@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SlotGame } from "../SlotGame";
 import { ManagersPanel, type ManagerSimulateEvent } from "./ManagersPanel";
 import { ManagerFlash, normalizeRole, type FlashRole } from "./ManagerFlash";
+import { ManagerPopupHost } from "./ManagerPopups";
 import "../managers-flash.css";
 
 interface FlashState {
@@ -44,6 +45,7 @@ export function ManagersPreviewHost() {
   return (
     <div className="mgr-preview-host" data-flash={showing ? flash.role : ""}>
       <SlotGame />
+      <ManagerPopupHost />
       <div className="mgr-preview-panel" data-hidden={showing || !panelOpen ? "1" : "0"} aria-hidden={showing || !panelOpen}>
         <ManagersPanel onClose={() => setPanelOpen(false)} onSimulate={onSimulate} />
       </div>

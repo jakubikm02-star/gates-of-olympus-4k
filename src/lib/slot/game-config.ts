@@ -21,6 +21,7 @@ export interface GameConfig {
   drops: Record<string, DropOverride>;
   hidden: string[];
   quips: Record<string, string>;
+  managerClose?: Record<string, string>;
   lines: Partial<Record<LineId, string[]>>;
   news: NewsItem[];
 }
@@ -52,6 +53,11 @@ export function sanitizeConfig(raw: unknown): GameConfig {
   }
   if (Array.isArray(r.hidden)) c.hidden = [...new Set(r.hidden.filter(idOk))].slice(0, 400);
   for (const [k, v] of Object.entries(obj(r.quips)).slice(0, 400)) { const q = str(v, LIMITS.quipLen); if (idOk(k) && q) c.quips[k] = q; }
+  const closes = Object.entries(obj(r.managerClose)).slice(0, 100);
+  for (const [k, v] of closes) {
+    const label = str(v, 32);
+    if (idOk(k) && label) (c.managerClose ??= {})[k] = label;
+  }
   const lines = obj(r.lines);
   for (const l of LINE_IDS) {
     const arr = lines[l];

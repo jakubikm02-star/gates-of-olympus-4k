@@ -4,8 +4,9 @@ import { activeCustomManagers, loadManagers, type CustomPower } from "./managers
 import { CURRENCIES, currencyText, customArt, customList, headlineOf, noticeLine, pickQuip, type TemplateId } from "./custom-managers.ts";
 import type { PickTile } from "./pick-bonus.ts";
 
-export interface CustomNotice { key: number; face: string; title: string; from?: string; to: string; quip: string; icon?: string; template: TemplateId }
+export interface CustomNotice { id?: string; name?: string; key: number; face: string; title: string; from?: string; to: string; quip: string; icon?: string; template: TemplateId }
 export const CUSTOM_NOTICE_EVENT = "parkizmus:custom-manager-notice";
+export const CUSTOM_PICK_NOTICE_EVENT = "parkizmus:custom-manager-pick-notice";
 
 const active = (t?: TemplateId): CustomPower[] => (customList().length ? activeCustomManagers(loadManagers(), t) : []);
 let seq = 0;
@@ -13,7 +14,7 @@ const lastShown = new Map<string, number>();
 
 export function noticeFor(c: CustomPower, over: { from?: string; to?: string } = {}): CustomNotice {
   const line = { ...noticeLine(c.def, c.chance * 100), ...over };
-  return { key: ++seq, face: customArt(c.def.id, c.version.tierIndex, "face"), title: headlineOf(c.def), ...line, quip: pickQuip(c.def), template: c.def.template, icon: c.def.template === "odtah" ? CURRENCIES[c.def.currency].src : undefined };
+  return { id: c.def.id, name: c.def.name, key: ++seq, face: customArt(c.def.id, c.version.tierIndex, "face"), title: headlineOf(c.def), ...line, quip: pickQuip(c.def), template: c.def.template, icon: c.def.template === "odtah" ? CURRENCIES[c.def.currency].src : undefined };
 }
 /** Oznam nad hrou. Vo Versus sa neukazuje. gap obmedzí časté oznamy. */
 function announce(c: CustomPower, gap = 0, over?: { from?: string; to?: string }): void {
@@ -128,6 +129,7 @@ export function rollCustomRescue(tile: PickTile, rng: () => number = Math.random
   const cur = CURRENCIES[currency];
   const notice = noticeFor(c);
   pick.done = [...pick.done, { tileId: tile.id, name: c.def.name, notice, label: currencyText(currency, amount), short: cur.short, icon: cur.src }];
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CUSTOM_PICK_NOTICE_EVENT, { detail: notice }));
   pickSubs.forEach((f) => f());
   return { who: c.def.id, tile: { ...tile, cmSaved: cur.short, title: cur.name.toUpperCase(), note: notice.title, zone: c.def.name } };
 }

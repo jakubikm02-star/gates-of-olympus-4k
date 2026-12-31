@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T20:22",
+    short: ["Hlášky manažérov zostanú viditeľné dlhšie a oznam môžeš zavrieť sám."],
+    text: "OZNAMY MANAŽÉROV: hláška Magdy od vedľa aj ostatných manažérov sa ukáže 4 sekundy v strede a potom sa presunie hore cez jackpoty a daňovú tabuľu. Oznam zatvoríš tlačidlom podľa postavy, inak zmizne po 20 sekundách. Ďalšie oznamy čakajú vo fronte a točenie pokračuje bez prerušenia. Platí to v základnej hre aj vo VERSUS. Texty zatváracích tlačidiel sa dajú upraviť v Ovládači.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T20:07",
     short: ["KONTROLA: pokuta ukazuje dĺžku parkovania v hodinách so správnym slovenským tvarom."],
     text: "KONTROLA: v poli Priestupok je na pokute namiesto počtu státí dĺžka parkovania, napríklad 1 hodina parkovania, 3 hodiny parkovania alebo 5 hodín parkovania. Výpočet odmien sa nemení.",

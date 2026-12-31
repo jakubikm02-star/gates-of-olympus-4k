@@ -14,6 +14,7 @@ import { Master, Sounds, changedCue, pct, useAudioTick } from "./Sounds";
 import { Card, type Notify } from "./ui";
 import { UserRoundCog } from "lucide-react";
 import { Managers } from "./managers/Managers";
+import { CloseLabelsProvider } from "./managers/CloseLabels";
 import { native } from "./native";
 import { refreshManifest, startLiveSync, useLiveDeck, type LiveDeck } from "./live-deck";
 import { RefreshCw } from "lucide-react";
@@ -116,7 +117,7 @@ function Console({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
           {page === "home" ? <Home cfg={cfg} go={go} live={live} /> : null}
           {page === "sounds" ? <><SyncBar /><Sounds notify={notify} /></> : null}
           {page === "game" ? <><SyncBar /><Game {...cp} /></> : null}
-          {page === "managers" ? <Managers notify={notify} /> : null}
+          {page === "managers" ? <CloseLabelsProvider value={cp}><Managers notify={notify} /></CloseLabelsProvider> : null}
           {page === "symbols" ? <><SyncBar /><Symbols {...cp} defaults={live.quips} /></> : null}
           {page === "tickets" ? <Tickets notify={notify} /> : null}
           {page === "lines" ? <Lines {...cp} /> : null}
