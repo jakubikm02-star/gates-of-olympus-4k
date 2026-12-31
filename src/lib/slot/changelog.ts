@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T23:01",
+    short: ["Anime cut-iny vo VERSUS sa zobrazujú iba pri výnimočných situáciách a zostanú aspoň 3 sekundy."],
+    text: "VERSUS: anime cut-iny sa znova zobrazujú iba pri pôvodných výnimočných situáciách: kritický zásah, BRUTAL HIT, Posledný dych, K.O. a špeciálne efekty 4KA. Bežné zásahy, zásahy súpera a liečenie ich nespúšťajú. Každý cut-in zostane zobrazený aspoň 3 sekundy a ďalšie čakajú vo fronte.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T20:07",
     short: ["KONTROLA: pokuta ukazuje dĺžku parkovania v hodinách so správnym slovenským tvarom."],
     text: "KONTROLA: v poli Priestupok je na pokute namiesto počtu státí dĺžka parkovania, napríklad 1 hodina parkovania, 3 hodiny parkovania alebo 5 hodín parkovania. Výpočet odmien sa nemení.",

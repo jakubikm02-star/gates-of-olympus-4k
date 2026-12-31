@@ -297,8 +297,8 @@
   0% {
     opacity: 0;
   }
-  6%,
-  88% {
+  3%,
+  94% {
     opacity: 1;
   }
   100% {
@@ -310,11 +310,11 @@
     clip-path: polygon(0 48%, 100% 40%, 100% 48%, 0 56%);
     transform: translateX(-4%);
   }
-  14% {
+  8% {
     clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
     transform: none;
   }
-  88% {
+  94% {
     clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
     transform: none;
   }

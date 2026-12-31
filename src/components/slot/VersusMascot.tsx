@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { duelWinner, type Duel } from "@/lib/slot/duel";
 import type { HpHitCue, VsEffectCue } from "@/hooks/use-slot-game";
 import { isLastBreath } from "@/lib/slot/versus-combat";
-import { subscribeVersusFx } from "@/lib/slot/versus-wallet";
 import "./versus-mascot.css";
 import "./versus-anime.css";
 
@@ -14,23 +13,18 @@ const artUrl = (art: Art) => ROOT + "/cutins/" + art + ".webp";
 
 type Kind =
   | "last_breath_bonus"
-  | "spin"
-  | "small_win"
-  | "big_win"
-  | "near_miss"
   | "crit"
   | "brutal"
   | "last_breath"
   | "poison"
   | "reflect"
-  | "opp_hit"
-  | "hit"
-  | "heal"
   | "victory"
   | "loss"
-  | "draw"
   | "double_dmg"
   | "extra_pack";
+
+const CUTIN_MS = 3200;
+const SKIP_AFTER_MS = 400;
 
 interface Meta {
   art: Art;
@@ -46,77 +40,12 @@ interface Meta {
 }
 
 const META: Record<Kind, Meta> = {
-  spin: {
-    art: "trio",
-    title: "KOLEKTÍV NASTUPUJE",
-    sub: "TIENE SÚ PRIPRAVENÉ",
-    accent: "#7dd3fc",
-    duration: 700,
-    priority: 1,
-    major: false,
-  },
-  small_win: {
-    art: "trio",
-    title: "DOBRÝ ŤAH!",
-    sub: "DYNAMICKÝ KOLEKTÍV JE V POHYBE",
-    accent: "#fde68a",
-    duration: 900,
-    priority: 3,
-    major: false,
-  },
-  near_miss: {
-    art: "reflect",
-    title: "LEN O VLAS!",
-    sub: "ĎALŠÍ ŤAH BUDE NÁŠ",
-    accent: "#94a3b8",
-    duration: 850,
-    priority: 2,
-    major: false,
-  },
-  hit: {
-    art: "crit",
-    title: "ÚDER KOLEKTÍVU!",
-    sub: "DYNAMICKÝ KOLEKTÍV ÚTOČÍ",
-    accent: "#fbbf24",
-    duration: 800,
-    priority: 2,
-    major: false,
-  },
-  heal: {
-    art: "reflect",
-    title: "SPÄŤ V HRE!",
-    sub: "DYNAMICKÝ KOLEKTÍV OBNOVUJE SILU",
-    accent: "#5eead4",
-    duration: 950,
-    priority: 3,
-    major: false,
-  },
-  opp_hit: {
-    art: "lastbreath",
-    title: "DRŽTE POZÍCIE!",
-    sub: "ZÁSAH OD SÚPERA · KOLEKTÍV SA NEVZDÁ",
-    accent: "#fb7185",
-    duration: 900,
-    priority: 3,
-    major: false,
-  },
-  big_win: {
-    art: "trio",
-    title: "VEĽKÁ VÝHRA!",
-    sub: "JEDEN ÚDER · CELÝ KOLEKTÍV",
-    accent: "#facc15",
-    duration: 1450,
-    priority: 6,
-    major: true,
-    split: true,
-    insert: "crit",
-  },
   poison: {
     art: "poison",
     title: "TOLUÉN POISON!",
     sub: "4KA · TOXICKÁ AURA · PRIEBEŽNÝ JED",
     accent: "#4ade80",
-    duration: 1150,
+    duration: CUTIN_MS,
     priority: 5,
     major: true,
   },
@@ -125,7 +54,7 @@ const META: Record<Kind, Meta> = {
     title: "VIEŠ KTO SOM?!",
     sub: "ZRKADLOVÝ ŠTÍT · ODRAZ ÚTOKU",
     accent: "#a78bfa",
-    duration: 1150,
+    duration: CUTIN_MS,
     priority: 5,
     major: true,
   },
@@ -134,7 +63,7 @@ const META: Record<Kind, Meta> = {
     title: "4KA · 2× DAMAGE!",
     sub: "ČERVENÉ BLESKY · DVOJNÁSOBNÝ ÚDER",
     accent: "#f87171",
-    duration: 1150,
+    duration: CUTIN_MS,
     priority: 5,
     major: true,
   },
@@ -143,7 +72,7 @@ const META: Record<Kind, Meta> = {
     title: "4KA · +1 BALÍK!",
     sub: "ZLATÁ AURA · EXTRA BALÍK",
     accent: "#facc15",
-    duration: 1150,
+    duration: CUTIN_MS,
     priority: 5,
     major: true,
   },
@@ -152,7 +81,7 @@ const META: Record<Kind, Meta> = {
     title: "POSLEDNÝ DYCH!",
     sub: "HP POD 25 % · +15 % DAMAGE",
     accent: "#ef4444",
-    duration: 1300,
+    duration: CUTIN_MS,
     priority: 7,
     major: true,
   },
@@ -161,7 +90,7 @@ const META: Record<Kind, Meta> = {
     title: "POSLEDNÝ DYCH!",
     sub: "4KA BONUS · +15 % DAMAGE · 15 SPINOV",
     accent: "#ef4444",
-    duration: 1300,
+    duration: CUTIN_MS,
     priority: 7,
     major: true,
   },
@@ -170,7 +99,7 @@ const META: Record<Kind, Meta> = {
     title: "KRITICKÝ ZÁSAH!",
     sub: "×1.5 DAMAGE · PORTÁLOVÝ ÚDER",
     accent: "#fbbf24",
-    duration: 1250,
+    duration: CUTIN_MS,
     priority: 8,
     major: true,
     insert: "trio",
@@ -180,7 +109,7 @@ const META: Record<Kind, Meta> = {
     title: "BRUTAL HIT!",
     sub: "≥25 % MAX HP · SPOLOČNÉ KOMBO TRIA",
     accent: "#fb923c",
-    duration: 1350,
+    duration: CUTIN_MS,
     priority: 8,
     major: true,
     split: true,
@@ -191,7 +120,7 @@ const META: Record<Kind, Meta> = {
     title: "VÍŤAZSTVO!",
     sub: "FATALITY · K.O. · DYNAMICKÝ KOLEKTÍV",
     accent: "#fcd34d",
-    duration: 1700,
+    duration: CUTIN_MS,
     priority: 10,
     major: true,
     split: true,
@@ -201,16 +130,7 @@ const META: Record<Kind, Meta> = {
     title: "K.O.",
     sub: "KOLEKTÍV PADOL · ODVETA SA BLÍŽI",
     accent: "#f87171",
-    duration: 1600,
-    priority: 10,
-    major: true,
-  },
-  draw: {
-    art: "reflect",
-    title: "REMÍZA",
-    sub: "VYROVNANÝ DUEL DO POSLEDNÉHO HP",
-    accent: "#cbd5e1",
-    duration: 1500,
+    duration: CUTIN_MS,
     priority: 10,
     major: true,
   },
@@ -314,19 +234,14 @@ interface Pending {
 const isKind = (k: unknown): k is Kind =>
   typeof k === "string" && Object.prototype.hasOwnProperty.call(META, k);
 const amount = (n: number) => Math.round(n).toLocaleString("sk-SK");
-const isFinal = (k: Kind) => k === "victory" || k === "loss" || k === "draw";
+const isFinal = (k: Kind) => k === "victory" || k === "loss";
 
-/** Versus: iba krátke anime cut-iny nad obrazovkou. Pri automate nie je žiadna postava. */
+/** Versus: anime cut-iny iba pri výnimočných bojových situáciách. Pri automate nie je žiadna postava. */
 export default function VersusMascotStage({
   duel,
   hit,
   effectCue,
   queueWait,
-  busy = false,
-  winTier = 0,
-  spinWin = 0,
-  message = "",
-  anticipate = false,
 }: VersusMascotProps) {
   const [safe, setSafe] = useState(() => reducedMotion() || gfxSafe());
   const safeRef = useRef(safe);
@@ -338,7 +253,6 @@ export default function VersusMascotStage({
   const mgrTimer = useRef<number | null>(null);
   const seq = useRef(0);
   const recent = useRef<Partial<Record<Kind, number>>>({});
-  const skippedAt = useRef(-Infinity);
 
   const me = duel.kind === "online" ? duel.you : 0;
   const mySeat = duel.seats[me];
@@ -357,64 +271,44 @@ export default function VersusMascotStage({
     current.current = next;
     recent.current[kind] = now;
     setScene(next);
-    const duration = safeRef.current ? Math.min(META[kind].duration, 1100) : META[kind].duration;
     timer.current = window.setTimeout(() => {
       if (current.current?.id !== next.id) return;
       current.current = null;
       timer.current = null;
-      const t = performance.now();
-      const pending = queue.current
-        .filter((p) => t - p.at < 2600)
-        .sort((a, b) => META[b.kind].priority - META[a.kind].priority);
-      queue.current = pending;
-      const following = pending.shift();
+      const following = queue.current.shift();
       if (following) begin(following.kind, following.sub);
       else setScene(null);
-    }, duration);
+    }, META[kind].duration);
   }, []);
 
   const play = useCallback(
     (kind: Kind, sub?: string, force = false) => {
       const now = performance.now();
-      const meta = META[kind];
       const cur = current.current;
       if (force) {
         queue.current = [];
         start(kind, sub);
         return;
       }
-      if (safeRef.current && !meta.major) return;
-      if (recent.current[kind] != null && now - recent.current[kind]! < (meta.major ? 1800 : 1200))
-        return;
-      if (queue.current.some((p) => p.kind === kind)) return;
-      if (!meta.major) {
-        if (now - skippedAt.current < 900) return;
-        // The opening shot of a spin plays at most every few seconds.
-        if (kind === "spin" && recent.current.spin != null && now - recent.current.spin < 3500)
-          return;
-      }
+      if (cur?.kind === kind || queue.current.some((p) => p.kind === kind)) return;
+      if (recent.current[kind] != null && now - recent.current[kind]! < 1800) return;
       if (cur) {
         if (isFinal(cur.kind)) return;
-        const cp = META[cur.kind].priority;
+        // Žiadna ďalšia reakcia neskráti aktuálne zobrazený cut-in.
         if (isFinal(kind)) {
-          queue.current = [];
-          start(kind, sub);
+          queue.current = [{ kind, sub, at: now }];
           return;
         }
-        if (meta.priority <= cp) {
-          if (meta.major && META[cur.kind].major) {
-            queue.current.push({ kind, sub, at: now });
-            queue.current = queue.current
-              .sort((a, b) => META[b.kind].priority - META[a.kind].priority)
-              .slice(0, 2);
-          }
-          return;
+        if (queue.current.some((p) => isFinal(p.kind))) return;
+        queue.current.push({ kind, sub, at: now });
+        if (queue.current.length > 3) {
+          let lowest = 0;
+          queue.current.forEach((p, i) => {
+            if (META[p.kind].priority < META[queue.current[lowest]!.kind].priority) lowest = i;
+          });
+          queue.current.splice(lowest, 1);
         }
-        // Do not lose an important scene that was interrupted almost immediately.
-        if (META[cur.kind].major && now - cur.startedAt < 450) {
-          queue.current.push({ kind: cur.kind, sub: cur.sub, at: now });
-          queue.current = queue.current.slice(-2);
-        }
+        return;
       }
       start(kind, sub);
     },
@@ -426,7 +320,6 @@ export default function VersusMascotStage({
     clearTimer();
     current.current = null;
     queue.current = [];
-    skippedAt.current = performance.now();
     setScene(null);
   }, []);
 
@@ -441,37 +334,34 @@ export default function VersusMascotStage({
       const next = reducedMotion() || gfxSafe();
       safeRef.current = next;
       setSafe(next);
-      skip();
     };
     mq?.addEventListener?.("change", change);
 
-    const onPointer = () => skip();
+    const manualSkip = () => {
+      const cur = current.current;
+      if (cur && performance.now() - cur.startedAt >= SKIP_AFTER_MS) skip();
+    };
+    const onPointer = () => manualSkip();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") skip();
+      if (e.key === "Escape") manualSkip();
     };
     const onDemo = (e: Event) => {
       let k = (e as CustomEvent<{ kind?: string }>).detail?.kind;
       if (k === "ko") k = "victory";
       if (k === "combo_hold") k = "brutal";
       if (k === "combo_portal") k = "crit";
-      if (k === "combo_throw") k = "big_win";
       if (isKind(k)) play(k, undefined, true);
     };
     window.addEventListener("pointerdown", onPointer, { capture: true, passive: true });
     window.addEventListener("keydown", onKey);
     window.addEventListener("parkizmus:mascot-demo", onDemo);
     window.addEventListener("parkizmus:mascot-react", onDemo);
-    const unsubscribe = subscribeVersusFx((fx) => {
-      if (fx.kind === "heal" && !fx.full)
-        play("heal", "+" + amount(fx.hp) + " HP · DYNAMICKÝ KOLEKTÍV");
-    });
     return () => {
       mq?.removeEventListener?.("change", change);
       window.removeEventListener("pointerdown", onPointer, { capture: true });
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("parkizmus:mascot-demo", onDemo);
       window.removeEventListener("parkizmus:mascot-react", onDemo);
-      unsubscribe();
     };
   }, [play, skip]);
 
@@ -484,32 +374,6 @@ export default function VersusMascotStage({
     },
     [],
   );
-
-  // Read the result while the spin is running: the game resets winTier before the spin ends.
-  const spin = useRef({ busy: false, tier: 0, won: false, near: false });
-  useEffect(() => {
-    const s = spin.current;
-    if (phase !== "play") return;
-    if (busy && !s.busy) {
-      spin.current = { busy: true, tier: 0, won: false, near: false };
-      if (!current.current) play("spin");
-    }
-    const state = spin.current;
-    if (state.busy) {
-      if (message === "SKORO" || anticipate) state.near = true;
-      if (spinWin > 0) state.won = true;
-      if (winTier > state.tier) state.tier = winTier;
-      if (state.tier >= 2) play("big_win");
-      else if (state.tier === 1) play("small_win");
-      if (!busy) {
-        state.busy = false;
-        if (state.tier === 0) {
-          if (state.near && !state.won) play("near_miss");
-          else if (state.won) play("small_win");
-        }
-      }
-    }
-  }, [busy, winTier, spinWin, message, anticipate, phase, play]);
 
   const lastLb = useRef(false);
   useEffect(() => {
@@ -525,16 +389,16 @@ export default function VersusMascotStage({
 
   const hitKey = hit?.key;
   const hitRef = useRef(hit);
-  const seatRef = useRef({ me, reflect: 0 });
+  const seatRef = useRef({ me });
   useEffect(() => {
     hitRef.current = hit;
-    seatRef.current = { me, reflect: mySeat?.fx?.reflectLeft ?? 0 };
+    seatRef.current = { me };
   });
 
   useEffect(() => {
     const h = hitRef.current;
     if (hitKey == null || !h) return;
-    const { me: mineSeat, reflect } = seatRef.current;
+    const { me: mineSeat } = seatRef.current;
     const mine = h.attacker === mineSeat;
     const ratio = h.targetMaxHp > 0 ? h.damage / h.targetMaxHp : 0;
     const finish = h.severity === "finish" || h.targetHpAfter <= 0;
@@ -549,11 +413,6 @@ export default function VersusMascotStage({
       else if (h.severity === "brutal" || ratio >= 0.25)
         play("brutal", dmg + " · SPOLOČNÉ KOMBO TRIA");
       else if (h.lastBreath) play("last_breath", dmg + " · +15 % DAMAGE");
-      else play("hit", dmg + " · DYNAMICKÝ KOLEKTÍV");
-    } else if (reflect > 0) {
-      play("reflect");
-    } else {
-      play("opp_hit", "−" + amount(h.damage) + " HP · KOLEKTÍV SA NEVZDÁ");
     }
 
     // Manager passive proc / PIKER PARKER tow — strictly a non-modal flash. Magda never triggers.
@@ -600,13 +459,14 @@ export default function VersusMascotStage({
     if (d.aborted) return;
     const winner = duelWinner(d);
     const self = d.kind === "online" ? d.you : 0;
-    const result: Kind = winner == null ? "draw" : winner === self ? "victory" : "loss";
+    if (winner == null) return;
+    const result: Kind = winner === self ? "victory" : "loss";
     const cur = current.current;
     if (cur?.kind === result) return;
-    if (recent.current[result] != null && performance.now() - recent.current[result]! < 4000)
+    if (recent.current[result] != null && performance.now() - recent.current[result]! < 10000)
       return;
-    start(result);
-  }, [phase, skip, start]);
+    play(result);
+  }, [phase, skip, play]);
 
   if (typeof document === "undefined") return null;
   const meta = scene ? META[scene.kind] : null;
@@ -646,7 +506,7 @@ export default function VersusMascotStage({
           style={
             {
               "--va-accent": meta.accent,
-              "--va-dur": (safe ? Math.min(meta.duration, 1100) : meta.duration) + "ms",
+              "--va-dur": meta.duration + "ms",
             } as CSSProperties
           }
         >
