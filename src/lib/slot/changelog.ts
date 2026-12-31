@@ -20,6 +20,15 @@ export interface ChangeNote {
 }
 
 export const CHANGELOG: readonly ChangeNote[] = [
+  {
+    day: "2026-12-31",
+    at: "2026-12-31T09:50",
+    short: [
+      "Anime Versus maskot „Dynamický kolektív“ (trio bez loga na bunde).",
+      "Krátke neblokujúce anime cut-iny pre crit, brutal hit, posledný dych, K.O. a 4KA efekty.",
+    ],
+    text: "VERSUS MASKOT „DYNAMICKÝ KOLEKTÍV“: nový cel-shaded anime maskot v trojici (hlavný bojovník + vodný klon + tieňový klon, čistá modrá bunda bez loga). Na PC stojí vpravo od automatu bez zmenšenia valcov, na mobile a tablete prináša prelety klonov a krátke (~0,9 s) neblokujúce anime cut-iny s ťuknutím na preskočenie pri kritickom zásahu, brutal hite, poslednom dychu, K.O. a 4KA efektoch (2× damage, +1 balík, Toluén poison, Vieš kto som?). Pasívne efekty manažérov a PIKER PARKER odťah (−1 ks) ostávajú len rýchlym zábleskom bez modálneho okna (Magda nemá Versus efekt). Všetky sprite sheety sa načítavajú lazy len vo Versus a rešpektujú znížený pohyb aj ?gfxsafe=1.",
+  },
   { day: "2026-12-31", at: "2026-12-31T09:24", short: ["Opravené zobrazenie filtra kategórií v okne Manažéri."], text: "MANAŽÉRI: opravené zúžené okno s výberom kategórií na počítačoch a rozloženie okna Manažérov na rôznych obrazovkách." },
   { day: "2026-12-31", at: "2026-12-31T09:18", short: ["Kompaktné okno Manažérov s väčším albumom a novými filtrami."], text: "MANAŽÉRI: okno Manažérov má užšiu hlavičku, väčšie miesta aktívnych manažérov a viac priestoru pre album. Kategórie sú pod tlačidlom Filter, kde sa zobrazujú aj ich počty. Prepínač Všetko / Moje sa dá kombinovať so zoraďovaním Od najsilnejších a Od najslabších. Hra si výber zapamätá." },
   { day: "2026-12-31", at: "2026-12-31T01:22", short: ["Nová karta 5G NA DOMA v Zostave: Paincakes."], text: "PAINCAKES: palacinky so sirupom a modrými kryštálikmi pribudli do posledného voľného miesta 5G NA DOMA v slote 9, takže tento tier má všetkých 9 kariet. Padajú ako bežný blueprint tohto tieru z balíčkov od DUO vyššie. Sila karty sleduje krivku tieru a výplata je mierne pod ňou. Staršie symboly ostali na svojom mieste." },

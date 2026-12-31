@@ -240,6 +240,7 @@ export interface HpHitCue {
   crit?: boolean;
   lastBreath?: boolean;
   towed?: boolean;
+  managerFlash?: string;
 }
 import { adoptResult, beginTurn, cancelSettle, closeVersus, commitTurn, isLiveHp, liveNet, openVersus, settleVersus, sharePacks, watchTurns, noteRoomLobby } from "@/lib/slot/versus-session";
 import { makeHpResult, type HpResult } from "@/lib/slot/versus-live";
@@ -4208,6 +4209,7 @@ export function useSlotGame() {
               crit: hpStep.crit,
               lastBreath: hpStep.lastBreath,
               towed: Boolean(hpStep.towed),
+              managerFlash: hpStep.managerFlash || undefined,
             });
             if (hpStep.crit) sfx.playEvent("ev_versus_crit", () => sfx.playThunder());
             else if (sev === "finish" || sev === "brutal" || sev === "heavy") sfx.playEvent("ev_versus_heavy", () => sfx.playThunder());

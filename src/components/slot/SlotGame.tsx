@@ -1,6 +1,7 @@
 import { PackOpeningOverlay } from "./PackOpeningOverlay";
 import { VianoceHost } from "./VianoceHost";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type CSSProperties } from "react";
+const VersusMascotStage = lazy(() => import("./VersusMascot"));
 import { isFxStill, isPerfLite, pinPerfLite, subscribePerfLite } from "@/lib/slot/perf-guard";
 import { getGfxChoice, readDeviceSignals, gfxSnapshot, subscribeGfx, syncGfxClasses } from "@/lib/slot/gfx-quality";
 import { Lock, RefreshCw, Menu, LayoutGrid } from "lucide-react";
@@ -1568,6 +1569,17 @@ export function SlotGame() {
           alone={g.duelAlone}
           canFold={g.canFold}
         />
+      ) : null}
+      {vhMode && g.duel ? (
+        <Suspense fallback={null}>
+          <VersusMascotStage
+            duel={g.duel}
+            mode={vhMode}
+            hit={g.hpHit}
+            effectCue={g.vsEffectCue}
+            queueWait={g.vsQueueWait}
+          />
+        </Suspense>
       ) : null}
       <DuelSheet
         open={g.duelOpen}

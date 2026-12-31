@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+const VersusLobbyMascot = lazy(() => import("./VersusMascot").then((m) => ({ default: m.VersusLobbyMascot })));
 import { DECK_PACKS, DECK_PARTS, PART_IDS, symbolArt, symbolDef } from "@/lib/slot/deck";
 import { duelWinner, type Duel } from "@/lib/slot/duel";
 import { formatHp } from "@/lib/slot/duel-hp";
@@ -134,6 +135,9 @@ export function VersusLobby({
           </div>
           {gain ? <b className="vl-gain">{gain}</b> : null}
         </header>
+        <Suspense fallback={null}>
+          <VersusLobbyMascot outcome={w === m ? "win" : w == null ? "draw" : "loss"} />
+        </Suspense>
         <div className="vl-body">
           <p className="vl-kicker">
             <i /> ŽIVÉ LOBBY · KOLO {duel.round ?? 1}

@@ -1,0 +1,88 @@
+{
+  "name": "Dynamický kolektív",
+  "style": "anime-cel",
+  "frameWidth": 320,
+  "frameHeight": 240,
+  "cols": 4,
+  "rows": 3,
+  "variants": [
+    "main",
+    "water",
+    "shadow"
+  ],
+  "actions": {
+    "idle": {
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "main": "sprites/main/idle.webp",
+      "webm": "webm/idle.webm",
+      "water": "sprites/water/idle.webp",
+      "shadow": "sprites/shadow/idle.webp"
+    },
+    "attack": {
+      "frames": 12,
+      "fps": 15,
+      "loop": false,
+      "main": "sprites/main/attack.webp",
+      "webm": "webm/attack.webm",
+      "water": "sprites/water/attack.webp",
+      "shadow": "sprites/shadow/attack.webp"
+    },
+    "special": {
+      "frames": 12,
+      "fps": 15,
+      "loop": false,
+      "main": "sprites/main/special.webp",
+      "webm": "webm/special.webm",
+      "water": "sprites/water/special.webp",
+      "shadow": "sprites/shadow/special.webp"
+    },
+    "block": {
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "main": "sprites/main/block.webp",
+      "webm": "webm/block.webm",
+      "water": "sprites/water/block.webp",
+      "shadow": "sprites/shadow/block.webp"
+    },
+    "hit": {
+      "frames": 12,
+      "fps": 15,
+      "loop": false,
+      "main": "sprites/main/hit.webp",
+      "webm": "webm/hit.webm"
+    },
+    "victory": {
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "main": "sprites/main/victory.webp",
+      "webm": "webm/victory.webm"
+    },
+    "victory_b": {
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "main": "sprites/main/victory_b.webp",
+      "webm": "webm/victory_b.webm",
+      "water": "sprites/water/victory_b.webp",
+      "shadow": "sprites/shadow/victory_b.webp"
+    },
+    "ko": {
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "main": "sprites/main/ko.webp",
+      "webm": "webm/ko.webm"
+    }
+  },
+  "cutins": {
+    "crit": "cutins/crit.webp",
+    "lastbreath": "cutins/lastbreath.webp",
+    "trio": "cutins/trio.webp",
+    "poison": "cutins/poison.webp",
+    "reflect": "cutins/reflect.webp"
+  }
+}
