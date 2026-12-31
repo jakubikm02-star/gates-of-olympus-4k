@@ -14,10 +14,10 @@ JAR="$SDK/platforms/android-35/android.jar"
 SEC="${PARK_SECRETS:-/workspace/ult184-admin/keystore}"
 OUT="$(realpath -m "${1:-$HERE/dist/Parkizmus-Ovladac.apk}")"
 CODE="${PARK_VERSION_CODE:-$(( ($(date +%s) - 1767225600) / 60 ))}"
-NAME="${PARK_VERSION_NAME:-1.7}"
+NAME="${PARK_VERSION_NAME:-1.8}"
 # PARK_PREVIEW=1: náhľadové APK, ktoré číta produkciu, ale nič do nej nezapíše.
 PREVIEW=false
-if [ "${PARK_PREVIEW:-}" = 1 ]; then PREVIEW=true; NAME="${PARK_VERSION_NAME:-1.7-preview}"; export PARK_PREVIEW=1; else unset PARK_PREVIEW; fi
+if [ "${PARK_PREVIEW:-}" = 1 ]; then PREVIEW=true; NAME="${PARK_VERSION_NAME:-1.8-preview}"; export PARK_PREVIEW=1; else unset PARK_PREVIEW; fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
