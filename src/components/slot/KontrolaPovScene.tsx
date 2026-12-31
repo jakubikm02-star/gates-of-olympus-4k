@@ -219,7 +219,7 @@ export function KontrolaPovScene({ onOffered, onPhaseChange, ticket }: KontrolaP
 
   useEffect(() => {
     // Lazy preload all 4 keyframes when the reward screen mounts
-    for (const src of POV_FRAME_LIST) {
+    for (const src of [...POV_FRAME_LIST, "/kontrola-pov/01-grip.webp", "/kontrola-pov/02-grip.webp", "/kontrola-pov/03-grip.webp", "/kontrola-pov/04-grip.webp"]) {
       const im = new Image();
       im.decoding = "async";
       im.src = src;
@@ -285,6 +285,9 @@ export function KontrolaPovScene({ onOffered, onPhaseChange, ticket }: KontrolaP
       }
     >
       <div className="pk-pov-cam">
+        {ticket ? (
+          <img src={POV_FRAMES[phase]} alt="" aria-hidden="true" className="pk-pov-backdrop" />
+        ) : null}
         {POV_FRAME_LIST.map((src, idx) => {
           const k: KontrolaPovPhase =
             idx === 0 ? "approach" : idx === 1 ? "windup" : idx === 2 ? "slam" : "handoff";
@@ -295,7 +298,7 @@ export function KontrolaPovScene({ onOffered, onPhaseChange, ticket }: KontrolaP
               src={src}
               alt={active ? "PAAS kontrolór pri okne vodiča vľavo" : ""}
               aria-hidden={!active}
-              decoding="async"
+              decoding="sync"
               loading="eager"
               className={`pk-pov-img is-frame-${k}${active ? " is-active" : ""}`}
             />

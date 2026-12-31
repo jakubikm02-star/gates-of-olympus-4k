@@ -65,4 +65,16 @@ describe("KONTROLA · Anime POV reward screen", () => {
     assert.ok(tk.includes("ODŤAH"));
     assert.ok(tk.includes("tentoraz len"));
   });
+  it("prsty kontrolóra sú nad lístkom vo všetkých fázach a hodnoty sú písané fixkou", () => {
+    const tk = read("../../components/slot/KontrolaTicket.tsx");
+    const css = read("../../components/slot/kontrola-pov.css");
+    for (const n of ["01", "02", "03", "04"]) {
+      assert.ok(tk.includes("/kontrola-pov/" + n + "-grip.webp"));
+      assert.ok(existsSync(new URL("../../../public/kontrola-pov/" + n + "-grip.webp", import.meta.url)));
+    }
+    assert.ok(css.includes('"/kontrola-pov/caveat-brush-sk.woff"'));
+    assert.ok(existsSync(new URL("../../../public/kontrola-pov/caveat-brush-sk.woff", import.meta.url)));
+    assert.ok(tk.includes("pk-tk-ink"));
+    assert.ok(tk.includes("Podpis kontrolóra"));
+  });
 });

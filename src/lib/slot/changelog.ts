@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T14:19",
+    short: ["KONTROLA: pokuta vyzerá ako vytlačený blok vyplnený fixkou a kontrolór ju pevne drží v oboch rukách."],
+    text: "KONTROLA: lístok pokuty je vytlačený blok na pokutu na mieste s oranžovou hlavičkou PAAS a svetlými poľami. Hodnoty podľa výsledku sú vypísané modrou fixkou, nepoužité polia sú prečiarknuté a pečiatky zostávajú. Lístok je väčší a vycentrovaný a počas celej scény ležia prsty PAAS kontrolóra nad jeho okrajmi. Výpočet odmien sa nemení.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T14:10",
     short: ["KONTROLA: pokuta sa vypisuje priamo na lístok, ktorý drží PAAS kontrolór, a mení sa podľa výsledku."],
     text: "KONTROLA: bočná karta s pokutou zmizla. Výška pokuty, počet státí, Zlatý balík, kontraband na pokute a extra kontraband z políčok sa teraz tlačia priamo na oranžový lístok v ruke PAAS kontrolóra a sledujú ho počas celej scény. Vo finálnej polohe sa lístok narovná a priblíži, aby bol čitateľný. Podľa výsledku sa mení aj vzhľad: malá pokuta má modrú pečiatku POKUTA, vysoká pokuta červenú pečiatku VYSOKÁ POKUTA a odťah červenú pečiatku ODŤAH s ručne písaným varovaním. Tlačidlo PRIJÍMAM POKUTU ostáva mimo lístka. Výpočet odmien sa nemení.",
