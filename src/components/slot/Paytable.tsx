@@ -565,14 +565,14 @@ export function Paytable({ open, onClose, focus = null, bet, desk, mine, tierInd
           <Facts
             rows={[
               ["Dĺžka", "5, 10 alebo 20 točení"],
-              ["Skóre", "súčet výhier; víťaz berie celý bank (výhry všetkých). Remíza dvoch hráčov: každý má svoje; remíza na čele pri 3–4 hráčoch: bank sa delí"],
+              ["Skóre", "súčet spôsobeného damage; rozhoduje o K.O. pri 0 HP. Točenia vo VERSUS sú zadarmo a počas súboja ani po ňom nevyplácajú KREDIT"],
               ["Vstup", "1 VERSUS token + 10× max bet tieru; každý ďalší vstup v ten deň o 10× max bet viac, bez stropu; po dohraní sa nevracia"],
               ["VERSUS tokeny", `na začiatok 5, najviac ${VERSUS_TOKEN_MAX}; ` + TOKEN_SOURCES.map((s) => `${TOKEN_DROPS[s].label} ${Math.round(TOKEN_DROPS[s].chance * 100)} %`).concat(["priemerne 1 token na 2 Predpisy"]).join(", ")],
               ["HP", "800 × odmocnina z počtu kariet, duplikátov a kontrabandu, plus bonus manažéra; nezávisí od stávky"],
               ["Damage", "100 × odmocnina zo (sila karty / 1000) × (1 + 0,1 za každý nazbieraný symbol slotu), bez stropu; 9 kusov = +0,9×, 30 kusov = +3×; pri zásahu kusy slotu zhoria; nezávisí od stávky"],
               ["Liečenie", "len dopĺňa HP, nič nenásobí: " + HEAL_TABLE.map((r) => `${r.pct} % HP (${String(r.weight).replace(".", ",")} %)`).join(", ")],
               ["Odmeny", "po normálnom dohraní víťaz dostane 3 náhodné balíčky od lekárnika zadarmo, každý ďalší hráč náhodný kontraband ako z tiketu; pri remíze bez odmien"],
-              ["Chyba hry / odchod súperov", "token aj kredit za vstup sa vrátia; pri 3–4 hráčoch kto vzdá, vypadne a jeho výhry ostávajú v banku"],
+              ["Chyba hry / odchod súperov", "token aj kredit za vstup sa vrátia; pri 3–4 hráčoch kto vzdá, vypadne"],
             ]}
           />
           <p className="man-p man-off">

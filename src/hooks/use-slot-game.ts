@@ -5227,36 +5227,22 @@ export function useSlotGame() {
     // A new build waited for this duel: reload once the credit is saved and the result was on screen.
     if (reloadDeferredRef.current) window.setTimeout(() => checkReleaseRef.current(), 4000);
     const out = duelOutcome(d);
-    if (out.credit > 0) setBalance((b) => +(b + out.credit).toFixed(2));
     const pot = out.pot;
     const w = d.aborted ? null : duelWinner(d);
     const meOut = d.kind === "online" && Boolean(d.seats[d.you]?.out);
     if (meOut) {
-      setTopLine(d.seats.length > 2 ? "VZDAL SI SA · tvoj stack ostáva v banku" : "VZDAL SI SA · stack berie súper");
+      setTopLine("VZDAL SI SA");
       setJobToast("VZDAŤ");
     } else if (d.forfeit != null && d.seats.length <= 2) {
-      setTopLine(`SÚPER SA VZDAL · BANK ${formatMoney(pot)}`);
-      setJobToast(`BANK ${formatMoney(pot)}`);
+      setTopLine("SÚPER SA VZDAL");
+      setJobToast("KONIEC VERSUS");
     } else if (w === null) {
-      setTopLine(d.seats.length > 2 && !d.aborted ? "REMÍZA NA ČELE · bank sa delí" : "DUEL REMÍZA · každý si necháva svoju výhru");
-      setJobToast("REMÍZA");
+      setTopLine(!d.aborted && d.seats.length > 2 ? "REMÍZA NA ČELE" : d.aborted ? "VERSUS ZRUŠENÝ" : "VERSUS REMÍZA");
+      setJobToast(d.aborted ? "VERSUS ZRUŠENÝ" : "REMÍZA");
     } else {
-      const take = `${d.seats[w].name} BERIE BANK ${formatMoney(pot)}`;
+      const take = `${d.seats[w].name} VYHRÁVA VERSUS`;
       setTopLine(take);
-      setJobToast(`BANK ${formatMoney(pot)}`);
-      setSpinTape((t) => [{ label: `${versusMode(d.seats.length).short} BANK`, amount: formatMoney(pot) }, ...t].slice(0, 8));
-    }
-    // Desk / board: duel spins only counted their stakes; the payout is counted once, here.
-    if (out.credit > 0) {
-      const mine = Math.round(d.seats[d.you]!.score);
-      // 3-4 seats: the board recipe keeps its "mine vs best other" pair.
-      const other = Math.max(0, ...d.seats.filter((_, i) => i !== d.you).map((s) => Math.round(s.score)));
-      bumpToday(0, out.credit, winHow({ mode: "DUEL", duel: `${mine} vs ${other}` }), BETS[betIndexRef.current] ?? 0, {
-        v: 1,
-        mode: "duel",
-        pays: [],
-        vs: [mine, other],
-      });
+      setJobToast(take);
     }
     noteStat({
       t: "duel",
@@ -5295,7 +5281,7 @@ export function useSlotGame() {
       if (won) sharePacks(versusLobbyPacks(won.packs));
     }
     rematchFlushRef.current();
-  }, [bumpToday, noteStat, settleDeposit]);
+  }, [noteStat, settleDeposit]);
 
   /** Online HP: show and pay only the result stored in the room. */
   const finishLiveHp = useCallback((final: Duel) => {
@@ -5965,25 +5951,7 @@ export function useSlotGame() {
       }
 
       const live = duelRef.current;
-      if (roundEscrowRef.current && live && live.phase === "done" && !skipDuelTick.current && !isHpDuel(live)) {
-        // The duel ended while this round ran (the opponent forfeited or timed out): the held-back
-        // win of this round belongs to this player. A self-forfeit cannot happen mid-round (VZDAŤ is locked).
-        const won = roundCashRef.current;
-        const mineOut = live.kind === "online" && live.forfeit === live.you;
-        if (won > 0 && !mineOut) {
-          setBalance((b) => +(b + won).toFixed(2));
-          // Board: label it like a settled duel. Without a label the server keeps the previous best's text
-          // next to this new amount (board_put2 ignores an empty how), so the row showed the wrong win type.
-          const mineScore = Math.round(live.seats[live.you]?.score ?? 0);
-          const otherScore = Math.max(0, ...live.seats.filter((_, i) => i !== live.you).map((st) => Math.round(st.score)));
-          bumpToday(0, won, winHow({ mode: "DUEL", duel: `${mineScore} vs ${otherScore}` }), BETS[betIndexRef.current] ?? 0, {
-            v: 1,
-            mode: "duel",
-            pays: [],
-            vs: [mineScore, otherScore],
-          });
-        }
-      }
+      // Duel ended while this round ran: a free VERSUS spin still pays no KREDIT.
       if (roundEscrowRef.current && live?.phase === "play" && !skipDuelTick.current) {
         const next = isHpDuel(live) ? commitTurn(live, live.kind === "online" ? live.you : 0, { steps: hpSpinStepsRef.current }, hpSpinLiveRef.current) : tickDuel(live, roundCashRef.current);
         duelRef.current = next;

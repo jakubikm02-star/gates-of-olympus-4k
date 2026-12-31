@@ -46,10 +46,10 @@ describe("duel fix: settlement", () => {
     const r = reconcileDuel(a, { forfeit: null, hostHave: 10, hostScore: 20, guestHave: 10, guestScore: 7 });
     assert.equal(r.phase, "done");
     assert.equal(r.seats[1].score, 7);
-    assert.deepEqual(duelOutcome(r), { result: "win", forfeit: null, pot: 27, credit: 27 });
+    assert.deepEqual(duelOutcome(r), { result: "win", forfeit: null, pot: 27, credit: 0 });
   });
 
-  it("old race (forfeit vs. last spin) now pays the bank exactly once", () => {
+  it("old race (forfeit vs. last spin) never pays credits", () => {
     // A finished 10/10 (20), B at 9/10 (4.5). Case 1: B's last tick lands first -> A's peer forfeit is refused.
     const row = { phase: "play", forfeit: null as 0 | 1 | null, hostHave: 10, hostScore: 20, guestHave: 10, guestScore: 304.5 };
     assert.equal(forfeitLands(row, "guest", 10, "peer"), false);
@@ -66,7 +66,7 @@ describe("duel fix: settlement", () => {
     a = applyPeerTick(a, 9, 4.5);
     const settledA = forfeitDuel(a, 1);
     const total = duelOutcome(settledA).credit + duelOutcome(settledB).credit;
-    assert.equal(total, 24.5);
+    assert.equal(total, 0);
   });
 
   it("forfeit filter: only while in play and nobody (peer: that seat) has finished", () => {
@@ -85,17 +85,17 @@ describe("duel fix: settlement", () => {
     assert.equal(duelSettleKey({ ...a, room: "X" }, 1), duelSettleKey({ ...a, room: "X" }, 1));
   });
 
-  it("outcome: tie returns own score, hot-seat credits the whole bank, forfeit flags", () => {
+  it("outcome: tie and hot-seat pay no credits, forfeit flags", () => {
     let t = online(1, 1);
     t = tickDuel(t, 5);
     t = applyPeerTick(t, 1, 5);
-    assert.deepEqual(duelOutcome(t), { result: "draw", forfeit: null, pot: 10, credit: 5 });
+    assert.deepEqual(duelOutcome(t), { result: "draw", forfeit: null, pot: 10, credit: 0 });
     let h = startDuel({ mode: "spins", a: "A", b: "B", bet: 1, need: 1 });
     h = tickDuel(h, 1);
     h = { ...h, phase: "play", turn: 1 };
     h = tickDuel(h, 3);
     assert.equal(h.phase, "done");
-    assert.deepEqual(duelOutcome(h), { result: "loss", forfeit: null, pot: 4, credit: 4 });
+    assert.deepEqual(duelOutcome(h), { result: "loss", forfeit: null, pot: 4, credit: 0 });
     const f = forfeitDuel(online(0), 0);
     assert.equal(duelOutcome(f).forfeit, "me");
   });

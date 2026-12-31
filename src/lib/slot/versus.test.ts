@@ -63,8 +63,8 @@ describe("versus: hot-seat with 3 and 4 seats", () => {
     assert.deepEqual(d.seats.map((s) => s.score), [3, 10, 1]);
     assert.equal(duelWinner(d), 1);
     assert.equal(duelPot(d), 14);
-    // one wallet: the whole bank comes back to it
-    assert.equal(duelOutcome(d).credit, 14);
+    // hot-seat also gets no credit for free VERSUS spins
+    assert.equal(duelOutcome(d).credit, 0);
   });
 
   it("a seat that folds is skipped and its stack stays in the bank", () => {
@@ -89,31 +89,31 @@ describe("versus: payout split", () => {
     phase: "done",
     seats: scores.map((s, i) => ({ name: `P${i}`, score: s, have: 2, out: outs.includes(i) })),
   });
-  it("the winner takes the whole bank, losers nothing", () => {
+  it("the winner and losers get no credits", () => {
     const d = done([5, 20, 7, 1]);
-    assert.equal(duelCreditDelta(d, 1), 33);
+    assert.equal(duelCreditDelta(d, 1), 0);
     assert.equal(duelCreditDelta(d, 0), 0);
     assert.equal(duelCreditDelta(d, 3), 0);
   });
-  it("a tie at the top splits the bank between the tied seats; shares add up to the bank", () => {
+  it("a tie at the top pays no credits", () => {
     const d = done([10, 10, 0.01]);
     assert.deepEqual(duelLeaders(d), [0, 1]);
     const a = duelCreditDelta(d, 0);
     const b = duelCreditDelta(d, 1);
-    assert.equal(+(a + b).toFixed(2), 20.01);
+    assert.equal(+(a + b).toFixed(2), 0);
     assert.equal(duelCreditDelta(d, 2), 0);
     assert.equal(duelOutcome({ ...d, you: 0 }).result, "draw");
     assert.equal(duelOutcome({ ...d, you: 2 }).result, "loss");
   });
-  it("2 seats: a tie still gives each seat its own stack back", () => {
+  it("2 seats: a tie pays no credits", () => {
     const d = done([4, 4]);
-    assert.equal(duelCreditDelta(d, 0), 4);
-    assert.equal(duelCreditDelta(d, 1), 4);
+    assert.equal(duelCreditDelta(d, 0), 0);
+    assert.equal(duelCreditDelta(d, 1), 0);
   });
   it("an out seat can not win even with the best score", () => {
     const d = done([100, 3, 2], [0]);
     assert.equal(duelWinner(d), 1);
-    assert.equal(duelCreditDelta(d, 1), 105);
+    assert.equal(duelCreditDelta(d, 1), 0);
     assert.equal(duelCreditDelta(d, 0), 0);
   });
   it("the clash bar is the sum, and the lead is over the next standing seat", () => {

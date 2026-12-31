@@ -172,7 +172,7 @@ describe("aborted duel (game failure)", () => {
     const ab = abortDuel(d);
     assert.equal(ab.phase, "done");
     assert.equal(ab.aborted, true);
-    assert.equal(duelCreditDelta(ab, 0), d.seats[0].score);
+    assert.equal(duelCreditDelta(ab, 0), 0);
     const out = duelOutcome(ab);
     assert.equal(out.result, "draw");
     assert.equal(out.forfeit, null);

@@ -1091,10 +1091,10 @@ describe("duel", () => {
     assert.equal(o.phase, "done");
     assert.equal(duelWinner(o), 0);
     assert.equal(duelPot(o), 50);
-    assert.equal(duelCreditDelta(o, 0), 50);
+    assert.equal(duelCreditDelta(o, 0), 0);
     assert.equal(duelCreditDelta(o, 1), 0);
-    assert.equal(duelCreditDelta(t, 0), 50);
-    assert.equal(duelCreditDelta(t, 1), 50);
+    assert.equal(duelCreditDelta(t, 0), 0);
+    assert.equal(duelCreditDelta(t, 1), 0);
     const ahead = tickDuel(startDuel({ mode: "spins", a: "A", b: "B", bet: 1, kind: "online", you: 0, need: 10 }), 5);
     assert.equal(canDuelSpin(ahead), true);
     assert.equal(duelView(ahead).waiting, false);
@@ -1111,7 +1111,7 @@ describe("duel", () => {
     assert.equal(finished.phase, "play");
     const folded = forfeitDuel(caught, 0);
     assert.equal(duelCreditDelta(folded, 0), 0);
-    assert.equal(duelCreditDelta(folded, 1), duelPot(folded));
+    assert.equal(duelCreditDelta(folded, 1), 0);
   });
 });
 

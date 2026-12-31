@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/slot/format";
 import { duelCreate, duelForfeitIf, duelJoinSeat, duelLeave, duelPoll, duelStart, duelTick, roomFull, type DuelSnap, type SeatVote } from "@/lib/slot/duel-api";
 import {
   canDuelSpin,
-  duelCreditDelta,
+  duelOutcome,
   duelLeaders,
   duelPot,
   nextSeat,
@@ -883,7 +883,7 @@ export function DuelSheet({
 
   if (duel?.phase === "done") {
     const many = duel.seats.length > 2;
-    const gain = duel.kind === "hotseat" ? duelPot(duel) : duelCreditDelta(duel, duel.you);
+    const gain = duelOutcome(duel).credit;
     const leaders = duel.aborted ? [] : duelLeaders(duel);
     const w = leaders.length === 1 ? leaders[0]! : null;
     const meOut = duel.kind === "online" && Boolean(duel.seats[duel.you]?.out);
@@ -902,17 +902,15 @@ export function DuelSheet({
             : vm.label;
     const dep = depositLine(depositNote);
     const verdict = duel.aborted
-      ? "Hra zlyhala · každý si necháva svoju výhru"
+      ? "Hra zlyhala · súboj je zrušený"
       : meOut
-        ? many
-          ? "VZDAL SI SA · tvoj stack ostáva v banku"
-          : "PREHRAL SI · bank berie súper"
+        ? "VZDAL SI SA"
         : w === null
           ? hpMode
             ? "Oba automaty padli na 0 HP v tom istom ťahu · remíza"
             : many
-              ? `Remíza na čele · bank sa delí (${leaders.map((i) => duel.seats[i]!.name).join(", ")})`
-              : "Remíza · každý si necháva svoju výhru"
+              ? `Remíza na čele (${leaders.map((i) => duel.seats[i]!.name).join(", ")})`
+              : "Remíza"
           : hpMode
             ? duel.kind === "online"
               ? w === duel.you
@@ -921,9 +919,9 @@ export function DuelSheet({
               : `${duel.seats[w]!.name} zničil súperov automat`
             : duel.kind === "online"
               ? w === duel.you
-                ? "VYHRAL SI · berieš bank"
-                : `PREHRAL SI · bank berie ${duel.seats[w]!.name}`
-              : `${duel.seats[w]!.name} berie bank`;
+                ? "VYHRAL SI"
+                : `PREHRAL SI · vyhráva ${duel.seats[w]!.name}`
+              : `${duel.seats[w]!.name} vyhráva`;
     // Podium order for 3-4 seats (best first, forfeited seats last); 2 seats keep the seat order.
     const order = duel.seats.map((_, i) => i);
     if (many) order.sort((x, y) => Number(Boolean(duel.seats[x]!.out)) - Number(Boolean(duel.seats[y]!.out)) || duel.seats[y]!.score - duel.seats[x]!.score);
@@ -1021,8 +1019,7 @@ export function DuelSheet({
               />
             ))}
           </div>
-          {many ? <p className="duel-pot-line">BANK {formatMoney(duelPot(duel))}</p> : null}
-          <p className="duel-take">{gain > 0 ? `+${formatMoney(gain)}` : "0,00"}</p>
+          {gain > 0 ? <p className="duel-take">{"+" + formatMoney(gain)}</p> : null}
           {ticketPaused ? <TicketPausedChip text="TIKET POZASTAVENÝ · pokračuje po zatvorení" /> : null}
           {dep ? <p className={`duel-deposit-note ${depositNote && depositNote.burned > 0 ? "is-burn" : ""}`}>{dep}</p> : null}
           {rewards && rewards.seats.length ? (

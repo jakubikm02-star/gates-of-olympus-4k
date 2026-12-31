@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T13:15",
+    short: ["Versus už po skončení súboja nevypláca damage ako kredit."],
+    text: "VERSUS BEZ KREDITOVÝCH VÝHIER: po skončení HP súboja sa súčet damage omylom pripisoval ako KREDIT. Točenia vo VERSUS sú zadarmo a nevyplácajú KREDIT ani počas súboja, ani po ňom. Víťaz naďalej dostane balíčky a ostatní kontraband; vrátenie vstupu pri chybe hry ostáva zachované. Doterajšie zostatky hráčov sa nemenia.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T13:12",
     short: ["Víťaz VERSUS uvidí získaného manažéra v otváraní balíčka aj v lobby."],
     text: "VERSUS: manažér, ktorého víťaz získal z balíčka (aj z balíčka navyše), sa odhalí ako posledná prémiová karta balíčka s obrázkom, menom, tierom a stavom NOVÝ alebo DUPLICITA. Rovnaký manažér je viditeľný aj pri balíčkoch v lobby a vo výsledku súboja, pre víťaza aj súpera. Manažér sa prideľuje iba raz.",

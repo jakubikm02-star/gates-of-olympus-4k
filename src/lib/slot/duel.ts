@@ -717,22 +717,12 @@ export function duelMargin(d: Duel): { leader: number | null; by: number; total:
 }
 
 /**
- * Wins were not paid into credit. The winner takes the whole bank (every seat's wins). A tie at the top
- * splits the bank between the tied seats (2 seats: each gets its own back, as before). A forfeited seat
- * gets nothing, its stack stays in the bank. Aborted by the game: each seat keeps its own.
+ * VERSUS spins are free and only deal damage. HP battles store damage in the seat score,
+ * so the old credit bank turned that damage into KREDIT at the end. No VERSUS mode pays KREDIT:
+ * rewards are packs and contraband. Entry refunds are handled separately by the deposit.
  */
-export function duelCreditDelta(d: Duel, seatN: number): number {
-  if (d.aborted) return d.seats[seatN]?.score ?? 0;
-  if (d.seats[seatN]?.out) return 0;
-  const leaders = duelLeaders(d);
-  const k = leaders.indexOf(seatN);
-  if (k < 0) return 0;
-  const pot = duelPot(d);
-  const cents = Math.round(pot * 100);
-  const share = Math.floor(cents / leaders.length);
-  // Odd cents of a split go to the first tied seat, so the shares always add up to the bank.
-  const mine = k === 0 ? cents - share * (leaders.length - 1) : share;
-  return +(mine / 100).toFixed(2);
+export function duelCreditDelta(_d: Duel, _seatN: number): number {
+  return 0;
 }
 
 /**
@@ -884,8 +874,8 @@ export function duelOutcome(d: Duel): {
   const forfeit = d.forfeit == null ? null : meOut ? "me" : "peer";
   const leaders = d.aborted ? [] : duelLeaders(d);
   const result = d.aborted ? "draw" : leaders.length === 1 ? (leaders[0] === d.you ? "win" : "loss") : leaders.includes(d.you) ? "draw" : leaders.length === 0 ? "draw" : "loss";
-  // Hot-seat: one wallet, the whole bank comes back to it whoever wins.
-  const credit = d.kind === "hotseat" ? pot : duelCreditDelta(d, d.you);
+  // Online aj pri jednom stole: koniec súboja nepripíše žiadny KREDIT.
+  const credit = duelCreditDelta(d, d.you);
   return { result, forfeit, pot, credit };
 }
 
