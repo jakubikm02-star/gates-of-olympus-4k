@@ -1,11 +1,15 @@
 /** Rozhranie medzi editorom a spracovaním zvuku. V APK beží natívne a streamovo, inde v pamäti prehliadača. */
 import { buildPeaks, len, loudness, silenceBounds, snapZero, type Peaks, type Pcm } from "./dsp.ts";
 import type { Clip } from "./edl.ts";
+import { inspectTracks, isVideoFile } from "./video.ts";
 import { encodeMp3, encodeWav, fin, kbpsFor, renderDoc, type Mp3Ctor, type Rendered, type Stage } from "./render.ts";
 
 export interface Info { rate: number; ch: number; frames: number; kbps: number }
 export interface Backend {
   readonly native: boolean;
+  /** Vstup je video; editor a ukladanie používajú iba jeho zvukovú stopu. */
+  readonly video?: boolean;
+  loadStage?(): string;
   readonly format: string;
   readonly name: string;
   readonly size: number;
@@ -51,11 +55,11 @@ async function grab(url: string, name: string, type: string) {
 let measuring: Promise<unknown> = Promise.resolve();
 
 export async function pickNative(): Promise<Backend | null> {
-  const f = await call<{ name: string; size: number } | null>("pick");
+  const f = await call<{ name: string; size: number; video?: boolean } | null>("pick");
   if (!f) return null;
   const N = W.ParkAudio!;
   return {
-    native: true, format: "AAC", name: f.name, size: f.size,
+    native: true, format: "AAC", name: f.name, size: f.size, video: Boolean(f.video ?? isVideoFile({ name: f.name, type: "" })),
     open: (short) => call("open", { short }),
     render: (clips) => call("render", { clips }),
     progress: () => N.progress(), cancel: () => N.cancel(),
@@ -102,7 +106,19 @@ function probe(f: Blob): Promise<number> {
   });
 }
 
-export function webBackend(file: File): Backend {
+/** Celý pôvodný zvuk videa bez obrazu, v rovnakom formáte ako ostatné exporty editora. */
+async function audioOnly(p: Pcm, name: string): Promise<File> {
+  const base = name.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 70) || "Zvuk";
+  const frames = len(p);
+  if (frames / RATE <= 30 && 44 + frames * p.ch.length * 2 <= 50 * 1024 * 1024)
+    return new File([encodeWav(p) as BlobPart], base + ".wav", { type: "audio/wav" });
+  const { Mp3Encoder } = await import("../../../admin-android/third_party/lamejs/lamejs.js");
+  return new File([encodeMp3(p, Mp3Encoder as Mp3Ctor) as BlobPart], base + ".mp3", { type: "audio/mpeg" });
+}
+
+export function webBackend(input: File): Backend {
+  let file: File | null = input;
+  let video = isVideoFile(input), extracted: File | null = null, loadProg = -1, stageText = "", closed = false;
   let src: Pcm, out: Pcm, info: Rendered, mode: "long" | "short" = "long", gen = 0;
   const cache = new Map<string, Stage>(), pk = new Map<Pcm, Peaks>();
   let ctx: AudioContext | null = null, node: AudioBufferSourceNode | null = null;
@@ -110,12 +126,53 @@ export function webBackend(file: File): Backend {
   let pl = { t0: 0, a: 0, b: 0, s: 0, loop: false };
   const stop = () => { if (node) { node.onended = null; try { node.stop(); } catch { /* už stojí */ } node.disconnect(); node = null; } };
   return {
-    native: false, format: "MP3", name: file.name, size: file.size,
+    native: false, format: "MP3", name: input.name, size: input.size,
+    get video() { return video; },
+    loadStage: () => stageText,
     async open(short) {
       mode = short ? "short" : "long";
-      if ((await probe(file)) > WEB_MAX_S) throw new Error("long");
-      src = out = await decode(await file.arrayBuffer());
-      if (len(src) < 64) throw new Error("noaudio");
+      const f = input;
+      if (video) {
+        loadProg = 0.08; stageText = "Kontrolujem zvukovú stopu videa";
+        await tick();
+        const tracks = await inspectTracks(f);
+        if (closed) throw new Error("cancel");
+        // Staršie zvukové .webm bez obrazu zostávajú bežným zvukovým súborom.
+        if (tracks && !tracks.video && tracks.audio && (f.name.toLowerCase().endsWith(".webm") || f.type === "video/webm")) video = false;
+        if (video && tracks && !tracks.audio) throw new Error("video-noaudio");
+      }
+      if (video) { loadProg = 0.18; stageText = "Zisťujem dĺžku videa"; }
+      if ((await probe(f)) > WEB_MAX_S) throw new Error("long");
+      if (closed) throw new Error("cancel");
+      if (video) {
+        try {
+          const size = f.size;
+          const data = new Uint8Array(size);
+          const chunk = 8 * 1024 * 1024;
+          for (let p = 0; p < size; p += chunk) {
+            data.set(new Uint8Array(await f.slice(p, Math.min(size, p + chunk)).arrayBuffer()), p);
+            if (closed) throw new Error("cancel");
+            loadProg = 0.25 + 0.3 * Math.min(1, (p + chunk) / Math.max(1, size));
+            stageText = "Načítavam video";
+          }
+          loadProg = 0.6; stageText = "Oddeľujem zvuk od videa";
+          await tick();
+          // OfflineAudioContext dekóduje iba zvukovú stopu.
+          src = fromBuffer(await new OfflineAudioContext(2, 1, RATE).decodeAudioData(data.buffer));
+        } catch (e) {
+          if (closed || (e as Error).message === "cancel") throw new Error("cancel");
+          throw new Error("video-decode");
+        }
+        if (len(src) < 64) throw new Error("video-noaudio");
+        loadProg = 0.85; stageText = "Pripravujem zvuk na úpravu";
+        await tick();
+        out = src;
+        file = null;
+        loadProg = 1;
+      } else {
+        src = out = await decode(await f.arrayBuffer());
+        if (len(src) < 64) throw new Error("noaudio");
+      }
       return { rate: RATE, ch: src.ch.length, frames: len(src), kbps: kbpsFor(src.ch.length) };
     },
     async render(clips) {
@@ -125,7 +182,7 @@ export function webBackend(file: File): Backend {
       pk.delete(out); bufs.delete(out);
       out = r.pcm; info = r.info; return info;
     },
-    progress: () => -1, cancel: () => { gen++; },
+    progress: () => video && loadProg < 1 ? loadProg : -1, cancel: () => { gen++; },
     peaks(o, a, b, n) {
       const p = o ? src : out, res = new Float32Array(n * 2), per = (b - a) / n, L = len(p);
       let P = pk.get(p); if (!P) { P = buildPeaks(p); pk.set(p, P); }
@@ -170,8 +227,20 @@ export function webBackend(file: File): Backend {
       const { Mp3Encoder } = await import("../../../admin-android/third_party/lamejs/lamejs.js");
       return new File([encodeMp3(p, Mp3Encoder as Mp3Ctor) as BlobPart], base + ".mp3", { type: "audio/mpeg" });
     },
-    original: async () => file,
+    original: async () => {
+      if (video) {
+        if (closed || !src) throw new Error("video-decode");
+        const duration = len(src) / RATE;
+        if (duration > 30 && duration * kbpsFor(src.ch.length) * 125 > 50 * 1024 * 1024) throw new Error("size");
+        await tick();
+        extracted ??= await audioOnly(src, input.name);
+        if (extracted.size > 50 * 1024 * 1024) throw new Error("size");
+        return extracted;
+      }
+      if (!file) throw new Error("read");
+      return file;
+    },
     measure: async (bytes, short) => fin(loudness(await decode(bytes), short ? "short" : "long")),
-    close() { gen++; stop(); void ctx?.close(); cache.clear(); pk.clear(); bufs.clear(); },
+    close() { closed = true; gen++; stop(); void ctx?.close(); cache.clear(); pk.clear(); bufs.clear(); extracted = null; file = null; },
   };
 }

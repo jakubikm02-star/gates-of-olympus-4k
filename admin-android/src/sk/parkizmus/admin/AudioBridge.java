@@ -39,7 +39,7 @@ final class AudioBridge {
     final Map<String, File> served = new HashMap<>();
     final Map<String, Double> measured = new HashMap<>();
     volatile Engine eng; volatile Engine.Result res; volatile double progress; volatile int gen;
-    File orig; String name = "", mime = ""; int pickId = -1, seq; FileOutputStream up; File upFile;
+    File orig, extracted; boolean video; String name = "", mime = ""; int pickId = -1, seq; FileOutputStream up; File upFile;
     Player player;
 
     AudioBridge(Context c, Host h) { ctx = c; host = h; dir = new File(c.getCacheDir(), "editor"); wipe(dir); dir.mkdirs(); }
@@ -74,7 +74,7 @@ final class AudioBridge {
 
     @JavascriptInterface public void call(int id, String m, String json) {
         if (m.equals("pick")) { pickId = id; host.pick(); return; }
-        final int g = m.equals("render") || m.equals("open") ? ++gen : gen;
+        final int g = m.equals("render") || m.equals("open") || (m.equals("original") && video) ? ++gen : gen;
         (m.equals("measure") || m.startsWith("up") ? side : work).execute(() -> {
             try {
                 Object r = run(m, new JSONObject(json), g);
@@ -100,7 +100,7 @@ final class AudioBridge {
                 return new JSONObject().put("r", out);
             }
             case "export": return export(j, g);
-            case "original": return new JSONObject().put("url", serve(orig)).put("name", name).put("mime", mime);
+            case "original": return video ? originalVideoAudio(g) : new JSONObject().put("url", serve(orig)).put("name", name).put("mime", mime);
             case "close": close(); return null;
             case "upBegin": upFile = File.createTempFile("upl", ".bin", dir); up = new FileOutputStream(upFile); return null;
             case "upChunk": up.write(Base64.decode(j.getString("d"), Base64.DEFAULT)); return null;
@@ -129,7 +129,15 @@ final class AudioBridge {
                 }
                 orig = new File(dir, "orig.bin");
                 try (InputStream in = ctx.getContentResolver().openInputStream(u)) { copy(in, orig); }
-                host.reply(id, true, new JSONObject().put("name", name).put("size", orig.length()).toString());
+                video = detectVideo(name, mime);
+                extracted = null;
+                if (video && (mime.equals("video/webm") || name.toLowerCase(java.util.Locale.ROOT).endsWith(".webm"))) {
+                    try {
+                        boolean[] t = Codec.tracks(orig);
+                        if (t[0] && !t[1]) video = false;
+                    } catch (Exception e) { /* chybu zobrazí otvorenie editora */ }
+                }
+                host.reply(id, true, new JSONObject().put("name", name).put("size", orig.length()).put("video", video).toString());
             } catch (Throwable e) { host.reply(id, false, JSONObject.quote("read")); }
         });
     }
@@ -138,6 +146,36 @@ final class AudioBridge {
             byte[] b = new byte[1 << 16]; int n;
             while ((n = in.read(b)) > 0) { if (dir.getUsableSpace() < (32L << 20)) throw new IOException("space"); o.write(b, 0, n); }
         }
+    }
+
+    static boolean detectVideo(String name, String mime) {
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+        if (m.startsWith("audio/")) return false;
+        if (m.startsWith("video/")) return true;
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        for (String ext : new String[]{".mp4", ".m4v", ".mov", ".mkv", ".webm", ".3gp"}) if (n.endsWith(ext)) return true;
+        return false;
+    }
+
+    JSONObject originalVideoAudio(int g) throws Exception {
+        if (eng == null) throw new IOException("video-decode");
+        int dot = name.lastIndexOf(".");
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        if (base.isEmpty()) base = "Zvuk";
+        if (base.length() > 70) base = base.substring(0, 70);
+        if (extracted == null || !extracted.exists()) {
+            Engine.Track t = eng.src;
+            double est = (double) t.frames / t.rate * Codec.kbps(t.ch) * 125;
+            if (est > MAX_OUT) throw new IOException("size");
+            File f = new File(dir, "extracted.m4a");
+            progress = 0;
+            try {
+                Codec.aac(t, 0, t.frames, f, prog(g));
+                if (f.length() > MAX_OUT) throw new IOException("size");
+            } catch (Exception e) { f.delete(); throw e; }
+            extracted = f;
+        }
+        return new JSONObject().put("url", serve(extracted)).put("name", base + ".m4a").put("mime", "audio/mp4");
     }
 
     JSONObject open(boolean sh, int g) throws Exception {
@@ -151,10 +189,20 @@ final class AudioBridge {
                     w[0].write(s, n);
                 }
             }, prog(g));
-        } catch (Exception e) { if (w[0] != null) w[0].abort(); throw e; }
+        } catch (Exception e) {
+            if (w[0] != null) w[0].abort();
+            if (!video) throw e;
+            String reason = String.valueOf(e.getMessage());
+            if (reason.equals("cancel") || reason.equals("space")) throw e;
+            if (reason.equals("noaudio")) throw new IOException("video-noaudio");
+            throw new IOException("video-decode");
+        }
+        if (w[0] == null) throw new IOException(video ? "video-noaudio" : "noaudio");
         Engine.Track t = w[0].done();
-        if (t.frames < 64) { t.close(true); throw new IOException("noaudio"); }
+        if (t.frames < 64) { t.close(true); throw new IOException(video ? "video-noaudio" : "noaudio"); }
         eng = new Engine(dir, t, sh);
+        // Po dekódovaní zostane iba zvuk; dočasná kópia videa sa odstráni.
+        if (video && orig != null) { orig.delete(); orig = null; }
         Log.i("ParkAudio", "open " + (t.frames / t.rate) + "s in " + (System.currentTimeMillis() - t0) + "ms");
         return new JSONObject().put("rate", t.rate).put("ch", t.ch).put("frames", t.frames).put("kbps", Codec.kbps(t.ch));
     }
@@ -236,7 +284,7 @@ final class AudioBridge {
         synchronized (this) { served.clear(); }
         File[] l = dir.listFiles();
         if (l != null) for (File f : l) if (!f.getName().startsWith("up") && !f.getName().startsWith("ref")) f.delete();
-        orig = null;
+        orig = null; extracted = null;
     }
     void shutdown() { gen++; stopPlay(); work.execute(this::close); work.shutdown(); side.shutdown(); }
 

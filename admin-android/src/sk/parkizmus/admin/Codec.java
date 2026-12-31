@@ -49,6 +49,22 @@ final class Codec {
         void end() throws IOException { if (so != null) { so.flushStream(); drain(); } }
     }
 
+    /** [0] zvuková stopa, [1] obrazová stopa. */
+    static boolean[] tracks(File f) throws IOException {
+        MediaExtractor ex = new MediaExtractor();
+        boolean[] t = new boolean[2];
+        try {
+            ex.setDataSource(f.getPath());
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                String m = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if (m == null) continue;
+                if (m.startsWith("audio/")) t[0] = true;
+                if (m.startsWith("video/")) t[1] = true;
+            }
+            return t;
+        } finally { ex.release(); }
+    }
+
     static void decode(File f, Sink sink, Engine.Progress pr) throws IOException {
         if (wav(f, sink, pr)) return;
         MediaExtractor ex = new MediaExtractor();

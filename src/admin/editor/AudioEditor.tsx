@@ -26,6 +26,8 @@ const ERR: Record<string, string> = {
   space: "V telefóne nie je dosť voľného miesta na spracovanie.",
   size: "Výsledok by bol väčší ako 50 MB, čo je limit úložiska hry. Skráť ho.",
   long: "V prehliadači editor zvládne najviac 10 minút. V aplikácii Ovládač limit nie je.",
+  "video-noaudio": "Toto video nemá zvukovú stopu. Vyber video so zvukom alebo zvukový súbor.",
+  "video-decode": "Zvuk z tohto videa sa nepodarilo načítať. Zariadenie nemusí podporovať jeho kodek alebo je súbor poškodený. Skús MP4 so zvukom AAC alebo iný súbor.",
 };
 const msg = (e: unknown, d: string) => ERR[(e as Error)?.message] ?? d;
 const num = (v: number, d = 1) => v.toFixed(d).replace(".", ",").replace("-", "−");
@@ -61,6 +63,7 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
   const [prog, setProg] = useState(0);
   const [work, setWork] = useState("");
   const [note, setNote] = useState("");
+  const [loadStage, setLoadStage] = useState("");
   const [view, setView] = useState<View>({ a: 0, b: 1 });
   const [sel, setSel] = useState<[number, number] | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -129,7 +132,7 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
   useEffect(() => { if (fresh && resume.current) { resume.current = false; start(); } }, [fresh, start]);
   useEffect(() => {
     if (!(busy || work || (!info && !fatal))) return;
-    const t = setInterval(() => setProg(be.progress()), 150); return () => clearInterval(t);
+    const t = setInterval(() => { setProg(be.progress()); setLoadStage(be.loadStage?.() ?? ""); }, 150); return () => clearInterval(t);
   }, [busy, work, info, fatal, be]);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 3500); return () => clearTimeout(t); }, [note]);
 
@@ -229,12 +232,12 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
     }
   };
   const skip = async () => {
-    if (work) return; halt(); setWork("Ukladám pôvodný súbor…");
+    if (work) return; halt(); setWork(be.video ? "Ukladám zvuk z videa…" : "Ukladám pôvodný súbor…");
     try {
       const e = await job.save(await be.original(), saved.current);
       if (e) { setWork(""); setNote(e); return; }
       job.done(job.preview ? "Zmenené len v náhľade." : job.replace ? "Zvuk je nahradený." : "Zvuk je pridaný.");
-    } catch { setWork(""); setNote("Súbor sa nepodarilo načítať."); }
+    } catch (e) { setWork(""); setNote(msg(e, "Súbor sa nepodarilo načítať.")); }
   };
   const close = () => { if (work) return; if (ask) { setAsk(false); return; } if (hist.current?.canUndo) { halt(); setAsk(true); } else job.done(null); };
 
@@ -274,19 +277,26 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
   const eq = ri ? Math.round(dbToLin(ri.gainDb) * 100) : 100;
   const many = (doc?.clips.length ?? 0) > 1;
   const bar = busy || work || (!info && !fatal) ? <div className={"ae-prog" + (prog > 0 ? "" : " ind")}><i style={prog > 0 ? { width: prog * 100 + "%" } : undefined} /></div> : null;
-  const canSkip = be.size <= 50 * 1024 * 1024 && !saved.current;
+  const uneditedSize = be.video
+    ? (info ? (!be.native && info.frames / info.rate <= 30 ? 44 + info.frames * info.ch * 2 : info.frames / info.rate * info.kbps * 125) : Infinity)
+    : be.size;
+  const canSkip = uneditedSize <= 50 * 1024 * 1024 && !saved.current && !(be.video && fatal);
 
   const ui = (
     <div className="ae" role="dialog" aria-modal="true" aria-label="Editor zvuku">
       <header className="ae-top">
         <button type="button" className="ae-ib" aria-label="Zavrieť editor" onClick={close}><X size={20} /></button>
-        <div className="ae-title"><small>Editor zvuku · {job.replace ? "nahradenie" : "nový zvuk"}</small><b>{be.name}</b></div>
+        <div className="ae-title"><small>Editor zvuku · {be.video ? "iba zvuk z videa" : job.replace ? "nahradenie" : "nový zvuk"}</small><b>{be.name}</b></div>
         <button type="button" className="ae-ib" aria-label="Späť" title="Späť (Ctrl+Z)" disabled={!hist.current?.canUndo || orig} onClick={undo}><Undo2 size={19} /></button>
         <button type="button" className="ae-ib" aria-label="Znova" title="Znova (Ctrl+Shift+Z)" disabled={!hist.current?.canRedo || orig} onClick={redo}><Redo2 size={19} /></button>
       </header>
       {!info || !doc || !sp ? (
         <div className="ae-load">
-          {fatal ? <><AlertTriangle size={30} /><p>{fatal}</p><div className="ae-row"><button type="button" className="pa-btn" onClick={() => job.done(null)}>Zavrieť</button>{canSkip ? <button type="button" className="pa-btn gold" disabled={!!work} onClick={() => void skip()}>{work || "Nahrať bez úprav"}</button> : null}</div></> : <><p>Načítavam zvuk{prog > 0 ? " · " + Math.round(prog * 100) + " %" : "…"}</p>{bar}</>}
+          {fatal ? <><AlertTriangle size={30} /><p role="alert">{fatal}</p><div className="ae-row"><button type="button" className="pa-btn" onClick={() => job.done(null)}>Zavrieť</button>{canSkip ? <button type="button" className="pa-btn gold" disabled={!!work} onClick={() => void skip()}>{work || "Nahrať bez úprav"}</button> : null}</div></> : <><div className={be.video ? "ae-extract" : "ae-load-plain"} role="status" aria-live="polite">
+            {be.video ? <AudioWaveform size={34} /> : null}
+            <p>{be.video ? (loadStage || "Oddeľujem zvuk od videa") : "Načítavam zvuk"}{prog > 0 ? " · " + Math.round(prog * 100) + " %" : "…"}</p>{bar}
+            {be.video ? <small>Do editora prejde iba zvuková stopa. Video sa nenahráva.</small> : null}
+          </div></>}
         </div>
       ) : (
         <div className="ae-body">

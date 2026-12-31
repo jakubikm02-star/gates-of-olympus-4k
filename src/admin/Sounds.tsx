@@ -9,6 +9,7 @@ import { liveDeck, useLiveDeck } from "./live-deck";
 import { BUILTIN_DUR } from "./durations";
 import { SYNTH_DUR, cueById, type Slot } from "./slots";
 import { Card, Danger, Slider, Toggle, fold, type Notify } from "./ui";
+import { isVideoFile, SOUND_ACCEPT } from "./editor/video";
 import "./sounds.css";
 
 
@@ -49,7 +50,7 @@ function FadeField({ label, unit, value, set, hint = "vyp." }: { label: string; 
 }
 
 
-const ACCEPT = "audio/*,.mp3,.wav,.ogg,.m4a,.aac,.webm,.flac,.opus";
+const ACCEPT = SOUND_ACCEPT;
 
 interface Item { src: string; bus: string; label: string; note: string; dur: number | null; fallback: boolean }
 
@@ -234,7 +235,7 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
         loop: Boolean(slot.cue.loop), music, maxS: a.cueCanCut(slot.id) ? f.maxS : null,
         room: (replace ? 1 : 0) + (ready ? a.freeSoundSlots(slot.id, set) : 0), preview: a.isSoundPreview(),
         target: () => loudTarget(slot, set, replace?.src ?? null, (b, s) => be.measure(b, s)),
-        save: (out, i) => (replace && i === 0 ? a.replaceSound(replace.src, out) : a.addSound(slot.id, set, out)),
+        save: (out, i) => isVideoFile(out) ? Promise.resolve("Video sa nedá uložiť ako zvuk.") : (replace && i === 0 ? a.replaceSound(replace.src, out) : a.addSound(slot.id, set, out)),
         done: (t) => { setJob(null); if (t) notify(t); },
       });
     } catch { notify("Súbor sa nepodarilo otvoriť.", false); }
@@ -275,7 +276,7 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
             </FileBtn>
             {set === DEFAULT_SET && ready && a.canRestoreSounds(slot.id) ? <button type="button" className="pa-btn" disabled={busy} onClick={() => run([() => a.restoreSounds(slot.id)], "Pôvodný zvuk je späť.")}><RotateCcw size={15} />Obnoviť pôvodný</button> : null}
           </div>
-          <p className="ps-hint">mp3, wav, ogg, m4a, webm alebo FLAC. Pred uložením sa otvorí editor, kde zvuk upravíš alebo ho nahráš bez úprav. Uložený súbor môže mať do 50 MB.</p>
+          <p className="ps-hint">Zvuk (mp3, wav, ogg, m4a, webm, FLAC) alebo video (mp4, webm, mov, mkv). Z videa sa použije a uloží iba zvuk. Pred uložením sa otvorí editor, kde zvuk upravíš alebo ho nahráš bez úprav. Uložený súbor môže mať do 50 MB.</p>
           {job ? <Suspense fallback={null}><AudioEditor job={job} /></Suspense> : null}
         </Card>
         <Card title="Hlasitosť a strih" sub={gs ? `Spoločné pre tento slot vo všetkých setoch. Násobí sa s hlasitosťou setu (${pct(a.getSetGain(gs))} %) a súboru.` : perItem ? "Strih platí pre všetky zvuky slotu. Pridané zvuky majú základ prvého." : "Násobí sa s hlasitosťou súboru."}>

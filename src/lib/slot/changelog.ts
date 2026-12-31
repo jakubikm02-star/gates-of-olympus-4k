@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T16:55",
+    short: ["Ovládač zvukov prijme aj video a použije z neho iba zvuk."],
+    text: "OVLÁDAČ 1.6: pri pridaní alebo nahradení zvuku možno vybrať aj video MP4, WebM, MOV alebo MKV, ak ho zariadenie dokáže prehrať. Editor oddelí zvukovú stopu priamo v zariadení, zobrazí priebeh a uloží iba zvuk. Ak video nemá zvuk, zobrazí chybu.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T15:21",
     short: ["KONTROLA: každé kolo má na pokute novú náhodnú slovenskú EČV, najčastejšie bratislavskú."],
     text: "KONTROLA: v poli ŠPZ sa pri každom kole vypíše modrou fixkou nová náhodná slovenská evidenčná značka, napríklad BA 482 KZ. Počas celej scény zostáva rovnaká a približne 60 % značiek je bratislavských. Ide len o vizuálny efekt, výpočet odmien sa nemení.",

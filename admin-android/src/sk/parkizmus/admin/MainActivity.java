@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
             public void pick() {
                 runOnUiThread(() -> {
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/webm"});
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/*", "application/x-matroska", "application/matroska"});
                     try { startActivityForResult(i, EDIT); } catch (ActivityNotFoundException e) { toast("Chýba správca súborov."); audio.picked(null); }
                 });
             }
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
             }
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             if (accept.contains("audio")) {
-                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/webm"});
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "application/octet-stream", "video/*", "application/x-matroska", "application/matroska"});
             } else if (accept.contains("json")) {
                 i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
             }
