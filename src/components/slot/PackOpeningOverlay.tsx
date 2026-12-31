@@ -34,6 +34,7 @@ import "./pack-premium.css";
 import { DismantleConfirmModal } from "./DismantleConfirmModal";
 import "./pack3d.css";
 import "./pack-opening-wwe.css";
+import { PackCardFrame, cardTheme } from "./PackCardFrame";
 import "./pack-rip-premium.css";
 import "./versus-manager-reward.css";
 import { gfxSnapshot, startAutoFrameSample, subscribeGfx, type GfxLevel } from "@/lib/slot/gfx-quality";
@@ -726,11 +727,14 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
               {items.map((it, idx) => {
                 const m = itemMeta(it, tier);
                 const isBp = it.kind === "blueprint";
+                const sumTheme = revealCardTheme(it, tier);
                 return (
                   <div
                     key={(isBp ? "bp-" : "p-") + it.id + "-" + idx}
-                    className={"pk-sum-card" + (isBp ? " is-bp" : "") + (premiumManagers && it.kind === "manager" ? " is-manager" : "")}
-                    style={{ "--c-acc": m.accent } as CSSProperties}
+                    className={"pk-sum-card pc-sum" + (isBp ? " is-bp" : "") + (premiumManagers && it.kind === "manager" ? " is-manager" : "")}
+                    data-card-tier={cardTheme(sumTheme.tierIndex, sumTheme.pro)["data-card-tier"]}
+                    data-card-pro={sumTheme.pro}
+                    style={{ "--c-acc": m.accent, ...cardTheme(sumTheme.tierIndex, sumTheme.pro).style } as CSSProperties}
                   >
                     <span
                       className={
@@ -886,10 +890,19 @@ export function PackOpeningOverlay({ pack, tier, items, onConvert, onClose, canO
   );
 }
 
+function revealCardTheme(item: RevealItem, packTier: TierDef): { tierIndex: number; pro: number } {
+  if (item.kind === "manager") return { tierIndex: managerVersion(item.id)?.tierIndex ?? packTier.index, pro: 0 };
+  if (item.kind === "blueprint") return { tierIndex: symbolDef(item.id)?.tierIndex ?? packTier.index, pro: item.unlockStage ?? 0 };
+  const rarity = ["najčastejší", "častý", "stredný", "vzácny", "najvzácnejší"].indexOf(DECK_PARTS[item.id].rarity);
+  return { tierIndex: [0, 1, 4, 6, 8][Math.max(0, rarity)]!, pro: 0 };
+}
+
 function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: TierDef; isHigh: boolean }) {
   const m = itemMeta(item, packTier);
+  const theme = revealCardTheme(item, packTier);
+  const stats = cardStats(item, packTier).filter((r) => r.label !== "TIER" && !(item.kind === "part" && r.label === "VZÁCNOSŤ")).slice(-3);
   return (
-    <div className={"pk-solo-face pk-solo-front" + (isHigh ? " is-high" : "") + (isHigh && item.kind === "manager" ? " is-manager" : "")}>
+    <PackCardFrame className={(isHigh ? " is-high" : "") + (isHigh && item.kind === "manager" ? " is-manager" : "")} tierIndex={theme.tierIndex} pro={theme.pro}>
       <div className="pk-solo-head">
         <span className="pk-solo-tier">{m.tierLabel}</span>
         {!isHigh ? <span className="pk-solo-qty">{m.qty}</span> : null}
@@ -912,8 +925,16 @@ function SoloCardFace({ item, packTier, isHigh }: { item: RevealItem; packTier: 
       <div className="pk-solo-foot">
         <span className="pk-solo-name">{m.name}</span>
         <span className="pk-solo-sub">{m.sub}</span>
+        <div className="pc-pack-stats" data-kind={item.kind} style={{ gridTemplateColumns: "repeat(" + stats.length + ", minmax(0, 1fr))" }}>
+          {stats.map((r) => (
+            <span className="pc-pack-stat" key={r.label} title={r.label + ": " + r.value}>
+              <em>{r.label}</em>
+              <b>{r.value}</b>
+            </span>
+          ))}
+        </div>
       </div>
-    </div>
+    </PackCardFrame>
   );
 }
 

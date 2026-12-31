@@ -1,0 +1,418 @@
+/* Zostava ako zberateľské karty v štýle otvárania balíčkov. */
+@media (orientation: landscape) and (min-width: 621px) {
+  .cpd-overlay .cpd-bezel:has(.zc-grid) {
+    width: min(100%, 1380px);
+    height: min(100%, 900px);
+  }
+}
+
+.cpd-overlay .cpd-view:has(> .zc-grid) {
+  container-type: inline-size;
+}
+
+.cpd-overlay .cpd-grid.zc-grid {
+  box-sizing: border-box;
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: stretch;
+  gap: 16px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 9px 5px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233, 196, 106, 0.4) transparent;
+}
+
+@container (min-width: 510px) {
+  .cpd-overlay .cpd-grid.zc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; }
+}
+@container (min-width: 720px) {
+  .cpd-overlay .cpd-grid.zc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px; }
+}
+@container (min-width: 900px) {
+  .cpd-overlay .cpd-grid.zc-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px 16px; }
+}
+
+.cpd-overlay .cpd-grid.zc-grid > .zc-card {
+  box-sizing: border-box;
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 290px;
+  justify-self: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  container-type: inline-size;
+  transition: transform 0.18s ease;
+  animation: zc-in 0.42s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+  -webkit-tap-highlight-color: transparent;
+}
+.cpd-overlay .zc-card *,
+.cpd-overlay .zc-card *::before,
+.cpd-overlay .zc-card *::after { box-sizing: border-box; }
+
+.cpd-overlay .zc-card .pk-solo-face.zc-face {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 8px;
+  gap: 7px;
+  border-radius: 16px;
+  border-width: 2px;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.09), transparent 35%),
+    radial-gradient(ellipse 95% 55% at 50% 30%, color-mix(in srgb, var(--c-acc) 48%, #192238) 0%, #0c1222 72%, #050811 100%);
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+.cpd-overlay .zc-card .pk-solo-face.zc-face::after {
+  border-radius: inherit;
+  animation: none;
+  translate: -150% 0;
+  z-index: 6;
+}
+
+.cpd-overlay .zc-card .pk-solo-head.zc-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 22px;
+  flex: 0 0 auto;
+}
+.cpd-overlay .zc-card[data-alert="1"] .zc-head { padding-right: 17px; }
+
+.cpd-overlay .zc-card .pk-solo-tier.zc-tier {
+  display: block;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c-acc) 42%, #111522), color-mix(in srgb, var(--c-acc) 20%, #090c15));
+  border: 1px solid color-mix(in srgb, var(--c-acc) 72%, #fff);
+  color: #fff;
+}
+
+.cpd-overlay .zc-card .zc-pro {
+  --pro: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-family: "Oswald", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--pro);
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.cpd-overlay .zc-card .zc-pro img { width: 15px; height: 15px; object-fit: contain; margin: -1px 0; }
+.cpd-overlay .zc-card .zc-pro[data-pro="1"] { --pro: #8af4ff; }
+.cpd-overlay .zc-card .zc-pro[data-pro="2"] { --pro: #8ef7bd; }
+.cpd-overlay .zc-card .zc-pro[data-pro="3"] { --pro: #f5a6ff; }
+.cpd-overlay .zc-card .zc-pro[data-pro="4"] { --pro: #ffe08a; }
+.cpd-overlay .zc-card .zc-pro[data-pro="4"] { text-shadow: 0 0 10px rgba(255, 196, 70, 0.55); }
+
+.cpd-overlay .zc-card .pk-solo-art.zc-art {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 0.94;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--c-acc) 45%, transparent);
+  background:
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--c-acc) 40%, transparent), transparent 68%),
+    repeating-conic-gradient(from 0deg at 50% 48%, rgba(255, 255, 255, 0.055) 0deg 8deg, transparent 8deg 24deg),
+    #080d19;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.5);
+  isolation: isolate;
+}
+.cpd-overlay .zc-card .zc-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.38;
+  pointer-events: none;
+}
+.cpd-overlay .zc-card .zc-bg[data-pro="1"],
+.cpd-overlay .zc-card .zc-bg[data-pro="2"],
+.cpd-overlay .zc-card .zc-bg[data-pro="3"],
+.cpd-overlay .zc-card .zc-bg[data-pro="4"] { opacity: 0.78; }
+.cpd-overlay .zc-card .zc-art::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(3, 6, 14, 0.78));
+  pointer-events: none;
+  z-index: 1;
+}
+.cpd-overlay .zc-card .zc-art > img.zc-symbol {
+  position: absolute;
+  inset: 4px 5px 17px;
+  width: calc(100% - 10px);
+  height: calc(100% - 21px);
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 12px color-mix(in srgb, var(--c-acc) 38%, transparent));
+}
+
+.cpd-overlay .zc-card .zc-level {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(4, 8, 16, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #eef3ff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cpd-overlay .zc-card .zc-level b {
+  color: color-mix(in srgb, var(--c-acc) 35%, #fff);
+  font-weight: 900;
+  padding-right: 5px;
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.cpd-overlay .zc-card .cpd-tile-hint.zc-hint {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 3;
+  margin: 0;
+  padding: 3px 7px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+}
+.cpd-overlay .zc-card .cpd-tile-hint.zc-hint.is-stronger { background: rgba(10, 70, 43, 0.92); }
+.cpd-overlay .zc-card .cpd-tile-hint.zc-hint.is-potential { background: rgba(79, 45, 5, 0.92); }
+
+.cpd-overlay .zc-card .pk-solo-foot.zc-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--c-acc) 35%, transparent);
+  text-align: center;
+  min-width: 0;
+}
+.cpd-overlay .zc-card .pk-solo-name.zc-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.2em;
+  font-size: 14px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #fff;
+}
+
+.cpd-overlay .zc-card .oc-badge.zc-count {
+  display: flex;
+  align-self: stretch;
+  width: 100%;
+  margin: 0;
+  font-size: 11px;
+}
+.cpd-overlay .zc-card .zc-count .oc-dups {
+  flex-grow: 1;
+  justify-content: center;
+}
+.cpd-overlay .zc-card .zc-count .oc-total { padding-left: 7px; padding-right: 7px; }
+
+.cpd-overlay .zc-card .zc-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.cpd-overlay .zc-card .zc-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 3px;
+}
+.cpd-overlay .zc-card .zc-stat + .zc-stat { border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.cpd-overlay .zc-card .zc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b8c2d6;
+}
+.cpd-overlay .zc-card .zc-label svg { width: 10px; height: 10px; }
+.cpd-overlay .zc-card .zc-stat b {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cpd-overlay .zc-card .zc-power { color: #9fe8ff; }
+.cpd-overlay .zc-card .zc-pay { color: #ffe08a; font-size: 12.5px; }
+
+.cpd-overlay .zc-card > .cpd-badge.zc-alert {
+  top: -7px;
+  right: -5px;
+  z-index: 8;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 5px;
+  font-size: 12px;
+  animation: cpd-badge-pop 0.35s ease both;
+}
+
+.cpd-overlay .zc-card .zc-shop-tag {
+  font-family: "Oswald", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #fbcfe8;
+}
+.cpd-overlay .zc-card .zc-shop-bg {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.4), transparent 70%);
+}
+.cpd-overlay .zc-card .zc-shop-tokens {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 23px;
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  border-radius: 7px;
+  background: rgba(244, 114, 182, 0.12);
+  font-size: 12px;
+  color: #fce7f3;
+}
+.cpd-overlay .zc-card .zc-shop-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f9a8d4, #db5da5);
+  color: #320b24;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+@media (hover: hover) {
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card:hover { transform: translateY(-4px); }
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card:hover .zc-face::after {
+    animation: zc-sweep 0.9s ease both;
+  }
+}
+.cpd-overlay .cpd-grid.zc-grid > .zc-card:active { transform: scale(0.98); }
+.cpd-overlay .cpd-grid.zc-grid > .zc-card:focus-visible {
+  outline: 3px solid #9fe8ff;
+  outline-offset: 3px;
+}
+.cpd-overlay .zc-card.is-pulse .zc-face { animation: zc-pulse 1s ease both; }
+
+@container (min-width: 200px) {
+  .cpd-overlay .zc-card .pk-solo-face.zc-face { padding: 10px; gap: 8px; border-radius: 18px; }
+  .cpd-overlay .zc-card .pk-solo-tier.zc-tier { font-size: 11px; }
+  .cpd-overlay .zc-card .zc-pro { font-size: 14px; }
+  .cpd-overlay .zc-card .pk-solo-name.zc-name { font-size: 17px; }
+  .cpd-overlay .zc-card .zc-level { font-size: 12px; }
+  .cpd-overlay .zc-card .cpd-tile-hint.zc-hint { font-size: 12px; }
+  .cpd-overlay .zc-card .oc-badge.zc-count { font-size: 12px; }
+  .cpd-overlay .zc-card .zc-stat b { font-size: 17px; }
+  .cpd-overlay .zc-card .zc-stat .zc-pay { font-size: 15px; }
+  .cpd-overlay .zc-card .zc-label { font-size: 10.5px; }
+}
+
+@container (max-width: 155px) {
+  .cpd-overlay .zc-card .pk-solo-face.zc-face { padding: 6px; gap: 5px; }
+  .cpd-overlay .zc-card .pk-solo-tier.zc-tier { padding: 3px 4px; letter-spacing: 0.02em; font-size: 9px; }
+  .cpd-overlay .zc-card .zc-pro { font-size: 10.5px; }
+  .cpd-overlay .zc-card .zc-pro img { display: none; }
+}
+
+@keyframes zc-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes zc-sweep {
+  from { translate: -150% 0; }
+  to { translate: 150% 0; }
+}
+@keyframes zc-pulse {
+  0%, 100% { filter: none; }
+  40% { filter: brightness(1.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card,
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card *,
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card *::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .cpd-overlay .cpd-grid.zc-grid > .zc-card .zc-face::after { display: none; }
+}

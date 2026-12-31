@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2026-12-31",
+    at: "2026-12-31T17:47",
+    short: ["Zostava zobrazuje symboly ako veľké prémiové zberateľské karty."],
+    text: "Zostava: malé dlaždice symbolov a kartu DR. MAX BET nahradili veľké zberateľské karty so všetkými dôležitými údajmi, počtom kusov a duplikátov. Karty v Zostave aj pri otváraní balíčkov majú nové kovové a fóliové rámy podľa tieru, odlíšené PRO a ULTRA karty, bohatšie pozadia a vylepšené menovky, štatistiky a odznaky. Pri obmedzenom pohybe zostáva lesk statický.",
+  },
+  {
+    day: "2026-12-31",
     at: "2026-12-31T17:09",
     short: ["Versus: Dynamický kolektív reaguje na situácie anime cut-inmi a pri automate už nestojí."],
     text: "Versus: postavičky Dynamického kolektívu pri automate a ich prelety nahradili krátke anime cut-iny z pôvodných ilustrácií. Reagujú na točenie, výhry, tesné minutie, kritický a brutálny zásah, posledný dych, jed, odraz, liečenie aj koniec súboja. Ťuknutím sa cut-in preskočí. Pri obmedzenom pohybe sa zobrazí iba krátky statický obraz hlavných situácií. Rozloženie Versus zostáva nezmenené.",

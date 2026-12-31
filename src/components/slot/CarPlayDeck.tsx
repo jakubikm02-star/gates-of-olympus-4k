@@ -11,7 +11,6 @@ import {
   MAX_SYMBOL_TIER,
   PART_IDS,
   PAY_BANDS,
-  SLOTS,
   SLOT_COUNT,
   MAX_PRO_RANK,
   PRO_RANKS,
@@ -57,7 +56,6 @@ import {
   collectionPotentialUpgradeReady,
   compareSlotSymbol,
   potentialAttentionIds,
-  slotAttention,
   swapAttentionIds,
   type SymbolPowerComparison,
   swapSlotSymbol,
@@ -89,6 +87,7 @@ import type { DrMaxAction, JobCard } from "@/lib/slot/spend";
 import { PharmacyShop } from "./PharmacyShop";
 import { TierEmblem } from "./TierEmblem";
 import "./carplay-deck.css";
+import { LineupCards } from "./LineupCards";
 import { OwnedCountBadge, OwnedCountDetail } from "./OwnedCounts";
 import { symbolCounts } from "@/lib/slot/owned-counts";
 import { ManagersPanel } from "./managers/ManagersPanel";
@@ -384,7 +383,7 @@ export function CarPlayDeck({ open, onClose, credits, spendCredit, startTab, use
                   onDismantle={(id) => setDismantleAsk(id)}
                 />
               ) : tab === "zostava" ? (
-                <Lineup deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
+                <LineupCards deck={deck} credits={credits} mute={mute} bet={tier.bet} pulse={pulse} onOpen={setSlot} onPacks={() => go("balicky")} />
               ) : tab === "dieliky" ? (
                 <PartsView deck={deck} />
               ) : tab === "blueprinty" ? (
@@ -562,63 +561,6 @@ function PowerCompareTags({ cmp, compact = false }: { cmp: SymbolPowerComparison
     );
   }
   return null;
-}
-
-function Lineup({ deck, credits, mute, bet, pulse, onOpen, onPacks }: { deck: DeckState; credits: number; mute: boolean; bet: number; pulse: string | null; onOpen: (s: SlotNo) => void; onPacks: () => void }) {
-  return (
-    <div className="cpd-grid">
-      {SLOTS.map((s, i) => {
-        const def = symbolDef(deck.equipped[i]!)!;
-        const lvl = levelOf(deck, def.id) || 1;
-        const pr = proRankOf(deck, def.id);
-        const sa = slotAttention(deck, s, credits, mute);
-        const badge = sa.total;
-        const badgeTone =
-          sa.swap > 0 && sa.upgrade === 0 && sa.blueprint === 0
-            ? " is-stronger"
-            : sa.potential > 0 && sa.swap === 0 && sa.upgrade === 0 && sa.blueprint === 0
-              ? " is-potential"
-              : "";
-        const pay = symbolTierPayouts(def, lvl, bet, pr);
-        return (
-          <button key={s} type="button" className={"cpd-tile" + (pulse === def.id ? " is-pulse" : "")} onClick={() => onOpen(s)} style={{ "--i": i } as CSSProperties}>
-            <span className="cpd-tile-ic">
-              <span className="cpd-tile-sq" style={{ "--acc": tierOf(def.tierIndex).color } as CSSProperties}>
-                <SymbolArt def={def} level={lvl} proRank={pr} deck={deck} />
-                <span className="cpd-chip">
-                  S{s} · Lv {lvl}
-                </span>
-                {badge > 0 ? <span className={"cpd-badge" + badgeTone}>{badge}</span> : null}
-              </span>
-            </span>
-            <span className="cpd-tile-name">{def.name}</span>
-            <OwnedCountBadge c={symbolCounts(deck, def.id)} className="oc-tile" />
-            <span className="cpd-tile-pow" title={"Sila " + symbolDisplayPower(def, lvl, pr) + " · " + PRO_RANK_NAMES[pr] + " · výplata pri stávke " + formatMoney(bet) + " €"}>
-              <b>Sila {symbolDisplayPower(def, lvl, pr)}</b>
-              <em className="cpd-pay-full">{formatPayRange(pay)}</em>
-              <em className="cpd-pay-top">až {formatPayCompact(pay.max)} €</em>
-            </span>
-            {sa.swap > 0 ? (
-              <span className="cpd-tile-hint is-stronger" title="V slote máš symbol silnejší už teraz">▲ Silnejší</span>
-            ) : sa.potential > 0 ? (
-              <span className="cpd-tile-hint is-potential" title="Aktuálny symbol je zatiaľ silnejší, ale v slote máš symbol s vyšším potenciálom po vylepšení">⚡ Potenciál</span>
-            ) : null}
-          </button>
-        );
-      })}
-      <button type="button" className="cpd-tile is-shop" onClick={onPacks} style={{ "--i": 9 } as CSSProperties}>
-        <span className="cpd-tile-ic">
-          <span className="cpd-tile-sq">
-            <span className="cpd-art is-token">
-              <img src={TOKEN.src} alt="" draggable={false} />
-            </span>
-            {deck.tokens > 0 ? <span className="cpd-badge is-token">{deck.tokens}</span> : null}
-          </span>
-        </span>
-        <span className="cpd-tile-name">DR. MAX BET</span>
-      </button>
-    </div>
-  );
 }
 
 /** Ďalší / predošlý slot dokola (1 … 9). */
