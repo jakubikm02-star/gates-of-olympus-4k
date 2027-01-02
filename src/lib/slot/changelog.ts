@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2027-01-02",
+    at: "2027-01-02T05:36",
+    short: ["Ovládač: zvuky, efekty a vrstvy sa prehrajú už na prvé ťuknutie."],
+    text: "Ovládač zvukov: efekty, jednotlivé vrstvy aj náhodný výber teraz prehrajú aj predvolené syntetické zvuky, v Ovládači aj v hre. Nahrávka, ktorá ešte nie je načítaná, sa v Ovládači načíta a prehrá sama na prvé ťuknutie. Tlačidlo prehrávania sa po skončení zvuku vráti do pôvodného stavu a náhodný výber vždy spustí nový efekt. Do efektu sa dá pridať aj existujúci zvuk slotu; v aplikácii nová vrstva používa natívny výber súboru a editor. Ovládač 1.9.",
+  },
+  {
+    day: "2027-01-02",
     at: "2027-01-02T05:32",
     short: ["Potenciál v Zostave sa ukáže iba vtedy, keď symbol prekoná nasadený symbol bez ďalších duplikátov."],
     text: "Zostava: značka Potenciál na kartách, v detaile slotu, pri výmene aj v Blueprintoch porovnáva silu kandidáta na maximálnom leveli pri jeho aktuálnom stupni so silou nasadeného symbolu. Ďalší postup cez duplikáty sa nepočíta. Napríklad BASE symbol o niekoľko tierov vyšší zobrazí Potenciál, ak už ako BASE dokáže prekonať nasadený PRO. Symbol, ktorý je silnejší už teraz, má naďalej značku Silnejší.",

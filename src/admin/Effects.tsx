@@ -1,8 +1,9 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Dices, Layers, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { LAYER_GAIN_MAX, MAX_EFFECTS, MAX_LAYERS, defaultMusic, newFxId, pickEffect, type FxEffect, type FxLayer, type FxMusic } from "@/lib/slot/sound-fx";
 import type { EditorJob } from "./editor/AudioEditor";
+import type { Backend } from "./editor/backend";
 import { isVideoFile, SOUND_ACCEPT } from "./editor/video";
 import type { Slot } from "./slots";
 import { Card, Slider, Toggle, type Notify } from "./ui";
@@ -13,12 +14,13 @@ type PoolItem = { src: string; label: string };
 
 export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slot; set: number; pool: PoolItem[]; notify: Notify; musicSlot: boolean }) {
   const [, bump] = useState(0);
+  const endTimer = useRef(0);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState("");
   const [log, setLog] = useState<string[]>([]);
   const [job, setJob] = useState<EditorJob | null>(null);
   useEffect(() => { void a.loadFxAdmin().then(() => a.restoreLocalLayers()).then(() => bump((n) => n + 1)); }, []);
-  useEffect(() => () => a.stopFxPreview(), []);
+  useEffect(() => () => { window.clearTimeout(endTimer.current); a.stopFxPreview(); }, []);
   const saved = a.getFxSlot(slot.id, set);
   const derived = useMemo<FxEffect[]>(() => pool.slice(0, MAX_EFFECTS).map((p, i) => ({
     id: "d" + i, label: "", weight: 1,
@@ -38,11 +40,15 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
   const edit = (fn: (list: FxEffect[]) => FxEffect[]) => persist(fn(structuredClone(effects)));
   const move = (i: number, d: number) => edit((list) => { const j = i + d; if (j < 0 || j >= list.length) return list; [list[i], list[j]] = [list[j], list[i]]; return list; });
 
-  const play = async (id: string, layers: FxLayer[]) => {
-    if (playing === id) { a.stopFxPreview(); setPlaying(""); return; }
+  const play = async (id: string, layers: FxLayer[], restart = false) => {
+    window.clearTimeout(endTimer.current);
+    if (playing === id && !restart) { a.stopFxPreview(); setPlaying(""); return; }
     setPlaying(id);
-    const ok = await a.previewFxEffect(slot.id, set, layers, musicSlot && Boolean(music?.loop));
-    if (!ok) { setPlaying(""); notify("Zvuk sa ešte načítava, skús o chvíľu.", false); }
+    const loop = musicSlot && Boolean(music?.loop);
+    let ok = false;
+    try { ok = await a.previewFxEffect(slot.id, set, layers, loop); } catch { ok = false; }
+    if (!ok) { setPlaying(""); notify("Zvuk sa nepodarilo načítať, skús to znova.", false); return; }
+    endTimer.current = window.setTimeout(() => setPlaying((now) => now === id ? "" : now), a.fxPreviewLength(layers, loop));
   };
   const randomTest = async () => {
     if (!effects.some((e) => e.layers.length)) return;
@@ -52,19 +58,15 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
     if (!e) return;
     const n = effects.indexOf(e) + 1;
     setLog((l) => [...l.slice(-11), "Efekt " + n]);
-    await play("fx" + e.id, e.layers);
+    await play("fx" + e.id, e.layers, true);
   };
 
   const openEditor = (apply: (key: string) => Promise<void>, replaceKey?: string) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = SOUND_ACCEPT;
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
+    const begin = async (file: File | null) => {
       try {
         const m = await import("./editor/backend");
-        const be = m.webBackend(file);
+        const be: Backend | null = file ? m.webBackend(file) : await m.pickNative();
+        if (!be) return;
         setJob({
           be, slot: slot.name, when: "Zvuk prejde editorom a uloží sa ako vrstva.", replace: null,
           lo: null, hi: null, expect: "dĺžka voľná", loop: musicSlot, music: musicSlot, maxS: null,
@@ -81,9 +83,23 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
         });
       } catch { notify("Súbor sa nepodarilo otvoriť.", false); }
     };
+    // V aplikácii ako ostatné zvuky: natívny výber a natívny editor (väčšie súbory, menšia pamäť).
+    if (typeof window !== "undefined" && (window as unknown as { ParkAudio?: unknown }).ParkAudio) {
+      void begin(null);
+      return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = SOUND_ACCEPT;
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) void begin(file);
+    };
     input.click();
   };
 
+  // Aj keď bol pôvodný zvuk zo slotu odstránený, do konkrétneho efektu sa dá vrátiť ako vrstva.
+  const choices: PoolItem[] = pool.length ? pool : slot.members.map((k) => ({ src: k, label: "Predvolený zvuk" }));
   const labelOf = (l: FxLayer) => l.label || a.layerLabel(l.src) || pool.find((p) => p.src === l.src)?.label || l.src;
   const totalWeight = effects.reduce((s, e) => s + (e.layers.length ? Math.max(0, e.weight) : 0), 0);
 
@@ -135,6 +151,11 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
               <button type="button" className="pa-btn sm" disabled={busy || e.layers.length >= MAX_LAYERS} onClick={() => openEditor(async (key) => {
                 await edit((list) => { list[i].layers.push({ id: newFxId(), src: key, label: a.layerLabel(key), gain: 1, offsetMs: 0 }); return list; });
               })}><Plus size={14} />Pridať vrstvu</button>
+              {choices.length ? <select className="fx-existing" aria-label={"Pridať existujúci zvuk do efektu " + (i + 1)} value="" disabled={busy || e.layers.length >= MAX_LAYERS}
+                onChange={(ev) => { const p0 = choices.find((x) => x.src === ev.target.value); if (p0) void edit((list) => { list[i].layers.push({ id: newFxId(), src: p0.src, label: p0.label, gain: 1, offsetMs: 0 }); return list; }); }}>
+                <option value="">…alebo použiť zvuk tohto slotu</option>
+                {choices.map((p0) => <option key={p0.src} value={p0.src}>{p0.label}</option>)}
+              </select> : null}
             </div>
           </section>
         ))}

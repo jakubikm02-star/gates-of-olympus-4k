@@ -688,6 +688,13 @@ function playFxEffect(name: string, e: FxEffect, opts: PlayOpts, fxMusic: FxMusi
   const handles: { stop: () => void; gain: GainNode }[] = [];
   let longest = 0;
   for (const l of e.layers) {
+    const synth = defaultSynth(l.src);
+    if (synth) {
+      const delay = Math.max(0, (base - ctx.currentTime) * 1000) + l.offsetMs;
+      const h = playSynthLayer(name, l.src, synth, l.gain * (fxFiles[l.src]?.gain ?? 1), delay < 35 ? 0 : delay);
+      if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + 1); }
+      continue;
+    }
     const from = layerSrc(l.src);
     if (!(from in FILES) && !custom.has(from) && !bufs[from]) {
       if (remoteKeys.has(from)) void decodeLater(from);
@@ -711,6 +718,108 @@ function layerSrc(src: string): string {
   if (base && (bufs[base] || base in FILES)) return base;
   return src;
 }
+/** Predvolený syntetický zvuk slotu, ktorý nemá vlastnú nahrávku. */
+function defaultSynth(key: string): (() => void) | null {
+  if (custom.has(key) || stored[key] || remoteKeys.has(key)) return null;
+  if (EVENT_KEYS.has(key)) {
+    const run = EVENT_PREVIEW[key];
+    if (!run) return null;
+    const base = EVENT_BASE.get(key);
+    if (!base) return run;
+    // Požičaný slot môže byť sám syntetický.
+    if (base !== key && (SYNTH_PREVIEW[base] || base === "zHeart" || (EVENT_KEYS.has(base) && !EVENT_BASE.get(base)))) return run;
+    return null;
+  }
+  if (isRecordedCue(key)) return null;
+  if (SYNTH_PREVIEW[key]) return SYNTH_PREVIEW[key];
+  if (key === "zHeart") return previewHeartbeat;
+  return null;
+}
+
+let synthTap: ((from: AudioNode, to: AudioNode) => AudioNode) | null = null;
+let synthConnectPatched = false;
+let synthLater: ((cb: () => void) => () => void) | null = null;
+
+function synthTimeout(cb: () => void, ms: number): void {
+  window.setTimeout(synthLater ? synthLater(cb) : cb, ms);
+}
+
+/**
+ * Syntetický zvuk ako vrstva: jeho výstup presmerujem cez vlastnú hlasitosť vrstvy.
+ * Zbernice slotov ostávajú zapojené ako predtým.
+ */
+function playSynthLayer(name: string, key: string, run: () => void, gain: number, delayMs: number): { stop: () => void; gain: GainNode } | null {
+  if (!ctx || !sfx) return null;
+  const ac = ctx;
+  const g = ac.createGain();
+  const got: { stop: () => void }[] = [];
+  const taps: GainNode[] = [];
+  let stopped = false;
+  if (!synthConnectPatched && typeof AudioNode !== "undefined") {
+    synthConnectPatched = true;
+    const orig = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (this: AudioNode, dest: AudioNode | AudioParam, ...rest: number[]) {
+      if (synthTap && dest instanceof AudioNode) dest = synthTap(this, dest);
+      return Reflect.apply(orig, this, [dest, ...rest]);
+    } as typeof AudioNode.prototype.connect;
+  }
+  const sources = new Map<AudioNode, GainNode>();
+  const route = (fn: () => void) => {
+    if (stopped || ctx !== ac) return;
+    const prevTap = synthTap, prevCapture = capture, prevRaw = rawPlay, prevScope = scope, prevLater = synthLater;
+    synthTap = (from, to) => {
+      const buses = new Set<AudioNode>(cueBuses.values());
+      if (sfx) buses.add(sfx);
+      if (music) buses.add(music);
+      if (out) buses.add(out);
+      if (buses.has(from) || taps.includes(from as GainNode) || !buses.has(to)) return to;
+      let t = sources.get(to);
+      if (!t) {
+        t = ac.createGain();
+        t.gain.value = gain;
+        sources.set(to, t);
+        taps.push(t);
+        t.connect(to);
+      }
+      return t;
+    };
+    capture = got;
+    rawPlay = true;
+    scope = name;
+    synthLater = (cb) => () => route(cb);
+    try {
+      withEvent(name, fn);
+    } finally {
+      synthTap = prevTap;
+      capture = prevCapture;
+      rawPlay = prevRaw;
+      scope = prevScope;
+      synthLater = prevLater;
+    }
+  };
+  const fire = () => route(run);
+  let timer = 0;
+  if (delayMs > 0) timer = window.setTimeout(fire, delayMs);
+  else fire();
+  return {
+    gain: g,
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearTimeout(timer);
+      for (const h of got) h.stop();
+      for (const t of taps) {
+        try {
+          t.gain.cancelScheduledValues(ac.currentTime);
+          t.gain.setValueAtTime(t.gain.value, ac.currentTime);
+          t.gain.linearRampToValueAtTime(0, ac.currentTime + 0.03);
+        } catch { /* */ }
+      }
+      window.setTimeout(() => { for (const t of taps) try { t.disconnect(); } catch { /* */ } }, 80);
+    },
+  };
+}
+
 /** Hudba sa bežne nedekóduje (hrá cez <audio>). Pre efekty ju dekódujeme až pri použití. */
 async function ensureFxBuffer(key: string): Promise<void> {
   if (bufs[key] || !ctx) return;
@@ -1599,9 +1708,9 @@ function cueBus(key: string, element = false): AudioNode | null {
   let g = cueBuses.get(id);
   if (!g) {
     g = ctx.createGain();
+    cueBuses.set(id, g);
     g.gain.value = getCueLevel(key);
     g.connect(target);
-    cueBuses.set(id, g);
   }
   return g;
 }
@@ -1618,9 +1727,9 @@ function voiceBus(key: string): AudioNode | null {
   let g = cueBuses.get(id);
   if (!g) {
     g = ctx.createGain();
+    cueBuses.set(id, g);
     g.gain.value = getCueLevel(layer);
     g.connect(base);
-    cueBuses.set(id, g);
   }
   return g;
 }
@@ -1782,7 +1891,7 @@ export function prepareAudio(): void {
 
 export function unlockAudio(): void {
   if (!ctx) buildGraph(true);
-  if (ctx && ctx.state === "suspended") void ctx.resume();
+  if (ctx && ctx.state !== "running" && ctx.state !== "closed") void Promise.resolve(ctx.resume()).catch(() => {});
 }
 
 function buildGraph(fromTap: boolean): void {
@@ -3114,7 +3223,7 @@ export function playHack(): void {
 }
 
 let nsSfx = 0.55;
-let nsHitAt = 0;
+let nsHitAt = -Infinity;
 let muff: BiquadFilterNode | null = null;
 
 /** Night-shift hits only. Short, dull, and easy to miss if they pile up. */
@@ -3131,7 +3240,7 @@ export function playSoftHit(kind: "hit" | "big" | "riser" | "heart" | "drop" = "
   unlockAudio();
   if (!ctx || !sfx || nsSfx <= 0.01 || muted) return;
   const now = ctx.currentTime;
-  if ((kind === "hit" || kind === "heart") && now - nsHitAt < 0.14) return;
+  if ((kind === "hit" || kind === "heart") && !synthTap && now - nsHitAt < 0.14) return;
   if (kind === "hit" || kind === "big") nsHitAt = now;
   const osc = ctx.createOscillator();
   const filter = ctx.createBiquadFilter();
@@ -3529,7 +3638,7 @@ export function playZboxCan(): void {
   wake();
   if (eventOwned("ev_zbox_can")) return playEvent("ev_zbox_can", playThunder);
   withEvent("ev_zbox_can", playThunder);
-  window.setTimeout(() => withEvent("ev_zbox_can", playMult), 160);
+  synthTimeout(() => withEvent("ev_zbox_can", playMult), 160);
 }
 
 export function playPickStart(): void {
@@ -3756,7 +3865,7 @@ const EVENT_PREVIEW: Record<string, () => void> = {
   ev_versus_crit: playThunder,
   ev_pack_rip: () => playSoftHit("riser"),
   ev_pack_open: playZboxOpen,
-  ev_pack_charge: () => { playSoftHit("riser"); window.setTimeout(() => withEvent("ev_pack_charge", () => playSoftHit("big")), 450); },
+  ev_pack_charge: () => { playSoftHit("riser"); synthTimeout(() => withEvent("ev_pack_charge", () => playSoftHit("big")), 450); },
   ev_pack_flip: playZboxOpen,
   ev_pack_rare: playCollect,
   ev_pack_card: playCoin,
@@ -3783,7 +3892,7 @@ const EVENT_PREVIEW: Record<string, () => void> = {
   ev_xmas_open: playZboxOpen,
   ev_xmas_door: playCollect,
   ev_xmas_prize: playCoin,
-  ev_zbox_can: () => { playThunder(); window.setTimeout(() => withEvent("ev_zbox_can", playMult), 160); },
+  ev_zbox_can: () => { playThunder(); synthTimeout(() => withEvent("ev_zbox_can", playMult), 160); },
   ev_zbox_kontra: playMult,
   ev_zbox_mod: playMult,
   ev_zbox_mult: playMult,
@@ -4034,7 +4143,32 @@ export function previewSound(src: string, bus: string, set = 0): boolean {
   try { return previewSoundNow(src, bus, set); } finally { trimSet = 0; }
 }
 function previewSoundNow(src: string, bus: string, set: number): boolean {
-  if (src in FILES) return previewCue(src);
+  if (src in FILES) {
+    unlockAudio();
+    // Prvé ťuknutie v Ovládači počká na načítanie zvuku a potom ho samo prehrá.
+    if (adminMode && !MUSIC_KEYS.has(src) && !bufs[src] && !defaultSynth(src)) {
+      const synthOnly = (EVENT_KEYS.has(src) && !custom.has(src)) || ((SYNTH_PREVIEW[src] || src === "zHeart") && !isRecordedCue(src));
+      if (!synthOnly) {
+        stopCuePreview();
+        const token = ++previewToken;
+        const loop = src === "spin" || src === "anticipate" || src === "anticipation2" || src === "anticipation3";
+        const from = src === "anticipation2" || src === "anticipation3" ? antiFallback(src, (k) => isRecordedCue(k) && Boolean(bufs[k])) : src;
+        void ensurePreviewSrc(from).then((ok) => {
+          if (token !== previewToken) return;
+          trimSet = set;
+          try {
+            if (ok && from === src && !bufs[src]) return;
+            if (ok) {
+              cuePreview = withCue(src, () => playBufFrom(src, from, { gain: 0.85, loop }));
+              if (cuePreview && loop) cuePreviewTimer = window.setTimeout(stopCuePreview, 5000);
+            } else previewCue(src);
+          } finally { trimSet = 0; }
+        });
+        return true;
+      }
+    }
+    return previewCue(src);
+  }
   unlockAudio();
   stopCuePreview();
   if (!custom.has(src)) { void pullAdminSounds(); return false; }
@@ -4270,18 +4404,36 @@ export function stopFxPreview(): void {
 }
 
 /** Prehrá vrstvy jedného efektu spolu, s ich oneskorením a hlasitosťou. */
+export function fxPreviewLength(layers: { src: string; offsetMs: number }[], loop = false): number {
+  if (loop) return 8000;
+  let ms = 0;
+  for (const l of layers) {
+    const b = bufs[layerSrc(l.src)];
+    ms = Math.max(ms, l.offsetMs + (b ? b.duration * 1000 : 1200));
+  }
+  return Math.max(300, ms);
+}
+
 export async function previewFxEffect(slot: string, set: number, layers: { src: string; gain: number; offsetMs: number }[], musicLoop = false): Promise<boolean> {
   unlockAudio();
   stopFxPreview();
   const token = previewToken;
-  const ok = await Promise.all(layers.map((l) => ensurePreviewSrc(l.src)));
-  layers = layers.map((l) => ({ ...l, src: layerSrc(l.src) }));
+  const ok = await Promise.all(layers.map((l) => defaultSynth(l.src) ? Promise.resolve(true) : ensurePreviewSrc(l.src)));
   if (token !== previewToken || !ctx) return false;
   const head = slotHead(slot);
   const t0 = ctx.currentTime + 0.03;
   trimSet = isSetSlot(head) ? set : 0;
+  const original = layers;
+  layers = layers.map((l) => ({ ...l, src: layerSrc(l.src) }));
   layers.forEach((l, i) => {
     if (!ok[i]) return;
+    const key = original[i].src;
+    const synth = defaultSynth(key);
+    if (synth) {
+      const h = playSynthLayer(head, key, synth, l.gain * (fxFiles[key]?.gain ?? 1), l.offsetMs);
+      if (h) fxPreview.push(h);
+      return;
+    }
     const h = withCue(head, () => playBufFrom(head, l.src, { gain: 0.85 * l.gain * (fxFiles[l.src]?.gain ?? 1), when: t0 + l.offsetMs / 1000, loop: musicLoop }));
     if (h) fxPreview.push(h);
   });
