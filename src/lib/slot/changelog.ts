@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2027-01-02",
+    at: "2027-01-02T05:50",
+    short: ["Každá vrstva zvukového efektu má vlastný začiatok, dĺžku, fade in a fade out."],
+    text: "Ovládač zvukov: pri každej vrstve efektu sa dá nastaviť, kedy v efekte začne, odkiaľ sa prehrá jej súbor, ako dlho bude znieť a aký dlhý bude fade in a fade out. Každá vrstva má malú časovú os. Nastavenie sa prejaví v ukážke vrstvy, v ukážke celého efektu aj v hre. Doterajšie efekty zostávajú bez zmeny. Ovládač 2.0.",
+  },
+  {
+    day: "2027-01-02",
     at: "2027-01-02T05:36",
     short: ["Ovládač: zvuky, efekty a vrstvy sa prehrajú už na prvé ťuknutie."],
     text: "Ovládač zvukov: efekty, jednotlivé vrstvy aj náhodný výber teraz prehrajú aj predvolené syntetické zvuky, v Ovládači aj v hre. Nahrávka, ktorá ešte nie je načítaná, sa v Ovládači načíta a prehrá sama na prvé ťuknutie. Tlačidlo prehrávania sa po skončení zvuku vráti do pôvodného stavu a náhodný výber vždy spustí nový efekt. Do efektu sa dá pridať aj existujúci zvuk slotu; v aplikácii nová vrstva používa natívny výber súboru a editor. Ovládač 1.9.",

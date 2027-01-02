@@ -11,7 +11,17 @@ export const LAYER_GAIN_MAX = 2;
 export const LAYER_OFFSET_MAX = 10000;
 export const isLayerKey = (key: string): boolean => /^xl_[a-z0-9]{8,32}$/.test(key);
 
-export interface FxLayer {
+/** Čas vrstvy v milisekundách. Chýbajúce hodnoty v starších záznamoch = 0, pri dĺžke = do konca súboru. */
+export interface LayerTiming {
+  /** Od: miesto v zdrojovom súbore, kde vrstva začne. */
+  trimStartMs?: number;
+  /** Dĺžka prehranej časti súboru; null = do konca. */
+  lengthMs?: number | null;
+  fadeInMs?: number;
+  fadeOutMs?: number;
+}
+
+export interface FxLayer extends LayerTiming {
   id: string;
   /** Kľúč zvuku: pôvodný zvuk slotu, pridaný xv_* alebo vrstva xl_*. */
   src: string;
@@ -82,7 +92,8 @@ export function parseFxSlot(raw: unknown): FxSlot | null {
       const src = str(l.src, 40);
       if (!KEY.test(src)) continue;
       const id = str(l.id, 24);
-      layers.push({ id: ID.test(id) ? id : newFxId(), src, label: str(l.label, 80), gain: Math.round(num(l.gain, 0, LAYER_GAIN_MAX, 1) * 100) / 100, offsetMs: Math.round(num(l.offsetMs, 0, LAYER_OFFSET_MAX, 0)) });
+      layers.push({ id: ID.test(id) ? id : newFxId(), src, label: str(l.label, 80), gain: Math.round(num(l.gain, 0, LAYER_GAIN_MAX, 1) * 100) / 100, offsetMs: Math.round(num(l.offsetMs, 0, 10000, 0)),
+        ...(hasLayerTiming(l) ? parseLayerTiming(l) : {}) });
     }
     const id = str(e.id, 24);
     effects.push({ id: ID.test(id) ? id : newFxId(), label: str(e.label, 60), weight: Math.round(num(e.weight, 0, 100, 1) * 100) / 100, layers });
@@ -162,3 +173,92 @@ export function fxSources(map: FxMap): Set<string> {
 
 export const familyMembers = slotMembers;
 export const variantsIn = variantsOf;
+
+export const LAYER_TIME_MAX = 3_600_000;
+export const LAYER_LENGTH_MIN = 10;
+/** Krátky nábeh a dobeh pri strihu uprostred súboru, aby nebolo počuť kliknutie. */
+export const LAYER_DECLICK_MS = 10;
+
+function layerMs(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.trim().replace(",", ".")) : NaN;
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(LAYER_TIME_MAX, Math.round(n)));
+}
+
+function hasLayerTiming(l: Record<string, unknown>): boolean {
+  return ["trimStartMs", "lengthMs", "fadeInMs", "fadeOutMs"].some((k) => l[k] !== undefined && l[k] !== null);
+}
+
+export function parseLayerTiming(raw: Record<string, unknown> | LayerTiming): Required<LayerTiming> {
+  const r = raw as Record<string, unknown>;
+  const len = layerMs(r.lengthMs);
+  return {
+    trimStartMs: layerMs(r.trimStartMs) ?? 0,
+    lengthMs: len === null ? null : Math.max(LAYER_LENGTH_MIN, len),
+    fadeInMs: layerMs(r.fadeInMs) ?? 0,
+    fadeOutMs: layerMs(r.fadeOutMs) ?? 0,
+  };
+}
+
+export function layerEdited(l?: LayerTiming | null): boolean {
+  if (!l) return false;
+  const t = parseLayerTiming(l);
+  return t.trimStartMs > 0 || t.lengthMs !== null || t.fadeInMs > 0 || t.fadeOutMs > 0;
+}
+
+export interface LayerEnvelope {
+  /** Začiatok a koniec vo zdrojovom súbore (s). */
+  start: number;
+  end: number;
+  /** Skutočný čas prehrávania (s). */
+  duration: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+/** Obálka jednej vrstvy. sourceDuration je dĺžka súboru v sekundách. */
+export function layerEnvelope(l: LayerTiming, sourceDuration: number, rate = 1, loop = false): LayerEnvelope {
+  const t = parseLayerTiming(l);
+  const dur = Number.isFinite(sourceDuration) ? Math.max(0, sourceDuration) : 0;
+  const r = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  const start = Math.min(t.trimStartMs / 1000, Math.max(0, dur - Math.min(0.01, dur)));
+  const end = t.lengthMs === null ? dur : Math.min(dur, start + t.lengthMs / 1000);
+  const duration = Math.max(0, end - start) / r;
+  let fadeIn = t.fadeInMs / 1000;
+  let fadeOut = loop ? 0 : t.fadeOutMs / 1000;
+  const edge = Math.min(LAYER_DECLICK_MS / 1000, duration / 3);
+  if (fadeIn <= 0 && start > 0) fadeIn = edge;
+  if (!loop && fadeOut <= 0 && end < dur) fadeOut = edge;
+  if (loop) return { start, end, duration, fadeIn, fadeOut: 0 };
+  if (duration <= 0) return { start, end, duration, fadeIn: 0, fadeOut: 0 };
+  if (fadeIn + fadeOut > duration) {
+    const k = duration / (fadeIn + fadeOut);
+    fadeIn *= k;
+    fadeOut *= k;
+  }
+  return { start, end, duration, fadeIn, fadeOut };
+}
+
+/** Hlasitosť obálky (0 … 1) v čase elapsed od začiatku vrstvy. */
+export function layerGainAt(e: LayerEnvelope, elapsed: number, loop = false): number {
+  if (elapsed < 0) return 0;
+  if (!loop && elapsed >= e.duration) return 0;
+  const a = e.fadeIn > 0 ? Math.min(1, elapsed / e.fadeIn) : 1;
+  const b = !loop && e.fadeOut > 0 ? Math.min(1, (e.duration - elapsed) / e.fadeOut) : 1;
+  return Math.max(0, Math.min(a, b));
+}
+
+export function scheduleLayerEnvelope(
+  param: { setValueAtTime(value: number, time: number): unknown; linearRampToValueAtTime(value: number, time: number): unknown },
+  e: LayerEnvelope,
+  at: number,
+  loop = false,
+): number {
+  param.setValueAtTime(e.fadeIn > 0 ? 0 : 1, at);
+  if (e.fadeIn > 0) param.linearRampToValueAtTime(1, at + e.fadeIn);
+  if (!loop && e.fadeOut > 0) {
+    param.setValueAtTime(1, at + Math.max(e.fadeIn, e.duration - e.fadeOut));
+    param.linearRampToValueAtTime(0, at + e.duration);
+  }
+  return at + e.duration;
+}

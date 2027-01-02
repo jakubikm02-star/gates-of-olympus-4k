@@ -1,12 +1,13 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Dices, Layers, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import * as a from "@/lib/slot/audio";
-import { LAYER_GAIN_MAX, MAX_EFFECTS, MAX_LAYERS, defaultMusic, newFxId, pickEffect, type FxEffect, type FxLayer, type FxMusic } from "@/lib/slot/sound-fx";
+import { LAYER_GAIN_MAX, LAYER_TIME_MAX, MAX_EFFECTS, MAX_LAYERS, defaultMusic, layerEnvelope, newFxId, parseLayerTiming, pickEffect, type FxEffect, type FxLayer, type FxMusic } from "@/lib/slot/sound-fx";
 import type { EditorJob } from "./editor/AudioEditor";
 import type { Backend } from "./editor/backend";
 import { isVideoFile, SOUND_ACCEPT } from "./editor/video";
 import type { Slot } from "./slots";
 import { Card, Slider, Toggle, type Notify } from "./ui";
+import { BUILTIN_DUR } from "./durations";
 import "./effects.css";
 
 const AudioEditor = lazy(() => import("./editor/AudioEditor"));
@@ -19,6 +20,9 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
   const [playing, setPlaying] = useState("");
   const [log, setLog] = useState<string[]>([]);
   const [job, setJob] = useState<EditorJob | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingEdits = useRef(0);
+  const queued = useRef<{ key: string; effects: FxEffect[] } | null>(null);
   useEffect(() => { void a.loadFxAdmin().then(() => a.restoreLocalLayers()).then(() => bump((n) => n + 1)); }, []);
   useEffect(() => () => { window.clearTimeout(endTimer.current); a.stopFxPreview(); }, []);
   const saved = a.getFxSlot(slot.id, set);
@@ -26,18 +30,31 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
     id: "d" + i, label: "", weight: 1,
     layers: [{ id: "l" + i, src: p.src, label: p.label, gain: 1, offsetMs: 0 }],
   })), [pool]);
-  const effects = saved ? saved.effects : derived;
+  const shownKey = slot.id + ":" + set;
+  const effects = queued.current?.key === shownKey ? queued.current.effects : saved ? saved.effects : derived;
   const music = saved?.music ?? (musicSlot ? defaultMusic(slot.id, true) : null);
   const local = a.isFxLocal();
 
   const persist = async (next: FxEffect[], m: FxMusic | null = music, msg = "Efekty sú uložené.") => {
     setBusy(true);
-    const err = await a.saveFxSlot(slot.id, set, { effects: next, music: musicSlot ? m : null });
-    setBusy(false);
+    pendingEdits.current += 1;
+    queued.current = { key: shownKey, effects: next };
+    const run = async () => {
+      try {
+        const err = await a.saveFxSlot(slot.id, set, { effects: next, music: musicSlot ? m : null });
+        notify(err ?? (a.isFxLocal() ? "Náhľad: uložené len v tomto zariadení, kým nebude schválená migrácia." : msg), !err);
+      } finally {
+        pendingEdits.current -= 1;
+        if (!pendingEdits.current) { queued.current = null; setBusy(false); }
+        bump((n) => n + 1);
+      }
+    };
+    const task = saveQueue.current.then(run, run);
+    saveQueue.current = task.catch(() => undefined);
     bump((n) => n + 1);
-    notify(err ?? (a.isFxLocal() ? "Náhľad: uložené len v tomto zariadení, kým nebude schválená migrácia." : msg), !err);
+    await task;
   };
-  const edit = (fn: (list: FxEffect[]) => FxEffect[]) => persist(fn(structuredClone(effects)));
+  const edit = (fn: (list: FxEffect[]) => FxEffect[]) => persist(fn(structuredClone(queued.current?.key === shownKey ? queued.current.effects : effects)));
   const move = (i: number, d: number) => edit((list) => { const j = i + d; if (j < 0 || j >= list.length) return list; [list[i], list[j]] = [list[j], list[i]]; return list; });
 
   const play = async (id: string, layers: FxLayer[], restart = false) => {
@@ -100,6 +117,13 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
 
   // Aj keď bol pôvodný zvuk zo slotu odstránený, do konkrétneho efektu sa dá vrátiť ako vrstva.
   const choices: PoolItem[] = pool.length ? pool : slot.members.map((k) => ({ src: k, label: "Predvolený zvuk" }));
+  function setTiming(i: number, k: number, patch: Partial<FxLayer>) {
+    void edit((list) => {
+      const l = list[i]?.layers[k];
+      if (l) Object.assign(l, parseLayerTiming({ ...l, ...patch }));
+      return list;
+    });
+  }
   const labelOf = (l: FxLayer) => l.label || a.layerLabel(l.src) || pool.find((p) => p.src === l.src)?.label || l.src;
   const totalWeight = effects.reduce((s, e) => s + (e.layers.length ? Math.max(0, e.weight) : 0), 0);
 
@@ -131,19 +155,32 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
               <button type="button" className="pa-icon" aria-label={"Odstrániť Efekt " + (i + 1)} disabled={busy} onClick={() => void edit((list) => list.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
             </div>
             <div className="fx-layers">
-              <p className="fx-cap"><Layers size={14} />Vrstvy ({e.layers.length})</p>
+              <p className="fx-cap"><Layers size={14} />Vrstvy ({e.layers.length}){e.layers.length ? <span className="fx-cap-time">{fmtTime(effectLength(e.layers))}</span> : null}</p>
               {e.layers.map((l, k) => (
                 <div key={l.id} className="fx-layer" data-layer={k + 1}>
                   <div className="fx-layer-h">
                     <button type="button" className="pa-play sm" aria-label={"Prehrať vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => void play("l" + l.id, [{ ...l, offsetMs: 0 }])}>{playing === "l" + l.id ? <Square size={12} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button>
                     <b>Vrstva {k + 1}</b><span>{labelOf(l)}</span>
-                    <button type="button" className="pa-icon" aria-label={"Nahradiť vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => openEditor(async (key) => { await edit((list) => { list[i].layers[k] = { ...list[i].layers[k], src: key, label: a.layerLabel(key) }; return list; }); }, l.src.startsWith("xl_") ? l.src : undefined)}><RefreshCw size={15} /></button>
+                    <button type="button" className="pa-icon" aria-label={"Nahradiť vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => openEditor(async (key) => { await edit((list) => { list[i].layers[k] = { ...list[i].layers[k], src: key, label: a.layerLabel(key), trimStartMs: 0, lengthMs: null }; return list; }); }, l.src.startsWith("xl_") ? l.src : undefined)}><RefreshCw size={15} /></button>
                     <button type="button" className="pa-icon" aria-label={"Odstrániť vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => void edit((list) => { list[i].layers = list[i].layers.filter((_, j) => j !== k); return list; })}><Trash2 size={15} /></button>
                   </div>
                   <div className="fx-layer-c">
+                    <span className="fx-vol">Hlasitosť</span>
                     <Slider value={Math.round(l.gain * 100)} max={LAYER_GAIN_MAX * 100} mark={100} label={"Hlasitosť vrstvy " + (k + 1) + " efektu " + (i + 1)} set={(n) => { void edit((list) => { list[i].layers[k].gain = n / 100; return list; }); }} />
-                    <label className="fx-off">Štart <input type="number" min={0} max={10000} step={10} aria-label={"Oneskorenie vrstvy " + (k + 1) + " efektu " + (i + 1)} defaultValue={l.offsetMs}
-                      onBlur={(ev) => { const v = Math.max(0, Math.min(10000, Math.round(Number(ev.target.value) || 0))); if (v !== l.offsetMs) void edit((list) => { list[i].layers[k].offsetMs = v; return list; }); }} /> ms</label>
+                  </div>
+                  <LayerTimeline layer={l} index={k} effect={i} total={effectLength(e.layers)} />
+                  <div className="fx-times">
+                    <TimeField label="Štart" hint="kedy v efekte" aria={"Oneskorenie vrstvy " + (k + 1) + " efektu " + (i + 1)} value={l.offsetMs} max={10000}
+                      save={(v) => void edit((list) => { if (list[i]?.layers[k]) list[i].layers[k].offsetMs = Math.max(0, Math.min(10000, Math.round(v ?? 0))); return list; })} />
+                    <TimeField label="Od (v súbore)" hint="začiatok v nahrávke" aria={"Od vrstvy " + (k + 1) + " efektu " + (i + 1)} value={l.trimStartMs ?? 0}
+                      save={(v) => setTiming(i, k, { trimStartMs: v ?? 0 })} />
+                    <TimeField label="Dĺžka" hint="prázdne = do konca" aria={"Dĺžka vrstvy " + (k + 1) + " efektu " + (i + 1)} value={l.lengthMs ?? null} placeholder="do konca"
+                      save={(v) => setTiming(i, k, { lengthMs: v })} />
+                    <TimeField label="Fade in" hint="zosilnenie" aria={"Fade in vrstvy " + (k + 1) + " efektu " + (i + 1)} value={l.fadeInMs ?? 0}
+                      save={(v) => setTiming(i, k, { fadeInMs: v ?? 0 })} />
+                    <TimeField label="Fade out" hint="zoslabenie" aria={"Fade out vrstvy " + (k + 1) + " efektu " + (i + 1)} value={l.fadeOutMs ?? 0}
+                      save={(v) => setTiming(i, k, { fadeOutMs: v ?? 0 })} />
+                    <SourceInfo layer={l} />
                   </div>
                 </div>
               ))}
@@ -164,6 +201,97 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
       {musicSlot && music ? <MusicBox music={music} disabled={busy} save={(m) => void persist(structuredClone(effects), m, "Nastavenie hudby je uložené.")} /> : null}
       {job ? <Suspense fallback={null}><AudioEditor job={job} /></Suspense> : null}
     </Card>
+  );
+}
+
+const LAYER_COLORS = ["#e9c766", "#72cfe0", "#b8a4f5", "#8ed6a5", "#f0a37e", "#ed9abb", "#8fb5f5", "#d4d58a"];
+
+function sourceSeconds(src: string): number | null {
+  const known = a.fxSourceDuration(src);
+  if (known) return known;
+  if (a.hasOwnUpload(src)) return null;
+  return BUILTIN_DUR[a.fxBuiltinUrl(src).slice(5)] ?? null;
+}
+
+function layerView(l: FxLayer) {
+  const source = sourceSeconds(l.src);
+  const t = parseLayerTiming(l);
+  const duration = source ?? (t.trimStartMs / 1000 + (t.lengthMs !== null ? t.lengthMs / 1000 : 1.2));
+  return { source, env: layerEnvelope(l, duration) };
+}
+
+function effectLength(layers: FxLayer[]): number {
+  return Math.max(0, ...layers.map((l) => l.offsetMs / 1000 + layerView(l).env.duration));
+}
+
+function fmtTime(sec: number): string {
+  return (Math.round(sec * 100) / 100).toLocaleString("sk-SK", { maximumFractionDigits: 2 }) + " s";
+}
+
+function LayerTimeline({ layer: l, index, effect, total }: { layer: FxLayer; index: number; effect: number; total: number }) {
+  const { source, env } = layerView(l);
+  const scale = Math.max(total, 0.001);
+  const start = l.offsetMs / 1000;
+  const x = (v: number) => (v / scale) * 1000;
+  const x0 = x(start), x1 = x(start + env.fadeIn), x2 = x(start + env.duration - env.fadeOut), x3 = x(start + env.duration);
+  const color = LAYER_COLORS[index % LAYER_COLORS.length];
+  const text = fmtTime(start) + " – " + fmtTime(start + env.duration);
+  const points = [x0 + ",24", x1 + ",3", x2 + ",3", x3 + ",24"].join(" ");
+  return (
+    <div className="fx-tl">
+      <svg viewBox="0 0 1000 26" preserveAspectRatio="none" role="img" aria-label={"Časová os vrstvy " + (index + 1) + " efektu " + (effect + 1) + ": " + text}>
+        <rect x="0" y="0" width="1000" height="26" rx="5" fill="rgba(255,255,255,.035)" />
+        {[250, 500, 750].map((v) => <line key={v} x1={v} x2={v} y1="0" y2="26" stroke="rgba(255,255,255,.07)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+        {start > 0 ? <line x1="0" x2={x0} y1="23" y2="23" stroke={color} strokeOpacity=".35" strokeWidth="2" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null}
+        <polygon points={points} fill={color} fillOpacity=".28" />
+        <polyline points={points} fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="fx-tl-info">
+        <span><i style={{ background: color }} />{text}</span>
+        <span>{source ? "Zo súboru " + fmtTime(env.start) + " – " + fmtTime(env.end) : "Syntetický zvuk"}</span>
+      </div>
+    </div>
+  );
+}
+
+function SourceInfo({ layer }: { layer: FxLayer }) {
+  const source = sourceSeconds(layer.src);
+  const beyond = source !== null && (layer.trimStartMs ?? 0) >= source * 1000;
+  return (
+    <div className={"fx-source" + (beyond ? " warn" : "")}>
+      <span>{beyond ? "Od je za koncom" : "Celý súbor"}</span>
+      <b>{source !== null ? fmtTime(source) : "syntéza"}</b>
+    </div>
+  );
+}
+
+function TimeField({ label, hint, aria, value, save, max = LAYER_TIME_MAX, placeholder = "0" }: {
+  label: string; hint: string; aria: string; value: number | null; save: (v: number | null) => void; max?: number; placeholder?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const cancel = useRef(false);
+  return (
+    <label className="fx-time" title={label + " – " + hint}>
+      <span>{label}</span>
+      <div>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" aria-label={aria} placeholder={placeholder}
+          value={draft ?? (value === null ? "" : String(value))}
+          onFocus={(ev) => { cancel.current = false; setDraft(value === null ? "" : String(value)); ev.currentTarget.select(); }}
+          onChange={(ev) => setDraft(ev.target.value)}
+          onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); if (ev.key === "Escape") { cancel.current = true; ev.currentTarget.blur(); } }}
+          onBlur={(ev) => {
+            const raw = ev.currentTarget.value.trim();
+            setDraft(null);
+            if (cancel.current) { cancel.current = false; return; }
+            if (raw === (value === null ? "" : String(value))) return;
+            if (raw === "") { save(null); return; }
+            const n = Number(raw.replace(",", "."));
+            if (!Number.isFinite(n)) return;
+            save(Math.max(0, Math.min(max, Math.round(n))));
+          }} />
+        <em>ms</em>
+      </div>
+    </label>
   );
 }
 

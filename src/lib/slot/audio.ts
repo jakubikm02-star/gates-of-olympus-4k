@@ -32,7 +32,7 @@ import { SOUND_EVENTS, SOUND_EVENT_IDS } from "./sound-events.ts";
 import { revPlan, revs } from "./live-rev.ts";
 import { FILE_GAIN_MAX, SET_GAIN_MAX, clampGain, fileGain, setGain, trimGain, DEFAULT_SET, createSetRotation, emptySetup, isVariantKey, newVariantKey, parseSetup, pickFrom, playableSets, isSetSlot, setAntiSlot, slotHead, slotMembers, slotPool, slotTouched, variantsOf, type Pick, type SoundSetup, type Variant } from "./sound-sets.ts";
 import { dropCache, readCache, writeCache } from "./local-cache.ts";
-import { fxId, isLayerKey, newLayerKey, musicStart, parseFxMap, pickEffect, type FxEffect, type FxMap, type FxMusic, type FxSlot } from "./sound-fx.ts";
+import { fxId, isLayerKey, newLayerKey, musicStart, parseFxMap, pickEffect, layerEdited, layerEnvelope, parseLayerTiming, scheduleLayerEnvelope, type LayerTiming, type FxEffect, type FxMap, type FxMusic, type FxSlot } from "./sound-fx.ts";
 import { TAX_BUFF_CUE, TAX_DEBUFF_CUE, createTaxPlayer } from "./tax-cue.ts";
 import { antiFallback, type AntiCue } from "./anticipation.ts";
 import { CUE_WAIT_MS, cueRoute } from "./cue-ready.ts";
@@ -691,8 +691,8 @@ function playFxEffect(name: string, e: FxEffect, opts: PlayOpts, fxMusic: FxMusi
     const synth = defaultSynth(l.src);
     if (synth) {
       const delay = Math.max(0, (base - ctx.currentTime) * 1000) + l.offsetMs;
-      const h = playSynthLayer(name, l.src, synth, l.gain * (fxFiles[l.src]?.gain ?? 1), delay < 35 ? 0 : delay);
-      if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + 1); }
+      const h = playSynthLayer(name, l.src, synth, l.gain * (fxFiles[l.src]?.gain ?? 1), delay < 35 ? 0 : delay, l);
+      if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + synthLayerSeconds(l)); }
       continue;
     }
     const from = layerSrc(l.src);
@@ -702,8 +702,10 @@ function playFxEffect(name: string, e: FxEffect, opts: PlayOpts, fxMusic: FxMusi
     }
     const b = bufs[from];
     const offset = opts.loop && fxMusic?.randomStart && b ? musicStart(fxMusic, b.duration) : 0;
-    const h = playBufFrom(name, from, { ...opts, offset, gain: (opts.gain ?? 0.85) * l.gain * (fxFiles[from]?.gain ?? 1), when: base + l.offsetMs / 1000, onEnded: undefined });
-    if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + (b ? b.duration : 0)); }
+    const h = playBufFrom(name, from, { ...opts, offset, layer: l, gain: (opts.gain ?? 0.85) * l.gain * (fxFiles[from]?.gain ?? 1), when: base + l.offsetMs / 1000, onEnded: undefined });
+    const edited = layerEdited(l);
+    const seconds = b ? (edited ? layerEnvelope(l, b.duration, opts.rate ?? 1).duration : b.duration) : (l.lengthMs ?? (fxFiles[from]?.dur ? fxFiles[from]!.dur! * 1000 : 0)) / 1000;
+    if (h) { handles.push(h); longest = Math.max(longest, l.offsetMs / 1000 + seconds); }
   }
   if (opts.onEnded) window.setTimeout(opts.onEnded, Math.max(0, longest * 1000));
   if (!handles.length) return { stop: () => {}, gain: ctx.createGain() };
@@ -748,12 +750,20 @@ function synthTimeout(cb: () => void, ms: number): void {
  * Syntetický zvuk ako vrstva: jeho výstup presmerujem cez vlastnú hlasitosť vrstvy.
  * Zbernice slotov ostávajú zapojené ako predtým.
  */
-function playSynthLayer(name: string, key: string, run: () => void, gain: number, delayMs: number): { stop: () => void; gain: GainNode } | null {
+function synthLayerSeconds(l: LayerTiming): number {
+  const t = parseLayerTiming(l);
+  return t.lengthMs !== null ? t.lengthMs / 1000 : layerEdited(l) ? Math.max(1.2, (t.fadeInMs + t.fadeOutMs) / 1000) : 1;
+}
+
+function playSynthLayer(name: string, key: string, run: () => void, gain: number, delayMs: number, timing?: LayerTiming): { stop: () => void; gain: GainNode } | null {
   if (!ctx || !sfx) return null;
   const ac = ctx;
   const g = ac.createGain();
   const got: { stop: () => void }[] = [];
   const taps: GainNode[] = [];
+  const envNodes: GainNode[] = [];
+  let synthStart = 0;
+  let synthEndTimer = 0;
   let stopped = false;
   if (!synthConnectPatched && typeof AudioNode !== "undefined") {
     synthConnectPatched = true;
@@ -772,14 +782,24 @@ function playSynthLayer(name: string, key: string, run: () => void, gain: number
       if (sfx) buses.add(sfx);
       if (music) buses.add(music);
       if (out) buses.add(out);
-      if (buses.has(from) || taps.includes(from as GainNode) || !buses.has(to)) return to;
+      if (buses.has(from) || taps.includes(from as GainNode) || envNodes.includes(from as GainNode) || !buses.has(to)) return to;
       let t = sources.get(to);
       if (!t) {
         t = ac.createGain();
         t.gain.value = gain;
         sources.set(to, t);
         taps.push(t);
-        t.connect(to);
+        if (timing && layerEdited(timing)) {
+          const lf = ac.createGain();
+          envNodes.push(lf);
+          const tm = parseLayerTiming(timing);
+          const length = synthLayerSeconds(timing);
+          const e = layerEnvelope({ ...tm, trimStartMs: 0, lengthMs: tm.lengthMs }, length);
+          if (tm.lengthMs === null && tm.fadeOutMs === 0) e.fadeOut = 0;
+          scheduleLayerEnvelope(lf.gain, e, synthStart, tm.lengthMs === null && tm.fadeOutMs === 0);
+          t.connect(lf);
+          lf.connect(to);
+        } else t.connect(to);
       }
       return t;
     };
@@ -797,7 +817,16 @@ function playSynthLayer(name: string, key: string, run: () => void, gain: number
       synthLater = prevLater;
     }
   };
-  const fire = () => route(run);
+  const fire = () => {
+    synthStart = ac.currentTime;
+    route(run);
+    if (timing && parseLayerTiming(timing).lengthMs !== null) {
+      synthEndTimer = window.setTimeout(() => {
+        for (const h of got) h.stop();
+        for (const n of envNodes) try { n.disconnect(); } catch { /* */ }
+      }, (parseLayerTiming(timing).lengthMs ?? 0) + 30);
+    }
+  };
   let timer = 0;
   if (delayMs > 0) timer = window.setTimeout(fire, delayMs);
   else fire();
@@ -807,7 +836,9 @@ function playSynthLayer(name: string, key: string, run: () => void, gain: number
       if (stopped) return;
       stopped = true;
       window.clearTimeout(timer);
+      window.clearTimeout(synthEndTimer);
       for (const h of got) h.stop();
+      window.setTimeout(() => { for (const n of envNodes) try { n.disconnect(); } catch { /* */ } }, 80);
       for (const t of taps) {
         try {
           t.gain.cancelScheduledValues(ac.currentTime);
@@ -2312,7 +2343,7 @@ function playBlob(
   return handle;
 }
 
-type PlayOpts = { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void; offset?: number };
+type PlayOpts = { gain?: number; rate?: number; pan?: number; loop?: boolean; when?: number; onEnded?: () => void; offset?: number; layer?: LayerTiming };
 
 function playBuf(name: string, opts: PlayOpts = {}): { stop: () => void; gain: GainNode } | null {
   const fx = fxPick(name, isSetSlot(name) && trimSet ? trimSet : DEFAULT_SET);
@@ -2336,6 +2367,23 @@ function playBuf(name: string, opts: PlayOpts = {}): { stop: () => void; gain: G
 function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => void; gain: GainNode } | null {
   const b = bufs[from];
   if (!ctx || !sfx) return null;
+  if (!b && ctx && opts.layer && layerEdited(opts.layer) && stored[from]) {
+    const ac = ctx;
+    const g = ac.createGain();
+    let cancelled = false;
+    let inner: { stop: () => void; gain: GainNode } | null = null;
+    const began = ac.currentTime;
+    const savedScope = scope;
+    void ensureFxBuffer(from).then(() => {
+      if (cancelled || ctx !== ac || !bufs[from]) return;
+      const wait = Math.max(0, (opts.when ?? began) - ac.currentTime);
+      const prev = scope;
+      scope = savedScope;
+      try { inner = playBufFrom(name, from, { ...opts, when: ac.currentTime + wait }); }
+      finally { scope = prev; }
+    });
+    return { gain: g, stop: () => { cancelled = true; inner?.stop(); } };
+  }
   const trim = trimLive || adminMode ? makeTrim(from, scope ?? name, trimSet) : null;
   if (!b) return custom.has(from) ? playBlob(name, from === name && !trim ? opts : { ...opts, src: from, trim }) : null;
   const bus = voiceBus(scope ?? name);
@@ -2354,19 +2402,49 @@ function playBufFrom(name: string, from: string, opts: PlayOpts): { stop: () => 
   // Own fader after the voice gain: cut-off / stop ramps live here, untouched by callers moving `gain`.
   const fader = ctx.createGain();
   fader.gain.setValueAtTime(1, t);
+  const layerTiming = opts.layer && layerEdited(opts.layer) ? opts.layer : null;
+  const layerEnv = layerTiming ? layerEnvelope(layerTiming, b.duration, rate, !!opts.loop) : null;
+  if (layerEnv) {
+    const timer = parseLayerTiming(layerTiming!);
+    // Náhodný štart hudby ostáva, ak vrstva nemá vlastné Od ani Dĺžku.
+    if (opts.loop && opts.offset && timer.trimStartMs === 0 && timer.lengthMs === null) {
+      layerEnv.start = Math.min(opts.offset, Math.max(0, b.duration - 0.01));
+    }
+    if (opts.loop && (timer.trimStartMs > 0 || timer.lengthMs !== null)) {
+      src.loopStart = layerEnv.start;
+      src.loopEnd = layerEnv.end;
+    }
+  }
   src.connect(p);
   p.connect(g);
-  g.connect(fader);
+  if (layerEnv) {
+    // Vlastná obálka vrstvy: násobí sa s fade slota aj s predčasným zastavením.
+    const lf = ac.createGain();
+    g.connect(lf);
+    lf.connect(fader);
+    scheduleLayerEnvelope(lf.gain, layerEnv, Math.max(t, 0), !!opts.loop);
+    releaseOnEnd(src, lf);
+  } else g.connect(fader);
   fader.connect(trim ? trimNode(trim, bus ?? sfx) : bus ?? sfx);
   // Visualizer reads the voice gain, i.e. before the per-sound and master volume.
   const tapped = VIZ_KEYS.has(name) && tapNode(g);
   releaseOnEnd(src, p, g, fader);
   if (trim) { releaseOnEnd(src, trim.node!); src.addEventListener("ended", () => liveTrims.delete(trim), { once: true }); }
   if (opts.onEnded) src.addEventListener("ended", opts.onEnded, { once: true });
-  src.start(t, opts.offset && b.duration > opts.offset ? opts.offset : 0);
+  src.start(t, layerEnv ? layerEnv.start : opts.offset && b.duration > opts.offset ? opts.offset : 0);
   // Cut at Max. dĺžka, or fade into the natural end when only Fade out is set (cue-fade endPlan).
-  const plan = endPlan(b.duration, rate, fade, !!opts.loop);
-  if (plan) scheduleEnd(fader.gain, src, t, plan);
+  const plan = endPlan(layerEnv ? b.duration - layerEnv.start : b.duration, rate, fade, !!opts.loop);
+  if (layerEnv && !opts.loop) {
+    const layerEnd = layerEnv.duration;
+    if (plan && plan.endAt < layerEnd) scheduleEnd(fader.gain, src, t, plan);
+    else {
+      if (plan && fade.fadeMs > 0 && !parseLayerTiming(layerTiming!).fadeOutMs) {
+        // Slotový fade out, keď vrstva nemá vlastný.
+        const fo = Math.min(layerEnd, fade.fadeMs / 1000);
+        scheduleEnd(fader.gain, src, t, { endAt: layerEnd, fadeStart: layerEnd - fo, fadeLen: fo });
+      } else src.stop(t + layerEnd + 0.005);
+    }
+  } else if (plan) scheduleEnd(fader.gain, src, t, plan);
   else if (!opts.loop) src.stop(t + b.duration / rate + 0.02);
   let stopped = false;
   const handle = {
@@ -2945,7 +3023,7 @@ function startFxBed(key: string, set: number): boolean {
       for (const x of missing) decodeLater(x.l.src);
       return;
     }
-    const dur = Math.max(...bufsL.map((x) => x.b?.duration ?? 0));
+    const dur = Math.max(...bufsL.map((x) => x.b ? (layerEdited(x.l) ? layerEnvelope(x.l, x.b.duration).duration : x.b.duration) : 0));
     const xf = m.loop && m.crossfadeMs > 0 ? Math.min(m.crossfadeMs / 1000, dur / 3) : 0;
     const t0 = ac.currentTime + 0.02;
     const old = voices;
@@ -2975,11 +3053,37 @@ function startFxBed(key: string, set: number): boolean {
       g.gain.value = l.gain * (fxFiles[l.src]?.gain ?? 1);
       const trim = makeTrim(l.src, key, key === "bed" ? set : 0);
       src.connect(g);
-      g.connect(trim ? trimNode(trim, group) : group);
       const single = e.layers.length === 1 && m.loop && !m.shuffle && xf === 0;
       src.loop = single;
-      const off = m.randomStart ? musicStart(m, b.duration) : 0;
+      let off = m.randomStart ? musicStart(m, b.duration) : 0;
       const at = t0 + l.offsetMs / 1000;
+      const dest = trim ? trimNode(trim, group) : group;
+      if (layerEdited(l)) {
+        const tm = parseLayerTiming(l);
+        const le = layerEnvelope(l, b.duration, 1, single);
+        if (tm.trimStartMs > 0 || tm.lengthMs !== null) off = le.start;
+        else if (single) le.start = Math.min(off, Math.max(0, b.duration - 0.05));
+        if (single && (tm.trimStartMs > 0 || tm.lengthMs !== null)) {
+          src.loopStart = le.start;
+          src.loopEnd = le.end;
+        }
+        if (!single && tm.trimStartMs === 0 && tm.lengthMs === null && off > 0) {
+          // Náhodný štart hudby: fade out musí skončiť s koncom prehrávanej časti.
+          const short = layerEnvelope(l, b.duration - Math.min(off, Math.max(0, b.duration - 0.05)));
+          le.duration = short.duration; le.fadeIn = short.fadeIn; le.fadeOut = short.fadeOut;
+        }
+        const lf = ac.createGain();
+        g.connect(lf);
+        lf.connect(dest);
+        releaseOnEnd(src, lf);
+        const finish = scheduleLayerEnvelope(lf.gain, le, at, single);
+        src.start(at, Math.min(off, Math.max(0, b.duration - 0.005)));
+        if (!single) src.stop(finish + 0.005);
+        voices.push({ src, g, trim: trim ?? undefined });
+        endAt = Math.max(endAt, finish);
+        continue;
+      }
+      g.connect(dest);
       src.start(at, Math.min(off, Math.max(0, b.duration - 0.05)));
       voices.push({ src, g, trim: trim ?? undefined });
       endAt = Math.max(endAt, at + (b.duration - off));
@@ -3904,8 +4008,15 @@ const EVENT_PREVIEW: Record<string, () => void> = {
 };
 /** PREPLATOK NA DANI: čvirikanie vtákov (Freesound 686635, CC0, pozri public/sfx/CREDITS.txt). Načíta sa až počas Daňového Bonusu. */
 export function preloadBirds(): Promise<void> {
-  if (bufs.birdsChirp) return Promise.resolve();
   if (!ctx) return Promise.resolve();
+  const fx = fxMap[fxId("birdsChirp", DEFAULT_SET)];
+  const layers = fx && !rawPlay ? fx.effects.flatMap((e) => e.layers.map((l) => l.src)) : [];
+  if (layers.length) {
+    // Nahradený efekt: pred prehraním načítaj všetky jeho vrstvy, aby zazneli spolu v správnom čase.
+    const unique = [...new Set(layers)];
+    return Promise.all(unique.map((k) => defaultSynth(k) ? Promise.resolve() : ensurePreviewSrc(k).then(() => undefined).catch(() => undefined))).then(() => undefined);
+  }
+  if (bufs.birdsChirp) return Promise.resolve();
   // Cez bežné načítanie slotu: ak ovládač nahral vlastný súbor, hrá ten; inak pribalený birds-chirp.mp3.
   return loadOne("birdsChirp");
 }
@@ -4404,17 +4515,26 @@ export function stopFxPreview(): void {
 }
 
 /** Prehrá vrstvy jedného efektu spolu, s ich oneskorením a hlasitosťou. */
-export function fxPreviewLength(layers: { src: string; offsetMs: number }[], loop = false): number {
+export function fxPreviewLength(layers: ({ src: string; offsetMs: number } & LayerTiming)[], loop = false): number {
   if (loop) return 8000;
   let ms = 0;
   for (const l of layers) {
     const b = bufs[layerSrc(l.src)];
-    ms = Math.max(ms, l.offsetMs + (b ? b.duration * 1000 : 1200));
+    const len = b ? (layerEdited(l) ? layerEnvelope(l, b.duration).duration * 1000 : b.duration * 1000) : layerEdited(l) ? synthLayerSeconds(l) * 1000 : 1200;
+    ms = Math.max(ms, l.offsetMs + len);
   }
   return Math.max(300, ms);
 }
 
-export async function previewFxEffect(slot: string, set: number, layers: { src: string; gain: number; offsetMs: number }[], musicLoop = false): Promise<boolean> {
+/** Dĺžka zdroja vrstvy v sekundách, ak je známa. */
+export function fxSourceDuration(src: string): number | null {
+  const key = layerSrc(src);
+  if (bufs[key]) return bufs[key].duration;
+  const d = fxFiles[key]?.dur ?? variantByKey.get(key)?.dur ?? (hasOwnUpload(key) ? setup.slots[key]?.dur ?? null : null);
+  return d;
+}
+
+export async function previewFxEffect(slot: string, set: number, layers: ({ src: string; gain: number; offsetMs: number } & LayerTiming)[], musicLoop = false): Promise<boolean> {
   unlockAudio();
   stopFxPreview();
   const token = previewToken;
@@ -4430,11 +4550,11 @@ export async function previewFxEffect(slot: string, set: number, layers: { src: 
     const key = original[i].src;
     const synth = defaultSynth(key);
     if (synth) {
-      const h = playSynthLayer(head, key, synth, l.gain * (fxFiles[key]?.gain ?? 1), l.offsetMs);
+      const h = playSynthLayer(head, key, synth, l.gain * (fxFiles[key]?.gain ?? 1), l.offsetMs, l);
       if (h) fxPreview.push(h);
       return;
     }
-    const h = withCue(head, () => playBufFrom(head, l.src, { gain: 0.85 * l.gain * (fxFiles[l.src]?.gain ?? 1), when: t0 + l.offsetMs / 1000, loop: musicLoop }));
+    const h = withCue(head, () => playBufFrom(head, l.src, { gain: 0.85 * l.gain * (fxFiles[l.src]?.gain ?? 1), when: t0 + l.offsetMs / 1000, loop: musicLoop, layer: l }));
     if (h) fxPreview.push(h);
   });
   trimSet = 0;
@@ -4442,3 +4562,5 @@ export async function previewFxEffect(slot: string, set: number, layers: { src: 
   return fxPreview.length > 0;
 }
 
+
+export function fxBuiltinUrl(src: string): string { return (FILES[layerSrc(src)] || "").split("?")[0]; }
