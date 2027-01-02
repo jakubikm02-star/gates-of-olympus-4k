@@ -3524,6 +3524,7 @@ let previewToken = 0;
 
 /** Preview of a sound that is not one plain file: the game's own play function, stoppable. */
 function previewLive(run: () => void): boolean {
+  zboxMissBusyUntil = 0;
   const got: { stop: () => void }[] = [];
   capture = got;
   rawPlay = true;
@@ -3597,8 +3598,17 @@ function previewLoopEl(key: string, from = key): boolean {
   return true;
 }
 
+const previewListeners = new Set<() => void>();
+let startingPreview = false;
+export function subscribePreviewStop(fn: () => void): () => void {
+  previewListeners.add(fn);
+  return () => { previewListeners.delete(fn); };
+}
+export function previewGeneration(): number { return previewToken; }
+
 export function stopCuePreview(): void {
   previewToken++;
+  if (!startingPreview) for (const fn of [...previewListeners]) fn();
   previewGen += 1;
   window.clearTimeout(cuePreviewTimer);
   cuePreviewTimer = 0;
@@ -4358,42 +4368,58 @@ export async function saveGains(): Promise<string | null> {
 }
 
 /** KONTROLA POV · úder PAAS kontrolóra pokutou do okna vodiča. */
+function playKontrolaSlamDefault(): void {
+  wake();
+  if (playBuf("zbox_slam", { gain: 0.9, rate: 0.92 })) return;
+  if (!ctx || !sfx) return;
+  const t = ctx.currentTime;
+  tone("sine", 118, 0.22, 0.28, 36, t, -0.2);
+  noise("brown", 0.16, 0.24, 90, 820, t, -0.2);
+  tone("triangle", 220, 0.09, 0.14, 65, t, -0.15);
+}
 export function playKontrolaSlam(): void {
-  playEvent("ev_kontrola_slam", () => {
-    wake();
-    if (playBuf("zbox_slam", { gain: 0.9, rate: 0.92 })) return;
-    if (!ctx || !sfx) return;
-    const t = ctx.currentTime;
-    tone("sine", 118, 0.22, 0.28, 36, t, -0.2);
-    noise("brown", 0.16, 0.24, 90, 820, t, -0.2);
-    tone("triangle", 220, 0.09, 0.14, 65, t, -0.15);
-  });
+  playEvent("ev_kontrola_slam", playKontrolaSlamDefault);
 }
 
 /** KONTROLA POV · roztrieštenie skla okna vodiča. */
+function playKontrolaGlassDefault(): void {
+  wake();
+  if (!ctx || !sfx) return;
+  const t = ctx.currentTime;
+  // Initial crisp shatter burst
+  noise("white", 0.14, 0.26, 2200, 9500, t, -0.25);
+  noise("white", 0.28, 0.16, 3600, 12000, t + 0.03, 0.15);
+  // Cascading glass shard tinkles
+  const pings = [
+    [3420, 0.01, 0.07, -0.35],
+    [4890, 0.035, 0.06, 0.25],
+    [2780, 0.065, 0.08, -0.15],
+    [5640, 0.095, 0.05, 0.3],
+    [4120, 0.13, 0.06, -0.2],
+    [6250, 0.175, 0.045, 0.1],
+    [3180, 0.22, 0.05, -0.05],
+  ] as const;
+  for (const [freq, dt, dur, pan] of pings) {
+    tone("sine", freq, dur, 0.065, freq * 0.86, t + dt, pan);
+    tone("triangle", freq * 1.48, dur * 0.65, 0.03, freq * 1.3, t + dt, pan);
+  }
+}
 export function playKontrolaGlass(): void {
-  playEvent("ev_kontrola_glass", () => {
-    wake();
-    if (!ctx || !sfx) return;
-    const t = ctx.currentTime;
-    // Initial crisp shatter burst
-    noise("white", 0.14, 0.26, 2200, 9500, t, -0.25);
-    noise("white", 0.28, 0.16, 3600, 12000, t + 0.03, 0.15);
-    // Cascading glass shard tinkles
-    const pings = [
-      [3420, 0.01, 0.07, -0.35],
-      [4890, 0.035, 0.06, 0.25],
-      [2780, 0.065, 0.08, -0.15],
-      [5640, 0.095, 0.05, 0.3],
-      [4120, 0.13, 0.06, -0.2],
-      [6250, 0.175, 0.045, 0.1],
-      [3180, 0.22, 0.05, -0.05],
-    ] as const;
-    for (const [freq, dt, dur, pan] of pings) {
-      tone("sine", freq, dur, 0.065, freq * 0.86, t + dt, pan);
-      tone("triangle", freq * 1.48, dur * 0.65, 0.03, freq * 1.3, t + dt, pan);
-    }
-  });
+  playEvent("ev_kontrola_glass", playKontrolaGlassDefault);
+}
+
+Object.assign(EVENT_PREVIEW, {
+  ev_kontrola_slam: playKontrolaSlamDefault,
+  ev_kontrola_glass: playKontrolaGlassDefault,
+});
+for (const e of SOUND_EVENTS) {
+  if (EVENT_PREVIEW[e.id]) continue;
+  const base = e.base;
+  const borrowed: Record<string, () => void> = {
+    thunder: playThunder, collect: playCollect, can: playMult, zap: playZap, win: () => playWin("spark"),
+    winFull: () => playWin("full"), click: playClick, coin: playCoin,
+  };
+  if (base) EVENT_PREVIEW[e.id] = borrowed[base] ?? (() => { playBuf(base, { gain: 0.85 }); });
 }
 
 /* ---------- Efekty a vrstvy (ULT-228) ---------- */
@@ -4487,7 +4513,18 @@ export async function restoreLocalLayers(): Promise<void> {
 export function layerLabel(key: string): string { return fxFiles[key]?.label ?? ""; }
 export function layerDur(key: string): number | null { return fxFiles[key]?.dur ?? (bufs[key] ? Math.round(bufs[key].duration * 100) / 100 : null); }
 
-async function ensurePreviewSrc(key: string): Promise<boolean> {
+const previewLoads = new Map<string, Promise<boolean>>();
+function ensurePreviewSrc(key: string): Promise<boolean> {
+  const id = layerSrc(key);
+  if (bufs[id]) return Promise.resolve(true);
+  const running = previewLoads.get(key);
+  if (running) return running;
+  const p = loadPreviewSrc(key).finally(() => { if (previewLoads.get(key) === p) previewLoads.delete(key); });
+  previewLoads.set(key, p);
+  return p;
+}
+
+async function loadPreviewSrc(key: string): Promise<boolean> {
   const src = layerSrc(key);
   if (bufs[src]) return true;
   if (!(src in FILES) && !custom.has(src) && !stored[src] && !remoteKeys.has(src)) {
@@ -4534,11 +4571,192 @@ export function fxSourceDuration(src: string): number | null {
   return d;
 }
 
+// ---------- Ovládač: načítanie pred prehraním ----------
+const PREVIEW_EXTRA: Record<string, string[]> = {
+  ev_versus_fx_reflect: ["electric", "zap"],
+  ev_versus_fx_poison: ["collect"],
+  ev_retrigger: ["collect"],
+  ev_max_win: ["tableB", "bigwin"],
+  ev_bonus_final: ["tableB", "bigwin"],
+  ev_zvr_crack: ["tableB", "bigwin"],
+  ev_zbox_can: ["can", "collect"],
+};
+const BASE_FALLBACK: Record<string, string[]> = {
+  can: ["collect"],
+  collect: ["coin"],
+  zbox_open: ["collect"],
+  zTax: ["tableB"],
+};
+
+
+async function loadAdminPreview(src: string, bus = src, preload = false): Promise<boolean> {
+  prepareAudio();
+  if (!ctx) return false;
+  const load = async (key: string): Promise<boolean> => {
+    try { return await ensurePreviewSrc(key); } catch { return false; }
+  };
+  if ((src in FILES && MUSIC_KEYS.has(src)) || MUSIC_KEYS.has(bus)) {
+    if (preload) {
+      // Hudbu len priprav v HTTP vyrovnávacej pamäti, nedekóduj celú skladbu.
+      const url = cueSrc(src);
+      if (url && !url.startsWith("blob:")) { try { await fetch(url, { cache: "force-cache" }); } catch { /* prehratie skúsi znova */ } }
+      else if (!stored[src] && remoteKeys.has(src)) {
+        const row = (cueRows || []).find((r) => r.key === src);
+        if (row) try { await pullCue(row); } catch { /* prehratie skúsi znova */ }
+      }
+      return true;
+    }
+    if (!(src in FILES) && !custom.has(src)) {
+      try { await listCues(); } catch { /* */ }
+      const row = (cueRows || []).find((r) => r.key === src);
+      if (row) try { await pullCue(row); } catch { return false; }
+    } else if (remoteKeys.has(src)) {
+      const row = (cueRows || []).find((r) => r.key === src);
+      if (row) try { await pullCue(row); } catch { return false; }
+    }
+    try { await ensureMusic(); } catch { /* pôvodná hudba ostáva dostupná */ }
+    return Boolean(cueSrc(src));
+  }
+
+  if (!bufs[src] && !(src in FILES) && !custom.has(src) && !stored[src]) {
+    try { await listCues(); } catch { /* */ }
+  }
+
+  if (EVENT_KEYS.has(src) && !custom.has(src) && !stored[src] && !remoteKeys.has(src)) {
+    const keys = new Set<string>();
+    const base = EVENT_BASE.get(src) || "";
+    if (base) keys.add(base);
+    for (const k of PREVIEW_EXTRA[src] ?? []) keys.add(k);
+    for (const k of [...keys]) {
+      for (const v of setup.variants) if (v.slot === k) keys.add(v.key);
+    }
+    await Promise.all([...keys].map(async (k) => {
+      if (defaultSynth(k) || MUSIC_KEYS.has(k)) return;
+      await load(k);
+      if (!bufs[k]) {
+        for (const f of BASE_FALLBACK[k] ?? []) {
+          if (await load(f)) break;
+        }
+      }
+    }));
+    if (!base || defaultSynth(base)) return Boolean(EVENT_PREVIEW[src]);
+    if (bufs[base] || bufs[layerSrc(base)] || setup.variants.some((v) => v.slot === base && bufs[v.key])) return true;
+    return (BASE_FALLBACK[base] ?? []).some((f) => bufs[f]) || Boolean(EVENT_PREVIEW[src] && defaultSynth(src));
+  }
+
+  if ((SYNTH_PREVIEW[src] || src === "zHeart") && !isRecordedCue(src) && !remoteKeys.has(src)) return true;
+  if (src === "anticipation2" || src === "anticipation3") {
+    const chain = src === "anticipation3" ? ["anticipation3", "anticipation2"] : ["anticipation2"];
+    for (const k of chain) {
+      if (isRecordedCue(k) || remoteKeys.has(k)) {
+        if (await load(k)) return true;
+      }
+    }
+    return load("anticipate");
+  }
+  if (await load(src)) return true;
+  if (preload) return false;
+  if (!(src in FILES) && !bufs[src] && !stored[src] && !remoteKeys.has(src)) {
+    try { await listCues(true); } catch { /* */ }
+  }
+  return load(src);
+}
+
+/** Pri otvorení slotu načíta jeho zvuky aj vrstvy efektov na pozadí. */
+const preloadQueue: { key: string; bus: string; layer: boolean }[] = [];
+let preloadWorkers = 0;
+function queuePreload(keys: string[], bus: string, layer: boolean): void {
+  for (const key of [...new Set(keys.filter(Boolean))]) {
+    if (!preloadQueue.some((q) => q.key === key && q.bus === bus && q.layer === layer)) preloadQueue.push({ key, bus, layer });
+  }
+  const worker = async () => {
+    preloadWorkers++;
+    try {
+      while (preloadQueue.length) {
+        const q = preloadQueue.shift()!;
+        try {
+          if (q.layer) {
+            prepareAudio();
+            if (!defaultSynth(q.key)) await ensurePreviewSrc(q.key);
+          } else await loadAdminPreview(q.key, q.bus, true);
+        } catch { /* prehratie skúsi načítať znova */ }
+      }
+    } finally { preloadWorkers--; }
+  };
+  while (preloadWorkers < 2 && preloadWorkers < preloadQueue.length) void worker();
+}
+export function preloadAdminSlot(keys: string[], bus: string): void { queuePreload(keys, bus, false); }
+export function preloadAdminLayers(keys: string[]): void { queuePreload(keys, "", true); }
+
+async function resumePreviewAudio(): Promise<void> {
+  if (!ctx || ctx.state === "running" || ctx.state === "closed") return;
+  let timer = 0;
+  try {
+    await Promise.race([
+      ctx.resume().catch(() => {}),
+      new Promise<void>((r) => { timer = window.setTimeout(r, 1500); }),
+    ]);
+  } catch { /* */ } finally { window.clearTimeout(timer); }
+}
+
+export type PreviewResult = "playing" | "cancelled" | "failed";
+
+/** Ovládač: počká na načítanie a potom zvuk prehrá. Zastavenie medzitým ruší čakajúce prehratie. */
+export async function previewSoundLoaded(src: string, bus: string, set = 0): Promise<PreviewResult> {
+  unlockAudio();
+  stopFxPreview();
+  const token = previewToken;
+  try {
+    const ok = await loadAdminPreview(src, bus);
+    if (token !== previewToken) return "cancelled";
+    if (!ok) return "failed";
+    await resumePreviewAudio();
+    if (token !== previewToken) return "cancelled";
+    trimSet = set;
+    let started = false;
+    startingPreview = true;
+    try {
+      if (src in FILES) {
+        if (EVENT_KEYS.has(src) && !custom.has(src) && bufs[src]) {
+          stopCuePreview();
+          cuePreview = withCue(src, () => playBufFrom(src, src, { gain: 0.85 }));
+          started = Boolean(cuePreview);
+        } else started = previewCue(src);
+      } else if (MUSIC_KEYS.has(bus)) {
+        started = previewLoopEl(bus, src);
+      } else {
+        stopCuePreview();
+        const loop = bus === "spin" || bus.startsWith("anticipat");
+        cuePreview = withCue(bus, () => playBufFrom(bus, src, { gain: 0.85, loop }));
+        if (cuePreview && loop) cuePreviewTimer = window.setTimeout(stopCuePreview, 5000);
+        started = Boolean(cuePreview);
+      }
+    } finally { trimSet = 0; startingPreview = false; }
+    return started ? "playing" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
 export async function previewFxEffect(slot: string, set: number, layers: ({ src: string; gain: number; offsetMs: number } & LayerTiming)[], musicLoop = false): Promise<boolean> {
   unlockAudio();
   stopFxPreview();
   const token = previewToken;
-  const ok = await Promise.all(layers.map((l) => defaultSynth(l.src) ? Promise.resolve(true) : ensurePreviewSrc(l.src)));
+  const loadLayer = async (key: string): Promise<boolean> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        if (defaultSynth(key)) return true;
+        if (EVENT_KEYS.has(key)) {
+          if (await loadAdminPreview(key)) return await ensurePreviewSrc(key);
+        } else if (await ensurePreviewSrc(key)) return true;
+      } catch { /* druhé načítanie */ }
+      if (token !== previewToken) return false;
+    }
+    return false;
+  };
+  const ok = await Promise.all(layers.map((l) => loadLayer(l.src)));
+  if (token !== previewToken || !ctx) return false;
+  await resumePreviewAudio();
   if (token !== previewToken || !ctx) return false;
   const head = slotHead(slot);
   const t0 = ctx.currentTime + 0.03;
@@ -4550,6 +4768,7 @@ export async function previewFxEffect(slot: string, set: number, layers: ({ src:
     const key = original[i].src;
     const synth = defaultSynth(key);
     if (synth) {
+      zboxMissBusyUntil = 0;
       const h = playSynthLayer(head, key, synth, l.gain * (fxFiles[key]?.gain ?? 1), l.offsetMs, l);
       if (h) fxPreview.push(h);
       return;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, AudioWaveform, Check, Clock3, Crop, Eraser, FlipHorizontal2, Hand, Link2, Magnet, Maximize2, Pause, Play, Redo2, Repeat, Scissors, SkipBack, Split, Trash2, Undo2, Upload, Volume2, X, ZoomIn, ZoomOut, TextSelect } from "lucide-react";
+import { AlertTriangle, AudioWaveform, Check, Clock3, Crop, Eraser, FlipHorizontal2, Hand, LoaderCircle, Link2, Magnet, Maximize2, Pause, Play, Redo2, Repeat, Scissors, SkipBack, Split, Trash2, Undo2, Upload, Volume2, X, ZoomIn, ZoomOut, TextSelect } from "lucide-react";
 import type { Backend, Info } from "./backend";
 import { curveAt, dbToLin, type Curve } from "./dsp";
 import * as E from "./edl";
@@ -67,6 +67,8 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
   const [view, setView] = useState<View>({ a: 0, b: 1 });
   const [sel, setSel] = useState<[number, number] | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const pendingMode = useRef<"here" | "sel" | "seam">("here");
   const [loop, setLoop] = useState(false);
   const [orig, setOrig] = useState(false);
   const [snap, setSnap] = useState(true);
@@ -102,11 +104,12 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
   const S = useRef({ spans, total, view, sel, loop, orig, info, fresh, doc });
   S.current = { spans, total, view, sel, loop, orig, info, fresh, doc };
 
-  const halt = useCallback(() => { be.stop(); setPlaying(false); }, [be]);
+  const halt = useCallback(() => { resume.current = false; pendingMode.current = "here"; setWaiting(false); be.stop(); setPlaying(false); }, [be]);
   const start = useCallback((mode: "here" | "sel" | "seam" = "here") => {
-    const s = S.current; if (!s.info) return;
+    const s = S.current;
+    if (!s.info || (!s.orig && !s.fresh)) { resume.current = true; pendingMode.current = mode; setWaiting(true); return; }
+    setWaiting(false);
     const T = s.orig ? s.info.frames : s.total;
-    if (!s.orig && !s.fresh) { resume.current = true; return; }
     let a = 0, b = T, st = Math.min(head.current, T), lp = s.loop;
     if (!s.orig && mode === "seam") { const c = s.spans[E.clipAt(s.spans, st)]; a = c.start; b = c.start + c.len; st = Math.max(a, b - 2 * s.info.rate); lp = true; }
     else if (!s.orig && s.sel && (mode === "sel" || (st >= s.sel[0] && st < s.sel[1]))) { [a, b] = s.sel; if (mode === "sel" || st < a || st >= b - 64) st = a; }
@@ -124,12 +127,19 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
       be.render(doc.clips).then((r) => {
         if (dead) return;
         setRes((o) => ({ r, k: key, v: (o?.v ?? 0) + 1 })); setBusy(false);
-      }, (e) => { if (dead || (e as Error).message === "cancel") return; setBusy(false); resume.current = false; setNote(msg(e, "Úpravu sa nepodarilo vypočítať.")); });
+      }, (e) => { if (dead || (e as Error).message === "cancel") return; setBusy(false); resume.current = false; setWaiting(false); setNote(msg(e, "Úpravu sa nepodarilo vypočítať.")); });
     }, res ? 180 : 0);
     return () => { dead = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, be]);
-  useEffect(() => { if (fresh && resume.current) { resume.current = false; start(); } }, [fresh, start]);
+  useEffect(() => {
+    if (info && (fresh || S.current.orig) && resume.current) {
+      resume.current = false;
+      const mode = pendingMode.current; pendingMode.current = "here";
+      start(mode);
+    }
+  }, [fresh, info, start]);
+  useEffect(() => { if (fatal) { resume.current = false; setWaiting(false); } }, [fatal]);
   useEffect(() => {
     if (!(busy || work || (!info && !fatal))) return;
     const t = setInterval(() => { setProg(be.progress()); setLoadStage(be.loadStage?.() ?? ""); }, 150); return () => clearInterval(t);
@@ -249,7 +259,7 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
     else if (mod && k === "y") { e.preventDefault(); redo(); }
-    else if (k === " ") { e.preventDefault(); if (playing) halt(); else start(); }
+    else if (k === " ") { e.preventDefault(); if (playing || resume.current) halt(); else start(); }
     else if (mod || orig) return;
     else if (k === "s") splitHere();
     else if (k === "t") trim();
@@ -327,9 +337,9 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
             </div>
             <div className="ae-transport">
               <button type="button" className="ae-ib" aria-label="Na začiatok" onClick={() => seek(sel && !orig ? sel[0] : 0)}><SkipBack size={19} /></button>
-              <button type="button" className="ae-play" aria-label={playing ? "Pozastaviť" : "Prehrať"} onClick={() => (playing ? halt() : start())}>{playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}</button>
+              <button type="button" className="ae-play" aria-label={playing ? "Pozastaviť" : waiting ? "Zrušiť načítavanie" : "Prehrať"} aria-busy={waiting} onClick={() => (playing || waiting ? halt() : start())}>{waiting ? <LoaderCircle size={24} className="pa-spin" /> : playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}</button>
               <button type="button" className={"ae-ib" + (loop ? " on" : "")} aria-pressed={loop} aria-label="Prehrávať v slučke" title="Slučka (L)" onClick={toggleLoop}><Repeat size={19} /></button>
-              <button type="button" className="ae-chip" disabled={!sel || orig} onClick={() => start("sel")}><Play size={13} />Výber</button>
+              <button type="button" className="ae-chip" disabled={!sel || orig} aria-busy={waiting && pendingMode.current === "sel"} onClick={() => start("sel")}>{waiting && pendingMode.current === "sel" ? <LoaderCircle size={13} className="pa-spin" /> : <Play size={13} />}Výber</button>
             </div>
             {many && !orig ? (
               <div className="ae-clips" aria-label="Klipy">
@@ -387,7 +397,7 @@ export default function AudioEditor({ job }: { job: EditorJob }) {
               {tab === "fade" ? <>
                 <div className="ae-group" style={{ order: job.loop ? 0 : 2 }}>
                   <Ctl label="Plynulá slučka" hint="Prelína koniec do začiatku, aby pri opakovaní nebolo počuť skok." value={fx.xfade} min={0} max={xMax} step={0.05} zero={0} show={fx.xfade ? E.fmt(fx.xfade) : "vyp."} set={(v) => setFx({ xfade: v }, "x")} />
-                  <button type="button" className="ae-chip wide" disabled={lock} onClick={() => (playing ? halt() : start("seam"))}><Repeat size={13} />{playing ? "Zastaviť" : "Vypočuť spoj slučky"}</button>
+                  <button type="button" className="ae-chip wide" disabled={lock} aria-busy={waiting && pendingMode.current === "seam"} onClick={() => (playing || waiting ? halt() : start("seam"))}>{waiting && pendingMode.current === "seam" ? <LoaderCircle size={13} className="pa-spin" /> : <Repeat size={13} />}{playing || waiting ? "Zastaviť" : "Vypočuť spoj slučky"}</button>
                 </div>
                 <div className="ae-group" style={{ order: 1 }}>
                   <Ctl label="Nábeh (fade in)" value={fx.fadeIn} min={0} max={fadeMax} step={0.01} zero={0} show={fx.fadeIn ? E.fmt(fx.fadeIn) : "vyp."} set={(v) => setFx({ fadeIn: v }, "fi")} />

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { PREVIEW_BUILD } from "@/lib/slot/admin-rpc";
 import type { EditorJob, Target } from "./editor/AudioEditor";
-import { ArrowLeft, Disc3, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHorizontal, Square, Trash2, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Disc3, LoaderCircle, Play, Plus, RefreshCw, RotateCcw, Search, SlidersHorizontal, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { FADE_MS_MAX, clampFadeMs, clampMaxS, formatSec, isDefaultFade } from "@/lib/slot/cue-fade";
 import { DEFAULT_SET, FILE_GAIN_MAX, SET_GAIN_MAX, MAX_SETS, MAX_VARIANTS, isSetSlot, playableSets, variantsOf, type SoundSet } from "@/lib/slot/sound-sets";
@@ -199,16 +199,35 @@ function Back({ children, go }: { children: ReactNode; go: () => void }) {
 function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: number; back: () => void; backLabel: string; notify: Notify }) {
   const { busy, act } = useAct(notify);
   const [playing, setPlaying] = useState("");
+  const [loading, setLoading] = useState("");
   const timer = useRef(0);
-  const stop = () => { a.stopCuePreview(); clearTimeout(timer.current); setPlaying(""); };
-  useEffect(() => () => { a.stopCuePreview(); clearTimeout(timer.current); }, []);
-  const play = (i: Item) => {
+  const sequence = useRef(0);
+  const reset = () => { sequence.current++; clearTimeout(timer.current); setPlaying(""); setLoading(""); };
+  const stop = () => { a.stopFxPreview(); reset(); };
+  useEffect(() => a.subscribePreviewStop(() => { sequence.current++; clearTimeout(timer.current); setPlaying(""); setLoading(""); }), []);
+  useEffect(() => () => { a.stopFxPreview(); clearTimeout(timer.current); }, []);
+  const play = async (i: Item) => {
     stop();
-    if (!a.previewSound(i.src, i.bus, gs)) { notify("Zvuk sa ešte načítava, skús o chvíľu.", false); return; }
+    const pending = a.previewSoundLoaded(i.src, i.bus, gs);
+    const seq = ++sequence.current;
     setPlaying(i.src);
+    setLoading(i.src);
+    const result = await pending;
+    if (seq !== sequence.current) return;
+    setLoading("");
+    if (result !== "playing") {
+      setPlaying("");
+      if (result === "failed") notify("Zvuk sa nepodarilo načítať ani po opakovanom pokuse.", false);
+      return;
+    }
     timer.current = window.setTimeout(() => setPlaying(""), Math.max(700, (slot.cue.loop ? 5 : Math.min(i.dur ?? 1.2, 60)) * 1000));
   };
   const items = itemsOf(slot, set);
+  const preloadKey = items.map((i) => i.src).join("|");
+  useEffect(() => {
+    const t = window.setTimeout(() => a.preloadAdminSlot(preloadKey ? preloadKey.split("|") : [], slot.id), 0);
+    return () => window.clearTimeout(t);
+  }, [preloadKey, slot.id, set]);
   const gs = isSetSlot(slot.id) ? set : 0;
   const ready = a.soundSetupState() === "ok" || a.isSoundPreview();
   const onlyFallback = items.length === 1 && items[0].fallback;
@@ -254,10 +273,10 @@ function Detail({ slot, set, back, backLabel, notify }: { slot: Slot; set: numbe
             {items.map((i) => (
               <div key={i.src} className={"ps-item" + (playing === i.src ? " playing" : "")} data-src={i.src}>
                 <div className="ps-item-h">
-                  <button type="button" className="pa-play" aria-label={(playing === i.src ? "Zastaviť: " : "Prehrať: ") + i.label} onClick={() => (playing === i.src ? stop() : play(i))}>
-                    {playing === i.src ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                  <button type="button" className="pa-play" aria-label={(playing === i.src ? "Zastaviť: " : "Prehrať: ") + i.label} aria-busy={loading === i.src} onClick={() => (playing === i.src ? stop() : void play(i))}>
+                    {loading === i.src ? <LoaderCircle size={18} className="pa-spin" /> : playing === i.src ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
                   </button>
-                  <div className="ps-item-n"><b>{i.label}</b><span>{i.note}</span></div>
+                  <div className="ps-item-n"><b title={i.label}>{i.label}</b><span>{i.note}</span></div>
                   <span className="ps-dur">{formatSec(i.dur)}</span>
                 </div>
                 {ready && !i.fallback ? <Gain title="Hlasitosť súboru" label={"Hlasitosť súboru: " + i.label} value={a.getFileGain(i.src)} max={FILE_GAIN_MAX} set={(v) => a.setFileGain(i.src, v)} /> : null}

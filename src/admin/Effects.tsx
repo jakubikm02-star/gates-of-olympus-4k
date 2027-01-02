@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Dices, Layers, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Dices, Layers, LoaderCircle, Play, Plus, RefreshCw, Square, Trash2 } from "lucide-react";
 import * as a from "@/lib/slot/audio";
 import { LAYER_GAIN_MAX, LAYER_TIME_MAX, MAX_EFFECTS, MAX_LAYERS, defaultMusic, layerEnvelope, newFxId, parseLayerTiming, pickEffect, type FxEffect, type FxLayer, type FxMusic } from "@/lib/slot/sound-fx";
 import type { EditorJob } from "./editor/AudioEditor";
@@ -18,12 +18,15 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
   const endTimer = useRef(0);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState("");
+  const [loading, setLoading] = useState("");
+  const sequence = useRef(0);
   const [log, setLog] = useState<string[]>([]);
   const [job, setJob] = useState<EditorJob | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingEdits = useRef(0);
   const queued = useRef<{ key: string; effects: FxEffect[] } | null>(null);
   useEffect(() => { void a.loadFxAdmin().then(() => a.restoreLocalLayers()).then(() => bump((n) => n + 1)); }, []);
+  useEffect(() => a.subscribePreviewStop(() => { sequence.current++; window.clearTimeout(endTimer.current); setPlaying(""); setLoading(""); }), []);
   useEffect(() => () => { window.clearTimeout(endTimer.current); a.stopFxPreview(); }, []);
   const saved = a.getFxSlot(slot.id, set);
   const derived = useMemo<FxEffect[]>(() => pool.slice(0, MAX_EFFECTS).map((p, i) => ({
@@ -57,14 +60,28 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
   const edit = (fn: (list: FxEffect[]) => FxEffect[]) => persist(fn(structuredClone(queued.current?.key === shownKey ? queued.current.effects : effects)));
   const move = (i: number, d: number) => edit((list) => { const j = i + d; if (j < 0 || j >= list.length) return list; [list[i], list[j]] = [list[j], list[i]]; return list; });
 
+  const preloadKey = JSON.stringify([...new Set(effects.flatMap((e) => e.layers.map((l) => l.src)))]);
+  useEffect(() => {
+    const keys = JSON.parse(preloadKey) as string[];
+    const t = window.setTimeout(() => a.preloadAdminLayers(keys), 0);
+    return () => window.clearTimeout(t);
+  }, [preloadKey, slot.id, set]);
+
   const play = async (id: string, layers: FxLayer[], restart = false) => {
     window.clearTimeout(endTimer.current);
-    if (playing === id && !restart) { a.stopFxPreview(); setPlaying(""); return; }
-    setPlaying(id);
+    if (playing === id && !restart) { a.stopFxPreview(); sequence.current++; setPlaying(""); setLoading(""); return; }
+    a.stopFxPreview();
     const loop = musicSlot && Boolean(music?.loop);
     let ok = false;
-    try { ok = await a.previewFxEffect(slot.id, set, layers, loop); } catch { ok = false; }
-    if (!ok) { setPlaying(""); notify("Zvuk sa nepodarilo načítať, skús to znova.", false); return; }
+    let pending: Promise<boolean>;
+    try { pending = a.previewFxEffect(slot.id, set, layers, loop); } catch { pending = Promise.resolve(false); }
+    const seq = ++sequence.current;
+    setPlaying(id);
+    setLoading(id);
+    try { ok = await pending; } catch { ok = false; }
+    if (seq !== sequence.current) return;
+    setLoading("");
+    if (!ok) { setPlaying(""); notify("Zvuk sa nepodarilo načítať ani po opakovanom pokuse.", false); return; }
     endTimer.current = window.setTimeout(() => setPlaying((now) => now === id ? "" : now), a.fxPreviewLength(layers, loop));
   };
   const randomTest = async () => {
@@ -132,7 +149,7 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
       {local ? <p className="fx-local">Náhľad bez migrácie: zmeny efektov ostávajú len v tomto zariadení a hra ich ešte nedostane.</p> : null}
       <div className="fx-toolbar">
         <button type="button" className="pa-btn gold" disabled={busy || effects.length >= MAX_EFFECTS} onClick={() => void edit((list) => [...list, { id: newFxId(), label: "", weight: 1, layers: [] }])}><Plus size={16} />Pridať efekt</button>
-        <button type="button" className="pa-btn" disabled={!effects.some((e) => e.layers.length)} onClick={() => void randomTest()}><Dices size={16} />Náhodný výber</button>
+        <button type="button" className="pa-btn" disabled={!effects.some((e) => e.layers.length)} onClick={() => void randomTest()}>{loading && log.length ? <LoaderCircle size={16} className="pa-spin" /> : <Dices size={16} />}Náhodný výber</button>
         {saved ? <button type="button" className="pa-btn" disabled={busy} onClick={() => void a.saveFxSlot(slot.id, set, null).then((err) => { bump((n) => n + 1); notify(err ?? "Slot je späť v pôvodnom stave.", !err); })}>Vrátiť pôvodné</button> : null}
       </div>
       {log.length ? <p className="fx-log" data-fx-log>Poradie testu: {log.join(" → ")}</p> : null}
@@ -143,7 +160,7 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
               <span className="fx-num">{i + 1}</span>
               <div className="fx-title"><b>Efekt {i + 1}</b><input className="fx-name" aria-label={"Názov efektu " + (i + 1)} placeholder="voliteľný názov" defaultValue={e.label} maxLength={60}
                 onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== e.label) void edit((list) => { list[i].label = v; return list; }); }} /></div>
-              <button type="button" className="pa-play" aria-label={"Prehrať Efekt " + (i + 1)} disabled={!e.layers.length} onClick={() => void play("fx" + e.id, e.layers)}>{playing === "fx" + e.id ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button>
+              <button type="button" className="pa-play" aria-label={"Prehrať Efekt " + (i + 1)} aria-busy={loading === "fx" + e.id} disabled={!e.layers.length} onClick={() => void play("fx" + e.id, e.layers)}>{loading === "fx" + e.id ? <LoaderCircle size={18} className="pa-spin" /> : playing === "fx" + e.id ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button>
             </header>
             <div className="fx-meta">
               <label>Váha <input type="number" min={0} max={100} step={0.5} aria-label={"Váha efektu " + (i + 1)} defaultValue={e.weight}
@@ -159,8 +176,8 @@ export function EffectsPanel({ slot, set, pool, notify, musicSlot }: { slot: Slo
               {e.layers.map((l, k) => (
                 <div key={l.id} className="fx-layer" data-layer={k + 1}>
                   <div className="fx-layer-h">
-                    <button type="button" className="pa-play sm" aria-label={"Prehrať vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => void play("l" + l.id, [{ ...l, offsetMs: 0 }])}>{playing === "l" + l.id ? <Square size={12} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button>
-                    <b>Vrstva {k + 1}</b><span>{labelOf(l)}</span>
+                    <button type="button" className="pa-play sm" aria-label={"Prehrať vrstvu " + (k + 1) + " efektu " + (i + 1)} aria-busy={loading === "l" + l.id} onClick={() => void play("l" + l.id, [{ ...l, offsetMs: 0 }])}>{loading === "l" + l.id ? <LoaderCircle size={16} className="pa-spin" /> : playing === "l" + l.id ? <Square size={12} fill="currentColor" /> : <Play size={14} fill="currentColor" />}</button>
+                    <b>Vrstva {k + 1}</b><span title={labelOf(l)}>{labelOf(l)}</span>
                     <button type="button" className="pa-icon" aria-label={"Nahradiť vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => openEditor(async (key) => { await edit((list) => { list[i].layers[k] = { ...list[i].layers[k], src: key, label: a.layerLabel(key), trimStartMs: 0, lengthMs: null }; return list; }); }, l.src.startsWith("xl_") ? l.src : undefined)}><RefreshCw size={15} /></button>
                     <button type="button" className="pa-icon" aria-label={"Odstrániť vrstvu " + (k + 1) + " efektu " + (i + 1)} onClick={() => void edit((list) => { list[i].layers = list[i].layers.filter((_, j) => j !== k); return list; })}><Trash2 size={15} /></button>
                   </div>

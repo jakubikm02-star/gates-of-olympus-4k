@@ -22,6 +22,12 @@ export interface ChangeNote {
 export const CHANGELOG: readonly ChangeNote[] = [
   {
     day: "2027-01-02",
+    at: "2027-01-02T05:58",
+    short: ["Ovládač: tlačidlo prehrávania počká na načítanie zvuku a potom ho prehrá.", "Ovládač: efekty a vrstvy sa na telefóne zmestia na šírku obrazovky."],
+    text: "Ovládač zvukov: zvuky slotu sa načítajú už pri jeho otvorení. Po ťuknutí na prehrávanie tlačidlo ukáže načítavanie a zvuk prehrá samo, hneď ako je pripravený, vrátane požičaných a syntetických predvolených zvukov (napríklad KONTROLA · úder do okna). Platí to pre zvuky, efekty, vrstvy aj editor. Na telefóne sa efekty a vrstvy prispôsobia šírke obrazovky a dlhé názvy súborov sa skrátia. Ovládač 2.0.",
+  },
+  {
+    day: "2027-01-02",
     at: "2027-01-02T05:50",
     short: ["Každá vrstva zvukového efektu má vlastný začiatok, dĺžku, fade in a fade out."],
     text: "Ovládač zvukov: pri každej vrstve efektu sa dá nastaviť, kedy v efekte začne, odkiaľ sa prehrá jej súbor, ako dlho bude znieť a aký dlhý bude fade in a fade out. Každá vrstva má malú časovú os. Nastavenie sa prejaví v ukážke vrstvy, v ukážke celého efektu aj v hre. Doterajšie efekty zostávajú bez zmeny. Ovládač 2.0.",
