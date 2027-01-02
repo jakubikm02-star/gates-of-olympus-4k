@@ -550,13 +550,14 @@ function PowerCompareTags({ cmp, compact = false }: { cmp: SymbolPowerComparison
       cmp.currentDelta < 0
         ? (compact ? "Aktuálny silnejší (" : "Aktuálny zatiaľ silnejší (") + cmp.currentDelta + ")"
         : "Rovnaká sila teraz";
-    const potText = cmp.canSurpassWithCurrentResources
-      ? (compact ? "Vylepšením: " : "Vylepšením teraz: ") + cmp.affordablePower + " · max " + cmp.potentialPower + proTag
+    const surpassNow = cmp.affordablePowerAtCurrentPro > cmp.equippedPower;
+    const potText = surpassNow
+      ? (compact ? "Vylepšením: " : "Vylepšením teraz: ") + cmp.affordablePowerAtCurrentPro + " · max " + cmp.potentialPower + proTag
       : (compact ? "Potenciál: " : "Potenciál po vylepšení: ") + cmp.potentialPower + proTag + " (+" + cmp.potentialGain + ")";
     return (
       <span className="cpd-cmp">
         <i className="cpd-cmp-chip is-cur">{curText}</i>
-        <i className={"cpd-cmp-chip is-potential" + (cmp.canSurpassWithCurrentResources ? " is-now" : "")}>{potText}</i>
+        <i className={"cpd-cmp-chip is-potential" + (surpassNow ? " is-now" : "")}>{potText}</i>
       </span>
     );
   }

@@ -48,23 +48,23 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
       owned: {
         ...starterDeck().owned,
         rj45: { level: 10, proRank: 1 }, // PRO Lv10: sila 1504
-        "rj45-t2": { level: 1 }, // sila 1220, max Lv10 Base = 1330
+        "rj45-dr-fetker": { level: 1 }, // sila 1488, max Lv10 Base = 1622
       },
     };
 
-    const cmpNoRes = compareSlotSymbol(s, 1, "rj45-t2", 0);
+    const cmpNoRes = compareSlotSymbol(s, 1, "rj45-dr-fetker", 0);
     expect(cmpNoRes.relation).toBe("potential");
     expect(cmpNoRes.equippedPower).toBe(1504);
-    expect(cmpNoRes.currentPower).toBe(1220);
-    expect(cmpNoRes.currentDelta).toBe(-284);
-    expect(cmpNoRes.potentialPower).toBe(1835);
+    expect(cmpNoRes.currentPower).toBe(1488);
+    expect(cmpNoRes.currentDelta).toBe(-16);
+    expect(cmpNoRes.potentialPower).toBe(1622);
     expect(cmpNoRes.equippedPotential).toBe(1504);
-    expect(cmpNoRes.potentialGain).toBe(331);
+    expect(cmpNoRes.potentialGain).toBe(118);
     expect(cmpNoRes.canSurpassWithCurrentResources).toBe(false);
 
     // Notifikácia svieti aj keď je aktuálny symbol zatiaľ silnejší
     expect(swapAttentionIds(s, 1)).toEqual([]);
-    expect(potentialAttentionIds(s, 1)).toEqual(["rj45-t2"]);
+    expect(potentialAttentionIds(s, 1)).toEqual(["rj45-dr-fetker"]);
     const sa = slotAttention(s, 1, 0);
     expect(sa.swap).toBe(0);
     expect(sa.potential).toBe(1);
@@ -72,13 +72,12 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
     expect(deckAttention(s, 0).potentials).toBe(1);
     expect(deckBadgeCount(s, 0)).toBe(1);
 
-    // Bez blueprintov na PRO ostane rj45-t2 aj na Lv 10 pod PRO nasadeným symbolom.
     const richState: DeckState = { ...s, parts: { ...FULL_PARTS } };
-    const cmpRich = compareSlotSymbol(richState, 1, "rj45-t2", RICH);
+    const cmpRich = compareSlotSymbol(richState, 1, "rj45-dr-fetker", RICH);
     expect(cmpRich.relation).toBe("potential");
-    expect(cmpRich.canSurpassWithCurrentResources).toBe(false);
+    expect(cmpRich.canSurpassWithCurrentResources).toBe(true);
     expect(cmpRich.affordableLevel).toBe(MAX_LEVEL);
-    expect(cmpRich.affordablePower).toBe(1330);
+    expect(cmpRich.affordablePower).toBe(1622);
 
     // Na novej sile je DUO BASE Lv 1 (2703) už teraz silnejší než KREDIT PRO Lv 1 (1380).
     const richHigher: DeckState = {
@@ -92,27 +91,27 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
     expect(cmpHigher.affordablePower).toBe(2946);
   });
 
-  it("aktuálny symbol na Lv 10 PRO vs. nový vyšší tier na Lv 1 Base → potential porovnaný na PRO", () => {
+  it("aktuálny symbol na Lv 10 PRO vs. nový vyšší tier na Lv 1 Base → potential porovnaný na BASE", () => {
     const s: DeckState = {
       ...starterDeck(),
       owned: {
         ...starterDeck().owned,
-        rj45: { level: 10, proRank: 1 }, // PRO10 = 47
-        "rj45-t2": { level: 1 }, // Lv1 Base = 16, PRO10 = 64
+        rj45: { level: 10, proRank: 1 },
+        "rj45-dr-fetker": { level: 1 },
       },
     };
     const eqDef = symbolDef("rj45")!;
-    const candDef = symbolDef("rj45-t2")!;
-    const cmp = compareSlotSymbol(s, 1, "rj45-t2", 0);
+    const candDef = symbolDef("rj45-dr-fetker")!;
+    const cmp = compareSlotSymbol(s, 1, "rj45-dr-fetker", 0);
 
     expect(cmp.relation).toBe("potential");
     expect(cmp.equippedPower).toBe(symbolDisplayPower(eqDef, 10, 1));
     expect(cmp.currentPower).toBe(symbolDisplayPower(candDef, 1, 0));
     expect(cmp.currentDelta).toBeLessThan(0);
-    expect(cmp.potentialProRank).toBe(1);
-    expect(cmp.potentialPower).toBe(symbolDisplayPower(candDef, 10, 1));
+    expect(cmp.potentialProRank).toBe(0);
+    expect(cmp.potentialPower).toBe(symbolDisplayPower(candDef, 10, 0));
     expect(cmp.potentialPower).toBeGreaterThan(cmp.equippedPower);
-    expect(potentialAttentionIds(s, 1)).toEqual(["rj45-t2"]);
+    expect(potentialAttentionIds(s, 1)).toEqual(["rj45-dr-fetker"]);
   });
 
   it("starší nižší tier je slabší aj po max. vylepšení → weaker a žiadna zavádzajúca notifikácia", () => {
@@ -142,16 +141,20 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
 
     const sPotential: DeckState = {
       ...starterDeck(),
-      owned: { ...starterDeck().owned, rj45: { level: 10, proRank: 1 } }, // PRO Lv10 = 1831
-      blueprints: { "rj45-t2": 1 }, // Lv1 = 1220, max = 1330
+      owned: { ...starterDeck().owned, rj45: { level: 10, proRank: 1 } },
+      blueprints: { "rj45-dr-fetker": 1 },
       parts: { ...FULL_PARTS },
     };
-    const cmp = compareSlotSymbol(sPotential, 1, "rj45-t2", RICH);
+    const cmp = compareSlotSymbol(sPotential, 1, "rj45-dr-fetker", RICH);
     expect(cmp.owned).toBe(false);
     expect(cmp.relation).toBe("potential");
-    expect(cmp.currentDelta).toBe(-284);
-    expect(cmp.potentialPower).toBe(1835);
-    expect(cmp.canSurpassWithCurrentResources).toBe(false);
+    expect(cmp.currentDelta).toBe(-16);
+    expect(cmp.potentialProRank).toBe(0);
+    expect(cmp.potentialPower).toBe(1622);
+    expect(cmp.canSurpassWithCurrentResources).toBe(true);
+
+    const noPotential: DeckState = { ...sPotential, blueprints: { "rj45-t2": 4 } };
+    expect(compareSlotSymbol(noPotential, 1, "rj45-t2", RICH).relation).toBe("weaker");
   });
 
   it("muteUpgrades = true stlmí iba upgrade, ale zachová swap, potential aj blueprint", () => {
@@ -161,7 +164,8 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
       owned: {
         ...starterDeck().owned,
         rj45: { level: 8, proRank: 1 }, // vylepšiteľný na 9, PRO
-        "rj45-t2": { level: 1 }, // potential
+        dacia: { level: 9, proRank: 1 },
+        "dacia-motorak-812": { level: 1 }, // potential
       },
     };
     const on = deckAttention(s, RICH, false);
@@ -172,7 +176,7 @@ describe("ULT-85: notifikácie a rozlíšenie sily symbolov (silnejší teraz vs
     expect(on.potentials).toBe(1);
     expect(off.potentials).toBe(1);
     expect(off.total).toBe(1);
-    expect(slotAttention(s, 1, RICH, true).potential).toBe(1);
-    expect(slotAttention(s, 1, RICH, true).total).toBe(1);
+    expect(slotAttention(s, 9, RICH, true).potential).toBe(1);
+    expect(slotAttention(s, 9, RICH, true).total).toBe(1);
   });
 });

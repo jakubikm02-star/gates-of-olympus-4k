@@ -1185,11 +1185,11 @@ export interface SymbolPowerComparison {
   currentPower: number;
   /** Rozdiel currentPower - equippedPower (> 0 ak je už teraz silnejší, <= 0 ak je aktuálny zatiaľ silnejší/rovnaký). */
   currentDelta: number;
-  /** PRO stupeň použitý pre férové porovnanie potenciálu (max z PRO stupňa kandidáta a nasadeného). */
+  /** PRO stupeň použitý pre potenciál: aktuálny stupeň kandidáta, bez ďalších duplikátov. */
   potentialProRank: ProRank;
   /** Maximálna sila kandidáta po vylepšení na MAX_LEVEL pri potentialProRank. */
   potentialPower: number;
-  /** Maximálna sila nasadeného symbolu na MAX_LEVEL pri potentialProRank. */
+  /** Maximálna sila nasadeného symbolu na MAX_LEVEL pri jeho aktuálnom PRO stupni. */
   equippedPotential: number;
   /** Rozdiel potentialPower - equippedPower (o koľko vie kandidát predbehnúť aktuálnu silu nasadeného). */
   potentialGain: number;
@@ -1201,6 +1201,8 @@ export interface SymbolPowerComparison {
   affordableProRank: ProRank;
   /** Či ho už za aktuálne zdroje vieš vylepšiť na silu prísne vyššiu než aktuálne nasadený symbol. */
   canSurpassWithCurrentResources: boolean;
+  /** Sila kandidáta po dostupnom zvýšení levelu, na jeho aktuálnom PRO stupni (bez použitia duplikátov). */
+  affordablePowerAtCurrentPro: number;
 }
 
 function simulateAffordableUpgrade(
@@ -1245,7 +1247,7 @@ function simulateAffordableUpgrade(
  * Porovná silu symbolu (vlastneného aj neodomknutého) proti aktuálne nasadenému symbolu v jeho slote.
  * Presne rozlišuje:
  * - "stronger_now": neosadený symbol je už teraz prísne silnejší než aktuálne nasadený.
- * - "potential": aktuálny symbol je zatiaľ silnejší (alebo rovnaký), ale tento symbol má vylepšovaním prísne vyšší potenciál než aktuálny.
+ * - "potential": aktuálny symbol je zatiaľ silnejší (alebo rovnaký), ale tento symbol ho na MAX_LEVEL pri svojom aktuálnom PRO stupni predbehne.
  * - "weaker": slabší teraz aj po max. vylepšení (žiadna zavádzajúca notifikácia o sile).
  */
 export function compareSlotSymbol(
@@ -1276,6 +1278,7 @@ export function compareSlotSymbol(
       affordableLevel: 1,
       affordableProRank: 0,
       canSurpassWithCurrentResources: false,
+      affordablePowerAtCurrentPro: 0,
     };
   }
   const owned = levelOf(state, def.id) > 0;
@@ -1283,9 +1286,11 @@ export function compareSlotSymbol(
   const curPr: ProRank = owned ? proRankOf(state, def.id) : 0;
   const currentPower = symbolDisplayPower(def, curLvl, curPr);
   const currentDelta = currentPower - equippedPower;
-  const potentialProRank = Math.max(curPr, eqPr) as ProRank;
+  // ULT-233: potenciál iba z levelovania na aktuálnom stupni. Ďalšie duplikáty sa nepočítajú,
+  // ani keď ich hráč už vlastní.
+  const potentialProRank: ProRank = curPr;
   const potentialPower = symbolDisplayPower(def, MAX_LEVEL, potentialProRank);
-  const equippedPotential = symbolDisplayPower(eq, MAX_LEVEL, potentialProRank);
+  const equippedPotential = symbolDisplayPower(eq, MAX_LEVEL, eqPr);
   const potentialGain = potentialPower - equippedPower;
   const aff = simulateAffordableUpgrade(state, def, credits);
   const canSurpassWithCurrentResources = aff.power > equippedPower;
@@ -1295,7 +1300,7 @@ export function compareSlotSymbol(
     relation = "equipped";
   } else if (currentPower > equippedPower) {
     relation = "stronger_now";
-  } else if (potentialPower > equippedPower && potentialPower > equippedPotential) {
+  } else if (potentialPower > equippedPower) {
     relation = "potential";
   } else {
     relation = "weaker";
@@ -1317,6 +1322,7 @@ export function compareSlotSymbol(
     affordableLevel: aff.level,
     affordableProRank: aff.proRank,
     canSurpassWithCurrentResources,
+    affordablePowerAtCurrentPro: symbolDisplayPower(def, aff.level, curPr),
   };
 }
 

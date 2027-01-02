@@ -21,6 +21,12 @@ export interface ChangeNote {
 
 export const CHANGELOG: readonly ChangeNote[] = [
   {
+    day: "2027-01-02",
+    at: "2027-01-02T05:32",
+    short: ["Potenciál v Zostave sa ukáže iba vtedy, keď symbol prekoná nasadený symbol bez ďalších duplikátov."],
+    text: "Zostava: značka Potenciál na kartách, v detaile slotu, pri výmene aj v Blueprintoch porovnáva silu kandidáta na maximálnom leveli pri jeho aktuálnom stupni so silou nasadeného symbolu. Ďalší postup cez duplikáty sa nepočíta. Napríklad BASE symbol o niekoľko tierov vyšší zobrazí Potenciál, ak už ako BASE dokáže prekonať nasadený PRO. Symbol, ktorý je silnejší už teraz, má naďalej značku Silnejší.",
+  },
+  {
     day: "2026-12-31",
     at: "2026-12-31T23:06",
     short: ["Hlášky manažérov zostanú viditeľné dlhšie a oznam môžeš zavrieť sám."],
